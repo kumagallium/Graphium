@@ -9,18 +9,25 @@ import { AlertTriangle } from "lucide-react";
 import { t } from "../../i18n";
 import { setCalcTranslator } from "./engine";
 import { VIEW_ROWS, type CalcView, type CalcViewFit, type CalcViewGroup, type CalcViewItem } from "./table-view";
+import { ownTable } from "../../lib/own-table";
 
 // 近似の次数や範囲の文言を、画面の言語で出す（エンジンは i18n を読まない）
 setCalcTranslator((key, params) => t(key as Parameters<typeof t>[0], params));
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
-const SUPERSCRIPT: Record<string, string> = { "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" };
+const SUPERSCRIPT: Record<string, string> = ownTable({ "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹" });
 
 /** mathjs の単位表記を、論文や表の見出しの書き方に寄せる（uV / K → µV/K） */
 export function prettyUnit(unit: string): string {
+  // `/` の前後の空白を詰める（正規表現だと、長い空白の並びで長さの 2 乗の時間がかかる）
   return unit
-    .replace(/\s*\/\s*/g, "/")
+    .split("/")
+    .map((part, i, all) => {
+      const head = i > 0 ? part.trimStart() : part;
+      return i < all.length - 1 ? head.trimEnd() : head;
+    })
+    .join("/")
     .replace(/\^(-?\d+)/g, (_, d: string) => [...d].map((c) => SUPERSCRIPT[c]).join(""))
     .replace(/\bu(?=[A-Za-z])/g, "µ")
     .replace(/(?<![A-Za-z])([mukMG]?)ohm\b/g, "$1Ω")

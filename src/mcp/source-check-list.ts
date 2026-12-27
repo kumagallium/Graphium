@@ -12,7 +12,7 @@ import {
 } from "../features/source-check/needs-review";
 import { listKnowledgeTargets } from "./knowledge-check";
 import { describeSource, formatSource } from "./sources";
-import { isSourceIdExcluded } from "./trust";
+import { hiddenRefs, maskHiddenText } from "./trashed-links";
 import { readNote, resolveGraphiumRoot } from "./vault";
 
 const MAX_ENTRIES = 3;
@@ -56,14 +56,20 @@ export function toNeedsReviewPage(id: string, doc: GraphiumDocument): NeedsRevie
 export function listSourceCheck(root = resolveGraphiumRoot()): string {
   const { wikiIds } = listKnowledgeTargets(root);
   const pages: NeedsReviewPage[] = [];
+  const hidden = hiddenRefs(root);
   for (const id of wikiIds) {
     const doc = readNote(id, root);
     const page = doc ? toNeedsReviewPage(id, doc) : null;
     if (!page) continue;
-    // 「参照しない」資料の出典の行（抜粋・理由）は出さない。照合の行がすべて外れたページも出さない
-    const visible = page.entries.filter((e) => !isSourceIdExcluded(e.sourceId, root));
+    // ゴミ箱と「参照しない」の資料の出典の行（抜粋・理由）は出さない。照合の行がすべて外れたページも出さない
+    const visible = page.entries.filter((e) => !hidden.ref(e.sourceId));
     if (page.entries.length > 0 && visible.length === 0) continue;
-    pages.push({ ...page, entries: visible });
+    // 照合した文に入る「@題」と生の引用も落とす
+    const statementOf = (text: string | undefined) => text && maskHiddenText(text, hidden);
+    pages.push({
+      ...page,
+      entries: visible.map((e) => (e.statement ? { ...e, statement: statementOf(e.statement) } : e)),
+    });
   }
   if (pages.length === 0) {
     return (

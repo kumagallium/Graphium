@@ -18,6 +18,15 @@ import { recordUsage, extractTokenFields } from "./llm-usage.js";
 export const FINAL_ANSWER_NUDGE =
   "You have no more tool calls. Using only what you have found so far, answer the question now. If it was not found, say so plainly. Do not call any tool.";
 
+/**
+ * AI SDK は messages に URL の画像・ファイルがあると自分で取りに行く。その口を常に閉じる
+ * （画像は base64 で渡す。chat-images.ts）。取りに行くものが無いときも呼ばれるので、空は通す
+ */
+export async function refuseDownload(requests: readonly unknown[]): Promise<never[]> {
+  if (requests.length > 0) throw new Error("Downloading files from URLs is not allowed");
+  return [];
+}
+
 type AnyTool = {
   description?: string;
   inputSchema: unknown;
@@ -30,7 +39,25 @@ type ParsedCall = {
   rawBlock: string;
 };
 
-const TOOL_CALL_REGEX = /<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/g;
+const TOOL_CALL_OPEN = "<tool_call>";
+const TOOL_CALL_CLOSE = "</tool_call>";
+
+/**
+ * `<tool_call>…</tool_call>` の区切りを前から拾う。正規表現にしないのは、
+ * 閉じの無い返事に長い空白や開きが並ぶと、サーバーが長く止まるため
+ */
+function findToolCallBlocks(text: string): { start: number; end: number; inner: string }[] {
+  const blocks: { start: number; end: number; inner: string }[] = [];
+  let from = 0;
+  for (;;) {
+    const start = text.indexOf(TOOL_CALL_OPEN, from);
+    if (start < 0) return blocks;
+    const close = text.indexOf(TOOL_CALL_CLOSE, start + TOOL_CALL_OPEN.length);
+    if (close < 0) return blocks;
+    from = close + TOOL_CALL_CLOSE.length;
+    blocks.push({ start, end: from, inner: text.slice(start + TOOL_CALL_OPEN.length, close) });
+  }
+}
 
 export async function runTextToolsLoop(params: AgentRunParams): Promise<AgentRunResult> {
   const { model, modelId, systemPrompt, messages, tools, maxSteps = 10, feature, modelConfig, abortSignal } = params;
@@ -60,6 +87,7 @@ export async function runTextToolsLoop(params: AgentRunParams): Promise<AgentRun
     if (abortSignal?.aborted) break;
     const r = await generateText({
       model,
+      experimental_download: refuseDownload,
       system: augmentedSystem,
       messages: currentMessages,
       ...(abortSignal ? { abortSignal } : {}),
@@ -129,6 +157,7 @@ export async function runTextToolsLoop(params: AgentRunParams): Promise<AgentRun
   if (!cleanedMessage.trim() && toolNames.length > 0 && !abortSignal?.aborted) {
     const r = await generateText({
       model,
+      experimental_download: refuseDownload,
       system: systemPrompt,
       messages: [...currentMessages, { role: "user", content: FINAL_ANSWER_NUDGE }],
       ...(abortSignal ? { abortSignal } : {}),
@@ -241,14 +270,10 @@ async function buildToolsPromptSection(toolMap: Record<string, AnyTool>): Promis
 export function extractToolCalls(text: string): ParsedCall[] {
   if (!text) return [];
   const calls: ParsedCall[] = [];
-  TOOL_CALL_REGEX.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = TOOL_CALL_REGEX.exec(text)) !== null) {
-    const block = match[0];
-    const inner = match[1].trim();
-    const parsed = parseToolCallPayload(inner);
+  for (const block of findToolCallBlocks(text)) {
+    const parsed = parseToolCallPayload(block.inner.trim());
     if (parsed) {
-      calls.push({ name: parsed.name, arguments: parsed.arguments, rawBlock: block });
+      calls.push({ name: parsed.name, arguments: parsed.arguments, rawBlock: text.slice(block.start, block.end) });
     }
   }
   return calls;
@@ -275,7 +300,13 @@ function parseToolCallPayload(raw: string): { name: string; arguments: Record<st
 
 export function stripToolCallBlocks(text: string): string {
   if (!text) return "";
-  return text.replace(TOOL_CALL_REGEX, "").trim();
+  let out = "";
+  let copied = 0;
+  for (const block of findToolCallBlocks(text)) {
+    out += text.slice(copied, block.start);
+    copied = block.end;
+  }
+  return (out + text.slice(copied)).trim();
 }
 
 /**

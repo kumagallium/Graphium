@@ -114,3 +114,209 @@ describe("computeClaimHash", () => {
     expect(a).not.toBe(b);
   });
 });
+
+// ── 壊れた本文（他人の JSON）──
+
+/**
+ * 比較用の素朴な実装（突き合わせにだけ使う）。型の合わない値で投げる。
+ * 本体の実装は、これが計算できた本文では同じ文字列を返し、これが投げる本文では投げない
+ */
+function referenceBody(doc: any): string {
+  const page = doc.pages[0];
+  if (!page) return "";
+  const restore = refRepairedByBlock(page.knowledgeLinks);
+  const lines: string[] = [];
+  for (const block of page.blocks || []) {
+    const text = refBlockText(restore.size > 0 ? refRestoreRepaired(block, restore) : block);
+    if (text) lines.push(text);
+  }
+  return lines.join("\n");
+}
+function refRepairedByBlock(links: any): Map<string, any[]> {
+  const map = new Map<string, any[]>();
+  for (const l of links ?? []) {
+    if (!l?.repaired) continue;
+    const list = map.get(l.sourceBlockId) ?? [];
+    list.push(l.repaired);
+    map.set(l.sourceBlockId, list);
+  }
+  return map;
+}
+function refRestoreRepaired(block: any, restore: Map<string, any[]>): any {
+  const queue = [...(restore.get(block.id) ?? [])];
+  let content = block.content;
+  if (queue.length > 0 && Array.isArray(content)) {
+    content = content.map((c: any) => {
+      if (c?.styles?.textColor !== "blue" || queue.length === 0 || c.text !== queue[0].after) return c;
+      return { ...c, text: queue.shift()!.before };
+    });
+  }
+  const children = block.children?.length ? block.children.map((c: any) => refRestoreRepaired(c, restore)) : block.children;
+  return { ...block, content, children };
+}
+function refBlockText(block: any): string {
+  let text = refInlineText(block.content);
+  if (text) return text;
+  if (block.props?.text) return block.props.text;
+  if (block.children?.length) {
+    text = block.children
+      .map((child: any) => refBlockText(child))
+      .filter(Boolean)
+      .join(", ");
+    if (text) return text;
+  }
+  return "";
+}
+function refInlineText(content: any): string {
+  if (!content) return "";
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((c: any) => c.text ?? c.content ?? "").join("");
+  }
+  if (content.type === "tableContent" && Array.isArray(content.rows)) {
+    return content.rows
+      .map((row: any) => (row.cells ?? []).map((cell: any) => refInlineText(cell)).join(" "))
+      .join(" ")
+      .trim();
+  }
+  return "";
+}
+
+const t = (text: unknown, styles: unknown = {}) => ({ type: "text", text, styles });
+
+/** いろいろなブロックを持つ文書（修復した引用つき） */
+function variedDoc(): any {
+  return {
+    version: 6,
+    title: "知見",
+    createdAt: "2026-01-01T00:00:00Z",
+    modifiedAt: "2026-01-01T00:00:00Z",
+    pages: [
+      {
+        id: "p1",
+        title: "Main",
+        blocks: [
+          {
+            id: "b1",
+            type: "paragraph",
+            props: {},
+            content: [
+              t("圧力 "),
+              t("直した後", { textColor: "blue" }),
+              { type: "link", href: "https://example.com", content: [t("出典")] },
+              { type: "inlineMath", props: { latex: "x" } },
+            ],
+            children: [],
+          },
+          { id: "b2", type: "legacy", props: { text: "props の文字" }, children: [] },
+          {
+            id: "b3",
+            type: "step",
+            props: {},
+            content: [],
+            children: [
+              { id: "c1", type: "paragraph", props: {}, content: [t("子 1")], children: [] },
+              { id: "c2", type: "paragraph", props: {}, content: "文字列の本文", children: [] },
+            ],
+          },
+          {
+            id: "tb1",
+            type: "table",
+            props: {},
+            content: {
+              type: "tableContent",
+              rows: [
+                { cells: [[t("名前")], [t("量")]] },
+                { cells: [{ type: "tableCell", content: [t("新しい形")] }, "文字のセル"] },
+              ],
+            },
+            children: [],
+          },
+        ],
+        labels: {},
+        provLinks: [],
+        knowledgeLinks: [
+          { id: "l1", sourceBlockId: "b1", targetBlockId: "x", type: "reference", repaired: { before: "直す前", after: "直した後" } },
+          { id: "l2", sourceBlockId: "b1", targetBlockId: "y", type: "reference" },
+        ],
+      },
+    ],
+  };
+}
+
+/** 置き換える値。文字にできないオブジェクト（toString が関数でない）を含む */
+const BAD: unknown[] = [
+  null, 5, 0, true, false, "", "x", [], ["a"], [null], [[null]], {}, { a: 1 },
+  { toString: 1 }, { toString: 1, valueOf: 1 }, [{ toString: 1 }], { text: { toString: 1 } }, { content: [{ toString: 1 }] },
+  { type: "tableContent", rows: [null, { cells: 5 }, { cells: "x" }, { cells: [null, [{ toString: 1 }]] }] },
+];
+
+type Path = (string | number)[];
+function pathsOf(value: unknown, prefix: Path = [], out: Path[] = []): Path[] {
+  if (value === null || typeof value !== "object") return out;
+  for (const key of Array.isArray(value) ? value.keys() : Object.keys(value)) {
+    const path = [...prefix, key];
+    out.push(path);
+    pathsOf((value as any)[key], path, out);
+  }
+  return out;
+}
+function withValue(doc: unknown, path: Path, value: unknown): any {
+  const copy = structuredClone(doc) as any;
+  let at = copy;
+  for (const key of path.slice(0, -1)) at = at[key];
+  at[path[path.length - 1]] = structuredClone(value);
+  return copy;
+}
+
+describe("claimHashBody - 壊れた本文（他人の JSON）でも落とさない", () => {
+  it("比較用の素朴な実装が投げる形を、空として読む", () => {
+    const body = (blocks: any[]) => claimHashBody(docWithBlocks(blocks));
+    // 本文の中の null
+    expect(body([{ id: "b", type: "paragraph", content: [t("a"), null, t("b")], children: [] }])).toBe("ab");
+    // 文字にできない値
+    expect(body([{ id: "b", type: "paragraph", content: [t("a"), t({ toString: 1 }), t("b")], children: [] }])).toBe("ab");
+    expect(body([{ id: "b", type: "legacy", props: { text: { toString: 1 } }, children: [] }, { id: "c", type: "paragraph", content: [t("c")] }])).toBe("\nc");
+    // 表の行が null・cells が配列でない
+    const table = (rows: unknown) => ({ id: "tb", type: "table", content: { type: "tableContent", rows }, children: [] });
+    expect(body([table([null, { cells: 5 }, { cells: "x" }, { cells: [[t("x")]] }])])).toBe("x");
+    // ブロック・子が null、children が配列でない
+    expect(body([null, { id: "b", type: "step", content: [], children: [null, { id: "c", content: [t("子")] }] }])).toBe("子");
+    expect(body([{ id: "b", type: "step", content: [], children: "abc" }])).toBe("");
+    // 骨組みの型違い
+    expect(claimHashBody(null as never)).toBe("");
+    expect(claimHashBody({} as never)).toBe("");
+    expect(claimHashBody({ pages: [{ blocks: 5, knowledgeLinks: 5 }] } as never)).toBe("");
+  });
+
+  it("比較用の素朴な実装が計算できる本文は 1 文字も変わらず、それが投げる本文でも投げない（総当たり）", () => {
+    const base = variedDoc();
+    // 元の文書は、修復した引用を直す前の文字に戻して読む
+    expect(claimHashBody(base)).toBe(referenceBody(base));
+    expect(claimHashBody(base)).toContain("直す前");
+
+    let same = 0;
+    let threw = 0;
+    const paths = pathsOf(base);
+    for (const path of paths) {
+      for (const bad of BAD) {
+        const doc = withValue(base, path, bad);
+        let expected: string | undefined;
+        try {
+          expected = referenceBody(doc);
+        } catch {
+          threw++;
+        }
+        const actual = claimHashBody(doc);
+        expect(typeof actual, `${path.join(".")} = ${JSON.stringify(bad)}`).toBe("string");
+        if (expected !== undefined) {
+          expect(actual, `${path.join(".")} = ${JSON.stringify(bad)}`).toBe(expected);
+          same++;
+        }
+      }
+    }
+    // 空振りでないこと（計算できる変異も、投げていた変異も通っている）
+    expect(same).toBeGreaterThan(1000);
+    expect(threw).toBeGreaterThan(100);
+  });
+});

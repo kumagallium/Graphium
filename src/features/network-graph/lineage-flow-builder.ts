@@ -25,6 +25,7 @@ import {
   type ProcessIndex,
   type ProcessIndexEntry,
 } from "./process-index";
+import { ownGet } from "../../lib/own-table";
 
 /** 計画の段の「手順を表示」オンの図（buildProcedureFlow）。layoutScope は procedure:<planId> */
 export type ProcedureFlow = { graph: FlowGraphData; layoutScope: string; operationIds: string[] };
@@ -87,7 +88,7 @@ type ActionContext = {
  * どれでもない葉は「ノートを開く」
  */
 function noteActionOf(ctx: ActionContext, noteId: string): "open" | "expand" {
-  const node = ctx.stack.nodes[noteId];
+  const node = ownGet(ctx.stack.nodes, noteId)!;
   if (!node) return "expand";
   if (node.groups.length > 0 || node.truncated) return "expand";
   const proc = ctx.processIndex?.processes.find((p) => p.noteId === noteId);
@@ -126,10 +127,10 @@ function collectBands(node: StackNode, titleOf: (id: string) => string, bandMore
 
 export function buildLevelFlow(input: BuildLevelFlowInput): LevelFlow {
   const { nodeId, stack, docs, index, processIndex, labels } = input;
-  const node = stack.nodes[nodeId];
+  const node = ownGet(stack.nodes, nodeId)!;
   if (!node) return { kind: "none" };
 
-  const titleOf = (id: string) => stack.nodes[id]?.title ?? docs.get(id)?.title ?? id;
+  const titleOf = (id: string) => ownGet(stack.nodes, id)?.title ?? docs.get(id)?.title ?? id;
   const bands = collectBands(node, titleOf, labels.bandMore);
   const actionCtx: ActionContext = { stack, index, processIndex };
   const derivedExtra = (id: string, via?: string) => ({ action: noteActionOf(actionCtx, id), ...(via ? { via } : {}) });
@@ -148,7 +149,7 @@ export function buildLevelFlow(input: BuildLevelFlowInput): LevelFlow {
         const r = s.noteRef;
         if (!r) return s;
         const unopenable =
-          !r.noteId || r.state === "trashed" || r.state === "archived" || (!stack.nodes[r.noteId] && !docs.has(r.noteId));
+          !r.noteId || r.state === "trashed" || r.state === "archived" || (!ownGet(stack.nodes, r.noteId) && !docs.has(r.noteId));
         return { ...s, noteRef: { ...r, action: "open" as const, ...(unopenable ? { readOnly: true } : {}) } };
       });
       const rowNoteIds = new Set(rows.map((r) => r.noteId).filter((id): id is string => !!id));
@@ -451,7 +452,7 @@ export function buildProcedureFlow(input: BuildProcedureFlowInput): ProcedureFlo
     entities.push(e);
   };
   const unopenable = (noteId: string | null, state: OperationRow["state"]) =>
-    !noteId || state === "trashed" || state === "archived" || (!stack.nodes[noteId] && !docs.has(noteId));
+    !noteId || state === "trashed" || state === "archived" || (!ownGet(stack.nodes, noteId) && !docs.has(noteId));
 
   // 帯と札のボタンの行番号。一番上の層は工程の並び順（今までどおり）、下の層は表の行
   const refRowIndex = (u: Unit) => (u.parent ? u.row.rowIndex : u.topIndex);
@@ -667,7 +668,7 @@ export function buildProcedureFlow(input: BuildProcedureFlowInput): ProcedureFlo
         if (!prodRow) continue;
         const producer = unitOfRow(ctx, prodRow);
         if (!producer || producer === consumer) continue;
-        const label = consumer.row.inputLabels?.[normalizeOperationName(prodRow.name)];
+        const label = ownGet(consumer.row.inputLabels, normalizeOperationName(prodRow.name));
         flowPairs.push({ ctx, producer, consumer, ...(label ? { label } : {}) });
       }
     }
@@ -724,13 +725,13 @@ export function buildProcedureFlow(input: BuildProcedureFlowInput): ProcedureFlo
   let left = LEVEL_FLOW_NODE_LIMIT;
   const known = new Set(steps.map((st) => st.id));
   for (const top of topUnits) {
-    const opNode = stack.nodes[top.noteId!];
+    const opNode = ownGet(stack.nodes, top.noteId!)!;
     if (!opNode || !top.group) continue;
     // 入れ子の工程として図にあるノートは、派生ノートとしては足さない（開いた帯と重ならないように）
     const inside = new Set(allUnits.filter((x) => x !== top && x.key.startsWith(`${top.key}${KEY_SEP}`)).map((x) => x.noteId));
     const childIds: Item[] = [];
     for (const g of opNode.groups) {
-      for (const id of g.children) childIds.push({ id, title: stack.nodes[id]?.title ?? docs.get(id)?.title ?? id });
+      for (const id of g.children) childIds.push({ id, title: ownGet(stack.nodes, id)?.title ?? docs.get(id)?.title ?? id });
       for (const h of g.hidden ?? []) childIds.push({ id: h.id, title: h.title });
     }
     const ownStepIds = new Set(top.ownSteps.map((st) => st.id));

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 設定「入れた画像を AI でも読む」: オンで AI がつながっているときだけ、端末が読み終えた画像を積む
+// 設定「入れた画像を AI でも文字にする」: オンで AI がつながっているときだけ、端末が読み終えた画像を積む
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, cleanup } from "@testing-library/react";
 

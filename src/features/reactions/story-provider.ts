@@ -3,6 +3,7 @@
 
 import { __setReactionProviderForTest, type ReactionProvider } from "./reaction-store";
 import type { ReactionValue } from "./ReactionButtons";
+import { ownSet } from "../../lib/own-table";
 
 const AT = "2026-01-01T00:00:00.000Z";
 
@@ -10,7 +11,7 @@ const AT = "2026-01-01T00:00:00.000Z";
 export function installMemoryReactionProvider(seed: Record<string, readonly ReactionValue[]> = {}): ReactionProvider {
   const reactions: Record<string, Record<string, { at: string }>> = {};
   for (const [target, kinds] of Object.entries(seed)) {
-    reactions[target] = Object.fromEntries(kinds.map((k) => [k, { at: AT }]));
+    ownSet(reactions, target, Object.fromEntries(kinds.map((k) => [k, { at: AT }])));
   }
   let data: unknown = { version: 1, updatedAt: AT, reactions, log: [] };
   const provider: ReactionProvider = {

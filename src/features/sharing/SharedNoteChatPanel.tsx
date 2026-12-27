@@ -36,7 +36,14 @@ import { getActiveProvider } from "../../lib/storage/registry";
 import { isAgentConfigured, getChatSynthesisModelName } from "../settings";
 import { graphiumDocToMarkdown } from "../markdown-export/doc-to-markdown";
 // barrel（../ai-assistant）は循環するので実ファイルを指す
-import { hasTrustedMarks } from "../source-trust/ai-gate";
+import {
+  ensureAiGate,
+  getAiExcluded,
+  hasTrustedMarks,
+  isAiGateReady,
+  isMediaExcludedFromAi,
+  isSharedEntryMarkedExcluded,
+} from "../source-trust/ai-gate";
 import { defuseTrustedMark } from "../source-trust/trusted-mark";
 import { AiAssistantPanel } from "../ai-assistant/panel";
 import { useAiAssistant, aiErrorInfoOf } from "../ai-assistant/store";
@@ -111,16 +118,43 @@ export function SharedNoteChatPanel({
   const resolveSubject = useCallback(async (): Promise<SharedChatSubject | null> => {
     const currentBody = bodyRef.current;
     if (currentBody === null) return null;
-    const cacheKey = `${entry.id}|${entry.hash}`;
+    // 主題には手元の素材の中身（自分が共有したノートのデータ表など）が入りうるので、
+    // 「参照しない」の素材が変わったときも作り直す
+    const cacheKey = [entry.id, entry.hash, ...getAiExcluded().mediaIds].join("|");
     const cached = subjectRef.current;
     if (cached && cached.key === cacheKey) return cached.subject;
     const subject = await buildSharedSubject(entry, currentBody, {
-      toMarkdown: deps?.toMarkdown ?? graphiumDocToMarkdown,
+      toMarkdown: deps?.toMarkdown ?? ((doc) => graphiumDocToMarkdown(doc, { hideMedia: isMediaExcludedFromAi })),
       uiT: t,
     });
     subjectRef.current = { key: cacheKey, subject };
     return subject;
   }, [entry, deps?.toMarkdown, t]);
+
+  // 印の確かめを待つあいだの二重送信を防ぐ
+  const gateWaitingRef = useRef(false);
+
+  // 元になった手元のノートが「参照しない」の写しは、中身を AI に渡さない（手元のノートの横のチャットと同じ扱い）。
+  // ゴミ箱の写しは、ここでは止めない（手元のゴミ箱のノートを開いて聞くのと同じ。AI が自分で探す経路からは外れている）。
+  // 印を読めないうちも渡さない。渡してよければ true
+  const ensureSendable = useCallback(async (): Promise<boolean> => {
+    if (!isAiGateReady()) {
+      if (gateWaitingRef.current) return false;
+      gateWaitingRef.current = true;
+      try {
+        await ensureAiGate();
+      } catch {
+        aiAssistant.setError(t("trust.loadFailed"));
+        return false;
+      } finally {
+        gateWaitingRef.current = false;
+      }
+    }
+    if (!isSharedEntryMarkedExcluded(entry.id)) return true;
+    // 素材の写し（reference）は、外すべきなのが素材の印
+    aiAssistant.setError(t(entry.type === "reference" ? "trust.materialBlocked" : "trust.chatBlocked"));
+    return false;
+  }, [aiAssistant, entry.id, entry.type, t]);
 
   const handleSubmit = useCallback(
     async (
@@ -138,6 +172,11 @@ export function SharedNoteChatPanel({
       if (bodyRef.current === null) {
         aiAssistant.setError(t("sharedNote.chat.bodyNotReady"));
         return;
+      }
+
+      // 印が読めていれば待たない（待つと、loading が立つ前に二重送信できる）
+      if (!isAiGateReady() || isSharedEntryMarkedExcluded(entry.id)) {
+        if (!(await ensureSendable())) return;
       }
 
       // 引用チャット（段落クリックで始めた会話）の主題。store が持っている
@@ -255,12 +294,9 @@ export function SharedNoteChatPanel({
             `${assistantMessage}\n\n---\n⚠️ ${t("settings.mcp.errorBanner")}` +
             (names ? `\n\n  - ${names}` : "");
         }
-        const { appendToolChanges } = await import("../ai-assistant/citation-normalize");
+        const { appendToolChanges, stripWikiWorthyMark } = await import("../ai-assistant/citation-normalize");
         assistantMessage = appendToolChanges(assistantMessage, response.tool_changes, t("toolApproval.changedBanner"));
-        const cleanMessage = assistantMessage.replace(
-          /\s*<!--\s*wiki_worthy:\s*(?:true|false)\s*-->\s*$/,
-          "",
-        );
+        const cleanMessage = stripWikiWorthyMark(assistantMessage);
 
         aiAssistant.addMessage(
           { role: "assistant", content: cleanMessage, timestamp: now().toISOString() },
@@ -275,7 +311,7 @@ export function SharedNoteChatPanel({
         aiAssistant.setLoading(false);
       }
     },
-    [aiAssistant, deps, entry.id, resolveSubject, t, verified],
+    [aiAssistant, deps, ensureSendable, entry.id, resolveSubject, t, verified],
   );
 
   const handleStop = useCallback(() => {
@@ -308,7 +344,16 @@ export function SharedNoteChatPanel({
           }}
           onStop={handleStop}
           onForkChat={handleFork}
-          onIngestChat={onIngestChat}
+          // 会話には写しの中身が入るので、ナレッジ化も同じ条件で止める
+          onIngestChat={
+            onIngestChat
+              ? (messages) => {
+                  void ensureSendable().then((ok) => {
+                    if (ok) onIngestChat(messages);
+                  });
+                }
+              : undefined
+          }
           noteIndex={null}
         />
       </div>

@@ -22,6 +22,7 @@
 // 「保存しない」「空から作り直す」に倒れる（検索結果を黙って壊さない）。
 
 import MiniSearch, { type Options } from "minisearch";
+import { ownGet } from "../../lib/own-table";
 
 /** radix tree の葉を表すキー（MiniSearch の SearchableMap と同じ） */
 const LEAF = "";
@@ -236,7 +237,7 @@ export async function fromCompact<T>(compact: unknown, options: Options<T>): Pro
   const expected = m._fieldIds;
   const fieldNames = Object.keys(expected);
   const fieldCount = fieldNames.length;
-  if (Object.keys(c.fieldIds).length !== fieldCount || fieldNames.some((f) => c.fieldIds[f] !== expected[f])) {
+  if (Object.keys(c.fieldIds).length !== fieldCount || fieldNames.some((f) => ownGet(c.fieldIds, f) !== ownGet(expected, f))) {
     throw new Error("lexical index: フィールドの構成が保存時と違う");
   }
 

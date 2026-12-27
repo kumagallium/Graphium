@@ -261,7 +261,7 @@ docker compose up -d
 |-----|------------|
 | http://localhost:5174/Graphium/ | Graphium editor (includes AI setup) |
 
-> **Advanced:** this compose file also bundles an optional [Crucible Registry](https://github.com/kumagallium/Crucible) ([UI](http://localhost:8081)) for managing many MCP servers in one place. It is not required — see *Add MCP tools* below.
+> **Advanced:** an optional [Crucible Registry](https://github.com/kumagallium/Crucible) — a dashboard that deploys MCP servers as containers — can be added with a second compose file: `docker compose -f docker-compose.yml -f docker-compose.registry.yml up -d` ([UI](http://localhost:8081)). It is not required — see *Add MCP tools* below — and it is no longer started by default. Read the notes at the top of `docker-compose.registry.yml` before you start it. If an earlier version of `docker-compose.yml` started it for you, run `docker compose up -d --remove-orphans` once to remove its containers (data volumes are kept).
 
 #### Set up your AI model
 
@@ -289,23 +289,27 @@ No `.env` editing required — everything is configured from the browser.
 > - **Not running as root**: the container drops to a non-root user before starting the server. A named volume written by earlier versions (which ran as root) gets its owner fixed to the `node` user once, on the first start after updating. A host folder bind-mounted onto `/app/data` keeps its owner on your computer: on Linux the server runs as the folder's owner — unless files inside were created by an earlier (root) version, in which case it keeps starting as root so your notes stay writable, and the log tells you to run `chown -R <uid>:<gid> <folder>` once to switch; on Docker Desktop (macOS / Windows) ownership inside the container is virtual, so the first start marks the folder for `node` without changing the owner on your computer. With rootless Docker / Podman the container's root is already an unprivileged user on the host, so nothing is changed. If the owner cannot be fixed (read-only mount, NFS `root_squash`, ...) the server starts as root with a warning, as before. A `user:` set in compose is respected as is, and `GRAPHIUM_RUN_AS_ROOT=1` keeps the old behaviour. If you drop capabilities (`cap_drop: [ALL]`), keep `SETUID` and `SETGID` so the container can switch user, or set `user:` yourself.
 > - **Remote VPS**: use [rclone](https://rclone.org/) or similar to back up `/app/data` to S3 / B2 / etc.
 > - **Authentication**: set `GRAPHIUM_AUTH_TOKEN=<your-secret>` (a long random value, e.g. `openssl rand -hex 32`) to require an `X-Graphium-Token` header on **every `/api` request** — storage, models, tools, MCP, AI — not only storage. Only the health check, the "does this server need a token" probe, and the Chrome extension's own endpoints (guarded by their own token) are open. The first time you open the UI it asks for the token; you can change it later in **⚙ Settings → Storage**. Without it, anyone who can reach the URL can read/write notes **and run commands inside the container** (the MCP connection test starts a local command) — fine on `localhost`, never on a LAN. The server prints a warning at start-up when it listens beyond loopback without a token.
-> - **Reaching it from another device**: the compose files publish on `127.0.0.1` only, so by default nothing outside the host machine can connect. To open it up, drop the `127.0.0.1:` prefix from the `ports` entry **and** set both `GRAPHIUM_AUTH_TOKEN` (every API route then requires the token, so nothing is anonymous) and `GRAPHIUM_ALLOWED_HOSTS=<host or host:port>` (the server rejects any `Host` it does not recognise). Both are required on purpose: widening the bind address alone is not enough to open the door.
+> - **Reaching it from another device**: the compose files publish on `127.0.0.1` only, so by default nothing outside the host machine can connect. To open it up, drop the `127.0.0.1:` prefix from the `ports` entry **and** set both `GRAPHIUM_AUTH_TOKEN` (every API route then requires the token, so nothing is anonymous) and `GRAPHIUM_ALLOWED_HOSTS=<host or host:port>` (the server rejects any `Host` it does not recognise). The token is what keeps other people out. The `Host` check only stops a web page in someone's browser from reaching the server under another name; a program on the network can send any `Host` it likes. Never widen the bind address without a token.
 
-> **Note:** In Docker mode, all services run without API key authentication and are only accessible from your local machine (`localhost`).
+> **Note:** By default the container has no token and publishes only on `127.0.0.1`. That is meant for a machine only you use. Set `GRAPHIUM_AUTH_TOKEN` whenever anything else — other users of the machine, other containers, a LAN — can reach the port.
 
 #### Updating to the latest version
 
 ```bash
-./update.sh
+git pull        # Get latest Graphium code
+./update.sh     # Rebuild Graphium and restart
 ```
 
 Or manually:
 
 ```bash
-git pull                      # Get latest Graphium code
-docker compose pull           # Pull latest backend images
-docker compose up -d --build  # Rebuild Graphium and restart all services
+git pull                                        # Get latest Graphium code
+docker compose up -d --build --remove-orphans   # Rebuild Graphium and restart
 ```
+
+If `git pull` stops because you have edited `docker-compose.yml`, copy your version somewhere, run `git checkout docker-compose.yml`, and pull again. Then put your own lines (such as `ports` and `volumes`) back before running `./update.sh`. If `volumes` is missing, Graphium opens with no notes; they are still in the original folder.
+
+If you run the optional Crucible Registry, update it with `GRAPHIUM_WITH_REGISTRY=1 ./update.sh`, or pass both compose files (`-f docker-compose.yml -f docker-compose.registry.yml`) to `pull` and `up`.
 
 ### Option 4: Run for development
 

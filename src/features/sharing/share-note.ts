@@ -12,21 +12,21 @@
 // - extra.blobs に BlobRef[] を載せる（後の resolver / GC が引ける）
 // - personal 側 doc は無変更
 //
-// 共有コピーの中身（§24）:
+// 共有コピーの中身（§24。何を落とすかは shared-scope.ts）:
 // - 既定では AI チャット（chats）と編集来歴（documentProvenance）を共有コピーに
 //   載せない。共有は本文を見せる操作であって、作業の過程を見せる操作ではない
 // - 含めたい人は options.includePrivateHistory（設定のスイッチ）で残せる
-// - 剥がすのはこの 2 つだけ。provLinks / labels / noteContexts / forkedFrom /
-//   templateFrom / sharedRef / wikiMeta は共有側の投影・逆引きが使うので残す
+// - provLinks / labels / noteContexts / forkedFrom / templateFrom / sharedRef / wikiMeta は、
+//   共有側の投影・逆引きが使うので、欄ごと落とさない
 // - 共有フォーマットの版は変えない（フィールドが無いだけ。読む側は optional）
-// - メモをたどれる値（メモの id・メモから写した抜粋）は、上のスイッチに関係なく常に載せない
-//   （strip-memo-traces.ts）。本文の引用ブロックはノートの本文なので、そのまま出る
+// - 画面に出ない手元の情報（メモの id・消したブロックの分など）は、上のスイッチに関係なく常に
+//   載せない。本文の引用ブロックはノートの本文なので、そのまま出る
 //
 // 設計: docs/internal/team-shared-storage-design.md §3 / §12 Phase 2c / §24
 
+import { repairDocumentShape } from "../../lib/document-shape";
 import { stampDocumentVersion } from "../../lib/document-version";
 import type { GraphiumDocument } from "../../lib/document-types";
-import { withoutUnknownFields } from "../../lib/document-unknown-fields";
 import type { AuthorIdentity } from "../document-provenance/types";
 import {
   LocalFolderSharedProvider,
@@ -45,7 +45,13 @@ import {
   type FetchMediaBytes,
 } from "./auto-blob";
 import { appendHistory } from "./share-history";
-import { stripMemoTraces, stripUnsharedSources } from "./strip-memo-traces";
+import type { HideSourcesChoice } from "./unshared-sources";
+import { droppedBlobHashes, releaseBlobs, withRetiredBlobs } from "./unshare-entry";
+import { getBlobRootForCleanup } from "../../lib/storage/shared/config";
+import { forgetOwnSharedBody, rememberOwnSharedBody } from "../../lib/storage/shared/own-body";
+import { updateOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
+import { sharedScopeOf } from "./shared-scope";
+import type { KnownTargets } from "./gone-links";
 import { collectAdoptedProposals } from "./proposal-apply";
 import { parsePlanRowRef, type PlanRowRef } from "./plan-row-ref";
 import { buildChecklistMirror } from "./checklist-count";
@@ -107,11 +113,16 @@ export type ShareNoteOptions = {
    */
   readable?: ReadableCopyContext;
   /**
-   * 共有コピーと読める写しから外す資料の id（共有先に無いノート・ナレッジ・素材）。
-   * 共有の前に利用者が「外して共有」を選んだときだけ渡す（unshared-sources.ts）。
-   * 手元に保存し直す doc は変えない
+   * 本文の `@…` がだれを指すかを引く材料。本文から消した相手の記録を、共有コピーに残さないために使う
+   * （gone-links.ts）。渡さなければ readable のものを使う。相手の名前が引けないものは残る
    */
-  hideSourceIds?: ReadonlySet<string>;
+  known?: KnownTargets;
+  /**
+   * 共有先に無い資料（ノート・ナレッジ・素材）の扱い。必ず渡す（無ければ共有しない）。
+   * 共有コピーと読める写しから外す id の集合か、確かめたうえでそのまま載せる "keep"
+   * （share-source-choice.ts）。手元に保存し直す doc の本文は変えない
+   */
+  hideSourceIds: HideSourcesChoice;
   /**
    * このノートが共有の計画のどの行の記録か（plan-row-ref.ts。ノートの共有だけが使う）。
    * 呼び出し側が手元の計画ノートの表から組んで渡す。組めなかったときは渡さない
@@ -137,32 +148,8 @@ const defaultFetchBytes: FetchMediaBytes = async (fileId: string) => {
   return out;
 };
 
-/**
- * 共有コピー用に、AI チャット（`chats`）と編集来歴（`documentProvenance`）を
- * 落とした浅いコピーを返す。元の doc は変更しない。
- *
- * 浅いコピーで足りるのは、剥がす 2 つがどちらもトップレベルの独立したフィールドで、
- * pages / labels などの他の枝から参照されていないため。
- */
-export function stripPrivateHistory(doc: GraphiumDocument): GraphiumDocument {
-  if (doc.chats === undefined && doc.documentProvenance === undefined) return doc;
-  const stripped = { ...doc };
-  delete stripped.chats;
-  delete stripped.documentProvenance;
-  return stripped;
-}
-
-/**
- * 共有コピーから「使ったスキルの題」（generatedBy.skills）を落とす。
- * スキルは手元だけの文書で共有されない。題には所属やプロジェクトの名前が入りうるので、
- * 共有先へは出さない（常に落とす。includePrivateHistory が真でも載せない）。
- * 無ければ同じ参照を返す。
- */
-export function stripAppliedSkillTitles(doc: GraphiumDocument): GraphiumDocument {
-  if (!doc.generatedBy || doc.generatedBy.skills === undefined) return doc;
-  const { skills: _skills, ...generatedBy } = doc.generatedBy;
-  return { ...doc, generatedBy };
-}
+/** 型を通らない呼び出しで扱いが決まっていないときは、共有しない */
+const NO_SOURCE_CHOICE_ERROR = "How to handle sources outside the shared folder was not decided.";
 
 /**
  * ノートを shared に書き出し、`sharedRef` 付きの新しい GraphiumDocument を返す。
@@ -201,8 +188,7 @@ export function canUpdateSharedNote(entry: SharedEntry): boolean {
 }
 
 /**
- * 共有コピーの本文を作る前処理（知らない欄を外す → blob 化 → チャットと編集来歴を落とす →
- * メモの痕跡を落とす）。
+ * 共有コピーの本文を作る前処理（共有してよい範囲だけにする → blob 化）。
  * 通常の共有（shareGraphiumDocument）と、受け付け中のノートへの更新
  * （update-shared-note.ts）の両方が通す。doc は変更しない。
  */
@@ -210,11 +196,17 @@ export async function prepareEntryDoc(
   rawDoc: GraphiumDocument,
   options: ShareNoteOptions,
 ): Promise<{ ok: true; entryDoc: GraphiumDocument; blobs: BlobRef[] } | { ok: false; error: string }> {
-  // ── この版のアプリが知らない欄と、エディタに出ない 2 ページ目以降は、共有コピーに載せない ──
-  // 手元のファイルには残す（保存で消さない — lib/document-unknown-fields）が、その中身を共有先へ
-  // 出してよいかを、この版は判断できない。blob 化より前に外す（見えないページの素材を共有先へ
-  // 上げない）。知らない欄の無い 1 ページのノート（いまのノートすべて）では、何も変わらない
-  const doc = withoutUnknownFields(rawDoc);
+  const hide = options.hideSourceIds;
+  if (hide !== "keep" && !(hide instanceof Set)) return { ok: false, error: NO_SOURCE_CHOICE_ERROR };
+
+  // ── 共有してよい範囲だけにする（shared-scope.ts） ──
+  // blob 化より前に外す（見えないページの素材を共有先へ上げない）。hash はこの写しから計算するので、
+  // 外した状態が正になる（受け手が読む JSON と一致する）。読める写しの Markdown もこの写しから組む
+  const doc = sharedScopeOf(rawDoc, {
+    hideSourceIds: hide,
+    includePrivateHistory: options.includePrivateHistory,
+    known: options.known ?? options.readable,
+  });
 
   // ── Phase 2c-1: 自動 blob 化 ──
   const extractFileId =
@@ -244,24 +236,6 @@ export async function prepareEntryDoc(
     });
     entryDoc = result.doc;
     blobs = result.blobs;
-  }
-
-  // ── §24: 共有コピーから AI チャットと編集来歴を落とす（既定） ──
-  // blob 置換の後・hash 計算の前に通す。hash は共有コピーの本文から計算するので、
-  // 剥がした状態が正になる（受け手が読む JSON と hash が一致する）
-  if (!options.includePrivateHistory) {
-    entryDoc = stripPrivateHistory(entryDoc);
-  }
-
-  // ── メモをたどれる値は常に落とす（includePrivateHistory が真でも載せない） ──
-  // これも hash 計算の前。読める写しの Markdown もこの entryDoc から組む
-  entryDoc = stripMemoTraces(entryDoc);
-  // 使ったスキルの題も常に落とす（スキルは共有されない手元の文書）
-  entryDoc = stripAppliedSkillTitles(entryDoc);
-
-  // ── 共有先に無い資料（利用者が外すと選んだときだけ）。これも hash 計算の前 ──
-  if (options.hideSourceIds?.size) {
-    entryDoc = stripUnsharedSources(entryDoc, options.hideSourceIds);
   }
 
   // 共有の写しにも、書く番号を本文から付ける（版 7 の形を含めば 7。受け取った古い版で読むだけになる）
@@ -335,7 +309,7 @@ export async function shareGraphiumDocument(
         const read = await provider.read(doc.sharedRef.id);
         existingEntry = read.entry;
         try {
-          existingDoc = JSON.parse(new TextDecoder().decode(read.body));
+          existingDoc = repairDocumentShape(JSON.parse(new TextDecoder().decode(read.body)));
         } catch {
           existingDoc = undefined; // 本文が読めなければ、無いものとして扱う
         }
@@ -365,7 +339,8 @@ export async function shareGraphiumDocument(
 
     // body は shared 側で完全復元できるよう、置換後 doc 全体を JSON 化
     const bodyJson = JSON.stringify(sharedDoc);
-    if (sharedDoc !== entryDoc) blobs = mergeCarriedBlobs(blobs, existingEntry, bodyJson);
+    // 写した分に加えて、本文がまだ shared-blob: で指している前の実体も封筒に残す（片付けに消させない）
+    if (existingEntry) blobs = mergeCarriedBlobs(blobs, existingEntry, bodyJson);
     const body = new TextEncoder().encode(bodyJson);
     const history = isUpdate ? appendHistory(existingEntry) : undefined;
     // 他の人の更新を受け付けている間は、作者の再共有も「読んだ版」を確かめて書く
@@ -419,7 +394,19 @@ export async function shareGraphiumDocument(
     };
 
     // 共有側の封筒に既にあった知らない欄（封筒の直下・prov・extra）を保つ
-    const baseEntry = carryUnknownEntryFields(builtEntry, existingEntry);
+    let baseEntry = carryUnknownEntryFields(builtEntry, existingEntry);
+    // 前の版の封筒が指していて今回指さない blob は、書いたあとに片付ける。片付けきれなかった分を
+    // 次の機会に試せるよう、封筒にも残す（置き場にもう無いものは落とす）
+    let dropped: string[] = [];
+    if (existingEntry) {
+      dropped = droppedBlobHashes(existingEntry, baseEntry).filter((h) => !bodyJson.includes(h));
+      if (dropped.length > 0 && options.blobRoot) {
+        const blobProvider = new LocalFolderBlobProvider(options.blobRoot);
+        const present = await Promise.all(dropped.map((h) => blobProvider.exists(h).catch(() => true)));
+        dropped = dropped.filter((_, i) => present[i] !== false);
+      }
+      baseEntry = withRetiredBlobs(baseEntry, dropped);
+    }
 
     // hash 値を sharedRef に持たせるためにここで先に計算する
     const hash = await computeSharedEntryHash(baseEntry, body);
@@ -435,6 +422,17 @@ export async function shareGraphiumDocument(
       }
       throw e;
     }
+    // 出し先を選び直して書いたときは、控えもそこに合わせる
+    if (isUpdate) updateOwnCopyRoot(id, options.root);
+    // 手元の文書だけで作った本文なら控える。共有側にしか無かった欄やページを写した本文は、自分のものとは言えない
+    if (sharedDoc === entryDoc) rememberOwnSharedBody(id, bodyHash);
+    else forgetOwnSharedBody(id);
+
+    // ── 外れた blob の片付け（失敗しても共有は成功のまま）──
+    // 置き場をほかの共有フォルダと分け合っているときは、数えきれないので消さない
+    if (dropped.length > 0 && options.blobRoot && getBlobRootForCleanup(options.root) === options.blobRoot) {
+      await releaseBlobs(provider, options.blobRoot, dropped).catch(() => {});
+    }
 
     // ── 読める写し（ノートだけ）──
     // 来歴は素材の名前を索引から引くので、URL を shared-blob: に置き換える前の doc を使う。
@@ -443,10 +441,7 @@ export async function shareGraphiumDocument(
     // 写しの失敗で共有は失敗にしない（結果として返す）
     let readableCopy: ReadableCopyStatus | undefined;
     if (entryType === "note") {
-      // 来歴の書き出しも共有先に置くので、共有コピーと同じく、知らない欄と 2 ページ目以降は外す
-      const memoFree = stripMemoTraces(stripPrivateHistory(withoutUnknownFields(doc)));
-      // 来歴はつながりの相手の題を索引から引くので、外すと選んだ相手は noteLinks ごと落とす
-      const provDoc = options.hideSourceIds?.size ? stripUnsharedSources(memoFree, options.hideSourceIds) : memoFree;
+      const provDoc = sharedScopeOf(doc, { hideSourceIds: options.hideSourceIds, known: options.known ?? options.readable });
       readableCopy = (
         await syncReadableCopy({
           root: options.root,

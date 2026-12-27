@@ -49,6 +49,7 @@ import type { GraphiumIndex } from "../navigation/index-file";
 import { useEdgeMemos } from "./use-edge-memos";
 import { usePlanStepMemos } from "./use-plan-step-memos";
 import type { CaptureIndex, MemoSourceEdge } from "../mobile-capture";
+import { ownGet } from "../../lib/own-table";
 
 /** 工程パネルに描くセクション。計画ノート自身のインデックステーブルだけを出す */
 const PLAN_PANEL_SECTIONS: SectionKind[] = ["attribute"];
@@ -284,7 +285,7 @@ export function PlanFlowEditor({
       // タグの無い表では、同名のヘッダが既にあればその列にタグを付けるだけにし、
       // 2 本目の「入力元」を足さない（同名ヘッダが並ぶと列の解決が先勝ちでズレる）
       let columnName =
-        findColumnNameByType(store.getSnapshot()[consumer.tableBlockId], "planned-input") ??
+        findColumnNameByType(ownGet(store.getSnapshot(), consumer.tableBlockId)!, "planned-input") ??
         t("planFlow.inputSourceColumn");
       if (!store.hasColumnType(consumer.tableBlockId, "planned-input")) {
         const existing = readTable(editor, consumer.tableBlockId)?.headers ?? [];
@@ -319,7 +320,7 @@ export function PlanFlowEditor({
       const nextNames = consumer.plannedFrom.filter((n) => normalizePlanName(n) !== producerKey);
       if (nextNames.length === consumer.plannedFrom.length) return; // 元々無かった
 
-      const columnName = findColumnNameByType(store.getSnapshot()[consumer.tableBlockId], "planned-input");
+      const columnName = findColumnNameByType(ownGet(store.getSnapshot(), consumer.tableBlockId)!, "planned-input");
       if (!columnName) return;
       const colIndex = findPlannedInputColIndex(editor, consumer.tableBlockId, columnName);
       if (colIndex < 0) return;
@@ -408,7 +409,7 @@ export function PlanFlowEditor({
       const table = readTable(editor, row.tableBlockId);
       if (!table) return null;
       const noteLinkName = findColumnNameByType(
-        store.getSnapshot()[row.tableBlockId],
+        ownGet(store.getSnapshot(), row.tableBlockId)!,
         "note-link",
       );
       const noteLinkCol = noteLinkName ? table.headers.indexOf(noteLinkName) : -1;

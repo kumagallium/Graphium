@@ -32,13 +32,15 @@ import { AiReadExcludedError } from "../media-ocr/ai-read-errors";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { MEMO_QUOTE_COLOR } from "../memo-quote/memo-quote";
 import { LinkedOriginSection, shouldShowLinkedOrigin } from "../linked-files/LinkedOriginSection";
+import { BookletReading } from "../booklet/BookletReading";
+import { ownTable } from "../../lib/own-table";
 
 /** AI が読んだ素材なら、そのモデルの表示名（索引から来る値なので長さを切る）。違えば null */
 function aiReaderOf(entry: MediaIndexEntry): string | null {
   return hasAiReading(entry) ? (entry.ocrTextBy as string).trim().slice(0, 200) : null;
 }
 
-const TYPE_HEX: Record<MediaType, string> = {
+const TYPE_HEX: Record<MediaType, string> = ownTable({
   image: "#5b8fb9",
   video: "#5b8fb9",
   audio: "#c08b3e",
@@ -50,7 +52,7 @@ const TYPE_HEX: Record<MediaType, string> = {
   // AI との会話。色は取り込みの画面を作るときに決める（それまでは other と同じ）
   conversation: "#7a7a7a",
   other: "#7a7a7a",
-};
+});
 
 function MetaRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -566,6 +568,11 @@ export function MaterialMetadataSection({
                 </button>
               )}
               {aiError && <span data-testid="ocr-ai-error" className="mt-1 block text-[11px] text-destructive">{aiError}</span>}
+            </MetaRow>
+          )}
+          {entry.booklet && (
+            <MetaRow label={t("booklet.pageText")}>
+              <BookletReading entry={{ ...entry, booklet: entry.booklet }} />
             </MetaRow>
           )}
           {derivedCount > 0 && (

@@ -240,6 +240,21 @@ describe("materializeSharedBlobs（mcpApp）", () => {
     expect(d.pages[0].blocks[0].props.htmlFileId).toBe("shared-blob:sha256:h1");
   });
 
+  it("申告された種類が文書・スクリプトなら、動かない種類にして登録する", async () => {
+    const d = doc([{ id: "f", type: "file", props: { url: "shared-blob:sha256:w" } }]);
+    let type = "";
+    await materializeSharedBlobs(d, {
+      blobs: [{ ...ref("sha256:w", "a.bin"), mime: "text/html" } as BlobRef],
+      fetchBytes: async () => HTML_BYTES,
+      uploadMedia: async (file) => {
+        type = file.type;
+        return { url: "file-media://x" };
+      },
+      extractFileId,
+    });
+    expect(type).toBe("text/plain");
+  });
+
   it("静止画は画像として保存し、snapshotFileId を手元の fileId にする", async () => {
     const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const d = doc([block({ server: "viz", snapshotFileId: "shared-blob:sha256:s1" })]);

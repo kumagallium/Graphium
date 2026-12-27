@@ -77,7 +77,7 @@ While you record, lines appear in the block with a delay of about **20 seconds**
 
 ![The Write out menu open on a voice note block: the first level lists Transcript (original), Clean copy and Summary with Clean copy highlighted, and the second level lists To this note, To a new note, Markdown (.md) and Text (.txt).](/screenshots/voice-note-write-out.png)
 
-The words themselves live with the recording in your materials, not inside the note file, so a long meeting does not make the note heavy. If you share the note, the recording has to be shared too.
+The words themselves live with the recording in your materials, not inside the note file, so a long meeting does not make the note heavy. Sharing the note does not send the recording or its transcript. To pass on what was said, use **Write out** to put the transcript or the clean copy into the note before you share it.
 
 ## Summary and provenance {#summary}
 
@@ -88,7 +88,7 @@ In the **Summary** tab, **Summarize** asks your AI model for what mattered. It w
 - **Decisions**, **To-dos** (with **Owner** and **Due** when the conversation named them), and **Open questions**, each as a short bullet.
 - **Every point and item shows the times it came from.** Click a time to play the recording from that line and check the AI against what was said.
 
-Press **Summarize again** to redo it. To put it in your note, choose **Write out** → **Summary**: it arrives under a **Summary** heading with the line **Summarized by AI. The time at the end of each item marks where it was said in the recording**, and each item ends with its source times, after the owner and due date of a to-do. Adding it again replaces the summary you added before; if you edited that one by hand, Graphium asks first (**You've edited the previous summary. Replace it?**). A long meeting (more than about 1,200 utterances or 50,000 characters) is summarized in parts, then the overlapping items are combined into one list and the overview is rewritten for the whole meeting; the topics of each part are kept as they are, in order. While it runs you see **Summarizing… 1 / 3**. Each item still keeps the times it was said.
+Press **Summarize again** to redo it. To put it in your note, choose **Write out** → **Summary**: it arrives under a **Summary** heading with the line **Summarized by AI. The time at the end of each item marks where it was said in the recording**, and each item ends with its source times, after the owner and due date of a to-do. Adding it again replaces the summary you added before; if you edited that one by hand, Graphium asks first (**You've edited the previous summary. Replace it?**). A long meeting (more than about 1,200 utterances or 50,000 characters) is summarized in parts, then the overlapping items are combined into one list and the overview is rewritten for the whole meeting; the topics of each part are kept as they are, in order. The AI is asked to replace a decision or owner that changed in a later part, but the earlier one sometimes stays ([what I measured](/evaluations/summary-and-merge-prompts)). While it runs you see **Summarizing… 1 / 3**. Each item still keeps the times it was said.
 
 A summary made before this layout has only the three lists. Press **Summarize again** to get the overview and the topics. How long the summary is depends on what the model is asked for much more than on the model: asked only for decisions, to-dos and open questions, a stronger model returned no more than a smaller one for the same 56-minute recording. A stronger model does cover the later parts of a long recording more evenly and puts more of the reasons into each point. The measurement is in [Is a short voice-note summary the model's fault, or the request's?](/evaluations/voice-note-summary-shape).
 
@@ -114,7 +114,7 @@ Tick **Hide names and contact details** above the tabs of a voice note block whe
 
 - **Clean up** and **Summarize** ask the model to replace these details, and Graphium then replaces your **Always hide these words**, email addresses and phone numbers itself, in case the model missed one. The Japanese interface uses ［人名］, ［組織名］, ［連絡先］, ［番号］ and ［伏せ字］.
 - **Write out** then offers only a clean copy and a summary made with hiding on. The **Transcript** is not offered, and a clean copy or summary made before you ticked the box shows **Made before hiding** until you run it again.
-- Features that read the note — **Add to Knowledge**, AI chat, titling with AI — see only what you added to the note. AI chat no longer receives the block's utterances either.
+- Features that read the note — **Add to Knowledge**, AI chat, titling with AI — see only what you added to the note. AI chat no longer receives the block's utterances either. An assistant connected over MCP also gets the summary made with hiding on, even before you write it out ([details](/mcp-server#voice-note-summaries)).
 - The full transcript stays with the recording on this computer, so the **Transcript** tab still shows what was heard.
 
 ![The Clean copy tab of a voice note block with Hide names and contact details ticked, showing name, contact and organization placeholders in the text, and a Possibly unmasked names: Baker line with an Add to always-hide words button.](/screenshots/voice-note-hide-names.png)
@@ -247,13 +247,13 @@ With an AI model connected, a question or request to the AI is not written into 
 When your hands are busy, you can record by voice instead of writing. Afterwards, an AI decides which step each utterance belongs to. Once you have checked the result, the records go in as paragraphs at the end of each step's body.
 
 ::: info Desktop app only
-This needs the [desktop app](/desktop-app) and a connected AI model. You open it from the **Add from a recording…** button, to the left of the "…" at the top right of the note. The button appears only when an AI model is connected. It also works in a note with no steps (a step block); see [Notes without steps](#route-no-steps). It does not appear for knowledge pages, skills, or notes you have moved to the archive or Trash. It is not available in the browser or on a phone alone.
+This needs the [desktop app](/desktop-app) and a connected AI model. Open the circle at the bottom right of the note and press **Add from a recording…**, next to the microphone (**Write by voice**). The button appears only when an AI model is connected. It also works in a note with no steps (a step block); see [Notes without steps](#route-no-steps). It does not appear for knowledge pages, skills, or notes you have moved to the archive or Trash. It is not available in the browser or on a phone alone.
 :::
 
 ### How it goes
 
 1. While you work, record by voice. Audio imported from your phone and a voice-note recording both work. The recording has to be a **transcribed audio material**
-2. Press the **Add from a recording…** button at the top right of the note. A screen titled **Sort a voice recording** opens
+2. Open the circle at the bottom right of the note and press **Add from a recording…**. A screen titled **Sort a voice recording** opens
 3. Choose the recording
 4. The AI decides the step for each utterance
 5. Check the result in the list

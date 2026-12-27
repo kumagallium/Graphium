@@ -12,20 +12,22 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { GraphiumDocument } from "../lib/document-types";
-import { isBlankText } from "../lib/blank-text";
+import { isBlankText, visibleTextLength } from "../lib/blank-text";
+import { sanitizeOcrText } from "../lib/ocr-text";
 import { extractDocxText } from "../lib/docx-text";
 import { syncLocale, t } from "../i18n";
 import { parseExternalSource } from "../features/network-graph/external-source";
 import { buildMemoNoteDoc } from "../features/wiki/memo-note-doc";
-import { buildConversationIngestInput, buildDocxIngestInput, buildPdfIngestInput, buildUrlIngestInput, capForSingleCall, outputLanguageHint } from "../features/wiki/source-ingest-input";
+import { buildConversationIngestInput, buildDocxIngestInput, buildPdfIngestInput, buildUrlIngestInput, capForSingleCall, MIN_VISIBLE_SOURCE_CHARS, outputLanguageHint } from "../features/wiki/source-ingest-input";
 import { extractPlainTextFromDoc, urlReferenceTitle } from "../features/wiki/wiki-service";
 import { readCaptureIndex } from "./captures";
 import { extractPdfTextNode } from "./pdf-text-node";
 import { conversationTextFile, findMediaFile } from "./source-text";
 import { describeLinkedFile, readMediaIndex } from "./sources";
+import { withoutHiddenRefs } from "./trashed-links";
 import { isDocExcluded, isNoteExcluded } from "./trust";
 import { getFlags } from "./upkeep/index-store";
-import { notesDir, wikiDir } from "./vault";
+import { notesDir, parseNoteJson, wikiDir } from "./vault";
 import type { GenerationLanguage } from "../lib/language";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -62,7 +64,8 @@ export const claimSourceDeps: {
   fetchUrl: async (url) => {
     const { fetchPublicUrlHtml } = await import("./public-url-fetch");
     const { extractFromHtml } = await import("../server/services/url-fetcher");
-    const { html } = await fetchPublicUrlHtml(url);
+    // 読むのは先頭の 2 MiB まで（url-fetcher.ts の MAX_HTML_BYTES と同じ値）。残りは読まずに捨てる
+    const { html } = await fetchPublicUrlHtml(url, { headBytes: 2 * 1024 * 1024 });
     return extractFromHtml(html);
   },
 };
@@ -109,7 +112,7 @@ function loadNote(root: string, noteId: string): LoadedClaimSource {
   }
   let doc: GraphiumDocument;
   try {
-    doc = JSON.parse(readFileSync(path, "utf8")) as GraphiumDocument;
+    doc = parseNoteJson(readFileSync(path, "utf8"));
   } catch {
     return { ok: false, message: `NOT_FOUND: ノートを読めません: ${noteId}` };
   }
@@ -121,6 +124,8 @@ function loadNote(root: string, noteId: string): LoadedClaimSource {
   if (getFlags(root, noteId)?.deletedAt) {
     return { ok: false, message: `NOT_FOUND: ノートはゴミ箱にあります: ${noteId}` };
   }
+  // 課題の文に載せる本文は、知らせない相手（素材の名前・URL など）を外した写しから組む
+  doc = withoutHiddenRefs(doc, root);
   const noteContent = extractPlainTextFromDoc(doc);
   if (isBlankText(noteContent)) return { ok: false, message: `EMPTY_NOTE: ノートの本文が空です: ${noteId}` };
   return {
@@ -235,7 +240,10 @@ async function loadFileSource(
   const bytes = new Uint8Array(readFileSync(path));
   try {
     if (kind === "pdf") {
-      const input = buildPdfIngestInput(await extractPdfTextNode(bytes), entry.name || "document.pdf", language);
+      const extracted = await extractPdfTextNode(bytes);
+      // 文字の層が無い PDF は、アプリで読んで素材に残した文字を使う（get_source_text と同じ）
+      const read = visibleTextLength(extracted.text) < MIN_VISIBLE_SOURCE_CHARS ? sanitizeOcrText(entry.ocrText) : undefined;
+      const input = buildPdfIngestInput(read ? { ...extracted, text: read } : extracted, entry.name || "document.pdf", language);
       if (!input.ok) return { ok: false, message: `EMPTY_NOTE: PDF から本文を取り出せませんでした（画像だけの PDF など）: ${noteId}` };
       return {
         ok: true,

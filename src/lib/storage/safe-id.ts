@@ -19,3 +19,13 @@ export function isSafeStorageId(id: string): boolean {
   if (/[\u0000-\u001f\u007f-\u009f]/.test(id)) return false;
   return true;
 }
+
+/**
+ * 2 つの id が、保存先で同じものを指しうるかを比べるための鍵。
+ * 保存先は `<id>.<拡張子>` という名前で置き、macOS と Windows は大文字と小文字を区別しない。
+ * そこで、最初の「.」より前を小文字にして比べる。画面が作る id に無い字を含むものは比べられないので null
+ */
+export function storageIdKey(id: string): string | null {
+  const head = id.split(".", 1)[0];
+  return /^[A-Za-z0-9_-]+$/.test(head) ? head.toLowerCase() : null;
+}

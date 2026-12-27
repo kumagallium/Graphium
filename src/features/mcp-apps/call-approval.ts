@@ -11,6 +11,7 @@
 // 画面だけが使う道具が同じ URL を繰り返し渡すときは、同じ枠の中では 1 回の確認で済ませる（sessionKey）。
 
 import { findUrlsInValue, type ApprovalReason } from "../../lib/mcp-tool-guard";
+import { ownGet } from "../../lib/own-table";
 
 /** 設定に登録された MCP サーバーのうち、承認の判定に使う部分 */
 export type ApprovalServerSetting = { name: string; skipApproval?: boolean; approvalFreeTools?: readonly string[] };
@@ -237,7 +238,7 @@ export function callWithinApproved(approvedArgs: unknown, args: unknown): boolea
   if (!isObj(approvedArgs) || !isObj(args)) return deepEqual(approvedArgs, args);
   const ka = Object.keys(approvedArgs);
   if (ka.length !== Object.keys(args).length) return false;
-  return ka.every((k) => Object.prototype.hasOwnProperty.call(args, k) && topValueWithin(k, approvedArgs[k], args[k]));
+  return ka.every((k) => Object.prototype.hasOwnProperty.call(args, k) && topValueWithin(k, ownGet(approvedArgs, k), args[k]));
 }
 
 /**

@@ -6,6 +6,7 @@ import { formulaLines, type FormulaMath } from "./formula-tex";
 import { COPY_MATH_MAX, COPY_MATH_TEX_MAX, mathBlocksOf, mathHtml, mathLatexOf, mathPlainText, writeMathClipboard } from "./copy-as-math";
 import { renderMath } from "../../features/math/render-katex";
 import { latexToOmml } from "../../features/docx-export/latex-to-omml";
+import { CLIP_MARK_MIME, readTrustedClip } from "../../lib/clipboard-trust";
 
 const math = create(all) as unknown as FormulaMath;
 const linesOf = (source: string) => formulaLines(math, source);
@@ -103,12 +104,28 @@ describe("writeMathClipboard", () => {
     });
     expect(await writeMathClipboard(data)).toBe(true);
     document.removeEventListener("copy", later);
-    expect(set.mock.calls).toEqual([
-      ["blocknote/html", data.internal],
-      ["text/html", data.html],
-      ["text/plain", data.plain],
-    ]);
+    expect(set.mock.calls.map(([type]) => type)).toEqual(["blocknote/html", CLIP_MARK_MIME, "text/html", "text/plain"]);
+    const written: Record<string, string> = Object.fromEntries(set.mock.calls);
+    expect(written["text/html"]).toBe(data.html);
+    expect(written["text/plain"]).toBe(data.plain);
+    // このアプリで作った中身の印（無いと、貼る側で外から来たものになる）。置いたブロックの形に結びつく
+    expect(readTrustedClip({ getData: (type: string) => written[type] ?? "" } as any)).toEqual({
+      origin: "own",
+      html: data.internal,
+    });
     expect(later).not.toHaveBeenCalled();
+  });
+
+  it("ブロックの形を作れなかったときは、印も付けない", async () => {
+    const set = vi.fn();
+    (document as any).execCommand = vi.fn(() => {
+      const e = new Event("copy", { bubbles: true, cancelable: true }) as any;
+      e.clipboardData = { setData: set };
+      document.body.dispatchEvent(e);
+      return true;
+    });
+    expect(await writeMathClipboard({ ...data, internal: null })).toBe(true);
+    expect(set.mock.calls.map(([type]) => type)).toEqual(["text/html", "text/plain"]);
   });
 
   it("コピーを起こせない環境では、文字だけを置く。書けなければ false", async () => {

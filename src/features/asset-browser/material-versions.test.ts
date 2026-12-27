@@ -1,7 +1,7 @@
 // material-versions.ts（版のまとまり）のテスト
 
 import { describe, expect, it } from "vitest";
-import { acceptRevisionOf, buildVersionGroups, newerVersionOf, type VersionLike } from "./material-versions";
+import { acceptRevisionOf, buildVersionGroups, linkedVersionsOf, newerVersionOf, type VersionLike } from "./material-versions";
 
 const v = (fileId: string, uploadedAt: string, over: Partial<VersionLike> = {}): VersionLike => ({
   fileId,
@@ -142,6 +142,34 @@ describe("buildVersionGroups（種類・規模・キャッシュ）", () => {
     const a = make();
     expect(buildVersionGroups(a)).toBe(buildVersionGroups(a));
     expect(buildVersionGroups(make())).not.toBe(buildVersionGroups(a));
+  });
+});
+
+describe("linkedVersionsOf", () => {
+  const T = "2026-01-01T00:00:00Z";
+  const linkedIds = (list: VersionLike[], id: string) => linkedVersionsOf(list).get(id)?.map((m) => m.fileId).sort();
+
+  it("つながりが無ければ空", () => {
+    expect(linkedVersionsOf([v("a", T), v("b", T)]).size).toBe(0);
+  });
+
+  it("一覧と違い、アーカイブした版も入る（一覧に見せる版は 1 つのまま）", () => {
+    const list = [v("v1", T, { archivedAt: T }), v("v2", T, { revisionOf: "v1" }), v("other", T)];
+    expect(linkedIds(list, "v1")).toEqual(["v1", "v2"]);
+    expect(linkedIds(list, "v2")).toEqual(["v1", "v2"]);
+    expect(linkedIds(list, "other")).toBeUndefined();
+    expect(buildVersionGroups(list).versionsOf.size).toBe(0);
+  });
+
+  it("自分自身・無い素材を指すつながりは数えず、輪になっていても止まる", () => {
+    expect(linkedVersionsOf([v("self", T, { revisionOf: "self" }), v("lost", T, { revisionOf: "gone" })]).size).toBe(0);
+    const ring = [v("r1", T, { revisionOf: "r2" }), v("r2", T, { revisionOf: "r1" })];
+    expect(linkedIds(ring, "r1")).toEqual(["r1", "r2"]);
+  });
+
+  it("同じ配列なら同じ結果を返す", () => {
+    const list = [v("v1", T), v("v2", T, { revisionOf: "v1" })];
+    expect(linkedVersionsOf(list)).toBe(linkedVersionsOf(list));
   });
 });
 

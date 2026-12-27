@@ -18,6 +18,7 @@ import { createExtension } from "@blocknote/core";
 import { SuggestionMenu, TableHandlesExtension } from "@blocknote/core/extensions";
 import { calcWrittenCells } from "../features/table-meta/calc-cells";
 import { getTableProtection, type TableProtection } from "../features/table-meta/column-protection";
+import { ownGet } from "../lib/own-table";
 
 const pluginKey = new PluginKey("tableEndKeys");
 
@@ -199,7 +200,7 @@ function addRowAndMove(editor: any, blockId: string, column: number): boolean {
 function leaveTable(editor: any, blockId: string): boolean {
   editor.setTextCursorPosition(blockId, "end");
   const following = editor.getTextCursorPosition().nextBlock;
-  const content = following && editor.schema.blockSchema[following.type]?.content;
+  const content = following && ownGet<any>(editor.schema.blockSchema, following.type)?.content;
   const target =
     content === "inline"
       ? following

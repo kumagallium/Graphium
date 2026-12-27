@@ -15,6 +15,8 @@ import { capInputBudget } from "./model-capacity.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { generationLanguageName } from "../../lib/language.js";
 import { groupSameTitleTopics } from "../../lib/topic-title-key.js";
+import { matchCodeFence } from "../../lib/llm-fence.js";
+import { describeErrorForLog } from "./log-redact.js";
 
 export type LintIssueType = "contradiction" | "orphan" | "gap" | "stale" | "redundant" | "missing-source";
 export type LintSeverity = "info" | "warning" | "error";
@@ -580,7 +582,7 @@ export function parseLinterOutput(
 ): { issues: LintIssue[]; questions: LintQuestion[] } {
   try {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) {
       jsonText = jsonMatch[1].trim();
     }
@@ -665,7 +667,7 @@ export function parseLinterOutput(
 
     return { issues, questions };
   } catch (err) {
-    console.error("Linter 出力のパース失敗:", err);
+    console.error("Linter 出力のパース失敗:", describeErrorForLog(err));
     return { issues: [], questions: [] };
   }
 }
@@ -684,6 +686,11 @@ function validateSeverity(severity: string): LintSeverity {
   return "info";
 }
 
+/** 配列の欄を読む。配列でなければ空、要素は文字列だけ */
+function strings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+}
+
 /**
  * ローカルで検出可能な Orphan/Redundant 問題をチェックする（LLM 不要）。
  * Stale（後から来た知見に追い越されたか）は日数で機械判定できないため、LLM lint 側でのみ扱う。
@@ -694,16 +701,22 @@ export function detectLocalIssues(wikis: WikiSnapshot[]): LintIssue[] {
   // Wiki ID → Wiki のマップ
   const wikiById = new Map(wikis.map((w) => [w.id, w]));
 
+  // 題 → 最初にその題を持つ Wiki（参照のたびに総当たりしない）
+  const wikiByTitle = new Map<unknown, WikiSnapshot>();
+  for (const w of wikis) {
+    if (!wikiByTitle.has(w.title)) wikiByTitle.set(w.title, w);
+  }
+
   // 全 Wiki の relatedClaims に含まれている ID セット
   const referenced = new Set<string>();
   for (const w of wikis) {
-    for (const rc of w.relatedClaims) {
+    for (const rc of strings(w.relatedClaims)) {
       // relatedClaims はタイトルなので、ID に変換
-      const target = wikis.find((t) => t.title === rc);
+      const target = wikiByTitle.get(rc);
       if (target) referenced.add(target.id);
     }
     // derivedFromNotes で参照している Wiki も含む
-    for (const noteId of w.derivedFromNotes) {
+    for (const noteId of strings(w.derivedFromNotes)) {
       if (wikiById.has(noteId)) referenced.add(noteId);
     }
   }
@@ -713,8 +726,8 @@ export function detectLocalIssues(wikis: WikiSnapshot[]): LintIssue[] {
   // ここは判定済みの事実を表示するだけなので LLM 不要）。id ペアの重複列挙を避けるため
   // id が小さい方を先に処理した時だけ issue を作る。
   for (const w of wikis) {
-    if (w.kind !== "atom" || !w.conflictsWith || w.conflictsWith.length === 0) continue;
-    for (const otherId of w.conflictsWith) {
+    if (w.kind !== "atom") continue;
+    for (const otherId of strings(w.conflictsWith)) {
       if (w.id >= otherId) continue; // 逆向きの重複を弾く（片方だけ処理）
       const other = wikiById.get(otherId);
       if (!other) continue;
@@ -733,8 +746,8 @@ export function detectLocalIssues(wikis: WikiSnapshot[]): LintIssue[] {
     // Orphan チェック: Claim で他から参照されておらず、自身も他を参照していない
     if (w.kind === "claim") {
       const isReferenced = referenced.has(w.id);
-      const hasOutgoing = w.relatedClaims.length > 0;
-      const hasSources = w.derivedFromNotes.length > 0;
+      const hasOutgoing = strings(w.relatedClaims).length > 0;
+      const hasSources = strings(w.derivedFromNotes).length > 0;
       if (!isReferenced && !hasOutgoing && !hasSources) {
         issues.push({
           type: "orphan",
@@ -753,7 +766,7 @@ export function detectLocalIssues(wikis: WikiSnapshot[]): LintIssue[] {
     // 新形式トピック（topicMarkdown あり）は derivedFromClaims を使わず derivedFromNotes
     // （資料 id）にメンバーを持つため、両方が空のときだけ空トピックとみなす。
     // answer（回答ページ）もトピックと同じ規則で扱う（決定事項）。
-    if ((w.kind === "topic" || w.kind === "answer") && (w.derivedFromClaims ?? []).length === 0 && w.derivedFromNotes.length === 0) {
+    if ((w.kind === "topic" || w.kind === "answer") && strings(w.derivedFromClaims).length === 0 && strings(w.derivedFromNotes).length === 0) {
       issues.push({
         type: "orphan",
         severity: "warning",
@@ -771,7 +784,7 @@ export function detectLocalIssues(wikis: WikiSnapshot[]): LintIssue[] {
   const topics = wikis.filter((w) => w.kind === "topic");
   for (const group of groupSameTitleTopics(topics)) {
     // 出典の数が多い方を残す（同点ならより新しい方）
-    const sourceCount = (w: WikiSnapshot) => w.derivedFromNotes.length + (w.derivedFromClaims ?? []).length;
+    const sourceCount = (w: WikiSnapshot) => strings(w.derivedFromNotes).length + strings(w.derivedFromClaims).length;
     const sorted = [...group].sort((a, b) => {
       const diff = sourceCount(b) - sourceCount(a);
       if (diff !== 0) return diff;
@@ -959,7 +972,7 @@ export function parseGapCoverage(
 ): Array<{ gapIndex: number; topicId: string }> {
   try {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) jsonText = jsonMatch[1].trim();
     let parsed: any;
     try {
@@ -1002,7 +1015,7 @@ export function parseGapCoverage(
     }
     return out;
   } catch (err) {
-    console.error("gap 被覆確認の出力のパース失敗:", err);
+    console.error("gap 被覆確認の出力のパース失敗:", describeErrorForLog(err));
     return [];
   }
 }

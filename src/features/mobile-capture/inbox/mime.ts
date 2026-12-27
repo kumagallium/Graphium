@@ -6,8 +6,9 @@
 
 import { GRAPHIUM_CAPTURE_MIME, isGraphiumCaptureName } from "./capture-file";
 import type { CaptureKind } from "./types";
+import { ownTable } from "../../../lib/own-table";
 
-const EXT_TO_MIME: Record<string, string> = {
+const EXT_TO_MIME: Record<string, string> = ownTable({
   // 画像
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -30,7 +31,7 @@ const EXT_TO_MIME: Record<string, string> = {
   oga: "audio/ogg",
   // その他
   pdf: "application/pdf",
-};
+});
 
 /** ファイル名の拡張子から MIME を返す。未知/拡張子なしは null。 */
 export function mimeFromExtension(filename: string): string | null {

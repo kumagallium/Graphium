@@ -4,6 +4,7 @@
 // メインエディタと SidePeek のどちらにも置く。受け口（ノートを作る・紐付ける・開く）は
 // 描いているエディタに登録されたものを引く（context.tsx の setEditorIndexTableCallbacks）
 
+import { cssAttrValue } from "../../lib/css-attr";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t, useLocaleSubscription } from "../../i18n";
@@ -13,6 +14,7 @@ import { hasColumnType } from "../table-meta/types";
 import { withProtectionBypass } from "../table-meta/column-protection";
 import { getFirstCellText, createNoteFromRow } from "./create-note-from-row";
 import { getEditorIndexTableCallbacks } from "./context";
+import { ownGet } from "../../lib/own-table";
 
 // 行ごとのアイコン情報
 type RowIcon = {
@@ -93,7 +95,7 @@ export function IndexTableIconLayer({
       if (!block || block.type !== "table") return;
 
       const blockEl = root.querySelector(
-        `[data-id="${blockId}"][data-node-type="blockOuter"]`
+        `[data-id=${cssAttrValue(blockId)}][data-node-type="blockOuter"]`
       );
       if (!blockEl) {
         domMissing = true;
@@ -108,7 +110,7 @@ export function IndexTableIconLayer({
         const tr = trElements[i];
         const trRect = tr.getBoundingClientRect();
         const sampleName = getFirstCellText(block, i);
-        const linkedNoteId = sampleName ? linkedNotes[sampleName] ?? null : null;
+        const linkedNoteId = sampleName ? ownGet(linkedNotes, sampleName) ?? null : null;
 
         next.push({
           blockId,
@@ -195,7 +197,7 @@ export function IndexTableIconLayer({
       // 表はこの層の外枠の中で探す。メインとピークで同じノートを開くと同じ
       // ブロック ID の表が 2 つあり、document 全体からだと先に出る方を拾う
       const blockEl = portalHost?.querySelector(
-        `[data-id="${icon.blockId}"][data-node-type="blockOuter"]`
+        `[data-id=${cssAttrValue(icon.blockId)}][data-node-type="blockOuter"]`
       );
       if (!blockEl) return null;
       const rows = blockEl.querySelectorAll("tr");

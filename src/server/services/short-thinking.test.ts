@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askTopicWithCutOffRetry, cutOffRetryEffort, meetingCutOffRetryEffort, shortThinkingEffort, topicExtractEffort } from "./short-thinking.js";
+import { askTopicWithCutOffRetry, askWithCutOffRetry, cutOffRetryEffort, reducedThinkingRetryEffort, shortThinkingEffort, topicExtractEffort } from "./short-thinking.js";
 
 const m = (modelId: string, apiBase: string | null = "https://api.example.com/v1", provider = "openai-compatible") =>
   ({ provider, modelId, apiBase }) as never;
@@ -39,23 +39,47 @@ describe("cutOffRetryEffort", () => {
   });
 });
 
-describe("meetingCutOffRetryEffort（長い会議が上限で切れたときのやり直し）", () => {
+describe("reducedThinkingRetryEffort（上限で切れたときのやり直し）", () => {
   const cloud = (modelId: string) => ({ provider: "openai-compatible" as const, modelId, apiBase: "https://api.example.com/v1" });
 
   it("確かめてあるモデルは考えない指定、ほかのクラウドのモデルは少なめに考える指定", () => {
-    expect(meetingCutOffRetryEffort(cloud("preview/Qwen3.6-35B-A3B"), undefined)).toBe("none");
-    expect(meetingCutOffRetryEffort(cloud("gpt-oss-120b"), undefined)).toBe("low");
+    expect(reducedThinkingRetryEffort(cloud("preview/Qwen3.6-35B-A3B"), undefined)).toBe("none");
+    expect(reducedThinkingRetryEffort(cloud("gpt-oss-120b"), undefined)).toBe("low");
   });
 
   it("1 回目と同じ指定になるなら、やり直さない", () => {
-    expect(meetingCutOffRetryEffort(cloud("preview/GLM-5.3-Flash"), "low")).toBeUndefined();
-    expect(meetingCutOffRetryEffort(cloud("preview/DeepSeek-V4.1-Flash-1017"), "none")).toBe("low");
+    expect(reducedThinkingRetryEffort(cloud("preview/GLM-5.3-Flash"), "low")).toBeUndefined();
+    expect(reducedThinkingRetryEffort(cloud("preview/DeepSeek-V4.1-Flash-1017"), "none")).toBe("low");
   });
 
   it("手元のモデルと Anthropic には送らない", () => {
-    expect(meetingCutOffRetryEffort({ provider: "openai-compatible", modelId: "qwen3.6", apiBase: "http://localhost:11434/v1" }, undefined)).toBeUndefined();
-    expect(meetingCutOffRetryEffort({ provider: "anthropic", modelId: "claude-opus-5-6", apiBase: "https://api.anthropic.com" }, undefined)).toBeUndefined();
-    expect(meetingCutOffRetryEffort(null, undefined)).toBeUndefined();
+    expect(reducedThinkingRetryEffort({ provider: "openai-compatible", modelId: "qwen3.6", apiBase: "http://localhost:11434/v1" }, undefined)).toBeUndefined();
+    expect(reducedThinkingRetryEffort({ provider: "anthropic", modelId: "claude-opus-5-6", apiBase: "https://api.anthropic.com" }, undefined)).toBeUndefined();
+    expect(reducedThinkingRetryEffort(null, undefined)).toBeUndefined();
+  });
+});
+
+describe("askWithCutOffRetry", () => {
+  const cloud = { provider: "openai-compatible" as const, modelId: "some-model", apiBase: "https://api.example.com/v1" };
+
+  it("切れなければ 1 回で返す", async () => {
+    const seen: unknown[] = [];
+    const r = await askWithCutOffRetry(cloud, undefined, async (e) => { seen.push(e); return { finishReason: "stop" }; });
+    expect(seen).toEqual([undefined]);
+    expect(r).toMatchObject({ retried: false, effort: undefined });
+  });
+
+  it("切れたら考える量を抑えて 1 回だけやり直し、使った指定を返す", async () => {
+    const seen: unknown[] = [];
+    const r = await askWithCutOffRetry(cloud, undefined, async (e) => { seen.push(e); return { finishReason: "length" }; });
+    expect(seen).toEqual([undefined, "low"]);
+    expect(r).toMatchObject({ retried: true, effort: "low", result: { finishReason: "length" } });
+  });
+
+  it("続く呼び出しに前の指定を渡すと、同じ指定ではやり直さない", async () => {
+    const seen: unknown[] = [];
+    await askWithCutOffRetry(cloud, "low", async (e) => { seen.push(e); return { finishReason: "length" }; });
+    expect(seen).toEqual(["low"]);
   });
 });
 
@@ -89,14 +113,14 @@ describe("askTopicWithCutOffRetry（トピックの抜き出しの聞き直し�
     expect(await askTopicWithCutOffRetry(m("gpt-oss-20b"), undefined, cut.ask, yes)).toEqual({ result: { finishReason: "length" }, effort: "none" });
     expect(cut.sent).toEqual([undefined, "none"]);
   });
-  it("初めから考えない指定のとき・クラウド・ほかのプロバイダーでは聞き直さない", async () => {
+  it("クラウドは少なめに考える指定で聞き直し、初めから考えない指定のとき・ほかのプロバイダーでは聞き直さない", async () => {
     const never = async () => { throw new Error("問い合わせない"); };
     const a = asks("length");
     await askTopicWithCutOffRetry(m("gemma-4-31B-it"), "none", a.ask, never);
-    const b = asks("length");
+    const b = asks("length", "stop");
     await askTopicWithCutOffRetry(m("gpt-oss-20b"), undefined, b.ask, async () => false);
     const c = asks("length");
     await askTopicWithCutOffRetry(m("claude", "https://api.example.com/v1", "anthropic"), undefined, c.ask, never);
-    expect([a.sent, b.sent, c.sent]).toEqual([["none"], [undefined], [undefined]]);
+    expect([a.sent, b.sent, c.sent]).toEqual([["none"], [undefined, "low"], [undefined]]);
   });
 });

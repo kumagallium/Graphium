@@ -9,6 +9,7 @@
 
 import { apiBase } from "../../lib/platform";
 import { getPreciseModelName } from "../settings/store";
+import { getAiExcluded } from "../source-trust/ai-gate";
 import { provHeaders } from "./prov-ingester-api";
 import type { ProvIngesterBlock } from "./prov-note-builder";
 import type { ProvVocabulary } from "./label-vocabulary";
@@ -30,8 +31,22 @@ export type AlignedBlocks = {
 
 /** この画面を開いてから名寄せを済ませた名前（索引に載るまでのつなぎ） */
 let sessionLabels: ProvVocabulary = { step: [], material: [], tool: [], output: [], attributeKey: [] };
+/** sessionLabels を覚えている間の、「参照しない」の資料の並び */
+let sessionExcluded = "";
 /** 名寄せの列。前の論文の名寄せが済んでから次に進む */
 let chain: Promise<unknown> = Promise.resolve();
+
+/**
+ * 「参照しない」の資料が変わったら、覚えた名前を忘れる（どの名前がどの資料から来たかは覚えていないので、
+ * あとから外した資料の名前だけを除くことはできない）。索引に載った名前は、呼び出し側が渡す一覧に残る
+ */
+function forgetLabelsWhenExcludedChange(): void {
+  const { noteIds, mediaIds } = getAiExcluded();
+  const excluded = [...noteIds, ...mediaIds].join("|");
+  if (excluded === sessionExcluded) return;
+  sessionExcluded = excluded;
+  sessionLabels = { step: [], material: [], tool: [], output: [], attributeKey: [] };
+}
 
 async function requestConceptAlignment(
   unmatched: ProvVocabulary,
@@ -107,6 +122,7 @@ function enqueueAlignment<T>(
   apply: (mapping: LabelMapping) => { result: T; labels: ProvVocabulary },
 ): Promise<{ result: T; changes: AlignmentChange[] }> {
   const run = async () => {
+    forgetLabelsWhenExcludedChange();
     const known = unionVocabulary(inventory, sessionLabels);
     const spelling = alignBySpelling(labels, known);
     let mapping = spelling.mapping;
@@ -142,5 +158,6 @@ function hasConceptWork(unmatched: ProvVocabulary, known: ProvVocabulary): boole
 /** テスト用: 列と、この画面で覚えた名前を空に戻す */
 export function resetLabelAlignmentSession(): void {
   sessionLabels = { step: [], material: [], tool: [], output: [], attributeKey: [] };
+  sessionExcluded = "";
   chain = Promise.resolve();
 }

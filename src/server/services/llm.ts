@@ -14,6 +14,8 @@ import type { ModelConfig } from "../config/models.js";
 import { CodedError } from "../../lib/ai-error-codes.js";
 import { host } from "../host/index.js";
 import { llmFetch } from "./llm-fetch.js";
+import { redactError, redactKey } from "./log-redact.js";
+import { DEFAULT_API_BASE, parseApiBaseUrl } from "../config/key-destination.js";
 
 // サブスク型（copilot-subscription・chatgpt-plan）は、この端末の CLI やサインインに頼る。
 // 端末に頼る部分は土台の口（host.subscriptions）の向こうにある（Node.js では services/subscriptions-node.ts）。
@@ -27,6 +29,32 @@ import { llmFetch } from "./llm-fetch.js";
  * 静的同梱しないための意図的な遅延ロード）。
  */
 export async function createModel(config: ModelConfig): Promise<LanguageModel> {
+  const model = await createProviderModel(config);
+  const apiKey = config.apiKey ?? "";
+  if (apiKey.trim().length < 8) return model;
+  // 接続先の応答や fetch の例外が、送ったキーをそのまま返すことがある。応答にもログにも出さないよう、
+  // 呼び出しの失敗はここで伏せてから上へ渡す（どのルートもこのモデル越しに呼ぶ）
+  const redact = async <T>(call: () => PromiseLike<T>): Promise<T> => {
+    try {
+      return await call();
+    } catch (err) {
+      throw redactError(err, apiKey);
+    }
+  };
+  return wrapLanguageModel({
+    model: model as Parameters<typeof wrapLanguageModel>[0]["model"],
+    middleware: {
+      specificationVersion: "v3",
+      wrapGenerate: ({ doGenerate }) => redact(doGenerate),
+      wrapStream: ({ doStream }) => redact(doStream),
+    },
+  });
+}
+
+async function createProviderModel(config: ModelConfig): Promise<LanguageModel> {
+  // 未指定のまま SDK に渡すと環境変数のキーが読まれ、指定された接続先へ送られるので、必ず文字列にする。
+  // サーバー自身の設定はキーを常に持つ（無いときは空）ので、環境変数に頼る経路は無い
+  const apiKey = config.apiKey ?? "";
   switch (config.provider) {
     case "anthropic": {
       // `createAnthropic` に baseURL を渡さないと SDK は環境変数 `ANTHROPIC_BASE_URL` を
@@ -43,7 +71,7 @@ export async function createModel(config: ModelConfig): Promise<LanguageModel> {
         return trimmed.endsWith("/v1") ? trimmed : `${trimmed}/v1`;
       })();
       const provider = createAnthropic({
-        apiKey: config.apiKey,
+        apiKey,
         baseURL: normalizedBase,
         fetch: llmFetch,
       });
@@ -62,16 +90,16 @@ export async function createModel(config: ModelConfig): Promise<LanguageModel> {
         const provider = createOpenAICompatible({
           name: config.name,
           baseURL: config.apiBase,
-          apiKey: config.apiKey,
+          apiKey,
           fetch: llmFetch,
         });
         return provider(config.modelId);
       }
-      const provider = createOpenAI({ apiKey: config.apiKey, fetch: llmFetch });
+      const provider = createOpenAI({ apiKey, fetch: llmFetch });
       return provider(config.modelId);
     }
     case "google": {
-      const provider = createGoogleGenerativeAI({ apiKey: config.apiKey, fetch: llmFetch });
+      const provider = createGoogleGenerativeAI({ apiKey, fetch: llmFetch });
       return provider(config.modelId);
     }
     case "openai-compatible": {
@@ -81,7 +109,7 @@ export async function createModel(config: ModelConfig): Promise<LanguageModel> {
       const provider = createOpenAICompatible({
         name: config.name,
         baseURL: config.apiBase,
-        apiKey: config.apiKey,
+        apiKey,
         fetch: llmFetch,
       });
       return provider(config.modelId);
@@ -158,24 +186,36 @@ export async function fetchAvailableModels(
     return (await listChatGptPlanModels()).map((m) => m.id);
   }
 
-  const base = apiBase || DEFAULT_API_BASE[provider];
+  // 名前で引く表は自分の持ち物だけを見る（"constructor" などで Object の中身を拾わない）
+  const own = <T>(table: Record<string, T>) =>
+    Object.prototype.hasOwnProperty.call(table, provider) ? table[provider] : undefined;
+  const base = apiBase || own(DEFAULT_API_BASE);
   if (!base) {
     throw new Error(`${provider} requires an API Base URL`);
   }
 
-  const fetcher = PROVIDER_FETCHER[provider] ?? fetchOpenAIModels;
+  const fetcher = own(PROVIDER_FETCHER) ?? fetchOpenAIModels;
   return fetcher(base, apiKey);
 }
 
-const DEFAULT_API_BASE: Record<string, string> = {
-  openai: "https://api.openai.com/v1",
-  anthropic: "https://api.anthropic.com",
-  google: "https://generativelanguage.googleapis.com",
-  groq: "https://api.groq.com/openai/v1",
-};
-
 // モデル一覧の取得に使う fetch（WebView の中で動くときは土台のものを通す）
-const modelListFetch: typeof globalThis.fetch = (input, init) => (host.net.fetch ?? globalThis.fetch)(input, init);
+// 転送は同じオリジンと、同じホストの https への引き上げだけ辿る（x-api-key などのヘッダーは、別のオリジンへの転送でもそのまま送られる）
+async function modelListFetch(input: string, init: RequestInit): Promise<Response> {
+  const send = host.net.fetch ?? globalThis.fetch;
+  let url = input;
+  for (let hop = 0; ; hop++) {
+    const res = await send(url, { ...init, redirect: "manual" });
+    const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (!location || hop >= 5) return res;
+    const next = new URL(location, url);
+    const from = new URL(url);
+    // 同じホストの http から https への引き上げ（どちらも既定のポート）は辿る
+    const upgraded =
+      from.protocol === "http:" && next.protocol === "https:" && next.hostname === from.hostname && !from.port && !next.port;
+    if (next.origin !== from.origin && !upgraded) return res;
+    url = next.toString();
+  }
+}
 
 type ModelFetcher = (apiBase: string, apiKey: string) => Promise<string[]>;
 
@@ -185,46 +225,64 @@ const PROVIDER_FETCHER: Record<string, ModelFetcher> = {
   // openai, groq, ollama は OpenAI 互換
 };
 
+// 一覧の取得の上限（応答が終わりを知らせないままページ送りが続かないように）
+const MAX_MODEL_PAGES = 100;
+const MAX_MODEL_IDS = 10_000;
+
+/** 取得先の URL を組み立てる。読めないときの文に URL は入れない（利用者の秘密が混じりうる） */
+function modelsUrl(apiBase: string, path: string): URL {
+  const url = parseApiBaseUrl(apiBase);
+  if (!url) throw new Error("Invalid API Base URL");
+  url.pathname = url.pathname.replace(/\/+$/, "") + path;
+  url.hash = "";
+  return url;
+}
+
+/** 応答の配列から文字列の id だけを上限まで足す */
+function collectIds(into: string[], values: unknown[]): void {
+  for (const value of values) {
+    if (into.length >= MAX_MODEL_IDS) return;
+    if (typeof value === "string" && value) into.push(value);
+  }
+}
+
+const listOf = (value: unknown): any[] => (Array.isArray(value) ? value : []);
+
 async function fetchOpenAIModels(
   apiBase: string,
   apiKey: string,
 ): Promise<string[]> {
-  const url = `${apiBase.replace(/\/$/, "")}/models`;
-  const res = await modelListFetch(url, {
+  const url = modelsUrl(apiBase, "/models");
+  const res = await modelListFetch(url.toString(), {
     headers: { Authorization: `Bearer ${apiKey}` },
   });
-  if (!res.ok) throw await formatApiError(res);
-  const data = (await res.json()) as {
-    data?: { id: string }[];
-  };
-  return (data.data ?? []).map((m) => m.id).sort();
+  if (!res.ok) throw await formatApiError(res, apiKey);
+  const data = (await res.json()) as { data?: unknown };
+  const all: string[] = [];
+  collectIds(all, listOf(data.data).map((m) => m?.id));
+  return all.sort();
 }
 
 async function fetchAnthropicModels(
   apiBase: string,
   apiKey: string,
 ): Promise<string[]> {
-  const url = `${apiBase.replace(/\/$/, "")}/v1/models`;
+  const url = modelsUrl(apiBase, "/v1/models");
+  url.searchParams.set("limit", "100");
   const all: string[] = [];
-  const params = new URLSearchParams({ limit: "100" });
 
-  // eslint-disable-next-line no-constant-condition
-  while (true) {
-    const res = await modelListFetch(`${url}?${params}`, {
+  for (let page = 0; page < MAX_MODEL_PAGES && all.length < MAX_MODEL_IDS; page++) {
+    const res = await modelListFetch(url.toString(), {
       headers: {
         "x-api-key": apiKey,
         "anthropic-version": "2023-06-01",
       },
     });
-    if (!res.ok) throw await formatApiError(res);
-    const data = (await res.json()) as {
-      data?: { id: string }[];
-      has_more?: boolean;
-      last_id?: string;
-    };
-    all.push(...(data.data ?? []).map((m) => m.id));
-    if (!data.has_more) break;
-    params.set("after_id", data.last_id ?? "");
+    if (!res.ok) throw await formatApiError(res, apiKey);
+    const data = (await res.json()) as { data?: unknown; has_more?: unknown; last_id?: unknown };
+    collectIds(all, listOf(data.data).map((m) => m?.id));
+    if (data.has_more !== true || typeof data.last_id !== "string" || !data.last_id) break;
+    url.searchParams.set("after_id", data.last_id);
   }
   return all.sort();
 }
@@ -233,30 +291,23 @@ async function fetchGoogleModels(
   apiBase: string,
   apiKey: string,
 ): Promise<string[]> {
-  const url = `${apiBase.replace(/\/$/, "")}/v1beta/models`;
+  // キーは URL に載せず、ヘッダーで送る（URL はエラー文やログに残りやすい）
+  const url = modelsUrl(apiBase, "/v1beta/models");
+  url.searchParams.set("pageSize", "100");
   const all: string[] = [];
-  const params = new URLSearchParams({ key: apiKey, pageSize: "100" });
 
-  // eslint-disable-next-line no-constant-condition
-  while (true) {
-    const res = await modelListFetch(`${url}?${params}`);
-    if (!res.ok) throw await formatApiError(res);
-    const data = (await res.json()) as {
-      models?: {
-        name: string;
-        supportedGenerationMethods?: string[];
-      }[];
-      nextPageToken?: string;
-    };
-    for (const m of data.models ?? []) {
-      if (!m.supportedGenerationMethods?.includes("generateContent")) continue;
-      const name = m.name.startsWith("models/")
-        ? m.name.slice("models/".length)
-        : m.name;
-      if (name) all.push(name);
-    }
-    if (!data.nextPageToken) break;
-    params.set("pageToken", data.nextPageToken);
+  for (let page = 0; page < MAX_MODEL_PAGES && all.length < MAX_MODEL_IDS; page++) {
+    const res = await modelListFetch(url.toString(), { headers: { "x-goog-api-key": apiKey } });
+    if (!res.ok) throw await formatApiError(res, apiKey);
+    const data = (await res.json()) as { models?: unknown; nextPageToken?: unknown };
+    collectIds(
+      all,
+      listOf(data.models)
+        .filter((m) => listOf(m?.supportedGenerationMethods).includes("generateContent"))
+        .map((m) => (typeof m.name === "string" ? m.name.replace(/^models\//, "") : undefined)),
+    );
+    if (typeof data.nextPageToken !== "string" || !data.nextPageToken) break;
+    url.searchParams.set("pageToken", data.nextPageToken);
   }
   return all.sort();
 }
@@ -264,7 +315,7 @@ async function fetchGoogleModels(
 // プロバイダー API の失敗レスポンスを、code 付き Error（認証系）または素の Error に変換する。
 // メッセージは英語フォールバック（サーバーは locale を知らない）。クライアントは code を
 // i18n 文言に置き換える（src/lib/ai-error.ts の localizeAiError）。
-async function formatApiError(res: Response): Promise<Error> {
+async function formatApiError(res: Response, apiKey: string): Promise<Error> {
   if (res.status === 401) {
     return new CodedError("The API key is invalid.", "INVALID_API_KEY");
   }
@@ -272,5 +323,5 @@ async function formatApiError(res: Response): Promise<Error> {
     return new CodedError("The API key does not have permission.", "API_KEY_FORBIDDEN");
   }
   const text = await res.text().catch(() => "");
-  return new Error(`Provider API error (${res.status}): ${text.slice(0, 200)}`);
+  return new Error(`Provider API error (${res.status}): ${redactKey(text, apiKey).slice(0, 200)}`);
 }

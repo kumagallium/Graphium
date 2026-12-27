@@ -21,6 +21,12 @@ import {
 } from "./controller";
 import { combineClientTools, createEditToolSession } from "./edit-tools";
 import { createEditFileHost } from "./file-host";
+import { serializeDataTableSource } from "../../../blocks/data-table/source";
+import { clearDataTableCache } from "../../../blocks/data-table/data";
+import { clearAssetTextCache, primeAssetText } from "../../data-import/asset-text";
+import { __resetAiGateForTest, setAiGateIndexes } from "../../source-trust/ai-gate";
+import { emptyTrustFile } from "../../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../../source-trust/trust-store";
 
 const para = (id: string, text: string) => ({
   id,
@@ -477,6 +483,79 @@ describe("新しいチャートの提案（propose_new_chart）", () => {
     expect(noisy).not.toContain("\n");
     expect(noisy).not.toContain('"IGNORE');
     expect(s.proposals()).toEqual([]);
+  });
+});
+
+describe("「参照しない」の素材を開くデータ表とチャート", () => {
+  const options = { headerRow: 1, endRow: 9, delimiter: "comma" as const, collapseConsecutive: false };
+  const dataTable = {
+    id: "d1",
+    type: "dataTable",
+    props: {
+      source: serializeDataTableSource({
+        kind: "delimited-file", fileName: "log.csv", fileId: "m1", importedAt: "2026-12-01T00:00:00.000Z", options,
+      }),
+    },
+    children: [],
+  };
+  const chart = {
+    id: "c1",
+    type: "chart",
+    props: {
+      config: JSON.stringify({
+        chartType: "line",
+        series: [{ sourceBlockId: "asset:m1", xColumn: "time", yColumn: "time" }],
+        assetSources: [{ fileId: "m1", fileName: "log.csv", options }],
+      }),
+    },
+    children: [],
+  };
+  // データ表は入れ子（段落の中）でも同じに扱う
+  const blocks = () => [{ ...para("a", "測定"), children: [dataTable] }, chart, para("z", "おわり")];
+  const calc = { target: "this note", source: 'x = max(col("log", "yield9"))', after: "b4" };
+
+  beforeEach(() => {
+    primeAssetText("m1", "time,yield9\n1,98765\n2,3");
+    setAiGateIndexes({ notes: [{ noteId: "n1" }], media: [{ fileId: "m1" }], memos: [] });
+    files.set("n1", makeDoc("測定の記録", blocks()));
+  });
+  afterEach(() => {
+    clearAssetTextCache();
+    clearDataTableCache();
+    __resetAiGateForTest();
+    __setTrustFileForTest(null);
+  });
+
+  it("印が無ければ、列名と試し計算の値を今までどおり返す", async () => {
+    __setTrustFileForTest(emptyTrustFile());
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    const read = await s.execute("read_for_edit", { target: "this note" });
+    expect(read.match(/yield9/g)).toHaveLength(2);
+    expect(await s.execute("propose_calc", calc)).toContain("98765");
+  });
+
+  it("「参照しない」なら、列名も試し計算の値も返さない。ほかのブロックは読めて直せる", async () => {
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { m1: "excluded" } });
+    const s = createEditToolSession({ currentNoteId: "n1" });
+    const read = await s.execute("read_for_edit", { target: "this note" });
+    expect(read).not.toContain("yield9");
+    expect(read).toContain("おわり");
+    const out = await s.execute("propose_calc", calc);
+    expect(out).toMatch(/^Error/);
+    expect(out).not.toContain("98765");
+    // 列の名前を渡しても、列は 1 つも分からないと答える
+    const style = await s.execute("propose_chart_style", { target: "this note", block: "b3", series: [{ index: 1, yColumn: "yield9" }] });
+    expect(style).toMatch(/^Error/);
+    expect(style).toContain("none known");
+    expect(style).not.toMatch(/98765/);
+
+    // データ表のすぐ後ろへの案は、反映のときの照合も通る
+    expect(await s.execute("propose_edit", { target: "this note", changes: [{ op: "insert_after", block: "b2", text: "表の補足" }] })).toMatch(/Proposed 1/);
+    const [p] = s.proposals();
+    await applyProposal(p, [p.changes[0].id]);
+    const [parent] = files.get("n1")!.pages[0].blocks;
+    expect(parent.children.map((b: any) => b.type)).toEqual(["dataTable", "paragraph"]);
+    expect(parent.children[0].props.source).toBe(dataTable.props.source);
   });
 });
 

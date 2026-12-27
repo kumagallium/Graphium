@@ -14,6 +14,7 @@ import {
   extractTopicOneLiner,
   ingestNote,
   parseInlineCitations,
+  resolveTopicClaimCitations,
   rewriteAndMerge,
 } from "./wiki-service";
 import type { GraphiumDocument } from "../../lib/document-types";
@@ -669,7 +670,43 @@ describe("convertSectionsToBlocks（buildSourceTopicDocument 経由）- 数式�
     const start = performance.now();
     const blocks = bodyBlocks(`## 定${gap}義 ##\n$$ a${gap}b $$`);
     expect(blocks.map((b: any) => b.type)).toEqual(["heading", "math"]);
-    // 直す前は数分から数時間掛かる長さ。遅い端末でも余る上限にする
+    // 遅い端末でも余る上限にする
     expect(performance.now() - start).toBeLessThan(3000);
+  });
+});
+
+describe("長い入力・深い入れ子", () => {
+  it("閉じの無い [Chat: が大量に並んでもすぐ終わる", () => {
+    expect(parseInlineCitations("a [Chat: x]] b", emptyIndex).inlineContent).toEqual(parseInlineCitations("a [[Chat: x]] b", emptyIndex).inlineContent);
+    const text = " [Chat:".repeat(80_000);
+    const t = performance.now();
+    parseInlineCitations(text, emptyIndex);
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+
+  it("閉じの無い [[claim: が大量に並んでもすぐ終わる", () => {
+    const text = "[[claim:".repeat(80_000);
+    const t = performance.now();
+    expect(resolveTopicClaimCitations(text, [])).toBe(text);
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+
+  it("字下げは 64 段まで", () => {
+    const nest = (depth: number, text: string) => {
+      let block: any = { id: "leaf", type: "paragraph", props: {}, content: [{ type: "text", text, styles: {} }], children: [] };
+      for (let i = 0; i < depth; i++) block = { id: `c${i}`, type: "paragraph", props: {}, content: [], children: [block] };
+      return docWithBlocks([block]);
+    };
+    expect(extractPlainTextBlocks(nest(64, "a"))[0].text).toBe(" ".repeat(128) + "a");
+    expect(extractPlainTextBlocks(nest(65, "a"))[0].text).toBe(" ".repeat(128) + "a");
+    const deep = nest(2000, "a\n".repeat(200_000));
+    const t = performance.now();
+    expect(extractPlainTextBlocks(deep)).toHaveLength(1);
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+
+  it("1 段落の引用が 13 万件でもリンクを足せる", () => {
+    const doc = buildSourceTopicDocument("題", "## 見出し\n" + "[[n]]".repeat(130_000), [], null, [{ id: "n1", title: "n" }] as any);
+    expect(doc.pages[0].knowledgeLinks).toHaveLength(130_000);
   });
 });

@@ -24,8 +24,10 @@ import { getSharedLibrarySnapshot } from "../sharing/shared-library-store";
 // 設定も config を直に読む（storage/shared の barrel は Tauri のダイアログまで連れてくる）
 import { getSharedAiEnabled } from "../../lib/storage/shared/config";
 import type { WikiKind } from "../../lib/document-types";
-import { isExcludedFromAi, isSourceIdTrusted, isSourceRefTrusted, maskKnowledgeText, withAiExcluded } from "../source-trust/ai-gate";
+import { trimChars } from "../../lib/linear-scan";
+import { isExcludedFromAi, isSharedEntryExcludedFromAi, isSourceIdTrusted, isSourceRefTrusted, maskKnowledgeText, withAiExcluded } from "../source-trust/ai-gate";
 import { defuseTrustedMark, headingTitle, sourceLabel, trustedSuffix } from "../source-trust/trusted-mark";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 const MAX_CONTEXT_CHARS = 2000;
 /** ノート本文・素材の断片の合計文字数上限（Wiki の 2000 より低い予算） */
@@ -160,6 +162,8 @@ function sharedLaneContext(): SharedLane {
   const knowledge = new Set<string>();
   const titles = new Map<string, string>();
   for (const e of snapshot.entries) {
+    // 元のノートが「参照しない」の写しは、題も AI に渡さない（本文・断片は呼び出し側の除外 ID で落ちる）
+    if (isSharedEntryExcludedFromAi(e.id)) continue;
     if (e.type === "knowledge") knowledge.add(e.id);
     const title = (e.extra as Record<string, unknown> | undefined)?.title;
     if (typeof title === "string" && title.trim()) titles.set(e.id, title.trim());
@@ -407,19 +411,22 @@ function stripRefPrefix(ref: string): string {
 }
 
 /** 見出しの題の後ろに付く添え字: (note) / （ノート） / (trusted) / (note, trusted) など */
-const TITLE_NOTE_SUFFIX = /\s*\((?:note|ノート|(?:(?:note|asset|shared), )?(?:trusted|not marked[^()]*))\)$/i;
+// 空白の連なりは頭からだけ照合する（途中から照合し直すと、長い空白で長さの 2 乗の時間がかかる）
+const TITLE_NOTE_SUFFIX = /(?<!\s)\s*\((?:note|ノート|(?:(?:note|asset|shared), )?(?:trusted|not marked[^()]*))\)$/i;
+
+/** 題の前後から外す引用符とかぎ括弧（前の端・後ろの端） */
+const TITLE_OPEN_QUOTES = `"'“”‘’「『`;
+const TITLE_CLOSE_QUOTES = `"'“”‘’」』`;
 
 /**
  * 題名の照合用に表記の揺れをならす: 全角半角（NFKC）・前後の引用符とかぎ括弧・
  * 道具が添える「（ノート）」/ "(note)"・空白の連続・大文字小文字
  */
 export function normalizeTitleForLookup(title: string): string {
-  return title
-    .normalize("NFKC")
-    .trim()
-    // 添え字は引用符の外に付くこともある（"題" (note)）ので先に外す
-    .replace(TITLE_NOTE_SUFFIX, "")
-    .replace(/^["'“”‘’「『]+|["'“”‘’」』]+$/g, "")
+  // 添え字は引用符の外に付くこともある（"題" (note)）ので先に外す
+  const bare = normalizeNfkc(title).trim().replace(TITLE_NOTE_SUFFIX, "");
+  // 引用符は端から読んで外す（正規表現だと、引用符が長く並ぶ題で時間が 2 乗になる）
+  return trimChars(bare, TITLE_OPEN_QUOTES, TITLE_CLOSE_QUOTES)
     .replace(TITLE_NOTE_SUFFIX, "")
     .replace(/\s+/g, " ")
     .trim()

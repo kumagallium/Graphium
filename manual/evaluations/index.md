@@ -10,7 +10,7 @@ Before I change how Graphium's AI works, or decide what is on by default, I meas
 | Why a feature is missing or off by default | [Tried and not adopted](#tried-and-not-adopted) |
 | What was measured, and when | [By date](#by-date) |
 
-What goes here are the measurements that decided the app's defaults or behavior. One measurement is one page. If I measure again, it becomes a new page. Old pages are kept.
+What goes here are the measurements that decided the app's defaults or behavior. Measurements with the same purpose go on one page, which I rewrite each time I measure again. The first one I put together is [Choosing a model](/evaluations/choosing-a-model). For the rest, one measurement is still one page. Old pages are kept.
 
 ## What Graphium does now, and why
 
@@ -35,6 +35,7 @@ What goes here are the measurements that decided the app's defaults or behavior.
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| When merging topics, the AI converts values to one unit before comparing, writes the same content once with both citations, and keeps values for different conditions or samples apart (from v0.234.7) | On 24 new items × 6 models, the score went from .59 to .80, and the share of original facts kept went from .96 to .97 | [Asking for summaries and merges](/evaluations/summary-and-merge-prompts) (2026-12-26) |
 | World grounding asks again without the search results only when those results could not settle the claim. The chip then says "judged from the AI's own knowledge" | With off-topic search results passed in, correct verdicts on 40 general-knowledge claims fell from 38-39 to 19. Asking again brought it to 37, and none of 12 made-up claims was called known | [World grounding and search results](/evaluations/world-check-search-results) (2026-12-17) |
 | Claims and insights are off by default. Existing pages are hidden, not deleted | On questions about what a paper says, no difference showed from searching the text (claims 92%, passages 90%). Of odd points hidden in records, 75% were noticed from the raw records and 31% from claims alone | [The value of claims and insights](/evaluations/claims-and-insights-value) (2026-12-17) |
 | A Full check's gap is checked against the titles of existing topics before it is shown. If the check fails, the gap is shown as it is | Subjects the old check named as "has no page" came up 9 times, and in 6 a topic about that very subject already existed. With the check, 4 of 6 gaps were dropped, and of 4 built examples each was kept or dropped as expected | [Gaps in the Full check](/evaluations/lint-gap-coverage) (2026-11-28) |
@@ -49,22 +50,17 @@ What goes here are the measurements that decided the app's defaults or behavior.
 
 ### Choosing a model
 
-The model guide in Settings has been revised each time I measured again. Part of an older measurement's conclusion has been replaced by a later one. The table below is newest first, and where rows disagree, the upper row is what Graphium does now.
+How to choose a model is now on one page. Each time I measure again, I rewrite the conclusion and the tables on that page. You can reach the earlier measurements from the update history at the bottom of it.
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
-| For voice notes, open large models are "conditional". The link under the model guide opens a table by model name | On short inputs, all five open large models passed all five voice tasks. On an 18,000-character meeting, two finished and three almost never did. A 31B model passed more tasks than a 120B one | [Hosted open models by name](/evaluations/hosted-models-by-name) (2026-12-23) |
-| The model on the lab workstation (one GPU) stays the 4-bit `gemma-4-31B-it` | It beat `gpt-oss-120b` (API) on 21 of 45 metrics and fell behind on 11. It was about level with gemma through an API. World grounding dropped to .40, and long tasks take more than 4 minutes per call | [gemma on a lab workstation](/evaluations/workstation-gemma) (2026-11-20) |
-| For the light work tier, local ~30B is "conditional". The tier structure stays, and four features were moved (duplicate-insight judging and topic routing to Light, procedure extraction to Standard, translation to Advanced) | The two ~30B models measured on a computer were close to the reference point on only 3 and 4 of the 6 tasks. The differences between models showed up between checking work and writing work, not between tiers by difficulty | [Cloud and local models by feature](/evaluations/cloud-and-local-models-by-feature) (2026-11-14) |
-| For the advanced work tier, open large models are "conditional" | For the three models of 100B and up, the intervals overlapped with the reference point on cross-checking work (such as checking grounds and matching names), and they were far from it on plan drafting and generalizing findings. Overlapping intervals do not prove there is no difference | [Open models by feature](/evaluations/open-models-by-feature) (2026-11-12) |
-| For the standard work tier, open large models are "conditional" | When I measured making claims again on 20 notes, the spread inside this class was wide | [Claims within the note](/evaluations/claim-scope) (2026-11-11; the additional measurement is on 11-12) |
-| AI work is split into three tiers (light, standard, advanced), and a model is chosen per tier. Each tier shows a model guide | The size of model needed differed clearly by feature | [Model size by feature](/evaluations/model-tiers-by-feature) (2026-11-07) |
-| A small model on your own computer is not the default AI. Instead, GitHub Copilot connects with a single button (v0.92.2) | Of 9 small-model outputs, only 1 to 2 were good enough to show as they were | [A local model as the default](/evaluations/local-models-as-default) (2026-10-20) |
+| Settings are a base model with overrides per feature. The **What we measured** link opens a page that shows, task by task, how seven open models differ | Measured on 34 tasks at three levels of difficulty. On average over the 31 tasks without images, the models fell into three groups, and the size of the gap depended on the task. A 31B model was above a 120B one | [Choosing a model](/evaluations/choosing-a-model) (updated 2026-12-27) |
 
 ### Papers and plans
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| What a value in the text (an amount, a temperature, a time) belongs to is decided by the wording, not by the nearest item, and goes to the step's conditions when unclear. Clicking the value shows what it belongs to and lets you change it (next release) | On 60 sentences written by an AI and not seen before, with 131 values, values attached to a wrong item fell from 60 to 3. 28 went to the conditions | [What an amount or a time belongs to](/evaluations/value-owner-wording) (2026-12-25) |
 | A skill is added to the end of the internal instructions. The output format does not change. A field's conventions are not built into the app | With 12 papers and two models, a materials skill removed measurement steps (26% to 0% with Claude Opus 4.7) and I saw no visible drop in recall or in-scope F1, and a bakery skill had no visible effect (0 baking words in 24 runs). Precision rose only because the output moved toward the reference's scope, and a procedure heading came out in all 120 runs | [Skills in procedure extraction](/evaluations/skills-in-procedure-extraction) (2026-12-21) |
 | Plan notes get a "Where this plan comes from" section | Claude and Copilot's `gpt-5.6-luna` caught every planted mistake (a small measurement) | [Checking where a plan comes from](/evaluations/plan-grounding-check) (2026-11-06) |
 | Procedure extraction asks the AI to name what is handed from one step to the next | After I scored by meaning instead of exact match, the weak spots turned out to be the links between steps and the conditions | [Extraction accuracy by meaning](/evaluations/extraction-accuracy-by-meaning) (2026-11-06) |
@@ -74,6 +70,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| When photos are taken from a video, it is looked at one frame every 0.2 seconds, with no fast playback. When the same picture keeps coming, the video is reopened. The manual asks you to film in 4K (next release) | From a 4K video of one notebook, all 25 spreads were picked up. A version that mixed in fast playback sometimes stopped or ended at 11 to 21. With a shrunken video, columns whose mean agreed fell from 25 to 14 of 34 | [Pages from a video of a notebook](/evaluations/notebook-video-pages) (2026-12-25) |
 | A scanned PDF is read with text recognition. A two-column page is read column by column, and when the first page is almost all English the rest is read as English only (next release) | On two two-column English papers, reading whole pages got 6 to 7 words in 10 wrong. By column and English only, errors in the body text, formulas aside, fell to 5–14% | [How well does text recognition read scanned older papers?](/evaluations/scanned-paper-ocr) (2026-12-22) |
 | For a photo of a handwritten page, the text is shown first and the place of each line is asked for in a second request. The enlarged strip under the photo also shows the neighboring lines (v0.225.0). The places are then corrected against the rows of ink in the photo (added 2026-12-23) | On samples in handwriting-style fonts, Claude Opus 5.5 pointed at the right line for 168 of 168 lines. Claude Opus 4.7 and gemma-4-31B were often one line off, but the line was inside the strip for about 90% or more | [Can an AI point to where each transcribed line is on the photo?](/evaluations/handwriting-line-position) (2026-12-21) |
 | A plan note prints its Operations graph. Writing beside an operation's box is proposed as a memo on that operation's note, and beside an arrow as a memo on that arrow; every row can be re-aimed (v0.195.0) | On samples in a handwriting-style font, box notes went to the right operation 36 of 36 times with Claude Opus 5.5 and 4.7 (32 with gemma-4-31B, the rest missed); arrow notes 32 of 32 with Opus 4.7, 30 with Opus 5.5 and 24 with gemma-4-31B | [When I write on the printed plan's Operations graph, can an AI tell which operation or arrow each note is beside?](/evaluations/paper-plan-graph-notes) (2026-12-05) |
@@ -98,6 +95,7 @@ The model guide in Settings has been revised each time I measured again. Part of
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| For a meeting summary, the AI first lists matters that changed or were said indirectly, then writes only the final value, person and date (from v0.234.7) | On 24 new items × 6 models, the share of key points found went from .49 to .61, and the share of wrong sentences stayed at .16 | [Asking for summaries and merges](/evaluations/summary-and-merge-prompts) (2026-12-26) |
 | The summary has an overview, a summary per topic, decisions, to-dos and open questions. Topics are capped at one per 6 minutes of recording (2 to 12) | Asked only for decisions, to-dos and open questions, even the stronger model returned 13 items for a 56-minute recording. Asking for the number of topics in a sentence let the smaller model split it into 21 topics | [Short voice-note summaries](/evaluations/voice-note-summary-shape) (2026-11-30) |
 
 ### Speed and memory
@@ -138,7 +136,7 @@ I also keep results that did not work out, points I could not settle, and points
 | Compare like with like | The same questions or sources under each condition, back to back |
 | Hide the condition | When an AI grades answers, it sees them as A / B without knowing which setting produced which |
 | Check against the source | Answers and statements are judged against the original notes and documents, not against what sounds right |
-| Date and version | Every page says when it was measured and on which version. Models and Graphium change; a new measurement gets a new page |
+| Date and version | Every page says when it was measured and on which version. Models and Graphium change; when I measure again, I rewrite the summary page and record in its history what changed and when (areas without a summary page yet get a new page) |
 | Say the limits | Sets are small (9 tasks to 60 questions). Each page says how much a result can move, and what it was not tested on |
 
 Most of these use my own working notes, so the questions and answers themselves are not published. Each page shows the totals, the method and the limits.
@@ -153,6 +151,10 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-27 | [Measuring the AI features again, with inputs that separate the open models](/evaluations/hosted-models-differences) | Choosing a model |
+| 2026-12-26 | [Do meeting summaries and topic merges improve when I ask for them differently?](/evaluations/summary-and-merge-prompts) | Voice notes, knowledge |
+| 2026-12-25 | [Can the wording tell what an amount or a time belongs to?](/evaluations/value-owner-wording) | Papers and plans |
+| 2026-12-25 | [Can notebook pages be taken from a video of turning them?](/evaluations/notebook-video-pages) | Importing images and data |
 | 2026-12-23 | [Hosted open models, measured one by one: which features work?](/evaluations/hosted-models-by-name) | Choosing a model |
 | 2026-12-23 | [Does the answer reach the AI when a long file is attached to a chat?](/evaluations/long-attached-material) | Answers and search |
 | 2026-12-23 | [Does telling the AI about the Trusted mark change its answers?](/evaluations/trusted-sources-in-chat) | Answers and search |

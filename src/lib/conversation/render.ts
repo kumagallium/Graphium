@@ -5,6 +5,7 @@
 // ただし 2 行目以降は 2 字下げる。発言の中に「- AI（…）: …」や「## 日付」の形の行が
 // あっても（貼り付けた文など）、別の発言や見出しとして読まれないようにするため。
 
+import { foldTitleSpaces } from "../blank-text";
 import {
   ASSISTANT_EXCERPT_HEAD,
   ASSISTANT_EXCERPT_TAIL,
@@ -13,6 +14,7 @@ import {
   type ConversationMaterial,
   type ConversationProvider,
 } from "./types";
+import { ownTable } from "../own-table";
 
 export type ConversationBodyLang = "ja" | "en";
 
@@ -42,7 +44,7 @@ type Labels = {
   colon: string;
 };
 
-const LABELS: Record<ConversationBodyLang, Labels> = {
+const LABELS: Record<ConversationBodyLang, Labels> = ownTable({
   ja: {
     header: (provider) =>
       `この資料は、私（利用者）と AI（${provider}）の会話の記録である。「私」の行は私が書いた原文そのまま（複数行の発言は、2 行目以降を字下げしてある）。` +
@@ -77,7 +79,7 @@ const LABELS: Record<ConversationBodyLang, Labels> = {
     sep: ", ",
     colon: ": ",
   },
-};
+});
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -164,7 +166,7 @@ function graphemes(text: string): string[] {
  * 無ければ conversationFallbackTitle。
  */
 export function conversationTitle(material: ConversationMaterial, options: RenderConversationOptions = {}): string {
-  const custom = material.customTitle?.trim();
+  const custom = foldTitleSpaces(material.customTitle ?? "");
   if (custom) {
     const chars = graphemes(custom);
     return chars.length > TITLE_MAX_CHARS ? `${chars.slice(0, TITLE_MAX_CHARS).join("")}…` : custom;
@@ -180,7 +182,7 @@ export function conversationFallbackTitle(material: ConversationMaterial, option
   const firstLine = (text: string) =>
     text
       .split("\n")
-      .map((l) => l.replace(/\s+/g, " ").trim())
+      .map(foldTitleSpaces)
       .find((l) => l.length > 0) ?? "";
   const users = material.turns.filter((t) => t.speaker === "user");
   const pick = users.find((t) => !t.brief) ?? users[0];

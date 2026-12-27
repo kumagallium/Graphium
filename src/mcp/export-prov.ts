@@ -12,11 +12,13 @@ import { generateProvDocument } from "../features/prov-generator/generator";
 import { pageToGeneratorInput } from "../features/prov-generator/page-input";
 import { buildNoteProvJsonLdText } from "../features/prov-export/note-jsonld-text";
 import { collectNoteProvExtras } from "../features/prov-export/note-extras";
+import { noteIriOf } from "../features/prov-export/note-export";
 import { buildPlanProvJsonLd, type PlanProvExportInput } from "../features/prov-export/plan-export";
 import { collectOperationRows, findPlanNotesOf } from "../features/network-graph/plan-flow";
 import { isPlanNote } from "../features/note-context/reserved-folders";
 import { readCaptureIndex } from "./captures";
 import { readMediaIndex } from "./sources";
+import { hiddenRefs, withoutHiddenMemoRefs, withoutHiddenRefs } from "./trashed-links";
 import { readNote, readNoteIndex } from "./vault";
 
 export type ExportProvScope = "note" | "plan";
@@ -115,6 +117,21 @@ function loadPlanDocs(
   return docs;
 }
 
+/** 指定のノートの点（外部の控え）と、そこを指す欄（rdfs:seeAlso・知らせの相手など）を落とす */
+function withoutNotes(out: unknown, noteIds: string[]): unknown {
+  if (noteIds.length === 0) return out;
+  const iris = new Set(noteIds.map(noteIriOf));
+  const gone = (v: unknown): boolean => !!v && typeof v === "object" && iris.has((v as { "@id"?: string })["@id"] ?? "");
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.filter((v) => !gone(v)).map(walk);
+    if (!node || typeof node !== "object") return node;
+    return Object.fromEntries(
+      Object.entries(node).filter(([, v]) => !gone(v)).map(([k, v]) => [k, walk(v)]),
+    );
+  };
+  return walk(out);
+}
+
 /** ノートの PROV-DM を JSON-LD の文字列（整形済み）で返す。ページが無ければ null */
 export function buildProvJsonLdText(
   doc: GraphiumDocument,
@@ -127,16 +144,31 @@ export function buildProvJsonLdText(
   syncLocale("ja");
 
   const root = opts.root;
-  const index = root ? readNoteIndex(root) : null;
-  const captureIndex = root ? readCaptureIndex(root) : null;
-  const mediaIndex = root ? readMediaIndex(root) : undefined;
+  const fullIndex = root ? readNoteIndex(root) : null;
+  // ゴミ箱の題は書き出しに渡さない。エントリと deletedAt は残す（消すと「ふつうのノート」や
+  // ゴミ箱の工程だと見分けられず、控えの題が出たり、生きた行として扱われたりする）
+  const index = fullIndex
+    ? { ...fullIndex, notes: fullIndex.notes.map((n) => (n.deletedAt ? { ...n, title: "" } : n)) }
+    : null;
+  const captureIndex = root ? withoutHiddenMemoRefs(readCaptureIndex(root), root) : null;
+  // ゴミ箱の素材も名前と ID を出さないので、素材の一覧からも外す（「参照しない」は readMediaIndex が外す）
+  const hidden = root ? hiddenRefs(root) : null;
+  const mediaIndex = root && hidden ? new Map([...readMediaIndex(root)].filter(([id]) => !hidden.media(id))) : undefined;
+  const sanitize = (d: GraphiumDocument) => (root && hidden ? withoutHiddenRefs(d, root, hidden) : d);
   const options = { includeBody: opts.includeBody ?? true, includeChats: opts.includeChats ?? false };
 
   const resolved = resolveExportScope(opts.scope, noteId, index, doc);
   if ("error" in resolved) throw new Error(resolved.error);
 
   if (resolved.scope === "plan" && root && index) {
-    const docs = loadPlanDocs(noteId, doc, index, root);
+    const saved = loadPlanDocs(noteId, doc, index, root);
+    // 行のリンクは残して組み、できた出力から相手の ID を含む部分だけを落とす
+    //（行そのものと「使えない行」の知らせは、今までどおり出すため）
+    const docs = new Map([...saved].map(([id, d]) => [id, hidden ? withoutHiddenRefs(d, root, hidden, { keepRowLinks: true }) : d]));
+    const hiddenRowNotes = [...docs.values()]
+      .flatMap((d) => collectOperationRows(d, index))
+      .map((row) => row.noteId)
+      .filter((id): id is string => !!id && !!hidden?.ref(id));
     const notes: PlanProvExportInput["notes"] = new Map();
     for (const [id, d] of docs) {
       const built = noteProvDoc(d);
@@ -145,6 +177,7 @@ export function buildProvJsonLdText(
         provDoc: built.provDoc,
         title: exportDisplayTitle(d.title, id),
         page: built.page,
+        hashPage: saved.get(id)?.pages?.[0],
         extras: collectNoteProvExtras({
           doc: d,
           noteId: id,
@@ -156,7 +189,7 @@ export function buildProvJsonLdText(
       });
     }
     const out = buildPlanProvJsonLd({ planNoteId: noteId, index, docs, notes, options });
-    return JSON.stringify(out, null, 2);
+    return JSON.stringify(withoutNotes(out, hiddenRowNotes), null, 2);
   }
 
   // note: このノートを工程に持つ計画ノートを読み、線の名前（実績）を引けるようにする
@@ -164,14 +197,15 @@ export function buildProvJsonLdText(
   if (root && index) {
     for (const p of findPlanNotesOf(index, noteId)) {
       const pd = readNote(p.noteId, root);
-      if (pd) planDocs.set(p.noteId, pd);
+      if (pd) planDocs.set(p.noteId, sanitize(pd));
     }
   }
-  return buildNoteProvJsonLdText(doc, noteId, {
+  return buildNoteProvJsonLdText(sanitize(doc), noteId, {
     captureIndex,
     mediaIndex,
     noteIndex: index,
     planContext: { index, planDocs },
     options,
+    hashPage: page,
   });
 }

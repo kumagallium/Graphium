@@ -14,9 +14,10 @@
 // /atomize ルートと共用する（ずれを生まない）。ハンドラ本体は「文字列を返す関数」として export し、
 // 単体テストは McpServer なしで呼ぶ。
 
+import { foldTitleSpaces } from "../lib/blank-text";
 import { randomUUID } from "node:crypto";
 
-import { jsonrepair } from "jsonrepair";
+import { jsonrepair } from "../lib/bounded-json-repair";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
@@ -102,7 +103,10 @@ import {
   vaultMissingMessage,
   withWriteGuard,
 } from "./upkeep/tools";
+import { hiddenRefs, unplantDeep, withoutHiddenRefs, type HiddenRefs } from "./trashed-links";
 import { resolveGraphiumRoot, vaultExists } from "./vault";
+import { matchCodeFence } from "../lib/llm-fence";
+import { MAX_ARG_BODY, MAX_ARG_NAME } from "./input-limits";
 
 /** ツールの返り値（テキスト 1 本）を組む */
 function text(body: string) {
@@ -157,6 +161,17 @@ function conceptHash(c: ClaimSnapshot): string {
   return sha256(JSON.stringify([c.title, c.bodyPreview, c.epistemicStatus ?? null, c.rebuttalConditions ?? []]));
 }
 
+/**
+ * 課題の文に載せる・指紋を取るためのページ。外れた相手を指す欄と「@題」を落とした写し
+ *（保存に使う読み込みは readWikiDoc のまま）
+ */
+function readShownWikiDoc(root: string, id: string, hidden?: HiddenRefs): GraphiumDocument | null {
+  const doc = readWikiDoc(root, id);
+  return doc ? withoutHiddenRefs(doc, root, hidden) : null;
+}
+
+const foldAtomTitle = <T extends { title: string }>(atom: T): T => ({ ...atom, title: foldTitleSpaces(atom.title) });
+
 type ExistingAtom = { id: string; title: string; body: string };
 
 /** 既存の洞察の指紋（審査に出した内容が、保存までに変わっていないかを見る） */
@@ -167,9 +182,10 @@ function existingHash(a: { title: string; body: string }): string {
 /** 有効な既存の洞察のタイトルと本文を読む */
 function loadActiveAtoms(root: string, entries: ReturnType<typeof activeWikiEntries>): ExistingAtom[] {
   const out: ExistingAtom[] = [];
+  const hidden = hiddenRefs(root);
   for (const e of entries) {
     if (e.wikiKind !== "atom") continue;
-    const doc = readWikiDoc(root, e.noteId);
+    const doc = readShownWikiDoc(root, e.noteId, hidden);
     if (!doc || doc.wikiMeta?.kind !== "atom") continue;
     out.push({ id: e.noteId, title: doc.title, body: extractBodyPreview(doc, EXISTING_ATOM_BODY_CHARS) });
   }
@@ -205,7 +221,7 @@ export function findDuplicateCandidates(
 /** 出力が「洞察なし」を意味する空の配列（{"atoms":[]} など）か。0 件でもこれだけは正当 */
 function isEmptyAtomsOutput(output: string): boolean {
   let t = output.trim();
-  const m = t.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+  const m = matchCodeFence(t);
   if (m) t = m[1].trim();
   try {
     const parsed = JSON.parse(t) as { atoms?: unknown } | unknown[] | null;
@@ -238,9 +254,10 @@ export async function startInsightTask(input: StartInsightTaskInput, ctx: ToolCo
 
   // 有効な知見の全体（束の候補）。アプリの buildClaimSnapshots と同じく title + 本文プレビューで見る
   const claims: { id: string; text: string; modifiedTime: string; snap: ClaimSnapshot }[] = [];
+  const hidden = hiddenRefs(root);
   for (const e of active) {
     if (e.wikiKind !== "claim") continue;
-    const doc = readWikiDoc(root, e.noteId);
+    const doc = readShownWikiDoc(root, e.noteId, hidden);
     if (!doc) continue;
     const snap = snapshotOf(e.noteId, doc);
     claims.push({ id: e.noteId, text: `${snap.title}\n${snap.bodyPreview}`, modifiedTime: e.modifiedAt ?? "", snap });
@@ -355,7 +372,7 @@ type ReviewReinforcement = NonNullable<NonNullable<KnowledgeTask["insightReview"
 
 /** 既存の洞察の、審査に出す中身（題・形・本文）と、いま依拠している知見。読めない・洞察でないなら null */
 function readReinforceTarget(root: string, atomId: string) {
-  const doc = readWikiDoc(root, atomId);
+  const doc = readShownWikiDoc(root, atomId);
   if (!doc || doc.wikiMeta?.kind !== "atom") return null;
   const body = extractBodyPreview(doc, EXISTING_ATOM_BODY_CHARS);
   return {
@@ -461,7 +478,7 @@ export async function submitInsights(input: SubmitInsightsInput, ctx: ToolContex
     );
     for (const c of concepts) {
       if (!activeClaimIds.has(c.id)) return TASK_STALE_MESSAGE;
-      const doc = readWikiDoc(root, c.id);
+      const doc = readShownWikiDoc(root, c.id);
       if (!doc || conceptHash(snapshotOf(c.id, doc)) !== task.insights.conceptHashes[c.id]) return TASK_STALE_MESSAGE;
     }
 
@@ -469,7 +486,7 @@ export async function submitInsights(input: SubmitInsightsInput, ctx: ToolContex
     let atoms: AtomCandidate[];
     try {
       // アプリと同じパーサー。配った束に無い id は sourceConceptIds から落ちる
-      atoms = parseAtomizeOutput(input.output, concepts);
+      atoms = unplantDeep(parseAtomizeOutput(input.output, concepts)).map(foldAtomTitle);
     } catch (e) {
       if (e instanceof AtomizerOutputParseError) {
         return (
@@ -488,7 +505,7 @@ export async function submitInsights(input: SubmitInsightsInput, ctx: ToolContex
     );
     const reinforceHashes = new Map<string, string>();
     const reinforcePlan = planReinforceJudge(
-      parseAtomizeReinforcements(input.output, concepts, task.insights.existingAtoms ?? [])
+      unplantDeep(parseAtomizeReinforcements(input.output, concepts, task.insights.existingAtoms ?? []))
         .filter((p) => activeAtomIds.has(p.atomId))
         .map((p) => {
           const known = readReinforceTarget(root, p.atomId)?.known;
@@ -623,7 +640,7 @@ export type SubmitInsightReviewInput = CommonInput & { taskId: string; output: s
 /** 審査の答えの封筒（{ transfer, fold, relift, duplicates, reinforce }）を読む。オブジェクトでなければ null */
 function parseReviewEnvelope(output: string): Record<string, unknown> | null {
   let t = output.trim();
-  const m = t.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+  const m = matchCodeFence(t);
   if (m) t = m[1].trim();
   let parsed: unknown;
   try {
@@ -684,7 +701,7 @@ export async function submitInsightReview(
     }
     // 審査を待つ間に依拠する知見の本文・epistemicStatus などが変わっていたら断る（継承した status が古くなる）
     for (const [id, hash] of Object.entries(review.conceptHashes ?? {})) {
-      const doc = readWikiDoc(root, id);
+      const doc = readShownWikiDoc(root, id);
       if (!doc || conceptHash(snapshotOf(id, doc)) !== hash) return TASK_STALE_MESSAGE;
     }
 
@@ -730,7 +747,7 @@ export async function submitInsightReview(
     let transferDropped = 0;
     if (transferPlan.targets.length > 0) {
       const raw = sectionText(envelope.transfer);
-      const verdicts = raw ? parseTransferJudgeOutput(raw) : [];
+      const verdicts = raw ? unplantDeep(parseTransferJudgeOutput(raw)) : [];
       noteUnanswered("transfer", verdicts, transferPlan.targets.length, "別分野の例をすべて外しました");
       const before = atoms.filter((a) => a.transfer).length;
       atoms = applyTransferVerdicts(atoms, transferPlan, verdicts);
@@ -741,7 +758,7 @@ export async function submitInsightReview(
     let foldDropped = 0;
     if (foldPlan.targets.length > 0) {
       const raw = sectionText(envelope.fold);
-      const verdicts = raw ? parseFoldJudgeOutput(raw) : [];
+      const verdicts = raw ? unplantDeep(parseFoldJudgeOutput(raw)) : [];
       noteUnanswered("fold", verdicts, foldPlan.targets.length, "束ねた知見はそのままにしました");
       atoms = applyFoldVerdicts(atoms, foldPlan, verdicts, review.concepts);
       foldDropped = atoms.reduce((n, a) => n + (a.foldDroppedClaims ?? 0), 0);
@@ -749,16 +766,18 @@ export async function submitInsightReview(
     // relift（答えが無ければ元の文）。対象は審査の課題を出したときと同じ（全候補）
     if (atoms.length > 0) {
       const raw = sectionText(envelope.relift);
-      const rewrites = raw ? parseReliftOutput(raw) : [];
+      const rewrites = raw ? unplantDeep(parseReliftOutput(raw)) : [];
       if (rewrites.length === 0) unanswered.push("relift（元の文のままにしました）");
       atoms = applyReliftRewrites(atoms, planReliftWithHints(review.candidates), rewrites);
     }
+    // 書き直しで題が変わっても、保存する題は 1 行にする
+    atoms = atoms.map(foldAtomTitle);
 
     // 重複（答えが無ければ別 = 新規）。対ごとに、既存の洞察が今も有効で、審査に出した内容のままかを確かめる
     const pairs = review.duplicatePairs;
     const resolvable = pairs.map((p) => {
       if (!activeEntries.some((e) => e.noteId === p.existingId && e.wikiKind === "atom")) return null;
-      const doc = readWikiDoc(root, p.existingId);
+      const doc = readShownWikiDoc(root, p.existingId);
       if (!doc || doc.wikiMeta?.kind !== "atom") return null;
       const current = { title: doc.title, body: extractBodyPreview(doc, EXISTING_ATOM_BODY_CHARS) };
       // 審査のあとに既存の洞察が変わっていたら、判定は古い内容に対するもの。統合しない側（別）に倒す
@@ -767,7 +786,7 @@ export async function submitInsightReview(
     let dupVerdicts = [] as ReturnType<typeof parseAtomDuplicateJudgeOutput>;
     if (pairs.length > 0) {
       const raw = sectionText(envelope.duplicates);
-      dupVerdicts = raw ? parseAtomDuplicateJudgeOutput(raw) : [];
+      dupVerdicts = raw ? unplantDeep(parseAtomDuplicateJudgeOutput(raw)) : [];
       noteUnanswered("duplicates", dupVerdicts, pairs.length, "既存の洞察とは別として新規にしました");
     }
     // 審査に出した並び（1 始まりの index）を保ったまま、確かめられなかった対は "different" にする
@@ -791,7 +810,7 @@ export async function submitInsightReview(
     let reinforceRejected = 0;
     if (reinforceTargets.length > 0) {
       const raw = sectionText(envelope.reinforce);
-      const verdicts = raw ? parseFoldJudgeOutput(raw) : [];
+      const verdicts = raw ? unplantDeep(parseFoldJudgeOutput(raw)) : [];
       noteUnanswered("reinforce", verdicts, reinforceTargets.length, "既存の洞察には足しませんでした");
       const hashOf = new Map(reinforceTargets.map((r) => [r.atomId, r.existingHash]));
       confirmedReinforcements = applyReinforceVerdicts(
@@ -1036,8 +1055,8 @@ export async function submitInsightReview(
 export function registerInsightTools(server: McpServer, ctx: ToolContext = {}): void {
   const root = () => resolveGraphiumRoot();
   const common = {
-    model: z.string().optional().describe("洞察を作った（審査した）LLM のモデル ID（例: claude-opus-5）。来歴に記録される"),
-    sessionId: z.string().optional().describe("呼び出し側のセッション識別子"),
+    model: z.string().max(MAX_ARG_NAME).optional().describe("洞察を作った（審査した）LLM のモデル ID（例: claude-opus-5）。来歴に記録される"),
+    sessionId: z.string().max(MAX_ARG_NAME).optional().describe("呼び出し側のセッション識別子"),
   };
 
   server.registerTool(
@@ -1076,8 +1095,8 @@ export function registerInsightTools(server: McpServer, ctx: ToolContext = {}): 
         "代わりに審査の課題（transfer / fold / relift / 重複 / 補強）を 1 本返す。派生元の知見は課題で配った束のものだけが通る。" +
         "束の知見が既存の洞察と同じ規則を言っているときは、新しい洞察にせず reinforcements に { atomRef, sourceConceptIds } で返す（審査を通れば既存の洞察に足される）。",
       inputSchema: {
-        taskId: z.string().describe("start_insight_task が返した taskId"),
-        output: z.string().describe("課題への答えの JSON（文字列のまま）"),
+        taskId: z.string().max(MAX_ARG_NAME).describe("start_insight_task が返した taskId"),
+        output: z.string().max(MAX_ARG_BODY).describe("課題への答えの JSON（文字列のまま）"),
         ...common,
       },
       // 保存はせず、課題の台帳に記録して審査の課題を返す
@@ -1096,8 +1115,8 @@ export function registerInsightTools(server: McpServer, ctx: ToolContext = {}): 
         "答えない節はアプリの審査が失敗したときと同じ既定で扱う（transfer は外す・fold はそのまま・relift は元の文・重複は新規・補強は足さない）。" +
         "すべて記録され、undo_operation で取り消せる（作った洞察はゴミ箱へ、支持追加・矛盾のリンクは元に戻る）。",
       inputSchema: {
-        taskId: z.string().describe("審査の課題の taskId（submit_insights が返したもの）"),
-        output: z.string().describe("審査の答えの JSON（文字列のまま）"),
+        taskId: z.string().max(MAX_ARG_NAME).describe("審査の課題の taskId（submit_insights が返したもの）"),
+        output: z.string().max(MAX_ARG_BODY).describe("審査の答えの JSON（文字列のまま）"),
         ...common,
       },
       // 既存の洞察への支持追加・矛盾のリンクがある

@@ -7,6 +7,8 @@
 //   - ここでは内容を圧縮しない。原文の意味・順序・粒度をそのまま保つ。
 //   - 出力は Markdown（クライアント側で BlockNote ブロックに変換する）。
 
+import { matchCodeFence } from "../../lib/llm-fence.js";
+
 const LANGUAGE_NAMES: Record<string, string> = {
   ja: "Japanese (日本語)",
   en: "English",
@@ -137,7 +139,7 @@ export function buildGlossaryUserMessage(text: string): string {
 /** LLM の用語集出力をパースする */
 export function parseGlossaryOutput(raw: string): GlossaryEntry[] {
   let jsonText = raw.trim();
-  const fenced = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+  const fenced = matchCodeFence(jsonText);
   if (fenced) jsonText = fenced[1].trim();
   try {
     const parsed = JSON.parse(jsonText);

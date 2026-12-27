@@ -70,6 +70,16 @@ describe("McpAppBlockView の自動読み込み", () => {
     expect(updateBlock).not.toHaveBeenCalled();
   });
 
+  it("印の付いた自作の HTML は、自分のノートでも押すまで描かない。押したら印を消す", () => {
+    const updateBlock = vi.fn();
+    const htmlProps = { source: "html", htmlFileId: "f1", tool: "秤量表", input: "{}", openGate: "ai" };
+    render(<McpAppBlockView props={htmlProps} editor={{ isEditable: true, updateBlock }} blockId="b1" />);
+    expect(screen.getByText(t("mcpApp.gateNoteAiHtml"))).toBeTruthy();
+    expect(screen.queryByTestId("panel")).toBeNull();
+    fireEvent.click(screen.getByText(t("mcpApp.gateOpen")));
+    expect(updateBlock).toHaveBeenCalledWith("b1", { type: "mcpApp", props: { openGate: "" } });
+  });
+
   it("壊れた props は共有の画面でも説明 1 行（ボタンは出さない）", () => {
     render(
       <McpAppAutoLoadContext.Provider value={false}>

@@ -132,12 +132,37 @@ function planParse(lines: string[], options: DelimitedImportOptions): Plan {
   return { headerLines, footerLines, body: { delimiter, headerIdx, endIdx } };
 }
 
+/**
+ * 列数を揃えるために足してよい空セルの上限。短い行が多いと、小さい本文からでも
+ * 「列数 × 行数」のセルができて固まる。全行が埋まった表は、大きくてもここに当たらない。
+ * 大きな本文はもともと行数もセルも多いので、本文の文字数の 10 倍までは許す。
+ * 値は、足す量を実測して決めた（2,000 万セルで約 2 秒・約 200 MB。5,000 万セルでは約 440 MB）。
+ * 見出しが 60 列で各行が 2 セルの 10 万行（580 万セル）のような、行の後ろを省いた表は通す
+ */
+export const MAX_PADDED_CELLS = 20_000_000;
+
+/** 足す空セルが多すぎるか。chars は本文の文字数のおおよそ */
+export function padsTooMuch(padded: number, chars: number): boolean {
+  return padded > MAX_PADDED_CELLS && padded > chars * 10;
+}
+
+/** 本文の行の文字数のおおよそ（値の長さ + 区切りと改行） */
+function approxChars(rows: string[][]): number {
+  let n = 0;
+  for (const cells of rows) for (const cell of cells) n += cell.length + 1;
+  return n;
+}
+
 /** 見出しと生の行を、列数を揃えた結果にする（全変換・標本で共通） */
 function assemble(plan: Plan, rawHeaders: string[], rawRows: string[][]): ParsedDelimited {
   const width = Math.max(
     rawHeaders.length,
     modeWidth(rawRows.map((r) => r.length))
   );
+  let padded = 0;
+  for (const cells of rawRows) padded += Math.max(0, width - cells.length);
+  // 超えるときは表にしない（素材の本文は変えない）
+  if (padded > MAX_PADDED_CELLS && padsTooMuch(padded, approxChars(rawRows))) return emptyParsed(plan);
   // 列数がすでに合っている行は作り直さない（中身は同じ。数十万行で配列をもう 1 組
   // 作ると、最後の一息で固まり、メモリも倍になる）
   const fit = (cells: string[]) =>

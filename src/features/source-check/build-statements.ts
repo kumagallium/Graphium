@@ -107,7 +107,8 @@ export function buildSourceCheckStatements(targets: SourceCheckTarget[]): PlanSo
       // 「引用なし＝not-recorded」の扱いに巻き込まない
       || (kind === "summary" && typeof target.doc.wikiMeta?.topicMarkdown === "string")
     ) {
-      out.push(...buildTopicStatements(target));
+      // 引数への展開は件数が多いと例外になるので 1 件ずつ足す
+      for (const statement of buildTopicStatements(target)) out.push(statement);
     }
     // それ以外の kind（atom/synthesis）は対象外
   }

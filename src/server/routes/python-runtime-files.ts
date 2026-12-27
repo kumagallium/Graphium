@@ -18,6 +18,17 @@ function contentTypeOf(name: string): string {
   return "application/octet-stream";
 }
 
+/**
+ * 他のサイトのページに埋め込まれた要求（画像・枠・画面遷移など）で取得が起きないようにする。
+ * 隔離ページの Worker は不透明オリジンなので、正当な要求も same-origin にならない。その形
+ * （fetch と、スクリプトの importScripts）だけ通す。前提: ヘッダーを送らないブラウザは通す。
+ */
+function isForeignEmbed(site: string | undefined, dest: string | undefined, name: string): boolean {
+  if (!site || site === "same-origin") return false;
+  if (dest === "empty") return false;
+  return !(dest === "script" && (name.endsWith(".js") || name.endsWith(".mjs")));
+}
+
 type Resolver = Pick<typeof pythonRuntime, "resolveFile" | "version">;
 
 export function createPythonRuntimeFileRoutes(runtime: Resolver = pythonRuntime): Hono {
@@ -35,6 +46,9 @@ export function createPythonRuntimeFileRoutes(runtime: Resolver = pythonRuntime)
     // URL に版を含める（中身は版とハッシュで固定なので immutable にできる）。版が違えば 404
     if (c.req.param("version") !== runtime.version) {
       return new Response("Not found", { status: 404, headers: { ...headers, "Cache-Control": "no-store", "Content-Type": "text/plain" } });
+    }
+    if (isForeignEmbed(c.req.header("Sec-Fetch-Site"), c.req.header("Sec-Fetch-Dest"), name)) {
+      return new Response("Forbidden", { status: 403, headers: { ...headers, "Cache-Control": "no-store", "Content-Type": "text/plain" } });
     }
     let path: string | null;
     try {

@@ -227,7 +227,7 @@ export const SHARED_BLOBS_DIR_NAME = "_blobs";
 /** 共有フォルダの中の置き場のパス（区切り文字は共有フォルダのパスに合わせる） */
 export function defaultBlobRootFor(root: string): string {
   const sep = root.includes("\\") && !root.includes("/") ? "\\" : "/";
-  const trimmed = root.replace(/[\\/]+$/, "");
+  const trimmed = root.replace(/(?<![\\/])[\\/]+$/, "");
   return `${trimmed}${sep}${SHARED_BLOBS_DIR_NAME}`;
 }
 

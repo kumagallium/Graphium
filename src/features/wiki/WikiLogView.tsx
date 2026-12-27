@@ -20,13 +20,14 @@ import {
 import { useT } from "../../i18n";
 import { formatRelativeTime } from "../navigation/recent-notes-store";
 import { wikiLog, type WikiLogEntry, type WikiLogEventType } from "./wiki-log";
+import { ownGet, ownSet, ownTable } from "../../lib/own-table";
 
 type Props = {
   onBack: () => void;
   onOpenWiki: (wikiId: string) => void;
 };
 
-const EVENT_ICONS: Record<WikiLogEventType, typeof History> = {
+const EVENT_ICONS: Record<WikiLogEventType, typeof History> = ownTable({
   ingest: BookOpen,
   merge: GitMerge,
   lint: Scissors,
@@ -37,9 +38,9 @@ const EVENT_ICONS: Record<WikiLogEventType, typeof History> = {
   "source-check": FileSearch,
   undo: Undo2,
   restore: RotateCcw,
-};
+});
 
-const EVENT_COLORS: Record<WikiLogEventType, string> = {
+const EVENT_COLORS: Record<WikiLogEventType, string> = ownTable({
   ingest: "text-blue-500",
   merge: "text-purple-500",
   lint: "text-amber-500",
@@ -50,7 +51,7 @@ const EVENT_COLORS: Record<WikiLogEventType, string> = {
   "source-check": "text-teal-500",
   undo: "text-indigo-500",
   restore: "text-sky-500",
-};
+});
 
 export function WikiLogView({ onBack, onOpenWiki }: Props) {
   const t = useT();
@@ -75,8 +76,8 @@ export function WikiLogView({ onBack, onOpenWiki }: Props) {
     const date = new Date(entry.timestamp).toLocaleDateString(undefined, {
       year: "numeric", month: "long", day: "numeric",
     });
-    if (!acc[date]) acc[date] = [];
-    acc[date].push(entry);
+    if (!ownGet(acc, date)) ownSet(acc, date, []);
+    ownGet(acc, date)!.push(entry);
     return acc;
   }, {});
 

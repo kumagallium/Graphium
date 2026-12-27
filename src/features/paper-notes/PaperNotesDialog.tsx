@@ -25,7 +25,7 @@ import type { AppliedSkill } from "../skill/skill-purpose";
 import { carryLineBoxes, type LineBox } from "./page-lines";
 import { locatePaperPageLines, prepareImage, readPaperNotes, transcribePaperPage, type PreparedImage } from "./read-service";
 import { isBlankDocument } from "./blank-note";
-import { parseMarkdownToBlocksWithMath } from "../math/markdown-math";
+import { parseAiMarkdownToBlocks } from "../../blocks/remote-content/ai-insert";
 import {
   exclude,
   restore,
@@ -541,7 +541,7 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
       const editor = getEditor();
       let blocks: any[] = [];
       try {
-        blocks = parseMarkdownToBlocksWithMath(editor, markdown).map((b) => ({
+        blocks = parseAiMarkdownToBlocks(editor, markdown).map((b) => ({
           ...b,
           id: typeof b?.id === "string" && b.id ? b.id : (globalThis.crypto?.randomUUID?.() ?? `paper-page-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`),
         }));

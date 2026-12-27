@@ -16,8 +16,9 @@ export function blockText(block: any): string {
 // 表（Table/表）は通常ラスター画像を持たないので、画像差し込みの対象にしない。
 // 枝番（3a, 3d）は番号に直結する場合のみ拾う。番号と枝番の間に空白を許すと
 // "Figure 3 shows" の "s" を枝番として食って参照文判定をすり抜けるため \s* を挟まない。
-const FIGURE_PREFIX = /^\s*(図|fig(?:ure)?\.?|scheme|chart)\s*\.?\s*\d+[a-z]?\s*/i;
-const TABLE_PREFIX = /^\s*(表|table)\s*\.?\s*\d+[a-z]?\s*/i;
+// 「.」の前後の空白は、取り合わない形で読む（翻訳の出力に長い空白があっても固まらない）
+const FIGURE_PREFIX = /^\s*(図|fig(?:ure)?\.?|scheme|chart)\s*(?:\.\s*)?\d+[a-z]?\s*/i;
+const TABLE_PREFIX = /^\s*(表|table)\s*(?:\.\s*)?\d+[a-z]?\s*/i;
 
 // 参照文の合図: 図番号の直後に来ると「本文中の言及」を示すもの。
 // 例: 「Figure 3d は …を示す」「図2 を参照」「Figure 3 shows …」。

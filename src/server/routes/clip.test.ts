@@ -2,6 +2,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, rmSync, readdirSync, statSync, existsSync } from "node:fs";
+import { createHmac } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import app, {
@@ -95,6 +96,34 @@ describe("合言葉", () => {
     expect((await app.request("/pairing")).status).toBe(401);
     expect((await app.request("/inbox")).status).toBe(401);
     expect((await app.request("/inbox", { headers: { "X-Graphium-Token": "server-secret" } })).status).toBe(200);
+  });
+});
+
+describe("相手の確認（/proof）", () => {
+  const nonce = "0123456789abcdef".repeat(4);
+
+  it("合言葉を鍵にした HMAC だけを返し、合言葉そのものは出さない", async () => {
+    const token = readOrCreateClipToken();
+    const res = await app.request(`/proof?nonce=${nonce}`);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({
+      proof: createHmac("sha256", token).update(`graphium-clip-proof:${nonce}`).digest("hex"),
+    });
+    expect(JSON.stringify(body)).not.toContain(token);
+  });
+
+  it("合言葉がまだ無ければ 403 で、作りもしない", async () => {
+    expect((await app.request(`/proof?nonce=${nonce}`)).status).toBe(403);
+    expect(existsSync(join(dir, "clip", "token"))).toBe(false);
+  });
+
+  it("nonce の形が違えば 400", async () => {
+    readOrCreateClipToken();
+    for (const bad of ["", "abc", "a".repeat(31), "a".repeat(129), "G".repeat(64), "A".repeat(64)]) {
+      expect((await app.request(`/proof?nonce=${bad}`)).status).toBe(400);
+    }
+    expect((await app.request("/proof")).status).toBe(400);
   });
 });
 

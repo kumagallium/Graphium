@@ -1,4 +1,4 @@
-// 「声で書く」の分割ボタン（ノートのヘッダー、「…」の左）。状態ごとの見た目を確かめる。
+// 「声で書く」のボタン（ノートのヘッダー、「…」の左）。状態ごとの見た目を確かめる。
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { MoreHorizontal } from "lucide-react";
@@ -12,7 +12,7 @@ const meta: Meta<typeof VoiceWritingButtonView> = {
   title: "Molecules/VoiceWritingButton",
   component: VoiceWritingButtonView,
   parameters: { layout: "centered" },
-  args: { active: false, error: null, showMenuButton: false, onToggle: noop, onImport: noop },
+  args: { active: false, error: null, onToggle: noop },
   decorators: [
     (Story) => (
       <LocaleProvider>
@@ -28,13 +28,11 @@ const meta: Meta<typeof VoiceWritingButtonView> = {
 export default meta;
 type Story = StoryObj<typeof VoiceWritingButtonView>;
 
-export const Idle: Story = { name: "待機（▾ なし）" };
-export const WithMenu: Story = { name: "▾ あり（録音から入れる）", args: { showMenuButton: true } };
-export const MenuOpen: Story = { name: "▾ を開いたところ", args: { showMenuButton: true, initialMenuOpen: true } };
-export const Active: Story = { name: "使用中（赤い四角・押すと止める）", args: { active: true, showMenuButton: true } };
+export const Idle: Story = { name: "待機" };
+export const Active: Story = { name: "使用中（赤い四角・押すと止める）", args: { active: true } };
 export const MeetingBusy: Story = {
   name: "音声ノートの録音中（押せない）",
-  args: { showMenuButton: true, disabledReason: "録音中は使えません" },
+  args: { disabledReason: "録音中は使えません" },
 };
 export const ErrorBusy: Story = { name: "エラー（ほかで使用中）", args: { error: "busy" } };
 export const ErrorModelMissing: Story = { name: "エラー（モデルが無い）", args: { error: "model-missing" } };

@@ -15,6 +15,8 @@
 
 import type { GroundingValidityVerdict } from "../../lib/document-types.js";
 import { normalizeUrlForMatch } from "./grounding-search.js";
+import { matchCodeFence } from "../../lib/llm-fence.js";
+import { describeErrorForLog } from "./log-redact.js";
 
 const VERDICT_VALUES: GroundingValidityVerdict[] = [
   "established",
@@ -244,14 +246,14 @@ export function parseWorldGroundingOutput(
 ): WorldGroundingResult | null {
   // ``` ブロック剥がし（既存 parser と同じ流儀）
   let jsonText = raw.trim();
-  const fenceMatch = jsonText.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+  const fenceMatch = matchCodeFence(jsonText);
   if (fenceMatch) jsonText = fenceMatch[1].trim();
 
   let parsed: any;
   try {
     parsed = JSON.parse(jsonText);
   } catch (err) {
-    console.error("[world-grounding] JSON parse failed:", err, raw.slice(0, 200));
+    console.error("[world-grounding] JSON parse failed:", describeErrorForLog(err));
     return null;
   }
   if (!parsed || typeof parsed !== "object") return null;

@@ -263,10 +263,32 @@ fn secret_like_name(name: &str) -> bool {
     n == "sig" || ["key", "token", "secret", "passw", "pwd", "auth", "credential", "jwt", "signature"].iter().any(|w| n.contains(w))
 }
 
+/// 応答から消す対象にするヘッダー名か。TS 側（key-prompt.ts の KEY_HEADER）と同じ規則にする
+fn key_like_header(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    secret_like_name(&n) || n.contains("cookie") || n.contains("session")
+}
+
+/// 値そのものが鍵らしいか（16 文字以上で、英字と数字の両方を含む）
+fn key_like_value(value: &str) -> bool {
+    value.len() >= 16 && value.bytes().any(|b| b.is_ascii_alphabetic()) && value.bytes().any(|b| b.is_ascii_digit())
+}
+
+/// 鍵ではありえない値（真偽値・ごく短い語・10 文字までの数や日付・版番号）。
+/// 名前が鍵らしいヘッダーでも、これを応答から消すと JSON の同じ文字が壊れる。
+fn cannot_be_key(value: &str) -> bool {
+    let number = value.strip_prefix(['v', 'V']).unwrap_or(value);
+    value.len() <= 4
+        || value.eq_ignore_ascii_case("true")
+        || value.eq_ignore_ascii_case("false")
+        || (value.len() <= 10 && !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit() || b == b'.' || b == b'-'))
+}
+
 /// 鍵を入れてよいヘッダー名か（小文字で返す）。つなぎ方や MCP の決まりに関わる名前は受けない
 fn normalize_header(name: &str) -> Result<String, String> {
     let n = name.trim().to_ascii_lowercase();
-    let token = !n.is_empty() && n.len() <= 80 && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    // HTTP のヘッダー名に使える文字（ドットなども含む）
+    let token = !n.is_empty() && n.len() <= 80 && n.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b));
     let reserved = drop_request_header(&n)
         || n.starts_with("mcp-")
         || matches!(n.as_str(), "accept" | "content-type" | "transfer-encoding" | "te" | "upgrade" | "expect" | "last-event-id");
@@ -584,7 +606,7 @@ impl Drop for RunningRequest {
     }
 }
 
-/// 引換券をどこに置けるか（種類ごとに 1 か所。Google の一覧だけは URL の key=）
+/// 引換券をどこに置けるか
 #[derive(Clone, PartialEq, Debug)]
 enum Place {
     Bearer,
@@ -607,8 +629,10 @@ fn allowed(kind: &str, method: &str, rel: &str, place: &Place) -> bool {
                     || (get && rel == "/models"))
         }
         "google" => {
+            // 一覧も中核は x-goog-api-key で送る（services/llm.ts の fetchGoogleModels）。
+            // URL の key= に鍵を載せる送り手はもう無いので受けない（URL は記録や中継に残りやすい）
             if get && rel == "/v1beta/models" {
-                return *place == Place::QueryKey;
+                return *place == Place::Header("x-goog-api-key".into());
             }
             let model_call = rel.strip_prefix("/v1beta/models/").is_some_and(|rest| {
                 !rest.contains('/')
@@ -707,8 +731,10 @@ fn destination_ok(cred: &Credential, method: &str, url: &Url, place: &Place) -> 
 /// 引換券を探し、条件が全部合えば本物の鍵に差し替える。戻り値は差し込んだ鍵の値
 #[derive(Debug, Default)]
 struct Substituted {
-    /// 差し込んだ鍵（応答の掃除に使う）
+    /// 応答から消す値（差し込んだもののうち、名前か値が鍵らしいもの）
     secrets: Vec<String>,
+    /// 置き場の値を 1 つでも差し込んだか（失敗した応答の本文を返さない判定に使う）
+    keyed: bool,
     /// SSE の札の id（送信用の口を拾う相手）
     sse: Vec<String>,
 }
@@ -775,12 +801,18 @@ fn substitute(
         swaps.push((place, index, secret));
     }
     let mut secrets = Vec::new();
+    let mut keyed = false;
     let mut remove = Vec::new();
     for (place, index, secret) in swaps {
         match (index, secret) {
             (Some(i), Some(secret)) => {
+                keyed = true;
                 headers[i].1 = if place == Place::Bearer { format!("Bearer {secret}") } else { secret.clone() };
-                secrets.push(secret);
+                // 鍵でない値（ツールの絞り込みや言語の指定）まで消すと、応答の同じ文字が壊れる
+                // Authorization は設定値の置き場ではないので、短くても消す
+                if place == Place::Bearer || (key_like_header(&headers[i].0) && !cannot_be_key(&secret)) || key_like_value(&secret) {
+                    secrets.push(secret);
+                }
             }
             (Some(i), None) => remove.push(i),
             (None, Some(secret)) => {
@@ -789,6 +821,7 @@ fn substitute(
                     .map(|(k, v)| (k.to_string(), if k == "key" { secret.clone() } else { v.to_string() }))
                     .collect();
                 url.query_pairs_mut().clear().extend_pairs(pairs);
+                keyed = true;
                 secrets.push(secret);
             }
             (None, None) => return Err(REFUSED.into()),
@@ -797,7 +830,7 @@ fn substitute(
     for i in remove.into_iter().rev() {
         headers.remove(i);
     }
-    Ok(Substituted { secrets, sse })
+    Ok(Substituted { secrets, keyed, sse })
 }
 
 /// 札と鍵の値を置き場から引く
@@ -1062,7 +1095,7 @@ pub async fn net_fetch(
             !drop_request_header(&k) || (request.public && k == "user-agent")
         })
         .collect();
-    let Substituted { secrets, sse } = if request.public {
+    let Substituted { secrets, keyed, sse } = if request.public {
         check_public(&method, &url, &headers, request.body.is_some())?;
         Substituted::default()
     } else {
@@ -1128,7 +1161,7 @@ pub async fn net_fetch(
     }
 
     // 鍵を付けた要求が成功以外なら、本文は返さない（誤りの文に鍵の一部が混ざる接続先がある）
-    if !status.is_success() && !secrets.is_empty() {
+    if !status.is_success() && keyed {
         let message = serde_json::json!({
             "error": { "message": format!("The provider returned HTTP {}. Details are not shown on this device.", status.as_u16()) }
         })
@@ -1256,8 +1289,10 @@ mod tests {
         let g = Place::Header("x-goog-api-key".into());
         assert!(allowed("google", "POST", "/v1beta/models/gemini-x:generateContent", &g));
         assert!(allowed("google", "POST", "/v1beta/models/gemini-x:streamGenerateContent", &g));
-        assert!(allowed("google", "GET", "/v1beta/models", &Place::QueryKey));
-        assert!(!allowed("google", "GET", "/v1beta/models", &g));
+        assert!(!allowed("google", "GET", "/v1beta/models", &Place::QueryKey));
+        assert!(allowed("google", "GET", "/v1beta/models", &g));
+        assert!(!allowed("google", "GET", "/v1beta/files", &g));
+        assert!(!allowed("google", "GET", "/v1beta/models", &Place::Bearer));
         assert!(!allowed("google", "POST", "/v1beta/models/a/b:generateContent", &g));
         assert!(!allowed("google", "POST", "/v1beta/files", &g));
     }
@@ -1383,6 +1418,22 @@ mod tests {
     }
 
     #[test]
+    fn 中核が送る_google_の一覧の形は鍵に差し替わる() {
+        // URL とヘッダーは services/llm.ts の fetchGoogleModels が作る形
+        let c = cred("google", "https://generativelanguage.googleapis.com");
+        let h = [("x-goog-api-key", "graphium-credential:a1")];
+        for u in [
+            "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
+            "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&pageToken=next",
+        ] {
+            assert_eq!(swap(&c, "GET", u, &h).unwrap()[0].1, "SECRET");
+        }
+        assert!(swap(&c, "GET", "https://evil.example.com/v1beta/models?pageSize=100", &h).is_err());
+        // URL の key= に札を載せた形は、宛先が合っていても鍵に差し替えない
+        assert!(swap(&c, "GET", "https://generativelanguage.googleapis.com/v1beta/models?key=graphium-credential:a1", &[]).is_err());
+    }
+
+    #[test]
     fn 公開の読み取りは内向きの番地へ行かない() {
         for ip in [
             "0.0.0.0", "10.1.2.3", "100.64.0.1", "127.0.0.1", "169.254.169.254", "172.16.0.1", "192.168.1.1", "224.0.0.1",
@@ -1431,8 +1482,88 @@ mod tests {
         assert!(normalize_base("mcp", Some("https://x.example.com/mcp?tavilyApiKey=abc")).is_err());
         assert_eq!(normalize_base("mcp", Some("https://x.example.com/mcp?profile=a")).unwrap(), "https://x.example.com/mcp");
         assert_eq!(normalize_header("X-API-Key").unwrap(), "x-api-key");
-        for bad in ["Host", "cookie", "Mcp-Session-Id", "content-type", "a b", ""] {
+        assert_eq!(normalize_header("X.Api.Key").unwrap(), "x.api.key");
+        assert_eq!(normalize_header("x!#$%&'*+-.^_`|~y").unwrap(), "x!#$%&'*+-.^_`|~y");
+        for bad in ["Host", "cookie", "Mcp-Session-Id", "content-type", "a b", "", "a:b", "a(b)", "a/b", "a\r\nb", "é"] {
             assert!(normalize_header(bad).is_err(), "{bad}");
+        }
+    }
+
+    /// 値を 1 つ差し込んだときの、応答の掃除の結果
+    fn scrubbed(header: &str, value: &str, body: &str) -> (bool, String) {
+        let name = header.to_ascii_lowercase();
+        let bearer = name == "authorization";
+        let c = Credential { header: (!bearer).then(|| name.clone()), ..cred("mcp", "https://mcp.example.com/mcp") };
+        let ticket = if bearer { "Bearer graphium-credential:a1" } else { "graphium-credential:a1" };
+        let mut url = Url::parse("https://mcp.example.com/mcp").unwrap();
+        let mut h = vec![(header.to_string(), ticket.to_string())];
+        let out = substitute("POST", &mut url, &mut h, |_| Ok(Some((c.clone(), Some(value.to_string()))))).unwrap();
+        assert!(h[0].1.ends_with(value), "送る側には値が入る");
+        let s = Scrubber::new(&out.secrets);
+        (out.keyed, String::from_utf8(s.replace_all(body.as_bytes())).unwrap())
+    }
+
+    #[test]
+    fn 鍵でない値は応答から消さない() {
+        for (header, value) in [
+            ("X-Toolsets", "tools"),
+            ("X-MCP-Toolsets", "issues"),
+            ("X-Response-Format", "application/json"),
+            ("Accept-Language", "en-US"),
+            ("X-Api-Version", "2024-11-05"),
+        ] {
+            let body = format!("{{\"tools\":[\"issues\"],\"type\":\"{value}\"}}");
+            let (keyed, out) = scrubbed(header, value, &body);
+            assert_eq!(out, body, "{header}");
+            // 失敗した応答の本文を返さない扱いは変えない
+            assert!(keyed, "{header}");
+        }
+    }
+
+    #[test]
+    fn 名前か値が鍵らしいものは応答から消す() {
+        for (header, value) in [
+            ("Authorization", "abc"),
+            ("X-API-Key", "shortkey"),
+            ("X-Session", "abcdefgh"),
+            ("x.auth.token", "abcdefgh"),
+            ("x-api-sid", "a1b2c3d4e5f6g7h8i9"),
+        ] {
+            let (_, out) = scrubbed(header, value, &format!("echo {value} end"));
+            assert_eq!(out, "echo [key] end", "{header}");
+        }
+    }
+
+    #[test]
+    fn 鍵になりえない値は_名前が鍵らしくても応答を壊さない() {
+        let body = r#"{"isError":true,"id":30,"ts":1300,"ttl":86400,"day":"2024-11-05","v":"v1.2.3"}"#;
+        for (header, value) in [
+            ("X-Session-Mode", "true"),
+            ("X-Session-Timeout", "30"),
+            ("X-Session-Ttl", "86400"),
+            ("X-Auth-Version", "2024-11-05"),
+            ("X-Token-Format", "v1.2.3"),
+        ] {
+            let (keyed, out) = scrubbed(header, value, body);
+            assert_eq!(out, body, "{header}");
+            assert!(keyed, "{header}");
+        }
+        // 長い数字の並びは鍵でありうるので消す
+        assert_eq!(scrubbed("X-API-Key", "1234567890123456", "k=1234567890123456").1, "k=[key]");
+    }
+
+    #[test]
+    fn 鍵らしい名前と値の規則() {
+        // key-prompt.test.ts の一覧と同じ
+        for name in ["Authorization", "Cookie", "X-API-Key", "x-token", "client-secret", "x-password", "x-auth", "x-credential", "x-signature", "sig", "X-Session", "x-jwt"] {
+            assert!(key_like_header(name), "{name}");
+        }
+        for name in ["X-Toolsets", "X-Response-Format", "Accept-Language", "x-api-sid"] {
+            assert!(!key_like_header(name), "{name}");
+        }
+        assert!(key_like_value("a1b2c3d4e5f6g7h8"));
+        for v in ["a1b2c3d4e5f6g7h", "application/json", "1234567890123456"] {
+            assert!(!key_like_value(v), "{v}");
         }
     }
 

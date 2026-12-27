@@ -28,6 +28,15 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.234.11** | 2026-12-27 | [Python results come first](/notes-and-editor#python-result-first). A note opens showing the figure and its caption, and the code opens when you need it. |
+| **v0.234.10** | 2026-12-26 | [Edit a chart by clicking it](/notes-and-editor#editing-on-the-chart). Click a label, axis, point, legend entry or caption, and change it in a small window beside it. |
+| **v0.234.7** | 2026-12-26 | [Reorder steps from the graph](/labels-and-provenance#editing-from-the-graph). Click a line to add a step in between, move one there with its contents, or unlink. |
+| **v0.234.6** | 2026-12-26 | [From an image back to its conditions](/materials-and-citations#material-steps). Open a photo and see the steps and conditions behind it, without looking for the note. |
+| **v0.234.3** | 2026-12-25 | [Compare notes side by side](/labels-and-provenance#compare-notes). Line up notes from repeated work and see which conditions you changed and how the results moved, in one table. |
+| **v0.234.0** | 2026-12-25 | [Values go to the right item](/labels-and-provenance#value-owner). In "12 g of flour", 12 g belongs to the flour. Click a value to see what it belongs to, and change it there. |
+| **v0.234.0** | 2026-12-25 | [Take photos from a video](/materials-and-citations#photos-from-a-video). Film a notebook or a book while turning the pages, and add photos of the spreads or pages to your materials. |
+| **v0.233.0** | 2026-12-25 | [Continue in another note](/labels-and-provenance#continue-in-another-note). Split a note between two steps when the day or the person changes. What the last step made carries over. |
+| **v0.233.0** | 2026-12-25 | [See steps as flows](/labels-and-provenance#process-list). A continuing note sits under the one it came from, and steps across several notes read as one figure. |
 | **v0.232.2** | 2026-12-23 | [Units in table headers](/notes-and-editor#header-units). Write the unit once in a column header, such as `Mass [g]`, and calculations read the numbers with it |
 | **v0.232.1** | 2026-12-23 | [Saved Python code](/notes-and-editor#python-saved-code). Name code you use often and copy it into other notes. Copying does not run it, and past notes never change. |
 | **v0.232.0** | 2026-12-23 | [Share a folder of notes](/storage-and-sync#share-a-folder). See which notes are not shared yet or have changed since, then share them together |

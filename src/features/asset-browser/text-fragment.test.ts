@@ -15,6 +15,14 @@ describe("buildTextFragment", () => {
     expect(buildTextFragment("   ", "anything")).toBeUndefined();
   });
 
+  it("絵文字が切れ目に当たっても例外を投げず、片割れを残さない", () => {
+    const bread = (n: number) => "🍞".repeat(n);
+    const twice = buildTextFragment("焼き色", `x${bread(6)}y焼き色 ${bread(6)}z焼き色`);
+    expect(decodeURIComponent(twice!)).toBe(`text=${bread(5)}y-,焼き色,-${bread(5)}`);
+    const long = `${"あ".repeat(15)}${bread(40)}${"い".repeat(15)}`;
+    expect(decodeURIComponent(buildTextFragment(long, long)!)).toBe(`text=${"あ".repeat(15)},${"い".repeat(15)}`);
+  });
+
   it("選択が長文の場合は textStart,textEnd で挟む", () => {
     const longSelection =
       "Sintering of copper powders proceeds via three distinct stages: initial neck formation, intermediate densification, and final pore elimination.";

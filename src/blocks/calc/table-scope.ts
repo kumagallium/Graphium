@@ -34,6 +34,7 @@ import type {
   TableColumnsIndex,
   TableRowNamesIndex,
 } from "../../features/table-meta/types";
+import { ownHas, ownSet } from "../../lib/own-table";
 
 /** 表示名 → その表の列（列名 → 列データ） */
 export type TableColumns = Map<string, Map<string, TableColumnData>>;
@@ -229,8 +230,8 @@ export function collectTableRowNames(
   const index: TableRowNamesIndex = {};
   forEachTableText(blocks, displayNames, calcWritebacks, (name, _headers, body, cacheable, fast) => {
     // 計算列は右に足されるだけで 1 列目は素材のまま。行数も揃っている（fast の条件）ので素材の名前を使う
-    if (fast) index[name] = rowNamesFromTextCached(fast.raw.rows);
-    else index[name] = cacheable ? rowNamesFromTextCached(body) : rowNamesFromText(body);
+    if (fast) ownSet(index, name, rowNamesFromTextCached(fast.raw.rows));
+    else ownSet(index, name, cacheable ? rowNamesFromTextCached(body) : rowNamesFromText(body));
   });
   return index;
 }
@@ -399,7 +400,7 @@ export function collectDataTableBlockIds(blocks: any[]): Set<string> {
 export function buildTableIndex(tables: TableColumns): TableColumnsIndex {
   const index: TableColumnsIndex = {};
   for (const [tableName, columns] of tables) {
-    index[tableName] = Object.fromEntries(columns);
+    ownSet(index, tableName, Object.fromEntries(columns));
   }
   return index;
 }
@@ -431,7 +432,7 @@ export function publishTableColumns(
   if (store.setTableBlockIds) {
     const ids: Record<string, string> = {};
     for (const [blockId, name] of displayNames) {
-      if (!(name in ids)) ids[name] = blockId; // 同名は文書順で先の表（読み取りと同じ規則）
+      if (!(ownHas(ids, name))) ownSet(ids, name, blockId); // 同名は文書順で先の表（読み取りと同じ規則）
     }
     store.setTableBlockIds(ids);
   }

@@ -8,7 +8,15 @@
  */
 export const TEMPLATE_PEEK_PREFIX = "template-peek:";
 
-/** 保存しない（読み取り専用の）ピーク: 手動で残した版と、テンプレート */
+/** 見本のノートをピークで見るときの id の頭（features/examples/examples.ts） */
+export const EXAMPLE_PEEK_PREFIX = "example-peek:";
+
+/** ノートとして保存されていないもの（テンプレート・見本）。リンク・フォルダ・別ウィンドウ・⋯ を持たない */
+export function isNonNotePeekId(noteId: string): boolean {
+  return noteId.startsWith(TEMPLATE_PEEK_PREFIX) || noteId.startsWith(EXAMPLE_PEEK_PREFIX);
+}
+
+/** 保存しない（読み取り専用の）ピーク: 手動で残した版・テンプレート・見本 */
 export function isReadOnlyPeekId(noteId: string): boolean {
-  return noteId.startsWith("snapshot:") || noteId.startsWith(TEMPLATE_PEEK_PREFIX);
+  return noteId.startsWith("snapshot:") || isNonNotePeekId(noteId);
 }

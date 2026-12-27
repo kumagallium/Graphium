@@ -86,6 +86,17 @@ describe("calcProvenanceOf", () => {
     expect(p.values.get("b")).toMatchObject({ value: "[1, 2, …, 6]", count: 6 });
   });
 
+  it("行・ブロックが多くても、すぐに読み終わる", () => {
+    const t = performance.now();
+    // どこでも使わない名前の行（全部が結果になる）
+    const [one] = calcProvenanceOf([calc("a", Array.from({ length: 12_000 }, (_, i) => `v${i} = ${i} * 2`).join("\n"))]);
+    expect(one.results).toHaveLength(12_000);
+    // 上のどこにも無い名前を使うブロック
+    const many = calcProvenanceOf(Array.from({ length: 12_000 }, (_, i) => calc(`c${i}`, `x${i} = unknown${i} + x${i - 1}`)));
+    expect(many[11_999].borrowed).toEqual([{ blockId: "c11998", name: "x11998" }]);
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+
   it("式が空のブロックは出さない。カラムの中のブロックも拾う", () => {
     const blocks = [
       calc("empty", "   "),
@@ -135,6 +146,24 @@ describe("calcLineageOf（ブロックの中に出す流れ）", () => {
     expect(calcLineageOf(blocks, "c-mat", names)).toEqual({
       reads: [],
       passes: [{ kind: "calc", blockId: "c-zt", name: "ZT", values: ["D", "Cp"] }],
+    });
+  });
+
+  it("文書の目印を渡すと、どのブロックでも同じ結果のまま、文書全体の読み取りは 1 回で済む", () => {
+    const version = {};
+    for (const b of blocks) expect(calcLineageOf(blocks, b.id, names, version)).toEqual(calcLineageOf(blocks, b.id, names));
+    // 式の変わった文書は、別の目印になる
+    const edited = blocks.map((b) => (b.id === "c-zt" ? calc("c-zt", "ZT = D") : b));
+    expect(calcLineageOf(edited, "c-mat", names, {})?.passes).toEqual([{ kind: "calc", blockId: "c-zt", name: "", values: ["D"] }]);
+
+    const many = Array.from({ length: 1_500 }, (_, i) => calc(`m${i}`, `v${i} = v${i - 1} * 2 kg`));
+    const doc = {};
+    const t = performance.now();
+    const lineages = many.map((b) => calcLineageOf(many, b.id, new Map(), doc));
+    expect(performance.now() - t).toBeLessThan(3_000);
+    expect(lineages[700]).toEqual({
+      reads: [{ kind: "calc", blockId: "m699", name: "", values: ["v699"] }],
+      passes: [{ kind: "calc", blockId: "m701", name: "", values: ["v700"] }],
     });
   });
 

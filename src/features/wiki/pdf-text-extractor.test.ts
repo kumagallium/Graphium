@@ -35,6 +35,25 @@ function setPages(pages: FakePage[], title?: string) {
   mockDoc = makeFakeDoc(pages, title);
 }
 
+describe("extractPdfText - AI が読んだページ", () => {
+  it("読んだページを文字の代わりに使い、ページの位置も合う", async () => {
+    setPages([{ text: "" }, { text: "" }]);
+    const result = await extractPdfText(new Blob(), undefined, { pageReadings: new Map([[1, "一ページ目"], [2, "二ページ目"], [9, "無いページ"]]) });
+    expect(result.text).toBe("一ページ目\n\n二ページ目");
+    expect(result.text.slice(result.pageStarts![1])).toBe("二ページ目");
+  });
+  it("AI が読んだページは文字認識に回さず、残りだけを先頭から 30 ページまで読む", async () => {
+    setPages(Array.from({ length: 50 }, () => ({ text: "" })));
+    const totals: number[] = [];
+    const readings = (n: number) => new Map(Array.from({ length: n }, (_, i) => [i + 1, "読み"] as const));
+    const onProgress = (done: number, total: number) => { if (done === 0) totals.push(total); };
+    await extractPdfText(new Blob(), undefined, { ocr: { onProgress }, pageReadings: readings(45) });
+    await extractPdfText(new Blob(), undefined, { ocr: { onProgress }, pageReadings: readings(10) });
+    await extractPdfText(new Blob(), undefined, { ocr: { onProgress }, pageReadings: readings(50) });
+    expect(totals).toEqual([5, 30]);
+  });
+});
+
 describe("extractPdfText - pageStarts", () => {
   it("各ページの pageStarts が text 上の実際のページ開始位置と一致する", async () => {
     setPages([{ text: "1ページ目の内容。" }, { text: "2ページ目の内容。" }, { text: "3ページ目の内容。" }]);

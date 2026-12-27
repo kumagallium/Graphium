@@ -9,6 +9,7 @@
 // - 受け付けない接続先では agent-loop が指定なしでやり直す
 
 import type { ModelConfig } from "../config/models.js";
+import type { AgentRunResult } from "./agent-loop.js";
 import { isNearbyApiBase } from "./local-model.js";
 import { isSelfHostedModel } from "./model-capacity.js";
 
@@ -48,14 +49,15 @@ export function cutOffRetryEffort(
 }
 
 /**
- * 長い会議の清書・要約が、考えるだけで出力の上限を使い切って切れたとき、やり直しに付ける指定。
+ * 考えるだけで出力の上限を使い切って返事が切れたとき、やり直しに付ける指定
+ * （会議・声・紙の取り込み、手順の抽出、実験計画、トピック、点検、翻訳、つなぎ先の道具などで使う）。
  * 1 回目と同じ指定になるなら undefined（やり直しても同じ結果になる）。
  * - 確かめてあるモデルは、その指定（考えない）を使う
  * - ほかのクラウドのモデルは「少なめに考える」を試す。受け付けない接続先では agent-loop が指定なしで
  *   やり直すので、害は「もう一度切れる」だけ。切れたままよりは返る見込みがある
  * 初めから付けないのは、考える量を減らすと答えの質が落ちるモデルがあるため
  */
-export function meetingCutOffRetryEffort(
+export function reducedThinkingRetryEffort(
   model: Pick<ModelConfig, "provider" | "modelId" | "apiBase"> | null | undefined,
   firstEffort: ShortThinkingEffort | undefined,
 ): ShortThinkingEffort | undefined {
@@ -85,12 +87,55 @@ export async function topicExtractEffort(
 }
 
 /**
- * 資料をトピックに抜き出す呼び出しが出力の上限で切れたら、考えない指定で 1 回だけ聞き直す。
- * 考えるだけで上限を使い切るモデルは、同じ頼み方でやり直しても同じところで切れる。
- * 自分で動かすサーバーだけ（確かめていないモデルでも、切れたままよりは返る見込みがある）。
- * effort は、続きの呼び出しに使う指定。聞き直しも切れたら finishReason は "length" のまま返る
+ * 上限で切れたら、考える量を抑えて 1 回だけやり直す。
+ * - retried は、やり直した結果を返したとき true（読めなかったら「切れた」と伝えるために使う）
+ * - effort は最後に使った指定。同じ処理の中で続けて頼むときに渡すと、また切れるのを避けられる
  */
-export async function askTopicWithCutOffRetry<R extends { finishReason?: string }>(
+export async function askWithCutOffRetry<R extends { finishReason?: string }>(
+  modelConfig: Pick<ModelConfig, "provider" | "modelId" | "apiBase"> | null | undefined,
+  firstEffort: ShortThinkingEffort | undefined,
+  ask: (reasoningEffort: ShortThinkingEffort | undefined) => Promise<R>,
+): Promise<{ result: R; retried: boolean; effort: ShortThinkingEffort | undefined }> {
+  const first = await ask(firstEffort);
+  const retryEffort = first.finishReason === "length" ? reducedThinkingRetryEffort(modelConfig, firstEffort) : undefined;
+  if (!retryEffort) return { result: first, retried: false, effort: firstEffort };
+  return { result: await ask(retryEffort), retried: true, effort: retryEffort };
+}
+
+type TokenUsage = AgentRunResult["tokenUsage"];
+
+function addUsage(first: TokenUsage | undefined, second: TokenUsage | undefined): TokenUsage | undefined {
+  if (!first || !second) return second ?? first;
+  const sum: Record<string, unknown> = { ...second };
+  for (const [key, value] of Object.entries(first)) {
+    if (typeof value === "number") sum[key] = ((sum[key] as number | undefined) ?? 0) + value;
+  }
+  return sum as TokenUsage;
+}
+
+/** askWithCutOffRetry（1 回目は指定なし）の、切れた 1 回目の使用量も答えに足すもの */
+export async function askWithCutOffRetryAddingUsage<R extends { finishReason?: string; tokenUsage?: TokenUsage }>(
+  modelConfig: Pick<ModelConfig, "provider" | "modelId" | "apiBase"> | null | undefined,
+  ask: (reasoningEffort: ShortThinkingEffort | undefined) => Promise<R>,
+): Promise<{ result: R; retried: boolean }> {
+  let first: R | undefined;
+  const { result, retried } = await askWithCutOffRetry(modelConfig, undefined, async (reasoningEffort) => {
+    const answer = await ask(reasoningEffort);
+    first ??= answer;
+    return answer;
+  });
+  if (!retried) return { result, retried };
+  return { result: { ...result, tokenUsage: addUsage(first?.tokenUsage, result.tokenUsage) }, retried };
+}
+
+/**
+ * 資料をトピックに抜き出す呼び出し（見取り図・振り分け・抜き出し・整理）が出力の上限で切れたら、1 回だけ聞き直す。
+ * - 自分で動かすサーバー: 考えない指定で。考えるだけで上限を使い切るモデルは、同じ頼み方では同じところで切れる
+ *   （確かめていないモデルでも、切れたままよりは返る見込みがある）
+ * - クラウド: ほかの処理と同じ（reducedThinkingRetryEffort）
+ * effort は続きの呼び出しに使う指定。切れた 1 回目の使用量も答えに足す
+ */
+export async function askTopicWithCutOffRetry<R extends { finishReason?: string; tokenUsage?: TokenUsage }>(
   model: ModelConfig,
   firstEffort: ShortThinkingEffort | undefined,
   ask: (effort: ShortThinkingEffort | undefined) => Promise<R>,
@@ -99,6 +144,8 @@ export async function askTopicWithCutOffRetry<R extends { finishReason?: string 
   const first = await ask(firstEffort);
   if (first.finishReason !== "length" || firstEffort === "none") return { result: first, effort: firstEffort };
   if (model.provider !== "openai-compatible" && model.provider !== "openai") return { result: first, effort: firstEffort };
-  if (!(await selfHosted(model))) return { result: first, effort: firstEffort };
-  return { result: await ask("none"), effort: "none" };
+  const effort = (await selfHosted(model)) ? "none" : reducedThinkingRetryEffort(model, firstEffort);
+  if (!effort) return { result: first, effort: firstEffort };
+  const second = await ask(effort);
+  return { result: first.tokenUsage ? { ...second, tokenUsage: addUsage(first.tokenUsage, second.tokenUsage) } : second, effort };
 }

@@ -13,24 +13,13 @@
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
-import { registerAppTools } from "./app-tools";
 import { installExitWhenReplaced } from "./exit-when-replaced";
 import { createGraphiumMcpServer } from "./create-server";
-import { registerClaimTools } from "./claim-tools";
-import { registerInsightTools } from "./insight-tools";
-import { registerMediaTools } from "./media-tools";
-import { registerMaterialOfferTool } from "./material-offer";
-import { registerNoteRevisionOfferTool } from "./note-revision-offer";
-import { registerChartOfferTools } from "./chart-offer";
-import { registerProcedureTools } from "./procedure-tools";
-import { registerTopicTools } from "./topic-tools";
-import { registerReadTools } from "./read-tools";
-import { registerTools, type ToolContext } from "./tools";
+import type { ToolContext } from "./tools";
+import { registerAllTools } from "./register-all";
 import { cleanupTempFiles } from "./upkeep/cleanup";
 import { createMcpUsageRecorder } from "./usage-recorder";
 import { createFileActivityLog } from "./activity";
-import { registerUpkeepTools } from "./upkeep/tools";
-import { registerSourceDateTool } from "./upkeep/source-date";
 import { appDataDir, resolveGraphiumRoot, vaultExists } from "./vault";
 
 /** bundle 時に esbuild の --define で埋め込む。dev 実行では既定値のまま */
@@ -73,21 +62,7 @@ async function main(): Promise<void> {
     },
     activity,
   };
-  registerTools(server, ctx);
-  registerReadTools(server, ctx);
-  registerUpkeepTools(server, ctx);
-  registerSourceDateTool(server, ctx);
-  registerClaimTools(server, ctx);
-  registerInsightTools(server, ctx);
-  registerProcedureTools(server, ctx);
-  registerTopicTools(server, ctx);
-  registerMediaTools(server);
-  registerMaterialOfferTool(server, ctx);
-  registerNoteRevisionOfferTool(server, ctx);
-  // 会話の中に画面を描く道具（MCP Apps）。対応していないクライアントには文字の結果だけが届く
-  registerAppTools(server, ctx);
-  // ノートの表からチャートの案を出し、画面で調整して Graphium の受け取り待ちへ送る（ノートは書き換えない）
-  registerChartOfferTools(server, ctx);
+  registerAllTools(server, ctx);
 
   const transport = new StdioServerTransport();
   // アプリの更新で自分のファイルが差し替えられたら、処理中の要求が無いときに終える。

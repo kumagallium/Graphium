@@ -6,13 +6,14 @@ import { mediaUrlForActiveProvider } from "../../lib/storage/registry";
 import { resolveBlockMaterial, type BlockLike } from "./block-material";
 import { newerVersionOf } from "./material-versions";
 import type { MediaIndex, MediaIndexEntry, MediaType } from "./media-index";
+import { ownTable } from "../../lib/own-table";
 
 /** ブロックの種類に入れられる素材の種類 */
-const BLOCK_MEDIA_TYPE: Record<string, MediaType> = {
+const BLOCK_MEDIA_TYPE: Record<string, MediaType> = ownTable({
   image: "image",
   video: "video",
   pdf: "pdf",
-};
+});
 
 export type SwapTarget = {
   /** ブロックが今指している素材 */

@@ -4,6 +4,8 @@
 
 import type { ReconcileInput, ReconcileSide } from "../../features/wiki/reconcile-types";
 import { generationLanguageName } from "../../lib/language.js";
+import { matchCodeFence } from "../../lib/llm-fence.js";
+import { describeErrorForLog } from "./log-redact.js";
 
 export type ReconcilerFormat = "sections" | "body";
 export type ReconcilerOutput = {
@@ -140,7 +142,7 @@ ${task}`;
 export function parseReconcilerOutput(text: string, format: ReconcilerFormat): ReconcilerOutput | undefined {
   try {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) jsonText = jsonMatch[1].trim();
 
     const parsed = JSON.parse(jsonText);
@@ -155,7 +157,7 @@ export function parseReconcilerOutput(text: string, format: ReconcilerFormat): R
     if (sections.length === 0) return undefined;
     return { sections };
   } catch (err) {
-    console.error("Reconciler 出力のパース失敗:", err);
+    console.error("Reconciler 出力のパース失敗:", describeErrorForLog(err));
     return undefined;
   }
 }

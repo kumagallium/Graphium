@@ -12,6 +12,8 @@
 // design.md の区分では「意味を持つ配色（グラフ系列色）」なので実値 hex が正しい
 // （UI ニュートラルは CSS トークンを使う）。
 
+import { ownTable } from "../../lib/own-table";
+
 export const CHART_SERIES_COLORS = [
   "#DC2626", // red-600（eureco 実測）
   "#2563EB", // blue-600（eureco 実測）
@@ -75,7 +77,7 @@ export const CHART_BAR_WIDTHS = { line: 2, narrow: "30%", medium: "50%", wide: "
  * アスペクト比（幅 ÷ 高さ）。standard は A 判の √2:1。
  * 4:1 / 5:1 は XRD・各種スペクトルのような横長パターン向け。
  */
-export const CHART_ASPECT_RATIOS = {
+export const CHART_ASPECT_RATIOS = ownTable({
   standard: Math.SQRT2,
   golden: (1 + Math.sqrt(5)) / 2,
   wide: 2,
@@ -83,7 +85,7 @@ export const CHART_ASPECT_RATIOS = {
   ultrawide: 4,
   spectrum: 5,
   square: 1,
-} as const;
+} as const);
 
 export type ChartAspect = keyof typeof CHART_ASPECT_RATIOS;
 

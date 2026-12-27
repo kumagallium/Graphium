@@ -13,6 +13,7 @@ import { detectImportOptions } from "../data-import/detect";
 import { parseDelimitedLines, splitLines } from "../data-import/parse";
 import { buildTableSource } from "../data-import/source";
 import type { InstrumentParamValue, InstrumentRun } from "./types";
+import { ownGet } from "../../lib/own-table";
 
 /** シリーズのノートを入れるフォルダ。表示言語で変えない（切り替えで同じ用途のフォルダが 2 つできる） */
 export const INSTRUMENT_FOLDER = "Instrument runs";
@@ -233,16 +234,16 @@ function summaryRow(run: InstrumentRun, n: number, paramKeys: string[], labels: 
   const own = Object.keys(run.parameters);
   const byShown = new Map(own.map((k) => [safeCell(k), k]));
   // 列に入りきらなかったパラメーターは、メモの欄に「名前=値」で残す（黙って落とさない）
-  const overflow = own.filter((k) => !paramKeys.includes(safeCell(k))).map((k) => `${k}=${paramText(run.parameters[k])}`);
+  const overflow = own.filter((k) => !paramKeys.includes(safeCell(k))).map((k) => `${k}=${paramText(ownGet(run.parameters, k)!)}`);
   const note = [joinLines(run.note ?? ""), overflow.join("; ")].filter(Boolean).join(" | ");
   return [
     runTitle(run, n, labels),
-    labels.statuses[run.status],
+    ownGet(labels.statuses, run.status)!,
     run.startedAt ?? "",
     run.endedAt ?? "",
     ...paramKeys.map((k) => {
       const key = byShown.get(k);
-      return key !== undefined ? paramText(run.parameters[key]) : "";
+      return key !== undefined ? paramText(ownGet(run.parameters, key)!) : "";
     }),
     note,
   ];
@@ -340,7 +341,7 @@ export function buildSeriesNote(args: BuildArgs): { doc: GraphiumDocument; table
   const blocks: Block[] = [paragraph(labels.intro.replace("{device}", () => group.deviceName)), summary];
   const tableMeta: Record<string, TableMeta> = { [summary.id]: { caption: group.series } };
   runs.forEach((run, i) => {
-    const r = resultBlocks(run, i + 1, labels, args.assets?.[run.id], now, budget);
+    const r = resultBlocks(run, i + 1, labels, ownGet(args.assets, run.id), now, budget);
     blocks.push(...r.blocks);
     Object.assign(tableMeta, r.tableMeta);
   });
@@ -432,7 +433,7 @@ export function appendRunsToSeriesNote(
   const insertAt = trailingEmpty ? blocks.length - 1 : blocks.length;
   const extra: Block[] = [];
   runs.forEach((run, i) => {
-    const r = resultBlocks(run, startN + i, labels, args.assets?.[run.id], now, budget);
+    const r = resultBlocks(run, startN + i, labels, ownGet(args.assets, run.id), now, budget);
     extra.push(...r.blocks);
     Object.assign(tableMeta, r.tableMeta);
   });

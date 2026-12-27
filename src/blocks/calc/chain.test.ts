@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { borrowedLines, collectCalcSources, sourcesAbove } from "./chain";
+import { borrowedLines, collectCalcSources, namesInLine, sourcesAbove } from "./chain";
+import { NAME_PATTERN, toHalfWidth } from "./familiar";
 
 const calc = (id: string, source: string, scope = "note", children: any[] = []) => ({ id, type: "calc", props: { source, scope, name: "" }, children });
 
@@ -43,5 +44,36 @@ describe("borrowedLines", () => {
   });
   it("比較（==）は名前を作らない", () => {
     expect(lines(["x == 3"], "y = x")).toEqual([]);
+  });
+});
+
+describe("namesInLine", () => {
+  // 置き換える前の読み方（文字列と、行末までの注釈を空白にしてから名前を拾う）
+  const before = (line: string): string[] => {
+    if (line.trimStart().startsWith("//")) return [];
+    const code = toHalfWidth(line).replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|#.*$/g, " ");
+    return code.match(new RegExp(NAME_PATTERN, "gu")) ?? [];
+  };
+
+  it("文字列と注釈の中の名前は拾わない", () => {
+    expect(namesInLine('y = col("T x") * k # kappa')).toEqual(["y", "col", "k"]);
+    expect(namesInLine("// x = 1")).toEqual([]);
+  });
+
+  it("引用符・注釈・改行の類が混ざっても、置き換える前と同じ名前を拾う", () => {
+    const parts = ["a", "b1", "_x", '"', "'", "#", "//", " ", "=", "+", "(", ")", "\\", '\\"', "sin", "１", "ａ", "\n", "\r", "\u2028", "x y", ",", "表", "to"];
+    let seed = 7;
+    const next = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let i = 0; i < 20000; i++) {
+      const line = Array.from({ length: next(12) }, () => parts[next(parts.length)]).join("");
+      expect(namesInLine(line), JSON.stringify(line)).toEqual(before(line));
+    }
+  });
+
+  it("閉じない引用符が並ぶ長い行でも、すぐ終わる", () => {
+    const started = performance.now();
+    namesInLine('"\\'.repeat(100_000));
+    namesInLine('"a '.repeat(100_000) + "#");
+    expect(performance.now() - started).toBeLessThan(3_000);
   });
 });

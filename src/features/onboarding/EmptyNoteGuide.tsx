@@ -26,6 +26,8 @@ type EmptyNoteGuideProps = {
   onOpenIntake?: () => void;
   /** 「ステップを書く」チップを押したときのハンドラ（ステップを 1 つ挿す）。未指定ならチップを出さない */
   onRecordStep?: () => void;
+  /** チップの下に続けて出すもの（見本の縮小図）。案内と同じ条件で消える */
+  children?: ReactNode;
 };
 
 type Chip = {
@@ -37,7 +39,7 @@ type Chip = {
   onClick: (() => void) | undefined;
 };
 
-export function EmptyNoteGuide({ visible, onAskAi, onOpenSearch, aiEnabled = true, onOpenIntake, onRecordStep }: EmptyNoteGuideProps) {
+export function EmptyNoteGuide({ visible, onAskAi, onOpenSearch, aiEnabled = true, onOpenIntake, onRecordStep, children }: EmptyNoteGuideProps) {
   const t = useT();
 
   if (!visible) return null;
@@ -79,6 +81,7 @@ export function EmptyNoteGuide({ visible, onAskAi, onOpenSearch, aiEnabled = tru
   const visibleChips = chips.filter((c) => c.onClick);
 
   return (
+    <>
     <div
       role="note"
       aria-label={t("onboarding.guide.aria")}
@@ -156,5 +159,7 @@ export function EmptyNoteGuide({ visible, onAskAi, onOpenSearch, aiEnabled = tru
         })}
       </div>
     </div>
+    {children}
+    </>
   );
 }

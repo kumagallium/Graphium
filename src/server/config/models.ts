@@ -10,6 +10,7 @@
 import { host } from "../host/index.js";
 import { getServerMode, setServerMode, type ServerMode } from "./server-mode.js";
 import { isSubscriptionProvider } from "../../lib/subscription-providers.js";
+import { keyDestination } from "./key-destination.js";
 
 export type { ServerMode };
 
@@ -47,6 +48,8 @@ export type ModelConfig = {
   rate?: TokenRate;
   /** 画像を読めるか（利用者が決めた値）。未設定なら名前から推し量る（lib/model-vision） */
   vision?: boolean;
+  /** 保存済みキーの送り先（"provider origin"）。サブスク型へ切り替えた間だけ持つ（key-destination.ts） */
+  keyTarget?: string;
   createdAt: string;
 };
 
@@ -297,6 +300,15 @@ export function updateModel(
   let newKey: string | undefined;
   if (input.apiKey) {
     newKey = input.apiKey;
+  }
+
+  // キーを残したままサブスク型へ変えるときは、保存時の送り先を覚える（戻すときに照合する）。
+  // キーを入れ直したとき・キーを使う provider に戻ったときは、今の設定がそのまま保存時の送り先になる
+  if (newKey || !isSubscriptionProvider(next.provider)) {
+    delete next.keyTarget;
+  } else if (!next.keyTarget) {
+    const target = keyDestination(existing.provider, existing.apiBase);
+    if (target) next.keyTarget = target;
   }
 
   if (isKeychainEnabled()) {

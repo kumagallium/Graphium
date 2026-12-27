@@ -24,8 +24,10 @@ import { containsWithin, normalizeForQuoteMatch, quoteAppearsInAny, containsWith
 import { splitNumericText } from "./frame-number.js";
 import { buildExistingClaimIndex, resolveExistingClaimRef, type ExistingClaimIndex } from "./ingest-existing-index.js";
 import { splitStateText } from "./frame-state.js";
-import { jsonrepair } from "jsonrepair";
+import { jsonrepair } from "../../lib/bounded-json-repair.js";
 import { generationLanguageName } from "../../lib/language.js";
+import { matchCodeFence } from "../../lib/llm-fence.js";
+import { describeErrorForLog } from "./log-redact.js";
 
 /** Ingester が返す判断フレーム（title ベース。WikiMeta の DecisionFrame は id ベース） */
 export type IngesterDecisionFrame = {
@@ -758,7 +760,7 @@ export function parseIngesterOutput(
   try {
     // JSON ブロックの抽出（```json ... ``` でラップされている場合にも対応）
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) {
       jsonText = jsonMatch[1].trim();
     }
@@ -771,7 +773,7 @@ export function parseIngesterOutput(
       // 捨てる前に jsonrepair で機械修復を試みる（Atomizer と同じ方針）。不完全な要素は
       // 下の必須フィールド検証（title / sections）と frame の原文照合が弾く。
       parsed = JSON.parse(jsonrepair(jsonText));
-      console.warn("Ingester 出力の JSON を jsonrepair で修復してパースした:", String(err).slice(0, 120));
+      console.warn("Ingester 出力の JSON を jsonrepair で修復してパースした:", describeErrorForLog(err));
     }
     const wikis = parsed.wikis ?? parsed;
 
@@ -900,7 +902,7 @@ export function parseIngesterOutput(
         };
       });
   } catch (err) {
-    console.error("Ingester 出力のパース失敗:", err);
+    console.error("Ingester 出力のパース失敗:", describeErrorForLog(err));
     return [];
   }
 }

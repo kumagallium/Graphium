@@ -51,9 +51,11 @@ export async function ingestPdfToProv(
   vocabulary?: ProvVocabulary,
   // 利用者のスキル（用途 procedure）。0 件なら body に入れない
   skills?: AppliedSkill[],
+  /** 綴じた PDF で、AI がもう読んだページ */
+  pageReadings?: ReadonlyMap<number, string>,
 ): Promise<IngestPdfResult> {
   // 文字の層が無いスキャン PDF（古い論文に多い）は、ページを端末内 OCR で読む
-  const extracted = await extractPdfText(blob, undefined, { ocr: {} });
+  const extracted = await extractPdfText(blob, undefined, { ocr: {}, pageReadings });
 
   if (!extracted.text || extracted.text.length < 50) {
     throw new Error(t("ingest.pdfNoTextAfterOcr"));

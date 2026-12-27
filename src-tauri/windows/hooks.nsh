@@ -50,13 +50,14 @@ FunctionEnd
   ; 前回までに退避した旧 Graphium.exe を消す（まだ掴まれていれば残るが、害は無い）
   Delete "$INSTDIR\Graphium.exe.*.old"
   DetailPrint "Stopping Graphium processes..."
+  ; 外のコマンドは完全パスで呼ぶ。名前だけだとインストーラと同じフォルダの同名ファイルが先に選ばれうる
   ; 1. 本体をプロセスツリーごと終了（/T で子の node.exe も同時に死ぬ）。
   ;    インストーラ自身はイメージ名が異なるため巻き込まれない。
-  nsExec::Exec 'taskkill /F /T /IM "Graphium.exe"'
+  nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM "Graphium.exe"'
   ; 2. 親が既にいない孤児 node.exe を掃除する（Job Object 導入前の旧ビルドが
   ;    残した孤児は 1. のツリー kill では拾えない）。インストール先配下の
   ;    パスで絞るので、無関係な node.exe には触らない。
-  nsExec::Exec `powershell -NoProfile -Command "Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like '$INSTDIR\sidecar\*' } | Stop-Process -Force -ErrorAction SilentlyContinue"`
+  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like '$INSTDIR\sidecar\*' } | Stop-Process -Force -ErrorAction SilentlyContinue"`
   ; 3. 本体が終わりきるまで待つ。直後のテンプレートの CheckIfAppIsRunning は
   ;    Restart Manager で「Graphium.exe を開いているプロセス」を数え、終了処理の
   ;    途中で残っていると "Failed to kill Graphium" で中断する（v0.172 で、自動更新
@@ -64,7 +65,7 @@ FunctionEnd
   ;    15 秒待ち、それでも残ったら、開いているプロセスをログ欄に出して原因を残す。
   InitPluginsDir
   File "/oname=$PLUGINSDIR\wait-app-exit.ps1" "${GRAPHIUM_HOOKS_DIR}\wait-app-exit.ps1"
-  nsExec::ExecToLog `powershell -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\wait-app-exit.ps1" -InstallDir "$INSTDIR"`
+  nsExec::ExecToLog `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\wait-app-exit.ps1" -InstallDir "$INSTDIR"`
   Pop $0
   !insertmacro GraphiumLog "wait-app-exit.ps1 exit code: $0"
   ; 4. 掴んでいるのが Graphium 以外（ウイルス対策ソフトなど）だけなら、旧 Graphium.exe

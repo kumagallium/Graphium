@@ -41,11 +41,13 @@ import { setMcpAppSnapshotUrlResolver } from "./to-markdown";
 import { McpAppAutoLoadContext } from "./auto-load";
 import { useOptionalAiAvailable } from "../../features/ai-assistant/store";
 import { HtmlBlockView } from "./html-source";
+import { parseHtmlBlockInput, safeBlockName } from "../../features/custom-blocks/html-block";
 import { CAPTION_ICON_BUTTON, CUSTOM_BLOCK_FRAME, CustomBlockCaption, McpAppBlockGate, McpAppExtractButton, snapshotEntry } from "./block-parts";
 import { CustomBlockSetupTiles } from "./setup-tiles";
 import { useMcpAppDraft } from "./draft";
 import { CustomBlockDraftView } from "./draft-view";
 import { McpAppServerChooser, McpAppServerOpenedAs, usePanelServer } from "./server-choice";
+import { ownSet } from "../../lib/own-table";
 
 // ストーリー・既存の呼び出し元向けに、分けた部品もここから出す
 export { McpAppBlockGate, McpAppExtractButton };
@@ -307,8 +309,36 @@ export function McpAppBlockView({
     return <CustomBlockDraftView editor={editor} blockId={blockId!} props={props} draft={draft} />;
   }
   // 自作の HTML（カスタムブロック）。素材の HTML を MCP アプリと同じ枠で描く（html-source.tsx）
+  // 外の AI が置いた・他人から写した画面（openGate が "ai"）は、自作の HTML も道具の画面も、
+  // 自分のノートでも押すまで読み込まない（開いただけで実行・接続させないため）。
+  // 押したら、編集できるノートでは印を消す（以後はふつうのパネルとして開く）
+  const aiPlaced = props.openGate === MCP_APP_OPEN_GATE_AI;
+  const openGated = () => {
+    setOpened(true);
+    if (aiPlaced && canSetup) {
+      try {
+        editor.updateBlock(blockId, { type: "mcpApp", props: { openGate: "" } });
+      } catch (err) {
+        console.warn("パネルの印を消せませんでした:", err);
+      }
+    }
+  };
+  if (aiPlaced && autoLoad && !opened && (isHtml || (!serverEmpty && !editing && panel))) {
+    return isHtml ? (
+      <McpAppBlockGate
+        server={t("customBlock.html.label")}
+        tool={safeBlockName(props.tool) || t("customBlock.html.label")}
+        input={parseHtmlBlockInput(props.input) ?? undefined}
+        kind="html"
+        note={t("mcpApp.gateNoteAiHtml")}
+        onOpen={openGated}
+      />
+    ) : (
+      <McpAppBlockGate server={panel!.server} tool={panel!.tool} input={panel!.input} note={t("mcpApp.gateNoteAi")} onOpen={openGated} />
+    );
+  }
   if (isHtml) {
-    return <HtmlBlockView props={props} editor={editor} blockId={blockId} canEdit={canSetup} />;
+    return <HtmlBlockView props={props} editor={editor} blockId={blockId} canEdit={canSetup} openedByParent={opened} />;
   }
 
   // 設定の状態（server が空、または「入力を変える」を押したとき）。他人のノートでは出さない
@@ -384,28 +414,13 @@ export function McpAppBlockView({
     );
   }
   // 共有フォルダの他人のノートでは、押すまでパネルを読み込まない（サーバーへの接続も起きない）。
-  // 外の AI が MCP で置いたパネル（openGate が "ai"）も、自分のノートでも同じく押すまで読み込まない
-  // （ノートや取り込んだページの指示で AI が置いたものを、開いただけで接続させないため）。
-  // 押したら、編集できるノートでは印を消す（以後はふつうのパネルとして開く）
-  const aiPlaced = props.openGate === MCP_APP_OPEN_GATE_AI;
-  if ((!autoLoad || aiPlaced) && !opened) {
-    const onOpen = () => {
-      setOpened(true);
-      if (aiPlaced && canSetup) {
-        try {
-          editor.updateBlock(blockId, { type: "mcpApp", props: { openGate: "" } });
-        } catch (err) {
-          console.warn("パネルの印を消せませんでした:", err);
-        }
-      }
-    };
+  if (!autoLoad && !opened) {
     return (
       <McpAppBlockGate
         server={panel.server}
         tool={panel.tool}
         input={panel.input}
-        onOpen={onOpen}
-        note={autoLoad ? t("mcpApp.gateNoteAi") : undefined}
+        onOpen={openGated}
       />
     );
   }
@@ -483,7 +498,7 @@ export function McpAppBlockView({
             canSetup
               ? () => {
                   const text: Record<string, string> = {};
-                  for (const s of sourceStatuses ?? []) if (s.state === "changed") text[s.field] = s.text;
+                  for (const s of sourceStatuses ?? []) if (s.state === "changed") ownSet(text, s.field, s.text);
                   setRedrawText(text);
                   setEditing(true);
                 }

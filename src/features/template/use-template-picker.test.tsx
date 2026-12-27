@@ -85,7 +85,7 @@ function Host({
   stores: TemplateTargetStores;
   onApplyKind?: (kind: "plan" | "note") => void;
 }) {
-  const picker = useTemplatePicker(editor, { stores, onApplyKind });
+  const picker = useTemplatePicker(editor, { stores, onApplyKind, sanitizeBlocks: (blocks) => blocks });
   return (
     <div data-testid={name} data-open={String(picker.open)}>
       {picker.dialog}

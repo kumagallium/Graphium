@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { INDEX_SCHEMA_VERSION } from "../../features/navigation/index-file";
 import { resetSearchIndex } from "../search";
 import { setSourceDate } from "./source-date";
+import { listOperations, undoOperation } from "./tools";
 
 const ctx = { getClientName: () => "test-client" };
 let root: string;
@@ -57,6 +58,22 @@ afterEach(() => {
 });
 
 describe("set_source_date", () => {
+  it("大文字小文字の違う ID でも、索引の項目は実際のファイル名の 1 件だけになる", async () => {
+    await setSourceDate({ items: [{ noteId: "paper", sourceDate: "2011" }] }, ctx, root);
+    await setSourceDate({ items: [{ noteId: "PAPER", sourceDate: "2012" }] }, ctx, root);
+    const ids = readJson(p("appdata", "note-index.json")).notes.map((n: { noteId: string }) => n.noteId);
+    expect(ids).toEqual(["paper"]);
+    expect(noteOf("paper").sourceDate).toBe("2012");
+    // 同じノートを 2 通りの表記で同時に渡すと、重複として断る
+    const out = await setSourceDate(
+      { items: [{ noteId: "paper", sourceDate: "2013" }, { noteId: "Paper", sourceDate: "2014" }] },
+      ctx,
+      root,
+    );
+    expect(out).toContain("2 回");
+    expect(noteOf("paper").sourceDate).toBe("2012");
+  });
+
   it("資料の日付だけを書き、作成日時・本文・フォルダは変えず、索引と編集の記録に残す", async () => {
     const reply = await setSourceDate({ items: [{ noteId: "paper", sourceDate: "2012年3月" }] }, ctx, root);
     expect(reply).toContain("1 件のノートに資料の日付を付けました");
@@ -144,5 +161,52 @@ describe("set_source_date", () => {
     const reply = await setSourceDate({ items: [{ noteId: "paper", sourceDate: "2012" }] }, ctx, root);
     expect(reply).toMatch(/^APP_RUNNING/);
     expect(noteOf("paper").sourceDate).toBeUndefined();
+  });
+});
+
+const idsOf = (reply: string) => ({
+  runId: reply.match(/runId: (\S+)/)?.[1] ?? "",
+  operationId: reply.match(/operationId: (source_date)/)?.[1] ?? "",
+});
+
+describe("set_source_date の取り消し", () => {
+  it("消して付け直しても、記録をたどって元の値（未設定を含む）に戻せる", async () => {
+    const first = await setSourceDate(
+      { items: [{ noteId: "blog", sourceDate: null }, { noteId: "paper", sourceDate: "2012", sourceDateKind: "published" }] },
+      ctx,
+      root,
+    );
+    const second = await setSourceDate({ items: [{ noteId: "blog", sourceDate: "1999" }] }, ctx, root);
+    expect(await listOperations({}, ctx, root)).toContain("資料の日付の変更 2 件 — 適用中");
+
+    expect(await undoOperation(idsOf(second), ctx, root)).toContain("取り消しました");
+    expect(noteOf("blog").sourceDate).toBeUndefined();
+    expect(await undoOperation(idsOf(first), ctx, root)).toContain("取り消しました");
+    expect(noteOf("blog").sourceDate).toBe("2026-11");
+    expect(noteOf("paper").sourceDate).toBeUndefined();
+    expect(noteOf("paper").sourceDateKind).toBeUndefined();
+    expect(entryOf("blog")?.sourceDate).toBe("2026-11");
+  });
+
+  it("書き換えを何度重ねても、最初の記録から元の値に戻せる", async () => {
+    const first = await setSourceDate({ items: [{ noteId: "blog", sourceDate: "1990" }] }, ctx, root);
+    for (let i = 0; i < 205; i++) {
+      await setSourceDate({ items: [{ noteId: "blog", sourceDate: i % 2 ? "1998" : "1999" }] }, ctx, root);
+    }
+    // ノートを指定した一覧には、件数の上限の外でも最初の記録が載る
+    expect(await listOperations({ pageId: "blog" }, ctx, root)).toContain(idsOf(first).runId);
+    expect(await undoOperation({ ...idsOf(first), confirm: true }, ctx, root)).toContain("取り消しました");
+    expect(noteOf("blog").sourceDate).toBe("2026-11");
+  }, 30_000);
+
+  it("あとで変わっていれば確認を求め、取り消しも取り消せる", async () => {
+    const first = await setSourceDate({ items: [{ noteId: "paper", sourceDate: "2012" }] }, ctx, root);
+    await setSourceDate({ items: [{ noteId: "paper", sourceDate: "2015" }] }, ctx, root);
+    expect(await undoOperation(idsOf(first), ctx, root)).toContain("confirm: true");
+    expect(noteOf("paper").sourceDate).toBe("2015");
+    const undone = await undoOperation({ ...idsOf(first), confirm: true }, ctx, root);
+    expect(noteOf("paper").sourceDate).toBeUndefined();
+    await undoOperation(idsOf(undone.slice(undone.indexOf("取り消しの runId")).replace(/取り消しの/g, "")), ctx, root);
+    expect(noteOf("paper").sourceDate).toBe("2015");
   });
 });

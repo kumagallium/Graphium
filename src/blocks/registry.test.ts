@@ -479,3 +479,394 @@ describe("KNOWN_STYLE_KEYS と未知 style の除去", () => {
     expect(out[0].content).toBe(content);
   });
 });
+
+describe("読み込みで、文字列・数・真偽でない props を落とす", () => {
+  // ノートの JSON は他人が作れる（共有フォルダのノート・取り込んだファイル）。文字列を待つ描画に
+  // 配列が渡ると DOM の側で文字列になり（img.src = ["https://…"]）、「文字列か」を見ている検査を
+  // すり抜ける。読み込みで既定値に戻す
+  const REMOTE_URL = "https://tracker.example/pixel/abc123.png";
+
+  it("配列・オブジェクトの値は消え、ほかの値は残る", () => {
+    const [image, para] = sanitizeBlocksForLoad([
+      { id: "a", type: "image", props: { url: [REMOTE_URL], name: "fig.png", previewWidth: 320, showPreview: true }, children: [] },
+      { id: "b", type: "paragraph", props: { textAlignment: { toString: "x" }, backgroundColor: "default" }, content: [], children: [] },
+    ]);
+    expect(image.props).toEqual({ name: "fig.png", previewWidth: 320, showPreview: true });
+    expect(para.props).toEqual({ backgroundColor: "default" });
+  });
+
+  it("変える所が無いブロックの props は、同じオブジェクトのまま返す", () => {
+    const props = { url: "local-media://abc", name: "fig.png", caption: "", showPreview: false, previewWidth: 0 };
+    const [image] = sanitizeBlocksForLoad([{ id: "a", type: "image", props, children: [] }]);
+    expect(image.props).toBe(props);
+  });
+
+  it("子ブロック・カラムの中の props も同じに落とす", () => {
+    const [parent, list] = sanitizeBlocksForLoad([
+      { id: "p", type: "paragraph", props: {}, content: [], children: [{ id: "c", type: "image", props: { url: [REMOTE_URL] }, children: [] }] },
+      {
+        id: "l",
+        type: "columnList",
+        props: {},
+        children: [
+          { id: "c1", type: "column", props: { width: [1] }, children: [{ id: "i1", type: "video", props: { url: [REMOTE_URL] }, children: [] }] },
+          { id: "c2", type: "column", props: { width: 1 }, children: [{ id: "i2", type: "paragraph", props: {}, content: [], children: [] }] },
+        ],
+      },
+    ]);
+    expect(parent.children[0].props).toEqual({});
+    expect(list.children[0].props).toEqual({});
+    expect(list.children[0].children[0].props).toEqual({});
+    expect(list.children[1].props).toEqual({ width: 1 });
+  });
+
+  it("props そのものが配列・文字列のときは空にする", () => {
+    const [a, b] = sanitizeBlocksForLoad([
+      { id: "a", type: "image", props: [REMOTE_URL], children: [] },
+      { id: "b", type: "image", props: "x", children: [] },
+    ]);
+    expect(a.props).toEqual({});
+    expect(b.props).toEqual({});
+  });
+
+  it("本文の独自要素と表のセルの props も同じに落とす", () => {
+    const [para, table] = sanitizeBlocksForLoad([
+      { id: "p", type: "paragraph", props: {}, content: [{ type: "inlineMath", props: { latex: ["x"] } }], children: [] },
+      {
+        id: "t",
+        type: "table",
+        props: {},
+        content: {
+          type: "tableContent",
+          rows: [{ cells: [{ type: "tableCell", props: { backgroundColor: ["red"], colspan: 1 }, content: [{ type: "text", text: "c", styles: {} }] }] }],
+        },
+        children: [],
+      },
+    ]);
+    expect(para.content[0].props).toEqual({});
+    expect(table.content.rows[0].cells[0].props).toEqual({ colspan: 1 });
+  });
+
+  it("行き先が文字列でないリンクは、中の文字だけ残す（そのまま描くとノートが開けなくなる）", () => {
+    const [para, table] = sanitizeBlocksForLoad([
+      {
+        id: "p",
+        type: "paragraph",
+        props: {},
+        content: [
+          { type: "text", text: "a ", styles: {} },
+          { type: "link", href: ["javascript:alert(1)"], content: [{ type: "text", text: "x", styles: { bold: true } }, { type: "text", text: "y", styles: {} }] },
+          { type: "link", href: "https://example.com/", content: [{ type: "text", text: "ok", styles: {} }] },
+          { type: "link", content: [{ type: "text", text: "z", styles: {} }] },
+        ],
+        children: [],
+      },
+      {
+        id: "t",
+        type: "table",
+        props: {},
+        content: { type: "tableContent", rows: [{ cells: [[{ type: "link", href: { a: 1 }, content: [{ type: "text", text: "c", styles: {} }] }]] }] },
+        children: [],
+      },
+    ]);
+    expect(para.content).toEqual([
+      { type: "text", text: "a ", styles: {} },
+      { type: "text", text: "x", styles: { bold: true } },
+      { type: "text", text: "y", styles: {} },
+      { type: "link", href: "https://example.com/", content: [{ type: "text", text: "ok", styles: {} }] },
+      { type: "text", text: "z", styles: {} },
+    ]);
+    expect(table.content.rows[0].cells[0]).toEqual([{ type: "text", text: "c", styles: {} }]);
+  });
+
+  it("今の版が書く形のノートは、何も変えない", () => {
+    const blocks = [
+      { id: "h", type: "heading", props: { level: 2, textAlignment: "left", backgroundColor: "default", textColor: "default", isToggleable: false }, content: [{ type: "text", text: "題", styles: {} }], children: [] },
+      { id: "i", type: "image", props: { url: "local-media://abc", name: "fig.png", caption: "図", showPreview: true, previewWidth: 512 }, children: [] },
+      { id: "p", type: "paragraph", props: {}, content: [{ type: "link", href: "https://example.com/", content: [{ type: "text", text: "ok", styles: {} }] }], children: [] },
+    ];
+    const out = sanitizeBlocksForLoad(blocks);
+    expect(out).toEqual(blocks);
+    expect(out[0].props).toBe(blocks[0].props);
+    expect(out[2].content).toBe(blocks[2].content);
+  });
+});
+
+describe("読み込みで、開けなくなる形を整える", () => {
+  const text = (t: string, styles = {}) => ({ type: "text", text: t, styles });
+
+  it("見出しの level は 1〜6 でない値だけ外す（\"2\" は描けるので残す）", () => {
+    const levels = ["1 x", "<", 99, true, "2", 3].map(
+      (level) => sanitizeBlocksForLoad([{ id: "h", type: "heading", props: { level }, content: [] }])[0].props,
+    );
+    expect(levels).toEqual([{}, {}, {}, {}, { level: "2" }, { level: 3 }]);
+  });
+
+  it("オブジェクトの id・styles の値・列幅・セルの props を外す", () => {
+    const [para, table] = sanitizeBlocksForLoad([
+      { id: { toString: 1 }, type: "paragraph", props: {}, content: [text("a", { textColor: { toString: 1 }, bold: true })] },
+      {
+        id: "t",
+        type: "table",
+        props: {},
+        content: {
+          type: "tableContent",
+          columnWidths: [{ toString: 1 }, 120],
+          rows: [{ cells: [{ type: "tableCell", content: "a", props: { backgroundColor: { toString: 1 } } }] }],
+        },
+      },
+    ]);
+    expect("id" in para).toBe(false);
+    expect(para.content).toEqual([text("a", { bold: true })]);
+    expect(table.content.columnWidths).toEqual([undefined, 120]);
+    expect(table.content.rows[0].cells[0]).toEqual({ type: "tableCell", content: "a", props: {} });
+  });
+
+  it("空でない文字列でない id は外す（数・真偽・null・空文字・原型の名前）。入れ子のブロックも同じ", () => {
+    for (const id of [5, 0, true, false, null, "", ["x"], { a: 1 }, "constructor", "__proto__"]) {
+      const [table] = sanitizeBlocksForLoad([
+        { id, type: "table", props: {}, content: { type: "tableContent", rows: [] }, children: [] },
+      ]);
+      expect("id" in table).toBe(false);
+      const [outer] = sanitizeBlocksForLoad([
+        { id: "p", type: "paragraph", props: {}, content: [], children: [{ id, type: "paragraph", props: {}, content: [] }] },
+      ]);
+      expect(outer.id).toBe("p");
+      expect("id" in outer.children[0]).toBe(false);
+    }
+  });
+
+  it("文字列の id は、数字だけでもそのまま通す", () => {
+    const blocks = ["0", "5", "b-1", "true"].map((id) => ({ id, type: "paragraph", props: {}, content: [], children: [] }));
+    expect(sanitizeBlocksForLoad(blocks).map((b) => b.id)).toEqual(["0", "5", "b-1", "true"]);
+  });
+
+  it("配列でない children・cells と、本文の null で例外にならない", () => {
+    const mapContent = (content: any) => (Array.isArray(content) ? content.filter((c: any) => c.type !== "unknown") : content);
+    const [para, table] = sanitizeBlocksForLoad(
+      [
+        { id: "p", type: "paragraph", props: {}, content: [null, text("a")], children: { length: 1 } },
+        { id: "t", type: "table", props: {}, content: { type: "tableContent", rows: [{ cells: "ab" }] } },
+      ],
+      mapContent,
+    );
+    expect(para.content).toEqual([text("a")]);
+    expect(para.children).toEqual([]);
+    expect(table.content.rows).toEqual([{ cells: [] }]);
+  });
+
+  it("cells が空文字・0・false でも空の配列にする（null と無しはそのまま）", () => {
+    const [table] = sanitizeBlocksForLoad([
+      {
+        id: "t",
+        type: "table",
+        props: {},
+        content: { type: "tableContent", rows: [{ cells: "" }, { cells: 0 }, { cells: false }, { cells: null }, {}] },
+      },
+    ]);
+    expect(table.content.rows).toEqual([{ cells: [] }, { cells: [] }, { cells: [] }, { cells: null }, {}]);
+  });
+
+  it("行き先の無いリンクの中身が文字列でも、文字は残る", () => {
+    const [para] = sanitizeBlocksForLoad([
+      { id: "p", type: "paragraph", props: {}, content: [{ type: "link", content: "xyz" }] },
+    ]);
+    expect(para.content).toEqual([text("xyz")]);
+  });
+});
+
+describe("読み込みで、文字列の欄に入った文字列でない値を外す", () => {
+  // 読み手は url・name を文字列として使う（url.match・name.trim）。数・真偽・null が残ると、
+  // 描画のあとの処理（素材の解決・来歴の生成）が投げる
+  it("画像の url・name・caption は、文字列でなければ外す（既定値に戻る）", () => {
+    for (const bad of [5, 0, true, false, null]) {
+      const [image] = sanitizeBlocksForLoad([
+        { id: "i", type: "image", props: { url: bad, name: bad, caption: bad, previewWidth: 300, showPreview: true } },
+      ]);
+      expect(image.props).toEqual({ previewWidth: 300, showPreview: true });
+    }
+  });
+
+  it("文字列の値・数や真偽の欄・定義に無い欄には触れず、同じオブジェクトのまま返す", () => {
+    const blocks = [
+      { id: "i", type: "image", props: { url: "", name: "a.png", caption: "c", previewWidth: 300, showPreview: false } },
+      { id: "h", type: "heading", props: { level: 2, textColor: "red", textAlignment: "center" }, content: [] },
+      { id: "c", type: "checkListItem", props: { checked: true }, content: [] },
+      { id: "n", type: "numberedListItem", props: { start: 3 }, content: [] },
+      { id: "p", type: "paragraph", props: { futureProp: 5, another: true }, content: [] },
+      { id: "f", type: "file", props: { url: "local-media://m1", name: "a.pdf" } },
+    ];
+    const out = sanitizeBlocksForLoad(blocks);
+    out.forEach((b, i) => expect(b.props).toBe(blocks[i].props));
+  });
+
+  it("ほかのブロックの文字列の欄も同じ（色・コードの言語名・自作のブロック）", () => {
+    const [para, code, file] = sanitizeBlocksForLoad([
+      { id: "p", type: "paragraph", props: { textColor: 5, backgroundColor: null, textAlignment: "left" }, content: [] },
+      { id: "c", type: "codeBlock", props: { language: 5 }, content: [] },
+      { id: "f", type: "file", props: { url: true, name: 0 } },
+    ]);
+    expect(para.props).toEqual({ textAlignment: "left" });
+    expect(typeof (code.props.language ?? "")).toBe("string");
+    expect(file.props).toEqual({});
+  });
+
+  it("どのブロック型も、定義から文字列の欄が読める（メディアは url と name を持つ）", () => {
+    // 定義の形（spec.config.propSchema）が変わって一覧が空になると、この守りは黙って効かなくなる
+    for (const type of ["image", "video", "audio", "file"]) {
+      const [block] = sanitizeBlocksForLoad([{ id: "x", type, props: { url: 5, name: 5 } }]);
+      expect(block.props).toEqual({});
+    }
+    // 自作のブロックは「定義を作る関数」で登録している（スキーマを組む base/editor.tsx と同じ読み方）
+    const schemaOf = (entry: (typeof customBlockEntries)[number]): Record<string, any> =>
+      (typeof entry.spec === "function" ? entry.spec() : entry.spec)?.config?.propSchema ?? {};
+    const withStringProp = customBlockEntries.filter((entry) =>
+      Object.values<any>(schemaOf(entry)).some((prop) => typeof prop?.default === "string" || prop?.type === "string"),
+    );
+    expect(withStringProp.length).toBeGreaterThan(5);
+    for (const entry of withStringProp) {
+      const schema = schemaOf(entry);
+      const name = Object.keys(schema).find((k) => typeof schema[k]?.default === "string" || schema[k]?.type === "string")!;
+      if (entry.type === "column" || entry.type === "columnList") continue;
+      const [block] = sanitizeBlocksForLoad([{ id: "x", type: entry.type, props: { [name]: 5 } }]);
+      expect(block.props, entry.type).toEqual({});
+    }
+  });
+});
+
+describe("読み込みで、表のセルの結合数を表の中に収める", () => {
+  const text = (t: string) => ({ type: "text", text: t, styles: {} });
+  const cell = (props: Record<string, unknown>, s = "a") => ({ type: "tableCell", props, content: [text(s)] });
+  const table = (rows: any[][], extra: Record<string, unknown> = {}) => ({
+    id: "t",
+    type: "table",
+    props: {},
+    content: { type: "tableContent", rows: rows.map((cells) => ({ cells })), ...extra },
+  });
+  const spans = (block: any) =>
+    block.content.rows.map((row: any) => row.cells.map((c: any) => [c.props?.colspan, c.props?.rowspan]));
+
+  it("表からはみ出す結合数・整数でない値・1 未満・数でない値は外す（1 になる）", () => {
+    for (const bad of [50000, 2_000_000, 3, 0, -1, 1.5, "2", true, null]) {
+      const [out] = sanitizeBlocksForLoad([
+        table([[cell({ colspan: bad, rowspan: bad, textColor: "red" }), cell({})], [cell({}), cell({})]], {
+          columnWidths: [null, null],
+        }),
+      ]);
+      expect(spans(out)[0][0], String(bad)).toEqual([undefined, undefined]);
+      expect(out.content.rows[0].cells[0].props.textColor).toBe("red");
+    }
+  });
+
+  it("表の中に収まる結合は、同じオブジェクトのまま通す（今の版が書く形）", () => {
+    // 3 列 × 3 行。1 行目は 2 列をつないだセル＋縦に 3 行つないだセル、2 行目は 2 行つないだセル
+    const blocks = [
+      table(
+        [
+          [cell({ colspan: 2, rowspan: 1 }), cell({ colspan: 1, rowspan: 3 })],
+          [cell({ colspan: 1, rowspan: 2 }), cell({ colspan: 1, rowspan: 1 })],
+          [cell({ colspan: 1, rowspan: 1 })],
+        ],
+        { columnWidths: [100, null, 80] },
+      ),
+      // すべての行を 3 列ぶんつないだ表（セルの数より列が多い）
+      table([[cell({ colspan: 3 })], [cell({ colspan: 3 })]], { columnWidths: [null, null, null] }),
+    ];
+    const out = sanitizeBlocksForLoad(blocks);
+    out.forEach((b, i) => expect(b.content).toBe(blocks[i].content));
+  });
+
+  it("列幅の無い表は、いちばんセルの多い行のセルの数までの colspan を通す", () => {
+    const [out] = sanitizeBlocksForLoad([
+      table([[cell({ colspan: 3 }), cell({ colspan: 4 })], [cell({}), cell({}), cell({})]]),
+    ]);
+    expect(spans(out)[0]).toEqual([[3, undefined], [undefined, undefined]]);
+  });
+
+  it("rowspan は残りの行数まで", () => {
+    const [out] = sanitizeBlocksForLoad([
+      table([[cell({ rowspan: 2 }), cell({ rowspan: 3 })], [cell({ rowspan: 1 }), cell({ rowspan: 2 })]], {
+        columnWidths: [null, null],
+      }),
+    ]);
+    expect(spans(out)).toEqual([
+      [[undefined, 2], [undefined, undefined]],
+      [[undefined, 1], [undefined, undefined]],
+    ]);
+  });
+
+  it("見出しの行数・列数は、表の中に収まる 0 以上の整数だけを通す", () => {
+    const rows = [[cell({}), cell({})], [cell({}), cell({})], [cell({}), cell({})]];
+    for (const bad of [1_000_000_000, 4_294_967_295, 1e21, 4, -1, 1.5, Number.MAX_SAFE_INTEGER]) {
+      const [out] = sanitizeBlocksForLoad([
+        table(rows, { columnWidths: [null, null], headerRows: bad, headerCols: bad, futureField: "keep" }),
+      ]);
+      expect("headerRows" in out.content, String(bad)).toBe(false);
+      expect("headerCols" in out.content, String(bad)).toBe(false);
+      expect(out.content.futureField).toBe("keep");
+      expect(out.content.rows.map((row: any) => row.cells)).toEqual(rows);
+    }
+    // 片方だけ外す
+    const [half] = sanitizeBlocksForLoad([table(rows, { columnWidths: [null, null], headerRows: 1, headerCols: 3 })]);
+    expect(half.content.headerRows).toBe(1);
+    expect("headerCols" in half.content).toBe(false);
+  });
+
+  it("収まる見出しの行数・列数と、数でない値は、同じオブジェクトのまま通す", () => {
+    const rows = [[cell({}), cell({})], [cell({}), cell({})], [cell({}), cell({})]];
+    const blocks = [
+      table(rows, { columnWidths: [null, null], headerRows: 1, headerCols: 1 }),
+      table(rows, { columnWidths: [null, null], headerRows: 0, headerCols: 0 }),
+      table(rows, { columnWidths: [null, null], headerRows: 3, headerCols: 2 }),
+      table(rows, { columnWidths: [null, null] }),
+      table(rows, { columnWidths: [null, null], headerRows: null, headerCols: undefined }),
+      table(rows, { columnWidths: [null, null], headerRows: true, headerCols: "1" }),
+    ];
+    const out = sanitizeBlocksForLoad(blocks);
+    out.forEach((b, i) => expect(b.content, String(i)).toBe(blocks[i].content));
+  });
+
+  it("行がとても多い表でも投げない（列数を数える所で引数の上限に当たらない）", () => {
+    const rows = Array.from({ length: 200_000 }, () => [[text("a")]]);
+    expect(() => sanitizeBlocksForLoad([table(rows as any)])).not.toThrow();
+  });
+});
+
+describe("columnList の直下でない column", () => {
+  const p = (id: string) => ({ id, type: "paragraph", props: {}, content: [], children: [] });
+  const column = (...children: any[]) => ({ type: "column", props: {}, children });
+  const types = (blocks: any[]) => blocks.map((b) => b.type);
+
+  it("最上位と、知らない型から持ち上がった column は中身だけを残す", async () => {
+    const { sanitizeBlocksForLoad } = await import("./registry");
+    expect(types(sanitizeBlocksForLoad([column(p("a"))]))).toEqual(["paragraph"]);
+    const wrapped = [{ type: "columnGridV2", children: [column(p("a")), column(p("b"))] }];
+    expect(types(sanitizeBlocksForLoad(wrapped))).toEqual(["paragraph", "paragraph"]);
+  });
+
+  it("columnList の中の column は残る（知らない型で包まれていても）", async () => {
+    const { sanitizeBlocksForLoad } = await import("./registry");
+    const list = [{ type: "columnList", props: {}, children: [column(p("a")), { type: "x", children: [column(p("b"))] }] }];
+    const out = sanitizeBlocksForLoad(list);
+    expect(types(out)).toEqual(["columnList"]);
+    expect(types(out[0].children)).toEqual(["column", "column"]);
+  });
+});
+
+describe("sanitizeBlocksForLoad（子が非常に多いブロック）", () => {
+  it("持ち上げる子が 20 万件あっても例外にならない", () => {
+    const kids = () => Array.from({ length: 200_000 }, (_, i) => ({ id: "k" + i, type: "paragraph" }));
+    const t = performance.now();
+    for (const block of [
+      { type: "unknownType", children: kids() },
+      { type: "column", children: kids() },
+      { type: "columnList", children: [{ type: "column", children: kids() }] },
+      { type: "columnList", children: kids() },
+    ]) {
+      const out = sanitizeBlocksForLoad([block]);
+      expect(out).toHaveLength(200_000);
+      expect([out[0].id, out[199_999].id]).toEqual(["k0", "k199999"]);
+    }
+    expect(performance.now() - t).toBeLessThan(15_000);
+  }, 60_000);
+});

@@ -360,3 +360,23 @@ describe("LexicalIndex — 掃除（vacuum）", () => {
     expect(idx.search("s7g0c0w5")).toEqual([]);
   });
 });
+
+describe("長い題と多い断片", () => {
+  it("題の全文は最初の断片だけに入り、時間が掛け算にならない", () => {
+    const title = "熱電変換の実験 ".repeat(25_000);
+    const idx = new LexicalIndex();
+    const t = performance.now();
+    idx.upsertSource({
+      kind: "note",
+      sourceId: "n",
+      title,
+      fingerprint: "f",
+      chunks: Array.from({ length: 200 }, (_, i) => ({ chunkId: "c" + i, text: "本文" + i })),
+    });
+    expect(performance.now() - t).toBeLessThan(3_000);
+    expect(idx.listSources()[0].title).toBe(title);
+    const hits = idx.search("本文", { limit: 200 });
+    expect(hits.find((h) => h.chunkId === "c0")?.title).toBe(title);
+    expect(hits.find((h) => h.chunkId === "c1")?.title).toBe(title.slice(0, 500));
+  });
+});

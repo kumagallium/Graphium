@@ -42,6 +42,7 @@ import {
   type NoteProvExportInput,
   type NoteProvExtras,
 } from "./note-export";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 // 孤立サロゲートを含む文字列で encodeURIComponent が URIError を投げないよう、先に整形する
 const enc = (s: string): string => encodeURIComponent((s as string & { toWellFormed?: () => string }).toWellFormed?.() ?? s);
@@ -60,6 +61,7 @@ export type PlanProvExportInput = {
       provDoc: ProvJsonLd;
       title: string;
       page: GraphiumPage;
+      hashPage?: GraphiumPage;
       extras?: NoteProvExtras;
       wikiEntities?: WikiEntityInfo[];
     }
@@ -105,7 +107,7 @@ function prefixKeyOf(idPrefix: string): string {
   return idPrefix
     .replace(/^graphium:/, "")
     .replace(/[^A-Za-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "");
+    .replace(/^_+|(?<!_)_+$/g, "");
 }
 
 function stripLeadingAt(name: string): string {
@@ -116,9 +118,9 @@ const PLAN_TYPES = ["Entity", "prov:Plan", "p-plan:Plan"];
 
 /** 追記用: プロパティが配列でなければ作って push する */
 function pushRef(node: W3CProvNode, key: string, iri: string): void {
-  const list: { "@id": string }[] = Array.isArray(node[key]) ? node[key] : [];
+  const list: { "@id": string }[] = Array.isArray(ownGet<any>(node, key)) ? ownGet(node, key)! : [];
   if (!list.some((r) => r["@id"] === iri)) list.push(ref(iri));
-  node[key] = list;
+  ownSet(node, key, list);
 }
 
 /** @type に語を足す（文字列でも配列でも） */
@@ -304,6 +306,7 @@ export function buildPlanProvJsonLd(input: PlanProvExportInput): W3CProvDocument
       title: entry.title,
       noteId,
       page: entry.page,
+      hashPage: entry.hashPage,
       wikiEntities: entry.wikiEntities,
       extras: entry.extras,
       options: input.options,
@@ -455,7 +458,7 @@ export function buildPlanProvJsonLd(input: PlanProvExportInput): W3CProvDocument
           "p-plan:isOutputVarOf": ref(stepA["@id"]),
           "p-plan:isInputVarOf": ref(stepB["@id"]),
         };
-        const lineName = rowB.inputLabels?.[normA]?.trim();
+        const lineName = ownGet(rowB.inputLabels, normA)?.trim();
         if (lineName) variable.label = toW3CLabel(lineName);
         structureNodes.push(variable);
         pushRef(stepA, "p-plan:hasOutputVar", varIri);
@@ -557,7 +560,7 @@ export function buildPlanProvJsonLd(input: PlanProvExportInput): W3CProvDocument
           v = parentId ? visits.find((x) => x.planId === parentId) : undefined;
         }
         if (rowA) {
-          lineName = labelOcc.row.inputLabels?.[normalizeOperationName(rowA.name)]?.trim() || undefined;
+          lineName = ownGet(labelOcc.row.inputLabels, normalizeOperationName(rowA.name))?.trim() || undefined;
         } else if (labelOcc.row.inputLabels && Object.keys(labelOcc.row.inputLabels).length > 0) {
           warn(labelOcc.visit.planId, "edge-label-dropped", { step: labelOcc.stepIri });
         }

@@ -388,6 +388,32 @@ describe("titleRefsForSave", () => {
   });
 });
 
+describe("長い返事の引用正規化", () => {
+  const timed = (s: string) => {
+    const start = performance.now();
+    normalizeWikiCitations(s, "");
+    return performance.now() - start;
+  };
+
+  // 長い空白や閉じの無い開きが並んでも固まらない
+  it.each([
+    ["半角・長い空白", "[Source:" + " ".repeat(300_000)],
+    ["全角・長い空白", "【Source:" + " ".repeat(300_000)],
+    ["半角の開きの連続", "[Source:".repeat(100_000)],
+    ["全角の開きの連続", "【Source:".repeat(100_000)],
+    ["余分な引用符で終わる", "[Source:".repeat(100_000) + '""]'],
+  ])("%s", (_label, text) => {
+    expect(timed(text)).toBeLessThan(3_000);
+  });
+
+  it("引用符・空白の揺れはそのまま解決する", () => {
+    const ctx = '[#1 | "題 A"]\n本文';
+    const out = normalizeWikiCitations('[Source:  "題 A"] [Source: 題 A ] 【Source:  題 A】 [Source: "無い"]', ctx);
+    expect(out.message).toBe('[Source: "題 A"] [Source: "題 A"] [Source: "題 A"] ');
+    expect(out.sources).toEqual(["題 A"]);
+  });
+});
+
 describe("normalizeWikiCitations — 添えたノート", () => {
   const ctx = '[#1 | "焼成温度の比較"]\n本文';
 
@@ -401,5 +427,18 @@ describe("normalizeWikiCitations — 添えたノート", () => {
     const r = normalizeWikiCitations('増えます [Source: "試作 A の続き"][Source: "無い題"]。', ctx, ["試作 A", ""]);
     expect(r.message).toBe("増えます 。");
     expect(r.sources).toEqual([]);
+  });
+});
+
+describe("normalizeWikiCitations: 閉じの無い <wiki-index>", () => {
+  it("閉じている枠の題は読む", () => {
+    const out = normalizeWikiCitations('[Source: "題A"]', "<wiki-index>\n- **題A**\n</wiki-index>\n<wiki-index>");
+    expect(out).toEqual(normalizeWikiCitations('[Source: "題A"]', "<wiki-index>\n- **題A**\n</wiki-index>"));
+  });
+
+  it("開きが大量に並んでもすぐ終わる", () => {
+    const t = performance.now();
+    normalizeWikiCitations("[#1]", "<wiki-index>".repeat(80_000));
+    expect(performance.now() - t).toBeLessThan(3_000);
   });
 });

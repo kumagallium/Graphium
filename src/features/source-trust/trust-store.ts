@@ -24,6 +24,7 @@ import {
   TRUST_FILE_VERSION,
   type TrustFile,
 } from "./trust-file-format";
+import { ownGet, ownHas, ownSet } from "../../lib/own-table";
 
 const EMPTY: TrustFile = emptyTrustFile();
 
@@ -172,11 +173,11 @@ function withMark(
   for (const key of keys) {
     if (!key) continue;
     if (next) {
-      if (copy[key] !== next) {
-        copy[key] = next;
+      if (ownGet(copy, key) !== next) {
+        ownSet(copy, key, next);
         changed = true;
       }
-    } else if (key in copy) {
+    } else if (ownHas(copy, key)) {
       delete copy[key];
       changed = true;
     }
@@ -248,7 +249,7 @@ export async function copyFolderTrust(
     const folders = { ...file.folders };
     const targets = new Set<string>();
     for (const [, target, trust] of moved) {
-      folders[target] = folders[target] === "excluded" || trust === "excluded" ? "excluded" : trust;
+      ownSet(folders, target, ownGet(folders, target) === "excluded" || trust === "excluded" ? "excluded" : trust);
       targets.add(target);
     }
     obsolete = moved.map(([key]) => key).filter((key) => !targets.has(key));

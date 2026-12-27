@@ -18,6 +18,7 @@ import type { BlockLink } from "../../lib/block-link-types";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { parseHeadingLine } from "../../lib/markdown-heading-line";
 import { t } from "../../i18n";
+import { linearRegExp, taggedSpanStarts } from "../../lib/linear-scan";
 
 /** 取り込みボタンで作れる kind。verb 回答は claim（知見）か atom（洞察）に落とす。 */
 export type VerbSuggestionKind = Extract<WikiKind, "claim" | "atom">;
@@ -180,6 +181,9 @@ export function buildVerbSuggestionDocument(
   });
 }
 
+// 閉じの無い開きが並んでも読み直さないように、開始位置を絞る
+const INLINE_SPAN_RE = linearRegExp(/\[\[(m|t|a|o)\]\]([\s\S]*?)\[\[\/\1\]\]/g, taggedSpanStarts("mtao"));
+
 /**
  * AI 回答を knowledge ノート本文に落とす前のクリーンアップ。
  *   - PROV inline marker（[[label:xxx]] / [[m]]X[[/m]] 等）を除去
@@ -192,13 +196,13 @@ export function cleanSuggestionText(content: string): string {
     // 行頭の `[[label:xxx]]` マーカー
     .replace(/\[\[label:[a-z]+\]\][ 　]?/g, "")
     // PROV inline label: [[m]]X[[/m]] / [[t]] / [[a]] / [[o]] → 中身だけ残す
-    .replace(/\[\[(m|t|a|o)\]\]([\s\S]*?)\[\[\/\1\]\]/g, "$2");
+    .replace(INLINE_SPAN_RE, "$2");
   // 末尾の引用フッター（--- 区切り + 太字見出し + [Source: ...] 一覧）を丸ごと落とす。
   // 見出し文言は i18n 化されている（「📓 ノート内の知識」等）ため、文言に依存せず
   // 「--- + 太字見出し + Source 箇条書き」という構造でマッチさせる。
-  text = text.replace(/\n*---\n+\*\*[^\n]*\*\*\n+[ \t]*-[ \t]*\[Source:[\s\S]*$/, "");
+  text = text.replace(/(?<!\n)\n*---\n+\*\*[^\n]*\*\*\n+[ \t]*-[ \t]*\[Source:[\s\S]*$/, "");
   // 旧形式（「Knowledge referenced」プレースホルダのみ等）も後方互換で除去する。
-  text = text.replace(/\n*---\n+(?:\*\*Knowledge referenced:\*\*|📎\s*\*?Knowledge referenced\*?)[\s\S]*$/i, "");
+  text = text.replace(/(?<!\n)\n*---\n+(?:\*\*Knowledge referenced:\*\*|📎\s*\*?Knowledge referenced\*?)[\s\S]*$/i, "");
   return text.trim();
 }
 

@@ -11,6 +11,7 @@ import { stripControlChars } from "../../features/mcp-apps/panel-message";
 import { formatPanelHeight } from "../../features/mcp-apps/sandbox";
 import { serverHintOf } from "../../features/mcp-apps/server-identity";
 import type { McpServerEntry } from "../../features/settings/store";
+import { ownTable } from "../../lib/own-table";
 
 /** ブロックの props（propSchema と同じ形） */
 export type McpAppBlockProps = {
@@ -131,7 +132,7 @@ export const SNAPSHOT_MIME_TYPES = ["image/png", "image/jpeg", "image/gif", "ima
 /** 静止画の大きさの上限（復号後） */
 const MAX_SNAPSHOT_BYTES = 10 * 1024 * 1024;
 
-const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+const EXT: Record<string, string> = ownTable({ "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" });
 
 export type SnapshotImage = { mimeType: string; base64: string };
 

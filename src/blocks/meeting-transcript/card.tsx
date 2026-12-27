@@ -26,6 +26,7 @@ import {
 } from "./artifact-panels";
 import { writeOutState, type WriteOutBlock } from "./mask";
 import { SEARCH_SCOPE_ATTR } from "../../features/document-search/block-text-search";
+import { ownTable } from "../../lib/own-table";
 
 export type MeetingTranscriptCardProps = {
   status: MeetingBlockStatus;
@@ -53,6 +54,8 @@ export type MeetingTranscriptCardProps = {
   onCaptureSystemChange?: (value: boolean) => void;
   /** 別の録音が進行中（または開始処理中）で、この「録音を始める」は押せない */
   recordingBusy?: boolean;
+  /** 別ウィンドウ: 録音は始められないので、ボタンを押せなくして理由を出す */
+  mainWindowOnly?: boolean;
   onStartRecording?: () => void;
   /** 録音中のブロックの「止める」。始めたボタンと同じブロックで止められるようにする */
   onStopRecording?: () => void;
@@ -149,7 +152,7 @@ function stateLabelOf(status: MeetingBlockStatus): string {
 
 export function MeetingTranscriptCard(p: MeetingTranscriptCardProps) {
   const locale = useLocaleSubscription();
-  const labels = { system: t("meeting.trackOther"), mic: t("meeting.trackSelf") };
+  const labels = ownTable({ system: t("meeting.trackOther"), mic: t("meeting.trackSelf") });
 
   // ── 再生（初めて押されたときに音声を読み、読めたらその位置から再生する） ──
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -292,7 +295,7 @@ export function MeetingTranscriptCard(p: MeetingTranscriptCardProps) {
             <button
               type="button"
               className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-opacity"
-              disabled={!p.editable || !!p.recordingBusy}
+              disabled={!p.editable || !!p.recordingBusy || !!p.mainWindowOnly}
               onClick={p.onStartRecording}
             >
               {p.recordingBusy ? (
@@ -307,6 +310,9 @@ export function MeetingTranscriptCard(p: MeetingTranscriptCardProps) {
                 </>
               )}
             </button>
+            {p.mainWindowOnly && (
+              <p className="text-xs text-muted-foreground" role="status">{t("meetingBlock.mainWindowOnly")}</p>
+            )}
           </div>
         )}
       </div>

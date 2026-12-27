@@ -10,6 +10,7 @@
 
 import { CALC_UNITS_HEADER } from "./header-unit";
 import { NAME_PATTERN, toHalfWidth } from "./familiar";
+import { quotedSpans } from "./quoted";
 
 export const CALC_SCOPE_NOTE = "note";
 
@@ -35,13 +36,23 @@ export function collectCalcSources(blocks: any[]): CalcSource[] {
 }
 
 const NAME = new RegExp(NAME_PATTERN, "gu");
-/** 行が作る名前（`x = …`・`f(a) = …`・`x[2] = …`） */
-const DEFINES = new RegExp(`^\\s*(${NAME_PATTERN})\\s*(?:\\([^()]*\\)|\\[[^\\]]*\\])?\\s*=(?!=)`, "u");
+/**
+ * 行が作る名前（`x = …`・`f(a) = …`・`x[2] = …`）。
+ * 空白の繰り返しを 2 つ隣り合わせない（長い空白の行で、長さの 2 乗の時間がかかる）
+ */
+const DEFINES = new RegExp(`^\\s*(${NAME_PATTERN})\\s*(?:(?:\\([^()]*\\)|\\[[^\\]]*\\])\\s*)?=(?!=)`, "u");
 
 /** 文字列（表名・列名）と注釈を除いた、行に出てくる名前 */
 function namesIn(line: string): string[] {
-  const code = line.trimStart().startsWith("//") ? "" : toHalfWidth(line).replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|#.*$/g, " ");
-  return code.match(NAME) ?? [];
+  if (line.trimStart().startsWith("//")) return [];
+  const text = toHalfWidth(line);
+  let code = "";
+  let done = 0;
+  for (const [from, to] of quotedSpans(text, "\"'")) {
+    code += `${text.slice(done, from)} `;
+    done = to;
+  }
+  return (code + text.slice(done)).match(NAME) ?? [];
 }
 
 /**

@@ -130,6 +130,7 @@ function chartCaption(b: NormalizedBlock): string {
 export function normalizeBlocksForDocx(
   blocks: unknown,
   tableNames?: ReadonlyMap<string, string>,
+  calcWritebacks?: Record<string, unknown[]>,
 ): NormalizedBlock[] {
   if (!Array.isArray(blocks)) return [];
   const out: NormalizedBlock[] = [];
@@ -137,7 +138,7 @@ export function normalizeBlocksForDocx(
   for (const block of blocks) {
     if (!block || typeof block !== "object") continue;
     const b = block as NormalizedBlock;
-    const children = normalizeBlocksForDocx(b.children, tableNames);
+    const children = normalizeBlocksForDocx(b.children, tableNames, calcWritebacks);
 
     // カスタムブロック: Markdown 書き出しと同じ落とし込みを使う
     // 継承プロパティ（constructor など）を引かないよう、自前のキーだけを見る
@@ -150,6 +151,7 @@ export function normalizeBlocksForDocx(
         children,
         inlines: normalizeInlinesForDocx(b.content),
         tableNames,
+        calcWritebacks,
       });
       if (b.type === "chart") {
         // 画像で出すときも、キャプションと子ブロックは落とさない

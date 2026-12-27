@@ -1,5 +1,7 @@
 # Does gemma on one lab GPU keep the quality measured through an API? <Badge type="info" text="Measured 2026-11-20 · v0.129" />
 
+Current summary: [Choosing a model](/evaluations/choosing-a-model). This page is the record of one measurement.
+
 A later measurement: the main reason world grounding dropped was not the 4-bit weights but a difference in the search results that were passed in. See [World grounding and search results](/evaluations/world-check-search-results) (2026-12-17).
 
 **What I wanted to know.** I run an AI model on a lab workstation and use it from Graphium. That way the AI features work without note contents leaving the lab. The workstation first ran `gpt-oss-120b`. In the [previous measurement](/evaluations/cloud-and-local-models-by-feature), `gemma-4-31B-it` through an API did better on many tasks, so I switched the workstation to `gemma-4-31B-it`.

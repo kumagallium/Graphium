@@ -14,7 +14,9 @@ import { join } from "node:path";
 import type { GraphiumDocument } from "../lib/document-types";
 import type { GraphiumIndex, NoteIndexEntry } from "../features/navigation/index-file";
 // 「参照しない」の資料を MCP から見て無いものにする
-import { excludedSets, isDocExcluded } from "./trust";
+import { excludedSets, idKey, isDocExcluded, isNoteExcluded } from "./trust";
+import { SOURCE_CITATION_RE } from "../lib/source-citations";
+import { repairDocumentSkeleton } from "../lib/document-shape";
 import { appDataDir, resolveGraphiumRoot } from "./vault-root";
 
 export { appDataDir, resolveGraphiumRoot };
@@ -28,6 +30,18 @@ export function notesDir(root = resolveGraphiumRoot()): string {
 
 export function wikiDir(root = resolveGraphiumRoot()): string {
   return join(root, "wiki");
+}
+
+/**
+ * ノートの JSON を読む。ページの並びがあるものは、どの版にも共通の骨組み（ページ・ブロックの基本の形）を
+ * 整える（lib/document-shape.ts）。型の違う値が 1 つあると、本文を辿る道具が例外で落ちるため。
+ * 移行はかけない（古い形の欄は、読み手がそのまま読む）。形の合っているノートは何も変えない
+ */
+export function parseNoteJson(text: string): GraphiumDocument {
+  const doc = JSON.parse(text) as GraphiumDocument;
+  return doc !== null && typeof doc === "object" && Array.isArray((doc as { pages?: unknown }).pages)
+    ? repairDocumentSkeleton(doc)
+    : doc;
 }
 
 /** vault が存在するか（ノートディレクトリの有無で判定） */
@@ -74,13 +88,111 @@ export function activeNotes(index: GraphiumIndex, root = resolveGraphiumRoot()):
   );
 }
 
+// ゴミ箱の印（deletedAt）は索引にしか無いので、索引の更新時刻と大きさが変わるまで持つ
+let trashCache: { path: string; stamp: string; keys: Set<string> } | null = null;
+
+function trashedKeys(root: string): Set<string> {
+  const path = join(appDataDir(root), "note-index.json");
+  let stamp: string;
+  try {
+    const st = statSync(path);
+    stamp = `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return new Set();
+  }
+  if (trashCache && trashCache.path === path && trashCache.stamp === stamp) return trashCache.keys;
+  try {
+    const index = JSON.parse(readFileSync(path, "utf8")) as GraphiumIndex;
+    const keys = new Set(index.notes.filter((n) => n.deletedAt).map((n) => idKey(n.noteId)));
+    trashCache = { path, stamp, keys };
+    return keys;
+  } catch {
+    // 書きかけなどで読めない間は、直前に読めた印を使う（ゴミ箱が空になった扱いにしない）
+    return trashCache && trashCache.path === path ? trashCache.keys : new Set();
+  }
+}
+
+/**
+ * そのノート（ナレッジのページを含む）がゴミ箱にあるか。
+ * ファイル名は大文字小文字を区別しない環境があるので、「参照しない」と同じ形（idKey）で照合する。
+ */
+export function isNoteTrashed(noteId: string, root = resolveGraphiumRoot()): boolean {
+  return trashedKeys(root).has(idKey(noteId));
+}
+
+/**
+ * 外から受けた id を、実際のファイル名の表記にそろえる関数を作る。ファイル名の大文字小文字を
+ * 区別しない環境では別の表記でも同じファイルが読めるので、そのまま書き込み・索引の更新に使うと
+ * 同じページの項目が 2 つでき、自分自身との統合も起きる。
+ * ファイルに無い id（pdf: などの資料 id や、存在しない id）はそのまま返す。
+ * フォルダの一覧が取れない環境では索引の表記にそろえ、索引にも無い大文字混じりの id は空にする
+ * （表記を確かめられないものは「見つからない」に倒す。アプリの id は小文字）
+ */
+export function canonicalIdResolver(
+  root: string,
+  dirs: readonly string[] = [notesDir(root), wikiDir(root)],
+  options: { includeTrashed?: boolean } = {},
+): (id: string) => string {
+  const ids: string[] = [];
+  let listed = true;
+  for (const dir of dirs) {
+    if (!existsSync(dir)) continue;
+    try {
+      for (const f of readdirSync(dir)) if (f.endsWith(".json")) ids.push(f.slice(0, -".json".length));
+    } catch {
+      listed = false;
+    }
+  }
+  if (!listed) ids.push(...(readNoteIndex(root)?.notes ?? []).map((n) => n.noteId));
+  const exact = new Set(ids);
+  const folded = new Map(ids.map((id) => [idKey(id), id]));
+  return (id) => {
+    if (exact.has(id)) return id;
+    const found = folded.get(idKey(id));
+    if (found !== undefined) {
+      // 「参照しない」とゴミ箱の相手は、本当の表記を返事に写さないよう、受けたままにする
+      // （読み込みは表記に関係なく断る）。ゴミ箱を扱う手入れだけは includeTrashed でそろえる
+      const hidden = isNoteExcluded(found, root) || (!options.includeTrashed && isNoteTrashed(found, root));
+      return hidden ? id : found;
+    }
+    return listed || id.includes(":") || id === id.toLowerCase() ? id : "";
+  };
+}
+
+/** 本文の [[source:<id>]] の id を、実際のファイル名の表記にそろえる */
+export function withCanonicalCitations(body: string, canonical: (id: string) => string): string {
+  return body.replace(SOURCE_CITATION_RE, (match, id: string) => {
+    const trimmed = id.trim();
+    const actual = canonical(trimmed);
+    return actual && actual !== trimmed ? match.replace(trimmed, () => actual) : match;
+  });
+}
+
+/** 書き出しに載せる前に、ページの出どころからゴミ箱のノートの ID を外した写しを返す */
+export function withoutTrashedSources<T extends { derivedFromNotes?: string[] }>(meta: T, root = resolveGraphiumRoot()): T {
+  if (!meta.derivedFromNotes?.some((id) => isNoteTrashed(id, root))) return meta;
+  return { ...meta, derivedFromNotes: meta.derivedFromNotes.filter((id) => !isNoteTrashed(id, root)) };
+}
+
 /**
  * ノート本体を読む。notes/ に無ければ wiki/ を見る（Wiki ドキュメントも noteId で引けるため）。
  *
- * 「参照しない」で外れたノートは null（存在しない ID と同じ。存在を教えない）。
+ * 「参照しない」で外れたノートと、ゴミ箱のノートは null（存在しない ID と同じ扱い）。
  * MCP の道具がノートを読む入口はここ 1 本にして、道具ごとの書き足しを要らなくする。
  */
 export function readNote(
+  noteId: string,
+  root = resolveGraphiumRoot(),
+): GraphiumDocument | null {
+  if (isNoteTrashed(noteId, root)) return null;
+  return readNoteIncludingTrashed(noteId, root);
+}
+
+/**
+ * ゴミ箱のノートも読む（「参照しない」は外す）。ゴミ箱を扱う手入れ（取り消し・復元）や、
+ * 既存ページの資料名を保つときだけ使う。外の AI に本文を返す道具からは呼ばない。
+ */
+export function readNoteIncludingTrashed(
   noteId: string,
   root = resolveGraphiumRoot(),
 ): GraphiumDocument | null {
@@ -101,7 +213,12 @@ export function readNoteRaw(
     const path = join(dir, `${noteId}.json`);
     if (!existsSync(path)) continue;
     try {
-      return JSON.parse(readFileSync(path, "utf8")) as GraphiumDocument;
+      const doc = parseNoteJson(readFileSync(path, "utf8"));
+      // オブジェクトでない JSON（null・配列・数・文字列）はノートではない。読めないファイルと同じに扱う
+      if (doc === null || typeof doc !== "object" || Array.isArray(doc)) return null;
+      // ページの並びが無いもの（外で作られた、題と種類だけの最小の形）は、ページ 0 枚として読む。
+      // 題や種類だけを使う道具（知見の書き出しなど）は今までどおり動き、ページを辿る道具は例外にならない
+      return Array.isArray((doc as { pages?: unknown }).pages) ? doc : { ...doc, pages: [] };
     } catch {
       return null;
     }

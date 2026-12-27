@@ -11,6 +11,8 @@
 // - 読めないもの（`%`・`a.u.`・`10^20 cm^-3`）は、今までどおり単位の無い数
 
 import type { MathJsInstance } from "mathjs";
+import { ownGet } from "../../lib/own-table";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 /** ブロックの設定（props.units）の値。空は「見出しの単位を使わない」（この設定より前に作ったブロック） */
 export const CALC_UNITS_HEADER = "header";
@@ -78,19 +80,39 @@ const ALIASES: Record<string, string> = { hr: "hour", hrs: "hour", Torr: "torr",
 
 const SUPERSCRIPT = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 
+/**
+ * /\([^()]*\/[^()]*\)/ と同じ判定を 1 回の走査で返す（セルの文字は他人のノートから来る。
+ * 正規表現は長さの 2 乗になる）
+ */
+function hasRatioInParens(text: string): boolean {
+  let open = false;
+  let slash = false;
+  for (const c of text) {
+    if (c === "(") {
+      open = true;
+      slash = false;
+    } else if (c === ")") {
+      if (open && slash) return true;
+      open = false;
+    } else if (c === "/") slash = true;
+  }
+  return false;
+}
+
 /** 単位の表記を mathjs の書き方（`W / (m K)`）にする。単位の形をしていなければ null */
 export function unitExpression(written: string): string | null {
   if (AMBIGUOUS.has(written)) return null;
-  const text = written
-    .replace(/([⁺⁻]?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, sign: string, d: string) => `^${sign === "⁻" ? "-" : ""}${[...d].map((c) => SUPERSCRIPT.indexOf(c)).join("")}`)
-    .normalize("NFKC")
+  // 分子に W があるか。置き換えのたびに分け直すと、長さの 2 乗になる
+  const hasWatt = /W[^/]*$/.test(written.split("/")[0]);
+  const superscripts = written.replace(/([⁺⁻]?)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_, sign: string, d: string) => `^${sign === "⁻" ? "-" : ""}${[...d].map((c) => SUPERSCRIPT.indexOf(c)).join("")}`);
+  const text = normalizeNfkc(superscripts)
     .replace(/[−–]/g, "-")
     .replace(/Ω/g, "ohm")
     .replace(/μ/g, "u")
     .replace(/[·⋅∙・*×]/g, " ")
     // 空白を省いた書き方。W/mK は W/(m K) のこと（ミリケルビンではない）
     .replace(/ohm(?=c?m\b)/g, "ohm ")
-    .replace(/\/\s*(\(?)(k?g|mol|c?m)K(?![A-Za-z])/g, (whole, open: string, u: string) => (u !== "m" || /W[^/]*$/.test(written.split("/")[0]) ? `/${open}${u} K` : whole))
+    .replace(/\/\s*(\(?)(k?g|mol|c?m)K(?![A-Za-z])/g, (whole, open: string, u: string) => (u !== "m" || hasWatt ? `/${open}${u} K` : whole))
     .replace(/\/\s*(\(?)Vs(?![A-Za-z])/g, "/$1V s")
     // `mΩ-cm`・`uV.K-1` のつなぎ
     .replace(/([A-Za-z])[-.](?=[A-Za-z])/g, "$1 ");
@@ -98,7 +120,7 @@ export function unitExpression(written: string): string | null {
   if (/\/\s*\(?mK(?![A-Za-z])/.test(text)) return null;
   const segments = text.split("/").map((s) => s.trim());
   // 割る側は、続いた全体が分母（`W/m K` は W/(m K)）。括弧は、分母・分子のまるごとを囲むものだけ
-  const joined = /\([^()]*\/[^()]*\)/.test(text) ? null : segments.map((s) => (/^\(.*\)$/.test(s) ? s.slice(1, -1) : s));
+  const joined = hasRatioInParens(text) ? null : segments.map((s) => (/^\(.*\)$/.test(s) ? s.slice(1, -1) : s));
   if (!joined) return null;
   const parts: string[][] = [];
   for (const [i, segment] of joined.entries()) {
@@ -112,7 +134,7 @@ export function unitExpression(written: string): string | null {
       const m = /^([A-Za-zÅ]+)(?:\^?(-\d)|\^(\d)|(?<=^[cmnuk]?m)(\d))?$/.exec(raw);
       if (!m || (tokens.length > 0 && AMBIGUOUS.has(m[1]) && m[1] !== "F" && m[1] !== "H" && m[1] !== "C")) return null;
       const power = m[2] ?? m[3] ?? m[4];
-      tokens.push(`${ALIASES[m[1]] ?? m[1]}${power ? `^${power}` : ""}`);
+      tokens.push(`${ownGet(ALIASES, m[1]) ?? m[1]}${power ? `^${power}` : ""}`);
     }
     parts.push(tokens);
   }
@@ -156,13 +178,17 @@ const QUANTITY_OF: Record<string, RegExp> = {
 /** 見出しや呼び名に書かれた単位（mathjs の書き方）。使わない単位・読めないものは null */
 export function writtenUnit(math: MathJsInstance, text: string): string | null {
   const split = splitHeader(text);
-  const expression = split && (QUANTITY_OF[split.unit]?.test(split.base) || !SYMBOL_OF[split.unit]?.test(split.base)) ? unitExpression(split.unit) : null;
+  // 単位の所に書かれた文字は利用者のもの。"constructor" などで継承したものを引かない（引くと .test が無くて落ちる）
+  const expression =
+    split && (ownGet(QUANTITY_OF, split.unit)?.test(split.base) || !ownGet(SYMBOL_OF, split.unit)?.test(split.base))
+      ? unitExpression(split.unit)
+      : null;
   if (!expression) return null;
   try {
     const unit = math.unit(1, expression) as unknown as UnitLike;
     // 並びは MASS … ANGLE, BIT。角度と情報量を含む単位は使わない
     if (unit.dimensions.slice(7).some((d) => d !== 0)) return null;
-    if (unit.units.some((u) => /^(deg|celsius|fahrenheit|rankine)/i.test(u.unit.name) || /^(rad|grad|cycle|arcsec|arcmin|sr|steradian)/i.test(u.unit.name) || !PREFIXES.has(u.prefix.name) || (unit.units.length === 1 && LARGE_PREFIXES[u.prefix.name]?.test(u.unit.name) === false))) return null;
+    if (unit.units.some((u) => /^(deg|celsius|fahrenheit|rankine)/i.test(u.unit.name) || /^(rad|grad|cycle|arcsec|arcmin|sr|steradian)/i.test(u.unit.name) || !PREFIXES.has(u.prefix.name) || (unit.units.length === 1 && ownGet(LARGE_PREFIXES, u.prefix.name)?.test(u.unit.name) === false))) return null;
     return expression;
   } catch {
     return null;

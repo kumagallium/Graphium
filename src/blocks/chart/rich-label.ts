@@ -26,6 +26,8 @@
 //
 // 記法が 1 つも無いテキストは変換せず、素の文字列のまま扱う（従来どおり）。
 
+import { ownTable } from "../../lib/own-table";
+
 /**
  * 図に出す名前と、その出どころ。
  *
@@ -70,7 +72,7 @@ export interface RichSegment {
  * 軸名で実際に要るもの（2θ、λ、μ、Δ、°、×、±）に絞ってある。ここに無い
  * コマンドは変換せずそのまま残す — 黙って消すと、書いた本人が気づけない。
  */
-const SYMBOLS: Record<string, string> = {
+const SYMBOLS: Record<string, string> = ownTable({
   alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", zeta: "ζ",
   eta: "η", theta: "θ", iota: "ι", kappa: "κ", lambda: "λ", mu: "μ",
   nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ",
@@ -80,7 +82,7 @@ const SYMBOLS: Record<string, string> = {
   times: "×", pm: "±", mp: "∓", cdot: "·", deg: "°", infty: "∞",
   approx: "≈", neq: "≠", leq: "≤", geq: "≥", sim: "∼",
   AA: "Å", angstrom: "Å", perp: "⊥", parallel: "∥",
-};
+});
 
 /** 上下付きの入れ子は 1 段まで。二重添字は軸名では使わない */
 interface ParseContext {
@@ -94,6 +96,9 @@ function styleFor(ctx: ParseContext): RichSegmentStyle {
   return ctx.italic ? "it" : "plain";
 }
 
+/** これより長い文字列は、そのままの文字として扱う */
+const RICH_INPUT_MAX = 2000;
+
 /**
  * 記法をセグメントに分解する。
  *
@@ -101,6 +106,8 @@ function styleFor(ctx: ParseContext): RichSegmentStyle {
  * 上下付きは isup / isub という合成スタイルになる。
  */
 export function parseRichSegments(input: string): RichSegment[] {
+  // 長すぎる名前は記法として読まない。入れ子の段ごとに残りを読み直すので、深いと落ちる
+  if (input.length > RICH_INPUT_MAX) return [{ text: input, style: "plain" }];
   const segments: RichSegment[] = [];
   parseInto(segments, input, { italic: false, script: "none" });
   return mergeAdjacent(segments);

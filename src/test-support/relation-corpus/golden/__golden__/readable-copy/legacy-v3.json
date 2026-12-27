@@ -78,16 +78,11 @@
           {
             "@id": "graphium:note/step-proof"
           }
-        ],
-        "prov:wasInfluencedBy": [
-          {
-            "@id": "graphium:note/claim-gluten"
-          }
         ]
       },
       {
         "@type": "Entity",
-        "@id": "graphium:note/legacy-v3/text/abd35e9af3f07a0b5f2cdfe5839fd6a5d789e89e5400983dfaab692f276f2aa8",
+        "@id": "graphium:note/legacy-v3/text/af2c9ecafd1428b775c04c8c7d886ace0bbdd7ee835314a79a73f9ad1d9a2019",
         "prov:specializationOf": {
           "@id": "graphium:note/legacy-v3"
         },
@@ -169,16 +164,6 @@
         "label": [
           {
             "@value": "step-proof"
-          }
-        ],
-        "graphium:external": true
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:note/claim-gluten",
-        "label": [
-          {
-            "@value": "グルテンが粘りを作る"
           }
         ],
         "graphium:external": true

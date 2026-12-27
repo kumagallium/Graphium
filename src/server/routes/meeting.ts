@@ -50,11 +50,12 @@ import {
 import { MAX_VOICE_TURN_RECENT, MAX_VOICE_TURN_TEXT_CHARS } from "../../features/voice-writing/turn-types.js";
 import { maskText, parseMaskTerms } from "../../lib/meeting-mask.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
-import { meetingCutOffRetryEffort, shortThinkingEffort, type ShortThinkingEffort } from "../services/short-thinking.js";
+import { askWithCutOffRetry, askWithCutOffRetryAddingUsage, shortThinkingEffort } from "../services/short-thinking.js";
 import { fetchLoadedContext, isLocalApiBase } from "../services/local-model.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
 import { appendSkillSection } from "../services/skill-section.js";
+import { describeErrorForLog } from "../services/log-redact.js";
 
 /**
  * このパソコンで動くモデルの清書 1 回分の出力上限。清書は入力とほぼ同じ長さなので入力の 3 倍に、
@@ -63,22 +64,6 @@ import { appendSkillSection } from "../services/skill-section.js";
  */
 export function cleanupOutputCap(inputTokens: number, budget: "tight" | "roomy"): number {
   return inputTokens * 3 + (budget === "tight" ? 1024 : 12288);
-}
-
-/**
- * 考えるだけで出力の上限を使い切って切れたら、考える量を抑えて 1 回だけやり直す。
- * retried は、やり直した結果を返したとき true（読めなかったら「切れた」と伝えるために使う）
- */
-async function askWithCutOffRetry<R extends { finishReason?: string }>(
-  modelConfig: Parameters<typeof shortThinkingEffort>[0],
-  firstEffort: ShortThinkingEffort | undefined,
-  ask: (reasoningEffort: ShortThinkingEffort | undefined) => Promise<R>,
-): Promise<{ result: R; retried: boolean }> {
-  const first = await ask(firstEffort);
-  if (first.finishReason !== "length") return { result: first, retried: false };
-  const retryEffort = meetingCutOffRetryEffort(modelConfig, firstEffort);
-  if (!retryEffort) return { result: first, retried: false };
-  return { result: await ask(retryEffort), retried: true };
 }
 
 const app = new Hono();
@@ -181,7 +166,7 @@ app.post("/summarize", async (c) => {
     const summary = mask ? maskSummary(parsed, (s) => maskText(s, maskTerms, language)) : parsed;
     return c.json({ ...summary, masked: mask, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("meeting summarize error:", err);
+    console.error("meeting summarize error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -283,7 +268,7 @@ app.post("/summarize-merge", async (c) => {
     const summary = mask ? maskSummary(kept, (s) => maskText(s, maskTerms, language)) : kept;
     return c.json({ ...summary, masked: mask, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("meeting summarize-merge error:", err);
+    console.error("meeting summarize-merge error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -376,7 +361,7 @@ app.post("/cleanup", async (c) => {
       reasoningTokens: typeof result.tokenUsage?.reasoning_tokens === "number" ? result.tokenUsage.reasoning_tokens : null,
     });
   } catch (err) {
-    console.error("meeting cleanup error:", err);
+    console.error("meeting cleanup error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -422,7 +407,7 @@ app.post("/route-steps", async (c) => {
   try {
     const model = await createModel(modelConfig);
     const userMessage = buildMeetingSummaryUserMessage(utterances, language);
-    const result = await runAgentLoop({
+    const { result, retried } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       // 出力は入力とほぼ同じ長さ（発話ごとに 1 要素）。このパソコンのモデルが同じ文を繰り返し続けても
@@ -435,19 +420,21 @@ app.post("/route-steps", async (c) => {
       maxSteps: 1,
       feature: "meeting.routeSteps",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
       temperature: 0,
-    });
+    }));
 
     // 出力が上限で切れていたら、後半の欠けた振り分けになるので失敗にして理由を伝える
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     const parsed = parseVoiceRoutingOutput(result.message ?? "", utterances, steps.length, startStep);
     if (!parsed) {
+      if (retried) return c.json(outputTruncatedBody(), 502);
       return c.json({ error: "The AI's reply could not be read." }, 502);
     }
     return c.json({ ...parsed, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("meeting route-steps error:", err);
+    console.error("meeting route-steps error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -522,7 +509,7 @@ app.post("/voice-turn", async (c) => {
   try {
     const model = await createModel(modelConfig);
     const userMessage = buildVoiceTurnUserMessage(utterance, recent);
-    const result = await runAgentLoop({
+    const { result, retried } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       ...(isLocalApiBase(modelConfig.apiBase)
@@ -533,9 +520,10 @@ app.post("/voice-turn", async (c) => {
       maxSteps: 1,
       feature: "meeting.voiceTurn",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
       temperature: 0,
-    });
+    }));
 
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     const parsed = parseVoiceTurnOutput(
@@ -545,10 +533,13 @@ app.post("/voice-turn", async (c) => {
       recent.map((r) => r.text),
       steps.length,
     );
-    if (!parsed) return c.json({ error: "The AI's reply could not be read." }, 502);
+    if (!parsed) {
+      if (retried) return c.json(outputTruncatedBody(), 502);
+      return c.json({ error: "The AI's reply could not be read." }, 502);
+    }
     return c.json({ result: parsed, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("meeting voice-turn error:", err);
+    console.error("meeting voice-turn error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });

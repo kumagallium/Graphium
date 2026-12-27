@@ -31,6 +31,7 @@ import {
   type TableRowPosition,
   type UpdateNoteLinks,
 } from "./mention-insert";
+import { normalizeNfc } from "../../lib/normalize-text";
 
 /**
  * コピーのときに buildClipboardPayload へ足す読み取り（どちらのエディタでも同じ）:
@@ -48,13 +49,13 @@ export function mentionCopyContext(
   let copiedText = "";
   try {
     const content = selection?.content?.()?.content;
-    if (content) copiedText = content.textBetween(0, content.size, "\n", "\n").normalize("NFC");
+    if (content) copiedText = normalizeNfc(content.textBetween(0, content.size, "\n", "\n"));
   } catch {
     copiedText = "";
   }
   const carriesMention = (target: string) => {
     const label = labelOfTarget(target);
-    return !!label && copiedText.includes(`@${label.normalize("NFC")}`);
+    return !!label && copiedText.includes(`@${normalizeNfc(label)}`);
   };
   // セルの範囲選択（CellSelection）はセルごとに range を持ち、$from / $to は最初のセルしか
   // 指さない。全部の range の両端が同じ行にあるときだけ「1 行の中」とみなす
@@ -136,14 +137,14 @@ export function knowledgeTargetResolver(
   return (target) => noteIndex?.notes.find((n) => n.noteId === target)?.source === "ai";
 }
 
-const nfc = (s: string) => s.normalize("NFC").trim();
+const nfc = (s: string) => normalizeNfc(s).trim();
 
 /** インライン内容の青い `@ラベル` を集める（別のスタイルで分かれた青文字はつなげて読む） */
-function collectMentionLabels(content: any[] | undefined, out: Set<string>): void {
+function collectMentionLabels(content: any[] | undefined, out: Set<string>, withHash: boolean): void {
   let run = "";
   const flush = () => {
     const text = run.trim();
-    if (text.startsWith("@") && !text.startsWith("@#")) out.add(nfc(text.slice(1)));
+    if (text.startsWith("@") && (withHash || !text.startsWith("@#"))) out.add(nfc(text.slice(1)));
     run = "";
   };
   for (const c of content ?? []) {
@@ -152,7 +153,7 @@ function collectMentionLabels(content: any[] | undefined, out: Set<string>): voi
       continue;
     }
     flush();
-    if (c?.type === "link" && Array.isArray(c.content)) collectMentionLabels(c.content, out);
+    if (c?.type === "link" && Array.isArray(c.content)) collectMentionLabels(c.content, out, withHash);
   }
   flush();
 }
@@ -166,23 +167,27 @@ function rowIndexOfIdentity(block: any, identity: string): number {
 }
 
 /** 表の 1 行に入っている `@ラベル` */
-function mentionLabelsInRow(block: any, rowIndex: number): Set<string> {
+function mentionLabelsInRow(block: any, rowIndex: number, withHash = false): Set<string> {
   const out = new Set<string>();
-  for (const cell of block?.content?.rows?.[rowIndex]?.cells ?? []) collectMentionLabels(cellContent(cell), out);
+  for (const cell of block?.content?.rows?.[rowIndex]?.cells ?? []) collectMentionLabels(cellContent(cell), out, withHash);
   return out;
 }
 
-/** ブロックに入っている `@ラベル`（表なら全部の行） */
-export function mentionLabelsInBlock(block: any): Set<string> {
+/**
+ * ブロックに入っている `@ラベル`（表なら全部の行）。
+ * `#` で始まるものは、このノートの見出しへの参照（`@## 条件`）のことが多いので入れない。
+ * `#` で始まる題の相手も見落とせないときは、withHash で入れる
+ */
+export function mentionLabelsInBlock(block: any, withHash = false): Set<string> {
   if (block?.type === "table") {
     const out = new Set<string>();
     (block.content?.rows ?? []).forEach((_: any, i: number) => {
-      for (const label of mentionLabelsInRow(block, i)) out.add(label);
+      for (const label of mentionLabelsInRow(block, i, withHash)) out.add(label);
     });
     return out;
   }
   const out = new Set<string>();
-  collectMentionLabels(Array.isArray(block?.content) ? block.content : undefined, out);
+  collectMentionLabels(Array.isArray(block?.content) ? block.content : undefined, out, withHash);
   return out;
 }
 

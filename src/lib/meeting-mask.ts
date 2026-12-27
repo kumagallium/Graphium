@@ -66,7 +66,8 @@ const PLACEHOLDER_RE = new RegExp(
 );
 
 // メールアドレス（半角・全角の @）。AI が見逃したときの安全網
-const EMAIL_RE = /[A-Za-z0-9._%+-]+[@＠][A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+// 長さに上限を置く（上限が無いと、区切りの無い長い並びで時間が 2 乗になる）
+const EMAIL_RE = /[A-Za-z0-9._%+-]{1,256}[@＠][A-Za-z0-9.-]{1,255}\.[A-Za-z]{2,}/g;
 // 電話番号らしい並び（全角数字・各種ハイフン・括弧も）。桁数で確かめてから伏せる（dateLike を除く）
 const DIGIT = "[0-9０-９]";
 const SEP = "[\\s\\-‐‑–−－]";
@@ -97,7 +98,7 @@ export function maskText(text: string, terms: string[], language: MaskLanguage):
       if (i % 2 === 1) {
         // 印: 日本語では AI が半角の [人名] で書くことがあるので、決まった形に揃える
         if (language !== "ja") return part;
-        const inner = part.replace(/^[[［]\s*|\s*[\]］]$/g, "");
+        const inner = part.slice(1, -1).trim();
         const hit = Object.values(p).find((ph) => ph.slice(1, -1) === inner);
         return hit ?? part;
       }

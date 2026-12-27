@@ -10,6 +10,8 @@
 // 「x₁₀」が「x10」になり、AI への引用やエクスポートで意味が変わってしまう。
 
 import { maskCodeRegions, unmaskCodeRegions } from "./markdown-code-regions";
+import { linearRegExp, pairedStarts } from "./linear-scan";
+import { ownSet } from "./own-table";
 
 export type ScriptStyle = "superscript" | "subscript";
 
@@ -38,7 +40,7 @@ function activeScriptStyle(styles: Record<string, unknown> | undefined): ScriptS
 function withoutScriptStyles(styles: Record<string, unknown> | undefined): Record<string, unknown> {
   const rest: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(styles ?? {})) {
-    if (key !== "superscript" && key !== "subscript") rest[key] = value;
+    if (key !== "superscript" && key !== "subscript") ownSet(rest, key, value);
   }
   return rest;
 }
@@ -268,6 +270,12 @@ function decodeScriptTagEntities(text: string): string {
 
 export type ScriptTextPiece = { text: string; style: ScriptStyle | null };
 
+// 閉じの無いタグが並んでも読み直さないように、開始位置を絞る
+const SCRIPT_TAG_RE = linearRegExp(
+  /<(sup|sub)>([\s\S]*?)<\/\1>/g,
+  pairedStarts([["<sup>", "</sup>"], ["<sub>", "</sub>"]]),
+);
+
 /**
  * <sup> / <sub> を含む文字列を、上付き・下付きの片とそれ以外の片に分ける。
  * AI に渡した本文から引いた文（出典照合の引用など）を、タグの文字のまま見せずに表示するため。
@@ -275,7 +283,8 @@ export type ScriptTextPiece = { text: string; style: ScriptStyle | null };
  */
 export function splitScriptTags(text: string): ScriptTextPiece[] {
   const pieces: ScriptTextPiece[] = [];
-  const re = /<(sup|sub)>([\s\S]*?)<\/\1>/g;
+  const re = SCRIPT_TAG_RE;
+  re.lastIndex = 0;
   let last = 0;
   for (let m = re.exec(text); m; m = re.exec(text)) {
     if (m.index > last) pieces.push({ text: text.slice(last, m.index), style: null });

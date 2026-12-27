@@ -393,3 +393,43 @@ describe("undo_operation の見積もり", () => {
     expect(await undoOperation({ runId: "x", operationId: "y" }, ctx, root)).toMatch(/^NOT_FOUND/);
   });
 });
+
+describe("id の表記のゆれ（大文字小文字）", () => {
+  const indexIds = () => readIndex().notes.map((n: { noteId: string }) => n.noteId).sort();
+
+  it("大文字小文字だけ違う id で、自分自身には統合できない", async () => {
+    for (const [keepId, absorbId] of [["t1", "T1"], ["T1", "t1"]]) {
+      const reply = await mergeTopics({ keepId, absorbIds: [absorbId], body: "統合" }, ctx, root);
+      expect(reply).toMatch(/^INVALID_ARGUMENT/);
+    }
+    expect(entryOf("t1").deletedAt).toBeUndefined();
+    expect(indexIds()).toEqual(["t1", "t2"]);
+  });
+
+  it("revise・archive・restore・merge に大文字の id を渡しても、索引の項目は増えない", async () => {
+    expect(await reviseTopic({ topicId: "T1", body: "新しい本文" }, ctx, root)).toContain("topicId: t1");
+    expect(await archivePage({ pageIds: ["T2", "t2"] }, ctx, root)).toContain("1 件をアーカイブしました");
+    expect(entryOf("t2").archivedAt).toBeTruthy();
+    expect(await restorePage({ pageId: "T2" }, ctx, root)).toContain("戻しました");
+    expect(entryOf("t2").archivedAt).toBeUndefined();
+    expect(await mergeTopics({ keepId: "T1", absorbIds: ["T2"], body: "統合" }, ctx, root)).toContain("keepId: t1");
+    expect(entryOf("t2").deletedAt).toBeTruthy();
+    expect(indexIds()).toEqual(["t1", "t2"]);
+  });
+});
+
+describe("ゴミ箱のページの題", () => {
+  it("revise_topic・merge_topics・archive_page の返事に題を写さない", async () => {
+    const index = readIndex();
+    index.notes[0].deletedAt = "2026-09-02T00:00:00.000Z";
+    writeFileSync(p("appdata", "note-index.json"), JSON.stringify(index));
+
+    const revised = await reviseTopic({ topicId: "t1", body: "x" }, ctx, root);
+    expect(revised).toMatch(/^NOT_ACTIVE/);
+    const merged = await mergeTopics({ keepId: "t1", absorbIds: ["t2"], body: "x" }, ctx, root);
+    expect(merged).toMatch(/^NOT_ACTIVE/);
+    const archived = await archivePage({ pageIds: ["t1", "t2"] }, ctx, root);
+    expect(archived).toContain("除いた");
+    for (const reply of [revised, merged, archived]) expect(reply).not.toContain("トピック1");
+  });
+});

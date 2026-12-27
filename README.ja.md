@@ -230,13 +230,15 @@ docker compose up -d
 |-----|------|
 | http://localhost:5174/Graphium/ | Graphium エディタ（AI セットアップ含む） |
 
-> **上級者向け:** この compose ファイルには、多数の MCP サーバーを一元管理するためのオプションの [Crucible Registry](https://github.com/kumagallium/Crucible)（[UI](http://localhost:8081)）も同梱されています。必須ではありません — 下の「MCP ツールの追加」を参照してください。
+> **上級者向け:** MCP サーバーをコンテナとして配置するダッシュボード [Crucible Registry](https://github.com/kumagallium/Crucible) は、2 つ目の compose ファイルを足したときだけ使えます: `docker compose -f docker-compose.yml -f docker-compose.registry.yml up -d`（[UI](http://localhost:8081)）。必須ではなく（下の「MCP ツールの追加」を参照）、既定では起動しません。起動する前に `docker-compose.registry.yml` の冒頭の注意を読んでください。以前の版の `docker-compose.yml` で Registry が起動していた場合は、`docker compose up -d --remove-orphans` を 1 回実行するとそのコンテナが削除されます（データのボリュームは残ります）。
 
 #### AI モデルの設定
 
 1. **http://localhost:5174/Graphium/** を開く
 2. **⚙ 設定 → AI** から LLM モデルと API キーを追加
 3. AI アシスタント機能を利用開始
+
+> **API キーの保存先:** macOS のデスクトップ版はキーチェーンに保存します。Windows / Linux のデスクトップ版と、Web 版・セルフホスト版は平文で保存します（`models.json` / ブラウザの `localStorage`）。権限を絞り、利用額の上限を設定したキーを使うことをおすすめします。詳しくは [SECURITY.md](SECURITY.md#key-storage--threat-model) を参照してください。
 
 #### MCP ツールの追加（オプション）
 
@@ -253,24 +255,30 @@ Graphium は MCP サーバーに直接接続します — レジストリは不�
 > **セルフホスト時のストレージ**
 > Docker（または任意の Node.js バックエンド）で動かすと、ノートはサーバーのファイルシステム `/app/data` に保存され、同じ URL に接続するすべてのブラウザ・端末で共有されます。フロントエンドが起動時に自動検知します。
 > - **クラウドバックアップ**: `volumes: - "~/Google Drive/Graphium:/app/data"` のように同期フォルダを `/app/data` にマウントすれば、OS が複製を担当します。
+> - **root では動かない**: コンテナは、サーバーを起動する前に root 以外のユーザーに切り替わります。以前の版（root で動作）が書いた名前付きボリュームは、更新後の初回起動で 1 回だけ所有者が `node` ユーザーに直されます。`/app/data` にマウントしたホストのフォルダは、手元のコンピュータ上の所有者が変わりません。Linux ではサーバーがフォルダの所有者として動きます。ただし、中のファイルが以前の版（root）で作られたものなら、ノートに書き込めるように root のまま起動し、切り替えるには `chown -R <uid>:<gid> <フォルダ>` を 1 回実行するようログで案内します。Docker Desktop（macOS / Windows）ではコンテナ内の所有者は仮想的なものなので、初回起動でフォルダに `node` 用の印が付き、手元の所有者は変わりません。rootless の Docker / Podman では、コンテナの root はもともとホストの非特権ユーザーなので、何も変えません。所有者を直せない場合（読み取り専用のマウント、NFS の `root_squash` など）は、従来どおり警告を出して root で起動します。compose に `user:` を指定した場合はそのまま従い、`GRAPHIUM_RUN_AS_ROOT=1` なら以前と同じ動きになります。ケーパビリティを落とす場合（`cap_drop: [ALL]`）は、ユーザーを切り替えられるように `SETUID` と `SETGID` を残すか、自分で `user:` を指定してください。
 > - **リモート VPS**: [rclone](https://rclone.org/) などで `/app/data` を S3 / B2 等にバックアップ。
-> - **認証**: `GRAPHIUM_AUTH_TOKEN=<secret>`（`openssl rand -hex 32` などで作った長いランダム値）を設定すると、ストレージだけでなく **すべての `/api` リクエスト**（ストレージ・モデル・ツール・MCP・AI）に `X-Graphium-Token` ヘッダーが必要になります。開いたままなのは、ヘルスチェック、「このサーバーはトークンが要るか」の確認、Chrome 拡張機能専用の口（専用のトークンで守られています）だけです。同じ値を **⚙ 設定 → ストレージ** で入力してください。未設定だと URL に到達できる人が誰でもノートを読み書きでき、**コンテナ内でコマンドを実行することもできます**（MCP の接続テストがローカルのコマンドを起動するため）。`localhost` 限定なら問題ありませんが、LAN に出す場合は必須です。トークン未設定のままループバック以外で待ち受けると、起動時にサーバーが警告を表示します。
+> - **認証**: `GRAPHIUM_AUTH_TOKEN=<secret>`（`openssl rand -hex 32` などで作った長いランダム値）を設定すると、ストレージだけでなく **すべての `/api` リクエスト**（ストレージ・モデル・ツール・MCP・AI）に `X-Graphium-Token` ヘッダーが必要になります。開いたままなのは、ヘルスチェック、「このサーバーはトークンが要るか」の確認、Chrome 拡張機能専用の口（専用のトークンで守られています）だけです。UI を初めて開くとトークンの入力を求められます（あとから **⚙ 設定 → ストレージ** で変更できます）。未設定だと URL に到達できる人が誰でもノートを読み書きでき、**コンテナ内でコマンドを実行することもできます**（MCP の接続テストがローカルのコマンドを起動するため）。`localhost` 限定なら問題ありませんが、LAN に出す場合は必須です。トークン未設定のままループバック以外で待ち受けると、起動時にサーバーが警告を表示します。
+> - **ほかの端末から使う**: compose ファイルは `127.0.0.1` にだけ公開するので、既定ではホストの外から接続できません。開く場合は、`ports` の先頭の `127.0.0.1:` を外し、**あわせて** `GRAPHIUM_AUTH_TOKEN`（これですべての API がトークン必須になります）と `GRAPHIUM_ALLOWED_HOSTS=<ホスト名 または ホスト名:ポート>`（知らない `Host` のリクエストを拒否します）の両方を設定してください。ほかの人を締め出すのはトークンです。`Host` の検査は、誰かのブラウザで開いたページが別の名前でサーバーに届くのを防ぐだけで、ネットワーク上のプログラムは `Host` を自由に付けられます。トークンなしで公開範囲を広げないでください。
 
-> **注意:** Docker モードでは、すべてのサービスが API キー認証なしで動作し、ローカルマシン（`localhost`）からのみアクセス可能です。
+> **注意:** 既定では、コンテナはトークンなしで、`127.0.0.1` にだけ公開されます。自分だけが使うマシンを想定した設定です。マシンのほかの利用者、ほかのコンテナ、LAN など、自分以外がポートに届く場合は、必ず `GRAPHIUM_AUTH_TOKEN` を設定してください。
 
 #### 最新バージョンへの更新
 
 ```bash
-./update.sh
+git pull        # 最新の Graphium コードを取得
+./update.sh     # Graphium をリビルドして再起動
 ```
 
 または手動で：
 
 ```bash
-git pull                      # 最新の Graphium コードを取得
-docker compose pull           # 最新のバックエンドイメージを取得
-docker compose up -d --build  # Graphium をリビルドして全サービスを再起動
+git pull                                        # 最新の Graphium コードを取得
+docker compose up -d --build --remove-orphans   # Graphium をリビルドして再起動
 ```
+
+`docker-compose.yml` を書き換えていて `git pull` が止まったときは、そのファイルを別の場所に控え、`git checkout docker-compose.yml` で元に戻してから、もう一度 `git pull` してください。`./update.sh` を実行する前に、自分で変えた行（`ports` や `volumes` など）を入れ直します。`volumes` を入れ忘れると、ノートが 1 件も無い状態で開きます（ノートは元のフォルダに残っています）。
+
+オプションの Crucible Registry を使っている場合は、`GRAPHIUM_WITH_REGISTRY=1 ./update.sh` で更新するか、`pull` と `up` の両方に 2 つの compose ファイル（`-f docker-compose.yml -f docker-compose.registry.yml`）を指定してください。
 
 ### 方法 4: 開発用に起動
 

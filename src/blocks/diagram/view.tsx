@@ -9,6 +9,7 @@
 // 描いた SVG は DOM に差し込まない。配色は design.md のトークン（--color-*）のみを使う。
 
 import { createReactBlockSpec } from "@blocknote/react";
+import { ExternalCode } from "../external-code";
 import { useContext, useEffect, useState } from "react";
 import { Workflow } from "lucide-react";
 import {
@@ -38,6 +39,14 @@ export const DiagramBlock = createReactBlockSpec(
     content: "none" as const,
   },
   {
+    // ほかへ渡す HTML（コピー・書き出し）は、描画の途中の画面ではなく図の文を出す。
+    // mermaid のコードブロックの形にしておくと、貼り付けで図に戻る（lib/foreign-html.ts）
+    toExternalHTML: (props) => (
+      <ExternalCode
+        language={isSupportedDiagramKind(props.block.props.kind) ? "mermaid" : undefined}
+        text={diagramSourceOf(props.block.props)}
+      />
+    ),
     render: (props) => {
       // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
       useLocaleSubscription();

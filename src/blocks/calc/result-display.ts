@@ -17,12 +17,12 @@
 export const DISPLAY_DIGITS = 5;
 
 // 前が文字・小数点・^ でない数（単位の指数 m^2、名前の x1 を拾わない）
-const NUMBER_IN_TEXT = /(?<![\w.^])-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?(?![\w.])/gi;
+const NUMBER_IN_TEXT = /(?<![\w.^])-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?(?![\w.])/gi;
 
 /** 有効数字の桁数 */
 function significantDigits(numText: string): number {
   const mantissa = numText.replace(/^-/, "").split(/e/i)[0].replace(".", "");
-  return mantissa.replace(/^0+/, "").replace(/0+$/, "").length || 1;
+  return mantissa.replace(/^0+/, "").replace(/(?<!0)0+$/, "").length || 1;
 }
 
 /** 1 つの数を DISPLAY_DIGITS 桁に丸めた文字（桁が少なければそのまま） */
@@ -33,7 +33,7 @@ function roundNumberText(numText: string): string {
   const exp = /e/i.test(numText) || (n !== 0 && (Math.abs(n) < 1e-3 || Math.abs(n) >= 1e5));
   if (exp) {
     const [m, e] = n.toExponential(DISPLAY_DIGITS - 1).split("e");
-    return `${m.replace(/\.?0+$/, "")}e${e}`;
+    return `${m.replace(/\.0+$|(?<![.0])0+$/, "")}e${e}`;
   }
   return n.toPrecision(DISPLAY_DIGITS).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 }
@@ -85,7 +85,7 @@ export function topLevelItems(text: string): string[] | null {
   return items;
 }
 
-const NUMBER_WITH_UNIT = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s+(\S.*)$/i;
+const NUMBER_WITH_UNIT = /^([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)\s+(\S.*)$/i;
 
 /** 全要素が「数 単位」で単位がそろっていれば、その単位。そろっていなければ null */
 function commonUnit(items: string[]): string | null {

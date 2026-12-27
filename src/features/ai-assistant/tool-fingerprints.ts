@@ -14,6 +14,8 @@
 //   - 記録のあるサーバーで指紋が変わった・道具が増えたら、1 回だけ知らせる。確かめ済みは許したときに進める
 //   - 一覧から消えた道具は消さない（チャットで道具を外しただけのときに、戻したら「増えた」と出ないように）
 
+import { ownGet, ownSet } from "../../lib/own-table";
+
 const STORAGE_KEY = "graphium-mcp-tool-fingerprints";
 const VERSION = 1;
 
@@ -61,9 +63,9 @@ function load(): Store {
       for (const [tool, e] of Object.entries(tools)) {
         if (!e || typeof e !== "object") continue;
         const a = typeof e.a === "string" ? e.a : null;
-        map[tool] = typeof e.n === "string" ? { a, n: e.n } : { a };
+        ownSet(map, tool, typeof e.n === "string" ? { a, n: e.n } : { a });
       }
-      out.servers[server] = map;
+      ownSet(out.servers, server, map);
     }
     return out;
   } catch {
@@ -84,8 +86,8 @@ export function knownToolFingerprints(): FingerprintMap {
   const out: FingerprintMap = dict();
   for (const [server, tools] of Object.entries(load().servers)) {
     const map = dict<string>();
-    for (const [tool, e] of Object.entries(tools)) if (e.a) map[tool] = e.a;
-    out[server] = map;
+    for (const [tool, e] of Object.entries(tools)) if (e.a) ownSet(map, tool, e.a);
+    ownSet(out, server, map);
   }
   return out;
 }
@@ -98,8 +100,8 @@ export function knownToolFingerprints(): FingerprintMap {
 export function knownToolFingerprint(server: string, tool: string): string | null | undefined {
   const servers = load().servers;
   if (!has(servers, server)) return undefined;
-  const tools = servers[server];
-  return has(tools, tool) ? tools[tool].a : undefined;
+  const tools = ownGet(servers, server)!;
+  return has(tools, tool) ? ownGet(tools, tool)!.a : undefined;
 }
 
 /**
@@ -118,15 +120,15 @@ export function recordToolFingerprints(current: unknown): ToolChange[] {
     if (!has(store.servers, server)) {
       // 初めて見るサーバー: 今の中身を確かめ済みにする（知らせない）
       const map = dict<Entry>();
-      for (const [tool, fp] of tools) map[tool] = { a: fp };
-      store.servers[server] = map;
+      for (const [tool, fp] of tools) ownSet(map, tool, { a: fp });
+      ownSet(store.servers, server, map);
       continue;
     }
-    const prev = store.servers[server];
+    const prev = ownGet(store.servers, server)!;
     for (const [tool, fp] of tools) {
-      const e = has(prev, tool) ? prev[tool] : undefined;
+      const e = has(prev, tool) ? ownGet(prev, tool)! : undefined;
       if (!e) {
-        prev[tool] = { a: null, n: fp };
+        ownSet(prev, tool, { a: null, n: fp });
         changes.push({ server, tool, kind: "added" });
       } else if (e.a !== fp && e.n !== fp) {
         e.n = fp;
@@ -148,6 +150,6 @@ export function acceptToolFingerprint(server: string, tool: string, fingerprint:
   // 記録の無いサーバーには足さない（1 件だけの記録ができると、ほかの道具が全部「増えた」に見える）。
   // そのサーバーは、次にチャットの結果を受けたときに丸ごと確かめ済みになる
   if (!has(store.servers, server)) return;
-  store.servers[server][tool] = { a: fingerprint };
+  ownSet(ownGet(store.servers, server)!, tool, { a: fingerprint });
   save(store);
 }

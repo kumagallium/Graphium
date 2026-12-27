@@ -12,6 +12,7 @@ import {
   parseAttributeBinding,
   formatAttributeBinding,
 } from "./attribute-binding";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 // InlineLabel の正準定義は style-label-map.ts。既存の import 互換のため re-export する。
 export type { InlineLabel };
@@ -41,7 +42,7 @@ export function collectHighlights(blocks: any[]): HighlightOccurrence[] {
     for (const c of content) {
       if (c?.type === "text" && c.styles) {
         for (const styleKey of STYLE_KEYS) {
-          const raw = c.styles[styleKey];
+          const raw = ownGet<any>(c.styles, styleKey);
           if (typeof raw === "string" && raw) {
             const label = STYLE_TO_LABEL[styleKey] as InlineLabel;
             // attribute は entityId@parent の複合キー。entityId 部分のみ匹配キーに使う
@@ -153,20 +154,20 @@ export function mergeEntityIds(
     const next: Record<string, unknown> = { ...styles };
 
     // 1) sourceLabel の entityId 一致 → target に書き換え
-    const v = next[targetStyleKey];
+    const v = ownGet(next, targetStyleKey);
     if (typeof v === "string" && v) {
       // attribute の場合は複合キー
       if (sourceLabel === "attribute") {
         const b = parseAttributeBinding(v);
         if (b.entityId === sourceEntityId) {
-          next[targetStyleKey] = formatAttributeBinding({
+          ownSet(next, targetStyleKey, formatAttributeBinding({
             entityId: targetEntityId,
             parentEntityId: b.parentEntityId,
-          });
+          }));
           mutated = true;
         }
       } else if (v === sourceEntityId) {
-        next[targetStyleKey] = targetEntityId;
+        ownSet(next, targetStyleKey, targetEntityId);
         mutated = true;
       }
     }

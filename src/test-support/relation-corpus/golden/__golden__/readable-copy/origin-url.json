@@ -98,7 +98,7 @@
         "@id": "graphium:url/https%3A%2F%2Fexample.com%2Farticle",
         "label": [
           {
-            "@value": "家庭で焼くパン"
+            "@value": "https://example.com/article"
           }
         ],
         "graphium:sourceKind": "url"
@@ -204,7 +204,7 @@
         "@id": "graphium:url/https%3A%2F%2Fexample.com%2Farticle",
         "label": [
           {
-            "@value": "家庭で焼くパン"
+            "@value": "https://example.com/article"
           }
         ],
         "graphium:sourceKind": "url"

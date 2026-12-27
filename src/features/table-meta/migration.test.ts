@@ -129,4 +129,51 @@ describe("migrateTableMeta", () => {
       missing: { columns: { "": ["datetime-auto"] } },
     });
   });
+
+  // ノートの JSON は "__proto__" を自前のキーとして持てる。表をそのキーで引くと Object.prototype が返るので、
+  // そこへ列・キャプション・リンクを書くと、アプリ全体のオブジェクトに生える
+  describe("Object.prototype の名前のキー", () => {
+    const PROTO_NAMES = ["__proto__", "constructor", "toString", "valueOf", "hasOwnProperty"];
+    const probe = (): Record<string, unknown> => ({});
+    const inherited = () => {
+      const names: string[] = [];
+      for (const name in probe()) names.push(name);
+      return names;
+    };
+
+    it("古い形のキーに原型の名前があっても、ほかのオブジェクトに何も生えない", () => {
+      for (const name of PROTO_NAMES) {
+        const page = JSON.parse(
+          JSON.stringify({ blocks: [tableBlock("t1", "観察日")] }).slice(0, -1) +
+            `,"logTables":{"${name}":{"name":"X"},"t1":{"name":"記録"}},"indexTables":{"${name}":{"row":"note"},"t1":{"row":"n1"}}}`,
+        );
+        const result = migrateTableMeta(page);
+        expect(result).toEqual({
+          t1: { columns: { 観察日: ["datetime-auto", "note-link"] }, caption: "記録", noteLinks: { row: "n1" } },
+        });
+        expect(Object.keys(result ?? {})).toEqual(["t1"]);
+      }
+      expect(probe().columns).toBeUndefined();
+      expect(probe().caption).toBeUndefined();
+      expect(probe().noteLinks).toBeUndefined();
+      expect(inherited()).toEqual([]);
+    });
+
+    it("原型の名前のキーだけの古い形は、表が 1 つも無い扱いになる", () => {
+      const page = JSON.parse('{"blocks":[],"logTables":{"__proto__":{"name":"X"}}}');
+      expect(migrateTableMeta(page)).toBeUndefined();
+      expect(inherited()).toEqual([]);
+    });
+
+    it("新しい形（tableMeta）からも原型の名前のキーを除く。無ければ同じ表を返す", () => {
+      const clean = { t1: { caption: "記録" } };
+      expect(migrateTableMeta({ tableMeta: clean })).toBe(clean);
+
+      const page = JSON.parse('{"tableMeta":{"t1":{"caption":"記録"},"__proto__":{"caption":"X"},"constructor":{"caption":"Y"}}}');
+      const result = migrateTableMeta(page);
+      expect(Object.keys(result ?? {})).toEqual(["t1"]);
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      expect(probe().caption).toBeUndefined();
+    });
+  });
 });

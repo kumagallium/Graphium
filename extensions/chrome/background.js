@@ -1,5 +1,5 @@
 // Graphium Web クリップ — service worker
-import { parsePairingCode, buildClipPayload, isClippableUrl, enqueue, extractDoi, resolveClipSource } from "./lib.js";
+import { parsePairingCode, buildClipPayload, isClippableUrl, enqueue, extractDoi, resolveClipSource, verifyServer } from "./lib.js";
 
 const MENU_SELECTION = "graphium-clip-selection";
 const MENU_PAGE = "graphium-clip-page";
@@ -112,11 +112,15 @@ async function getConfig() {
   return parsePairingCode(stored[KEY_CODE]);
 }
 
-/** @returns {"ok"|"unauthorized"|"rejected"|"unreachable"} */
+/** @returns {"ok"|"unauthorized"|"rejected"|"unreachable"|"mismatch"|"outdated"} */
 async function post(cfg, payload) {
+  // 合言葉と中身は、相手を確かめられたときだけ送る（1 件ごとに確かめる）
+  const verified = await verifyServer(cfg);
+  if (verified !== "ok") return verified;
   try {
     const res = await fetch(`http://127.0.0.1:${cfg.port}/api/clip`, {
       method: "POST",
+      redirect: "error",
       headers: { "Content-Type": "application/json", "X-Graphium-Clip-Token": cfg.token },
       body: JSON.stringify(payload),
     });
@@ -197,6 +201,14 @@ async function clip(tab, info, kind) {
     // 合言葉違いはキューに溜めない
     showBadge("!", "#d93025", msg("titleUnauthorized"));
     chrome.runtime.openOptionsPage();
+  } else if (status === "mismatch") {
+    // 相手を確かめられないので送らずに残す。つなぎ直せば送れる
+    await pushQueue(payload);
+    showBadge("!", "#d93025", msg("titleUnverified"));
+    chrome.runtime.openOptionsPage();
+  } else if (status === "outdated") {
+    await pushQueue(payload);
+    showBadge("!", "#d93025", msg("titleOutdated"));
   } else {
     await pushQueue(payload);
     showBadge("…", "#f9ab00", msg("titleQueued"), 4000);

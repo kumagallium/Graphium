@@ -18,6 +18,7 @@ import type { CalcSource } from "../../blocks/calc/chain";
 import { normalizeChoices } from "./select-column";
 import {
   type CalcChartSource,
+  columnTypesOf,
   hasColumnType as metaHasColumnType,
   isTableMetaEmpty,
   withColumnType,
@@ -28,6 +29,7 @@ import {
   type TableMeta,
   type TableSource,
 } from "./types";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 type TableMetaState = Map<string, TableMeta>;
 
@@ -211,20 +213,24 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
     (blockId: string, from: string, to: string) => {
       if (from === to) return;
       updateMeta(blockId, (current) => {
-        const moving = current.columns?.[from];
+        const moving = columnTypesOf(current.columns, from);
         // 移すものが無ければ何もしない（改名追従は同じ変化で複数回呼ばれうる）
-        if (!current.columns || !moving) return current;
+        if (!current.columns || moving.length === 0) return current;
         const columns: Record<string, ColumnType[]> = {};
         for (const [name, types] of Object.entries(current.columns)) {
-          if (name !== from) columns[name] = types;
+          if (name !== from) ownSet(columns, name, types);
         }
-        columns[to] = Array.from(new Set([...(columns[to] ?? []), ...moving]));
+        ownSet(columns, to, Array.from(new Set([...columnTypesOf(columns, to), ...moving])));
         const next: TableMeta = { ...current, columns };
-        // 選択肢の一覧も列名で持っているので、いっしょに移す
-        const list = current.choices?.[from];
+        // 選択肢の一覧も列名で持っているので、いっしょに移す（列名は外から来るので、自前のキーだけを見る）
+        const list = ownGet(current.choices, from);
         if (list) {
-          const { [from]: _moved, ...rest } = current.choices!;
-          next.choices = { ...rest, [to]: list };
+          const choices: Record<string, string[]> = {};
+          for (const [name, items] of Object.entries(current.choices ?? {})) {
+            if (name !== from) ownSet(choices, name, items);
+          }
+          ownSet(choices, to, list);
+          next.choices = choices;
         }
         return next;
       });
@@ -250,11 +256,11 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
   const removeColumnTypeFrom = useCallback(
     (blockId: string, columnName: string, type: ColumnType) => {
       updateMeta(blockId, (current) => {
-        const types = current.columns?.[columnName];
-        if (!current.columns || !types || !types.includes(type)) return current;
+        const types = columnTypesOf(current.columns, columnName);
+        if (!current.columns || !types.includes(type)) return current;
         const columns: Record<string, ColumnType[]> = { ...current.columns };
         const kept = types.filter((t) => t !== type);
-        if (kept.length > 0) columns[columnName] = kept;
+        if (kept.length > 0) ownSet(columns, columnName, kept);
         else delete columns[columnName];
         const next: TableMeta = { ...current, columns };
         if (Object.keys(columns).length === 0) delete next.columns;
@@ -266,8 +272,8 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
 
   const setColumnChoices = useCallback(
     (blockId: string, columnName: string, choices: string[] | null) => {
-      // 列名がそのままキーになる。空と "__proto__" は素のオブジェクトで引けない
-      if (columnName === "" || columnName === "__proto__") return;
+      // 列名がそのままキーになる。"constructor" や "__proto__" でも使えるように、自前のキーだけを引く
+      if (columnName === "") return;
       updateMeta(blockId, (current) => {
         const { [columnName]: _old, ...restChoices } = current.choices ?? {};
         const next: TableMeta = { ...current };
@@ -276,8 +282,8 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
           next.choices = { ...restChoices, [columnName]: normalizeChoices(choices) };
           return next;
         }
-        const { [columnName]: types, ...restColumns } = current.columns ?? {};
-        const kept = (types ?? []).filter((type) => type !== "select");
+        const { [columnName]: _types, ...restColumns } = current.columns ?? {};
+        const kept = columnTypesOf(current.columns, columnName).filter((type) => type !== "select");
         next.columns = kept.length > 0 ? { ...current.columns, [columnName]: kept } : restColumns;
         next.choices = restChoices;
         if (Object.keys(next.columns).length === 0) delete next.columns;
@@ -360,10 +366,10 @@ export function TableMetaStoreProvider({ children }: { children: ReactNode }) {
       if (consumerKey === "__proto__" || producerKey === "__proto__") return;
       updateMeta(blockId, (current) => {
         const labels = { ...current.edgeLabels };
-        const forConsumer = { ...labels[consumerKey] };
-        if (trimmed.length > 0) forConsumer[producerKey] = trimmed;
+        const forConsumer = { ...ownGet(labels, consumerKey)! };
+        if (trimmed.length > 0) ownSet(forConsumer, producerKey, trimmed);
         else delete forConsumer[producerKey];
-        if (Object.keys(forConsumer).length > 0) labels[consumerKey] = forConsumer;
+        if (Object.keys(forConsumer).length > 0) ownSet(labels, consumerKey, forConsumer);
         else delete labels[consumerKey];
         const next: TableMeta = { ...current, edgeLabels: labels };
         if (Object.keys(labels).length === 0) delete next.edgeLabels;

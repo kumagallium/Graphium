@@ -101,6 +101,10 @@ export type KnowledgeTask = {
   wikiId?: string;
   /** rewrite: 書き足し後のページの内容ハッシュ。変わっていたら TASK_STALE */
   contentHash?: string;
+  /** rewrite: 課題で伏せた言及（`@{withheld-n}` の n 番目が配列の n-1）。道具の返事には出さない */
+  withheldMentions?: string[];
+  /** rewrite: 控えを含めて配った行。提出で同じ行は置き場所の確認を通す */
+  withheldLines?: string[];
   /** insights: 配った束 */
   insights?: InsightTaskData;
   /** insight_review: 審査待ちの候補 */

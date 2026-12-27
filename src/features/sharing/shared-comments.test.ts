@@ -118,6 +118,21 @@ describe("createComment / editComment / deleteComment", () => {
     expect(stored.entry.hash).toMatch(/^sha256:/);
   });
 
+  it("段落の抜粋は、絵文字の途中で切らない", async () => {
+    const r = await createComment({
+      root: ROOT,
+      author: teacher,
+      target: "target-1",
+      targetHash: "sha256:v1",
+      text: "焼き色について",
+      blockId: "b1",
+      blockText: `${"あ".repeat(79)}🍞の焼き色`,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(fs.stored(r.entry.id).entry.extra?.blockText).toBe("あ".repeat(79));
+  });
+
   it("identity 未登録なら書けない", async () => {
     const r = await createComment({
       root: ROOT,
@@ -290,5 +305,37 @@ describe("commentSummary", () => {
 
   it("長い行は省略記号で切る", () => {
     expect(commentSummary("あ".repeat(200))).toBe(`${"あ".repeat(120)}…`);
+  });
+});
+
+describe("commentsFor: 長い返信の鎖と輪", () => {
+  const entry = (i: number, parent?: number) =>
+    ({
+      id: `c${i}`,
+      type: "comment",
+      author: teacher,
+      created_at: "2026-01-01",
+      updated_at: "2026-01-01",
+      hash: "h",
+      extra: { target: "t", ...(parent === undefined ? {} : { parentId: `c${parent}` }) },
+      prov: { derived_from: [] },
+    }) as unknown as SharedEntry;
+  const shape = (entries: SharedEntry[]) =>
+    commentsFor("t", entries).map((th) => [th.root.id, th.replies.map((r) => r.id)]);
+
+  it("親が輪になっていても、いちばん先のコメントの下に全部を出す", () => {
+    // c0 → c1 → c2 → c0 の輪に、c3 が c1 へぶら下がる
+    expect(shape([entry(0, 1), entry(1, 2), entry(2, 0), entry(3, 1)])).toEqual([["c0", ["c1", "c2", "c3"]]]);
+    // 自分を親に持つものは自分が根
+    expect(shape([entry(0, 0), entry(1, 0)])).toEqual([["c0", ["c1"]]]);
+  });
+
+  it("長い鎖でもすぐ組み立てる", () => {
+    const entries = Array.from({ length: 14_000 }, (_, i) => entry(i, i ? i - 1 : undefined));
+    const t = performance.now();
+    const threads = commentsFor("t", entries);
+    expect(performance.now() - t).toBeLessThan(3_000);
+    expect(threads).toHaveLength(1);
+    expect(threads[0].replies).toHaveLength(13_999);
   });
 });

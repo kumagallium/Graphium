@@ -15,7 +15,8 @@ import { join } from "node:path";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { LocaleProvider, t } from "../../i18n";
 import { ProposeChangesDialog } from "./ProposeChangesDialog";
-import { __setSharedLibraryLoaderForTest, refreshSharedLibrary } from "./shared-library-store";
+import { __setSharedLibraryLoaderForTest, decideOwnCopyRoot, refreshSharedLibrary } from "./shared-library-store";
+import { ownCopyBlockedMessage } from "./own-copy-message";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { SharedEntry } from "../../lib/storage/shared";
 
@@ -42,6 +43,8 @@ const DOC: GraphiumDocument = {
   pages: [{ id: "p1", title: "焼結の記録 (forked)", blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] }],
 } as any;
 
+const KNOWN = { noteId: "me", noteIndex: null, mediaIndex: [] };
+
 function renderDialog(overrides: Record<string, unknown> = {}) {
   const share = vi.fn(async () => ({
     ok: true as const,
@@ -64,6 +67,7 @@ function renderDialog(overrides: Record<string, unknown> = {}) {
           forkedAt: "2026-09-02T00:00:00.000Z",
         }}
         resolveSource={async () => DOC}
+        known={KNOWN}
         onClose={() => {}}
         onShared={onShared}
         __share={share as never}
@@ -131,6 +135,23 @@ describe("ProposeChangesDialog", () => {
     expect(screen.getByText(t("share.propose.dialog.baseStale"))).toBeTruthy();
   });
 
+  it("元のノートと同じ id が 2 つの共有フォルダにあれば、どちらへも出さず、理由を出す", async () => {
+    const load = async () => ({
+      entries: { note: [TARGET], knowledge: [], reference: [], "data-manifest": [], template: [], report: [], comment: [], proposal: [] },
+      errors: {},
+    });
+    __setSharedLibraryLoaderForTest(load, { roots: ["/tmp/lab", "/tmp/wide"] });
+    const { share } = renderDialog();
+    fireEvent.click(screen.getByRole("button", { name: t("share.propose.dialog.submit") }));
+    const blocked = await waitFor(() => {
+      const decision = decideOwnCopyRoot("note-1", undefined, { remember: false, others: true });
+      expect(decision).toMatchObject({ root: null, reason: "elsewhere", folders: ["/tmp/lab", "/tmp/wide"] });
+      return decision;
+    });
+    expect(await screen.findByText(ownCopyBlockedMessage(blocked, { others: true }))).toBeTruthy();
+    expect(share).not.toHaveBeenCalled();
+  });
+
   it("押した時点の本文・元の id・現在の hash・題名・説明・基準版を封筒に載せる", async () => {
     const { share, onShared } = renderDialog({
       resolveBase: async () => ({ origin: "fork" as const, body: '{"title":"base"}' }),
@@ -164,8 +185,10 @@ describe("ProposeChangesDialog", () => {
     const { share } = renderDialog();
     fireEvent.click(screen.getByText(t("share.propose.dialog.submit")));
     await waitFor(() => expect(share).toHaveBeenCalledTimes(1));
-    const [, , options] = share.mock.calls[0] as unknown as [unknown, unknown, { root: string }];
+    const [, , options] = share.mock.calls[0] as unknown as [unknown, unknown, { root: string; known: unknown }];
     expect(options.root).toBe(DEPT);
+    // 本文から消した相手の記録を落とす材料も渡す
+    expect(options.known).toBe(KNOWN);
   });
 
   it("基準版が解決できなければ base 無しで提案する（2 者比較に落ちるだけ）", async () => {

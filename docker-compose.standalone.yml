@@ -8,7 +8,8 @@
 # across browsers/devices that hit the same URL. To back up via cloud
 # sync, mount a Drive/iCloud/Dropbox synced folder onto /app/data.
 #
-# To enable AI + MCP tools (full Crucible stack), use the default docker-compose.yml:
+# The default docker-compose.yml runs the same editor and adds the settings for
+# the optional Crucible Registry (see docker-compose.registry.yml):
 #   docker compose up -d
 
 services:
@@ -22,7 +23,9 @@ services:
     # コンテナ内でコマンドを実行できる（MCP の接続テストなど）。
     # 他端末から使うなら、この 127.0.0.1 を外したうえで、長いランダムな
     # GRAPHIUM_AUTH_TOKEN（例: openssl rand -hex 32）と GRAPHIUM_ALLOWED_HOSTS の
-    # 両方を設定すること（後者が未設定だとサーバー側がループバック以外の Host を 403 で落とす）。
+    # 両方を設定すること。守りの本体は合言葉。Host の検査は、ブラウザで開いた
+    # ページが別の名前でこのサーバーに届くのを止めるためのもので、ブラウザ以外の
+    # プログラムは Host を好きに付けられる。
       - "127.0.0.1:5174:3001"
     volumes:
       - graphium_data:/app/data

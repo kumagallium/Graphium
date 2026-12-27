@@ -6,6 +6,7 @@
 // ので、参照が同じ列は JSON 化せずに済ませる。
 
 import type { TableColumnData, TableColumnsIndex, TableRowNamesIndex } from "./types";
+import { ownGet } from "../../lib/own-table";
 
 function sameKeys(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
@@ -28,13 +29,13 @@ export function tableColumnsEqual(a: TableColumnsIndex, b: TableColumnsIndex): b
   const tableNames = Object.keys(a);
   if (!sameKeys(tableNames, Object.keys(b))) return false;
   for (const tableName of tableNames) {
-    const colsA = a[tableName];
-    const colsB = b[tableName];
+    const colsA = ownGet(a, tableName)!;
+    const colsB = ownGet(b, tableName)!;
     if (colsA === colsB) continue;
     const columnNames = Object.keys(colsA);
     if (!sameKeys(columnNames, Object.keys(colsB))) return false;
     for (const columnName of columnNames) {
-      if (!sameColumn(colsA[columnName], colsB[columnName])) return false;
+      if (!sameColumn(ownGet(colsA, columnName)!, ownGet(colsB, columnName)!)) return false;
     }
   }
   return true;
@@ -49,8 +50,8 @@ export function tableRowNamesEqual(a: TableRowNamesIndex, b: TableRowNamesIndex)
   const tableNames = Object.keys(a);
   if (!sameKeys(tableNames, Object.keys(b))) return false;
   for (const tableName of tableNames) {
-    const rowsA = a[tableName];
-    const rowsB = b[tableName];
+    const rowsA = ownGet(a, tableName)!;
+    const rowsB = ownGet(b, tableName)!;
     if (rowsA !== rowsB && !sameKeys(rowsA, rowsB)) return false;
   }
   return true;

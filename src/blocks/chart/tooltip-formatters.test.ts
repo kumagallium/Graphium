@@ -130,3 +130,12 @@ describe("チャートのツールチップ: 誤差（±）", () => {
     expect(html).toContain("s: 2 ± 0.75");
   });
 });
+
+describe("長い空白の色", () => {
+  it("固まらず既定色に落とす", () => {
+    const start = performance.now();
+    expect(safeMarkerColor("rgb(" + " ".repeat(300_000) + "x")).toBe("#888888");
+    expect(performance.now() - start).toBeLessThan(3_000);
+    expect(safeMarkerColor("rgb(  1, 2, 3 )")).toBe("rgb(  1, 2, 3 )");
+  });
+});

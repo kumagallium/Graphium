@@ -11,6 +11,7 @@ import { Check, Loader2, X } from "lucide-react";
 import { useT } from "../../i18n";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { DIALOG_LAYER } from "../../ui/z-layers";
+import { ownGet } from "../../lib/own-table";
 
 export type DecisionRationaleItem = {
   wikiId: string;
@@ -47,7 +48,7 @@ export function DecisionRationalePrompt({
   const [emptyId, setEmptyId] = useState<string | null>(null);
 
   const submit = async (wikiId: string) => {
-    const text = (drafts[wikiId] ?? "").trim();
+    const text = (ownGet(drafts, wikiId) ?? "").trim();
     if (!text) {
       setEmptyId(wikiId);
       return;
@@ -94,7 +95,7 @@ export function DecisionRationalePrompt({
       </p>
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 14 }}>
         {items.map((item) => {
-          const st = status[item.wikiId] ?? "idle";
+          const st = ownGet(status, item.wikiId) ?? "idle";
           const busy = st === "submitting";
           const done = st === "done";
           return (
@@ -136,7 +137,7 @@ export function DecisionRationalePrompt({
                 >
                   <input
                     type="text"
-                    value={drafts[item.wikiId] ?? ""}
+                    value={ownGet(drafts, item.wikiId) ?? ""}
                     disabled={busy}
                     placeholder={t("decisionPrompt.placeholder")}
                     aria-label={`${t("decisionPrompt.placeholder")}: ${item.title}`}

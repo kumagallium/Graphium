@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SharedEntry, SharedEntryType } from "../../lib/storage/shared";
 import { setSharedRoot } from "../../lib/storage/shared/config";
+import { rememberOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
 import type { SharedLibraryLoadResult } from "./shared-library-loader";
 import {
   __setSharedLibraryLoaderForTest,
@@ -61,8 +62,15 @@ describe("resolveOwnCopyRoot / resolveShareTarget", () => {
     expect((await resolveShareTarget("mine"))?.root).toBe(DEPT);
   });
 
-  it("居場所が一覧に無く、全フォルダが読めているなら既定の共有先", async () => {
+  it("居場所が一覧に無く控えも無いなら、既定の共有先へ黙って出さず、選んだフォルダへ", async () => {
     __setSharedLibraryLoaderForTest(async () => result([]), { roots: [ORG, DEPT] });
+    await refreshSharedLibrary();
+    expect(await resolveShareTarget("unknown")).toBeNull();
+    expect((await resolveShareTarget("unknown", DEPT))?.root).toBe(DEPT);
+  });
+
+  it("共有フォルダが 1 件だけなら、居場所が一覧に無くてもそのフォルダへ", async () => {
+    __setSharedLibraryLoaderForTest(async () => result([]), { roots: [ORG] });
     await refreshSharedLibrary();
     expect((await resolveShareTarget("unknown"))?.root).toBe(ORG);
   });
@@ -80,13 +88,35 @@ describe("resolveOwnCopyRoot / resolveShareTarget", () => {
     expect(await resolveShareTarget("mine")).toBeNull();
   });
 
-  it("コピーがある側が読めているなら、他のフォルダが届かなくてもそこへ書ける", async () => {
+  it("出した先の控えがあれば、他のフォルダが届かなくてもそこへ書ける", async () => {
     __setSharedLibraryLoaderForTest(
       async (root) => {
         if (root === DEPT) throw new Error("not mounted");
         return result([entry("mine")]);
       },
       { roots: [ORG, DEPT] },
+    );
+    rememberOwnCopyRoot("mine", ORG);
+    await refreshSharedLibrary();
+    expect((await resolveShareTarget("mine"))?.root).toBe(ORG);
+  });
+
+  it("控えが無く、届かないフォルダがあるなら、見えている側へは書かない", async () => {
+    __setSharedLibraryLoaderForTest(
+      async (root) => {
+        if (root === DEPT) throw new Error("not mounted");
+        return result([entry("mine")]);
+      },
+      { roots: [ORG, DEPT] },
+    );
+    await refreshSharedLibrary();
+    expect(await resolveShareTarget("mine")).toBeNull();
+  });
+
+  it("共有フォルダが 1 件だけなら、読めない種類があっても従来どおり書ける", async () => {
+    __setSharedLibraryLoaderForTest(
+      async () => ({ ...result([entry("mine")]), errors: { comment: "broken" }, unreadable: 1 }),
+      { roots: [ORG] },
     );
     await refreshSharedLibrary();
     expect((await resolveShareTarget("mine"))?.root).toBe(ORG);

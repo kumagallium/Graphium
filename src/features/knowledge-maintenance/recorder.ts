@@ -17,6 +17,7 @@ import {
   type MaintenanceRun,
   type MaintenanceTrigger,
 } from "./types";
+import { ownGet } from "../../lib/own-table";
 
 /** 元の保存が false（保存中）を返したときに試す回数（最初の 1 回を含む） */
 export const SAVE_MAX_ATTEMPTS = 5;
@@ -210,7 +211,7 @@ function flagValue(
   wikiId: string,
   flag: "deletedAt" | "archivedAt",
 ): string | null {
-  return host.getIndexFlags(wikiId)?.[flag] ?? null;
+  return ownGet(host.getIndexFlags(wikiId), flag) ?? null;
 }
 
 type FlagAction = { flag: "deletedAt" | "archivedAt"; set: boolean };

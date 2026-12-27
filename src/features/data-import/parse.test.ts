@@ -257,3 +257,41 @@ describe("parseDelimitedLinesAsync の shouldStop", () => {
     expect(r).toEqual(parseDelimitedLines(lines, opts));
   });
 });
+
+describe("列数を揃える空セルの上限", () => {
+  const options = { headerRow: 1, endRow: 1_000_000, delimiter: "comma" as const, collapseConsecutive: false };
+
+  it("短い行が多く、セルが膨らみすぎる本文は表にしない", async () => {
+    const { parseDelimited, MAX_PADDED_CELLS } = await import("./parse");
+    const header = Array.from({ length: 3000 }, () => "a").join(",");
+    const text = [header, ...Array.from({ length: Math.ceil(MAX_PADDED_CELLS / 2999) + 1 }, () => "1")].join("\n");
+    const out = parseDelimited(text, options);
+    expect(out.headers).toEqual([]);
+    expect(out.rows).toEqual([]);
+  });
+
+  // 大きな本文はもともと行もセルも多い。本文の文字数の 10 倍までは、上限を超えても表にする
+  it("本文が大きければ、空セルが上限を超えても多すぎるとは見なさない", async () => {
+    const { padsTooMuch, MAX_PADDED_CELLS } = await import("./parse");
+    const padded = MAX_PADDED_CELLS + 10;
+    expect(padsTooMuch(padded, padded / 10)).toBe(false);
+    expect(padsTooMuch(padded, padded / 10 - 1)).toBe(true);
+    expect(padsTooMuch(MAX_PADDED_CELLS, 0)).toBe(false);
+  });
+
+  it("短い行が混じるだけの表は、これまでどおり揃える", async () => {
+    const { parseDelimited } = await import("./parse");
+    expect(parseDelimited("a,b,c\n1,2,3\n4", options).rows).toEqual([["1", "2", "3"], ["4", "", ""]]);
+  });
+
+  // 行の後ろの空のセルを省いて書き出す装置・表計算の出力（見出しは 60 列、各行は 2 セル）
+  it("行の後ろを省いた大きな表は、これまでどおり表にする", async () => {
+    const { parseDelimited } = await import("./parse");
+    const header = Array.from({ length: 60 }, (_, i) => `c${i}`).join(",");
+    const out = parseDelimited([header, ...Array.from({ length: 100_000 }, () => "1,2")].join("\n"), options);
+    expect(out.headers).toHaveLength(60);
+    expect(out.rows).toHaveLength(100_000);
+    expect(out.rows[99_999]).toHaveLength(60);
+    expect(out.rows[99_999].slice(0, 3)).toEqual(["1", "2", ""]);
+  }, 60_000);
+});

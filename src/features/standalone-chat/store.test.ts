@@ -198,3 +198,51 @@ describe("renameStandaloneChat", () => {
     expect(await renameStandaloneChat(provider, "missing", "題")).toBeNull();
   });
 });
+
+describe("型の違う索引と会話", () => {
+  it("指せない行は落とし、描く欄は文字列にする", async () => {
+    const provider = makeProvider();
+    await provider.writeAppData!("standalone-chat-index", {
+      version: 1,
+      chats: [null, 5, { title: "id なし" }, { id: "a", title: { a: 1 }, firstQuestion: { a: 1 }, modifiedAt: 5 }],
+    });
+    expect(await loadStandaloneChatIndex(provider)).toStrictEqual([
+      { id: "a", firstQuestion: "", modifiedAt: "", messageCount: 0 },
+    ]);
+  });
+
+  it("会話の本文は文字列にする", async () => {
+    const provider = makeProvider();
+    await provider.writeAppData!("standalone-chat:a", {
+      id: "a",
+      messages: [null, { role: "user", content: { a: 1 } }],
+    });
+    expect((await loadStandaloneChat(provider, "a"))!.messages).toStrictEqual([
+      { role: "user", content: "", timestamp: "" },
+    ]);
+  });
+
+  it("添えたノート・素材の id は文字列の配列にする（配列でない値は外し、文字列でない要素は落とす）", async () => {
+    // 読み手はそのまま回して描くので、数だと ids.map が無く、オブジェクトの要素は描けない
+    const provider = makeProvider();
+    await provider.writeAppData!("standalone-chat:a", {
+      id: "a",
+      messages: [],
+      attachedNoteIds: 5,
+      attachedAssetIds: ["m1", { a: 1 }, null, 5, "m2"],
+    });
+    const chat = (await loadStandaloneChat(provider, "a"))!;
+    expect(chat.attachedNoteIds).toBeUndefined();
+    expect(chat.attachedAssetIds).toStrictEqual(["m1", "m2"]);
+
+    await provider.writeAppData!("standalone-chat:b", {
+      id: "b",
+      messages: [],
+      attachedNoteIds: ["n1", "n2"],
+      attachedAssetIds: { a: 1 },
+    });
+    const other = (await loadStandaloneChat(provider, "b"))!;
+    expect(other.attachedNoteIds).toStrictEqual(["n1", "n2"]);
+    expect(other.attachedAssetIds).toBeUndefined();
+  });
+});

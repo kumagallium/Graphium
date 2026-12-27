@@ -15,21 +15,24 @@ import { useSyncExternalStore } from "react";
 import { ensureTrustFile, getTrustFileSnapshot, isTrustFileLoaded, subscribeTrustFile } from "./trust-store";
 import {
   collectExcluded,
+  collectTrashedSharedIds,
   folderMarksOf,
   noExcluded,
   noteFoldersOf,
   resolveItemTrust,
-  resolveMediaTrust,
   resolveNoteTrust,
+  resolveVersionedMediaTrust,
   type ExcludedSets,
   type TrustMediaEntry,
   type TrustMemoEntry,
   type TrustNoteEntry,
   type TrustNoteFolders,
 } from "./trust-resolve";
-import type { ResolvedTrust, TrustMarks } from "./trust";
+import type { ResolvedTrust, SourceTrust, TrustMarks } from "./trust";
+import { linkedVersionsOf } from "../asset-browser/material-versions";
 import { isTrustFileEmpty } from "./trust-file-format";
-import { collectMentionTitles, maskExcludedMentions, type MentionTitles } from "./mention-mask";
+import { collectMentionTitles, maskExcludedMentions, maskRawCitations, type MentionTitles } from "./mention-mask";
+import { ownGet } from "../../lib/own-table";
 
 let notes: readonly TrustNoteEntry[] = [];
 let media: readonly TrustMediaEntry[] = [];
@@ -42,6 +45,8 @@ let memosInjected = false;
 /** 索引を待つ上限。超えたら送らずに例外（呼び出し側を永久に待たせない） */
 export const INDEX_WAIT_TIMEOUT_MS = 60_000;
 let cached: ExcludedSets | null = null;
+/** 印で外れた写しの id（ゴミ箱の分は含まない）。cached と一緒に作り直す */
+let cachedMarkedSharedIds: Set<string> | null = null;
 let cachedLookup: { marks: TrustMarks; noteFolders: TrustNoteFolders } | null = null;
 let cachedSourceCount: number | null = null;
 let cachedMentionTitles: MentionTitles | null = null;
@@ -49,6 +54,7 @@ const listeners = new Set<() => void>();
 
 function invalidate(): void {
   cached = null;
+  cachedMarkedSharedIds = null;
   cachedLookup = null;
   cachedSourceCount = null;
   cachedMentionTitles = null;
@@ -81,6 +87,14 @@ export function setAiGateIndexes(next: {
     memosInjected = next.memos !== null;
   }
   invalidate();
+}
+
+/**
+ * 差し込まれているノートと素材の索引（ゴミ箱・アーカイブも含む）。どちらかをまだ読めていなければ null。
+ * 「この id は手元にあるか」を同期で調べる所（sharing/local-refs.ts）が使う
+ */
+export function getInjectedIndexes(): { notes: readonly TrustNoteEntry[]; media: readonly TrustMediaEntry[] } | null {
+  return notesInjected && mediaInjected ? { notes, media } : null;
 }
 
 /** 印があるのに索引がまだ揃っていない（このあいだは「送らない」側に倒す） */
@@ -128,11 +142,16 @@ function waitForIndexes(): Promise<void> {
 export function getAiExcluded(): ExcludedSets {
   if (cached) return cached;
   if (!isAiGateReady()) {
-    cached = { noteIds: new BlockedSet(), mediaIds: new BlockedSet(), sourceIds: new BlockedSet() };
+    cached = { noteIds: new BlockedSet(), mediaIds: new BlockedSet(), sourceIds: new BlockedSet(), sharedIds: new BlockedSet() };
+    cachedMarkedSharedIds = cached.sharedIds;
     return cached;
   }
   const file = getTrustFileSnapshot();
   cached = isTrustFileEmpty(file) ? noExcluded() : collectExcluded(notes, media, file, memos);
+  // 印で外れた写しを控えてから、ゴミ箱の写しを足す
+  cachedMarkedSharedIds = new Set(cached.sharedIds);
+  // ゴミ箱の写しは印の有無と関係なく外す（規則 7）
+  for (const id of collectTrashedSharedIds(notes, media)) cached.sharedIds.add(id);
   return cached;
 }
 
@@ -177,24 +196,59 @@ export function isMemoExcludedFromAi(memoId: string): boolean {
 }
 
 /**
+ * 共有の写し（共有エントリ id）が外れているか。元になった手元のノート・素材の印とゴミ箱に従う。
+ * 他の人の写し・手元に元が無い写しは外れない（trust-resolve.ts の規則 6・7）
+ */
+export function isSharedEntryExcludedFromAi(sharedEntryId: string): boolean {
+  return getAiExcluded().sharedIds.has(sharedEntryId);
+}
+
+/**
+ * 共有の写しの元（手元のノート・素材）が「参照しない」か。ゴミ箱は見ない。
+ * 利用者が自分で開いた写しの横のチャットは、こちらで決める。ゴミ箱の写しは、AI が自分で探す・読む経路
+ *（isSharedEntryExcludedFromAi）からは外すが、開いて聞くのは、手元のゴミ箱のノートと同じく止めない
+ */
+export function isSharedEntryMarkedExcluded(sharedEntryId: string): boolean {
+  getAiExcluded();
+  return cachedMarkedSharedIds?.has(sharedEntryId) ?? true;
+}
+
+/**
+ * そのノート・素材・メモ（`memo:<id>`）が、いまゴミ箱にあるか（差し込まれた索引で見る）。
+ * 順番を待ってから AI に送る処理が、送る直前に聞く（待っている間に捨てた資料を送らない）。
+ * 索引に無い id は「ゴミ箱でない」と答える
+ */
+export function isTrashedNow(id: string): boolean {
+  if (id.startsWith("memo:")) {
+    const memoId = id.slice("memo:".length);
+    return memos.some((m) => m.id === memoId && Boolean(m.deletedAt));
+  }
+  return (
+    notes.some((n) => n.noteId === id && Boolean(n.deletedAt)) ||
+    // 素材のゴミ箱は isTrashedMedia（asset-browser/media-index.ts）と同じ条件
+    media.some((m) => m.fileId === id && Boolean(m.deletedAt && m.archivedAt))
+  );
+}
+
+/**
  * ID の種類を問わず、外れた資料を指すか。
- * noteId・素材の fileId・派生元の ID（`pdf:<fileId>`・`url:<URL>`・`memo:<id>` など）のどれでも受ける
+ * noteId・素材の fileId・共有の写しの id・派生元の ID（`pdf:<fileId>`・`url:<URL>`・`memo:<id>` など）のどれでも受ける
  *（検索の断片は sourceId に noteId か fileId を持ち、出典は派生元の ID を持つため）。
  */
 export function isExcludedFromAi(id: string): boolean {
   const sets = getAiExcluded();
-  return sets.noteIds.has(id) || sets.mediaIds.has(id) || sets.sourceIds.has(id);
+  return sets.noteIds.has(id) || sets.mediaIds.has(id) || sets.sourceIds.has(id) || sets.sharedIds.has(id);
 }
 
 /**
- * ナレッジのページの本文を AI に渡す直前に通す。外れた資料を指す「@題」を落とす
+ * ナレッジのページの本文を AI に渡す直前に通す。外れた資料を指す「@題」と生の引用の形を落とす
  *（混在ページの References や文中の引用に、外した資料の題が残っているため）。
  * 人が書いたノートの本文には使わない。
  */
 export function maskKnowledgeText(text: string): string {
   if (!hasAiExcluded() || !isAiGateReady()) return text;
   cachedMentionTitles ??= collectMentionTitles(notes, media, getAiExcluded());
-  return maskExcludedMentions(text, cachedMentionTitles);
+  return maskRawCitations(maskExcludedMentions(text, cachedMentionTitles), cachedMentionTitles, isExcludedFromAi);
 }
 
 /** 何か 1 つでも外れているか（外すものが無いときに余計な絞り込みをしないため） */
@@ -214,13 +268,15 @@ export function withoutAiExcluded<T>(items: readonly T[], idOf: (item: T) => str
  * 外すものが無ければ渡された集合をそのまま返す（今までと同じ動き）。
  */
 export function withAiExcluded(excludeIds: Set<string> | undefined): Set<string> | undefined {
-  if (!hasAiExcluded()) return excludeIds;
   const sets = getAiExcluded();
+  // ゴミ箱の写しは印が 1 つも無くても外れるので、sharedIds も見る
+  if (!hasAiExcluded() && sets.sharedIds.size === 0) return excludeIds;
   // 判定できないあいだは、何を聞かれても除く
   if (!isAiGateReady()) return sets.noteIds;
   const merged = new Set<string>(excludeIds);
   for (const id of sets.noteIds) merged.add(id);
   for (const id of sets.mediaIds) merged.add(id);
+  for (const id of sets.sharedIds) merged.add(id);
   return merged;
 }
 
@@ -251,25 +307,74 @@ export async function mediaAiBlockReason(fileId: string): Promise<"load-failed" 
   return isMediaExcludedFromAi(fileId) ? "excluded" : null;
 }
 
+/**
+ * ノート・ナレッジ（`wiki:` つきの id も受ける）を AI に渡してよいか、渡す直前に確かめる。null なら渡してよい
+ */
+export async function noteAiBlockReason(noteId: string): Promise<"load-failed" | "excluded" | null> {
+  try {
+    await ensureAiGate();
+  } catch {
+    return "load-failed";
+  }
+  return isNoteExcludedFromAi(noteId.replace(/^wiki:/, "")) ? "excluded" : null;
+}
+
+/**
+ * 派生元の資料が外れているかを、送る直前に聞く（順番待ちや処理の途中で付いた印も効くように）。
+ * 印を読めなければ「外れている」と答える
+ */
+export async function isSourceExcludedNow(id: string): Promise<boolean> {
+  await ensureAiGate().catch(() => undefined);
+  return isExcludedFromAi(id);
+}
+
 /** 一覧の行に出す印（ノート）。自身の印 → フォルダの印の順。印なしは null */
 export function noteTrustForDisplay(entry: TrustNoteEntry): ResolvedTrust | null {
   return resolveNoteTrust(entry, getTrustFileSnapshot(), lookup().marks);
 }
 
-/** 一覧の行に出す印（素材）。フォルダは、自分に付けたものと使われているノートのフォルダ */
+/**
+ * 一覧の行に出す印（素材）。フォルダは、自分に付けたものと使われているノートのフォルダ。
+ * つながっている版の「参照しない」も出す（AI に渡るかどうかと同じ答えにする）
+ */
 export function mediaTrustForDisplay(entry: TrustMediaEntry): ResolvedTrust | null {
   const { marks, noteFolders } = lookup();
-  return resolveMediaTrust(entry, getTrustFileSnapshot(), marks, noteFolders);
+  return resolveVersionedMediaTrust(entry, linkedVersionsOf(media).get(entry.fileId), getTrustFileSnapshot(), marks, noteFolders);
+}
+
+/**
+ * 素材に直接付いている印（フォルダから効いている分は数えない）。
+ * 版は一覧で 1 つの素材に見えるので、どれかの版に「参照しない」が付いていれば「参照しない」と答える。
+ * ほかの版のフォルダから「参照しない」が効いているあいだは、自分の「信頼できる」は効いていないので数えない
+ */
+export function directMediaTrust(fileId: string): SourceTrust | null {
+  const marks = getTrustFileSnapshot().media;
+  const own = ownGet(marks, fileId) ?? null;
+  const versions = linkedVersionsOf(media).get(fileId);
+  if (!versions) return own;
+  if (versions.some((v) => ownGet(marks, v.fileId) === "excluded")) return "excluded";
+  const self = versions.find((v) => v.fileId === fileId);
+  return own && self && mediaTrustForDisplay(self)?.trust !== own ? null : own;
+}
+
+/** 素材の id に、つながっている版の id を足す（一覧の 1 行に付けた印を、すべての版に付けるため） */
+export function withLinkedMediaVersions(fileIds: readonly string[]): string[] {
+  const linked = linkedVersionsOf(media);
+  const out = new Set(fileIds);
+  for (const id of fileIds) for (const v of linked.get(id) ?? []) out.add(v.fileId);
+  return [...out];
 }
 
 /**
  * 外れている資料の件数（利用者に見せる数）。ノートと素材だけを数え、
  * そこから作られて一緒に外れたナレッジのページは数えない（利用者が印を付けたものの数に近づける）。
+ * 素材の版は、一覧と同じくまとめて 1 件と数える。
  */
 export function getAiExcludedSourceCount(): number {
   if (cachedSourceCount !== null) return cachedSourceCount;
   const sets = getAiExcluded();
-  let count = sets.mediaIds.size;
+  const linked = linkedVersionsOf(media);
+  let count = new Set([...sets.mediaIds].map((id) => linked.get(id) ?? id)).size;
   if (sets.noteIds.size > 0) {
     const knowledge = new Set(notes.filter((n) => Boolean(n.wikiKind) || n.source === "ai").map((n) => n.noteId));
     for (const id of sets.noteIds) if (!knowledge.has(id)) count += 1;
@@ -287,11 +392,11 @@ export function isSourceRefTrusted(ref: string): boolean {
   if (ref.startsWith("asset:")) {
     const fileId = ref.slice("asset:".length);
     const entry = media.find((m) => m.fileId === fileId);
-    return (entry ? mediaTrustForDisplay(entry) : null)?.trust === "trusted" || getTrustFileSnapshot().media[fileId] === "trusted";
+    return (entry ? mediaTrustForDisplay(entry) : null)?.trust === "trusted" || ownGet(getTrustFileSnapshot().media, fileId) === "trusted";
   }
   const noteId = ref.startsWith("note:") ? ref.slice("note:".length) : ref;
   const entry = notes.find((n) => n.noteId === noteId);
-  return (entry ? noteTrustForDisplay(entry) : null)?.trust === "trusted" || getTrustFileSnapshot().notes[noteId] === "trusted";
+  return (entry ? noteTrustForDisplay(entry) : null)?.trust === "trusted" || ownGet(getTrustFileSnapshot().notes, noteId) === "trusted";
 }
 
 /** 検索や道具の sourceId（接頭辞なしの noteId・ナレッジの id・素材の fileId）が「信頼できる」の資料か */

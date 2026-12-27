@@ -20,7 +20,7 @@ export function sanitizeFilename(title: string, fallback = "Untitled"): string {
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .trim()
     .replace(/^\.+/, "")
-    .replace(/\.+$/, "")
+    .replace(/(?<!\.)\.+$/, "")
     .slice(0, 120)
     .trim();
   return cleaned.length > 0 ? cleaned : fallback;

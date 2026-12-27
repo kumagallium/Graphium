@@ -372,6 +372,11 @@
   "python": {
    "content": "none",
    "props": {
+    "caption": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
     "code": {
      "default": "",
      "values": null,

@@ -89,3 +89,21 @@ describe("isSameOriginHref（アプリ自身を指す絶対 URL は素通しす�
     expect(isSameOriginHref("not a url", "tauri://localhost/")).toBe(false);
   });
 });
+
+describe("installExternalLinkHandler: 行き先の無い a が内側にあるとき", () => {
+  it("外側の行き先を持つリンクを扱う（画面は移らない）", async () => {
+    (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+    vi.spyOn(window, "open").mockImplementation(() => null);
+    installExternalLinkHandler();
+    const outer = document.createElementNS("http://www.w3.org/2000/svg", "a");
+    outer.setAttribute("href", "https://example.org/outer");
+    const inner = document.createElement("a");
+    inner.textContent = "x";
+    outer.appendChild(inner);
+    document.body.appendChild(outer);
+    const ev = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    inner.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    await vi.dynamicImportSettled();
+  });
+});

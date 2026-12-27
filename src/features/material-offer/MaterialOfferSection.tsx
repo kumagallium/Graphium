@@ -7,6 +7,7 @@ import { Inbox, Loader2 } from "lucide-react";
 import { useT } from "@/i18n";
 import { MaterialOfferItem } from "./MaterialOfferItem";
 import type { MaterialOffer } from "./types";
+import { ownGet } from "../../lib/own-table";
 
 export type MaterialOfferSectionProps = {
   offers: MaterialOffer[];
@@ -64,7 +65,7 @@ export function MaterialOfferSection({
               <div className="flex-1 min-w-0">
                 <MaterialOfferItem
                   offer={offer}
-                  pasteToNote={pasteToNote[offer.id] ?? Boolean(offer.pasteDefault)}
+                  pasteToNote={ownGet(pasteToNote, offer.id) ?? Boolean(offer.pasteDefault)}
                   onPasteToNoteChange={(v) => onPasteToNoteChange(offer.id, v)}
                   disabled={running}
                 />

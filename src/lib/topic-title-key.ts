@@ -9,13 +9,14 @@
  * （「サーバー」と「サーバ」）は同じとみなさない。括弧が複数・末尾でないときは切り出さない。
  */
 
+import { normalizeNfkc } from "./normalize-text";
+
 /** 末尾の括弧書き 1 つ（NFKC 後なので全角（）は半角 () になっている） */
-const TRAILING_PAREN = /^([^()]*?)\s*\(([^()]*)\)\s*$/;
+const TRAILING_PAREN = /^([^()]*?)(?<!\s)\s*\(([^()]*)\)\s*$/;
 
 /** 1 つの文字列を比較用に正規化する（括弧の切り出しは済んでいる前提） */
 function normalizePart(s: string): string {
-  const compact = s
-    .normalize("NFKC")
+  const compact = normalizeNfkc(s)
     .toLowerCase()
     // 空白・ハイフン／ダッシュ類・中黒・アンダースコアを除去（長音「ー」は消さない）
     .replace(/[\s\-‐‑‒–—―−・·_]/g, "");
@@ -24,7 +25,7 @@ function normalizePart(s: string): string {
 }
 
 export function topicTitleParts(title: string): { base: string; gloss: string | null } {
-  const nfkc = title.normalize("NFKC");
+  const nfkc = normalizeNfkc(title);
   const m = TRAILING_PAREN.exec(nfkc);
   if (!m) return { base: normalizePart(nfkc), gloss: null };
   const gloss = normalizePart(m[2]);

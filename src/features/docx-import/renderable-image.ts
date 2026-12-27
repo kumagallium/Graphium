@@ -4,9 +4,10 @@
 
 import { convertEmfToImageFile, isEmfMime } from "./emf-to-image";
 import { convertTiffToImageFile, isTiffMime } from "./tiff-to-image";
+import { ownTable } from "../../lib/own-table";
 
 /** ブラウザで表示できる画像 MIME → 拡張子。リスト外は「非対応」として扱う */
-export const RENDERABLE_IMAGE_EXTS: Record<string, string> = {
+export const RENDERABLE_IMAGE_EXTS: Record<string, string> = ownTable({
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/jpg": "jpg",
@@ -14,7 +15,7 @@ export const RENDERABLE_IMAGE_EXTS: Record<string, string> = {
   "image/webp": "webp",
   "image/svg+xml": "svg",
   "image/bmp": "bmp",
-};
+});
 
 /** ブラウザで表示できる画像か（EMF/WMF/TIFF など `<img>` で映らない形式は false） */
 export function isRenderableImageMime(mime: string): boolean {

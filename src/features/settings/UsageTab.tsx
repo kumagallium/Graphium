@@ -13,6 +13,7 @@ import { useLocale } from "../../i18n";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { loadSettings, saveSettings, type LLMRateCurrency } from "./store";
 import { SETTINGS_BLOCK_BODY_CLASS, SETTINGS_CARD_CLASS, SettingsBlockTitle } from "./SettingsGroup";
+import { ownTable } from "../../lib/own-table";
 
 type RateCurrency = LLMRateCurrency;
 
@@ -128,7 +129,7 @@ const FEATURE_ORDER: string[] = [
   "embedding",
 ];
 
-const FEATURE_COLORS: Record<string, string> = {
+const FEATURE_COLORS: Record<string, string> = ownTable({
   "agent.chat": "#6366f1",
   "wiki.ingest": "#0ea5e9",
   "wiki.rewrite": "#14b8a6",
@@ -142,7 +143,7 @@ const FEATURE_COLORS: Record<string, string> = {
   "world-grounding": "#06b6d4",
   embedding: "#94a3b8",
   unknown: "#64748b",
-};
+});
 
 function featureColor(feature: string): string {
   return FEATURE_COLORS[feature] ?? FEATURE_COLORS.unknown;

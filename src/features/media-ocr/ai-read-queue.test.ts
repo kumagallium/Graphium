@@ -8,6 +8,9 @@ import { AiReadExcludedError } from "./ai-read-errors";
 import {
   AI_READ_MAX_CONSECUTIVE_FAILURES,
   AI_READ_PAUSE_MS,
+  cancelAiReads,
+  lastAiReadError,
+  pendingAiReads,
   enqueueAiRead as rawEnqueue,
   getAiReadQueueState,
   resetAiReadQueueForTest,
@@ -151,5 +154,43 @@ describe("enqueueAiRead", () => {
     enqueueAiRead([{ fileId: "a" }], lang, read, "user");
     await idle();
     expect(read).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("綴じた PDF のページ", () => {
+  const pages = (n: number) => Array.from({ length: n }, (_, i) => ({ fileId: "book", page: i + 1 }));
+
+  it("同じ PDF でもページごとに積み、同じページは二重に積まない", async () => {
+    const seen: (number | undefined)[] = [];
+    const read = vi.fn(async (t: { fileId: string; page?: number }) => { seen.push(t.page); return null; });
+    enqueueAiRead(pages(3), lang, read);
+    enqueueAiRead(pages(4), lang, read);
+    await idle();
+    expect(seen).toEqual([1, 2, 3, 4]);
+  });
+
+  it("止めると、読んでいる 1 ページだけ読み終えて残りは送らない。ほかの素材は続ける", async () => {
+    let finish = () => {};
+    const seen: string[] = [];
+    const read = vi.fn((t: { fileId: string; page?: number }) => {
+      seen.push(`${t.fileId}${t.page ?? ""}`);
+      return seen.length === 1 ? new Promise<null>((r) => { finish = () => r(null); }) : Promise.resolve(null);
+    });
+    enqueueAiRead([...pages(5), { fileId: "img" }], lang, read);
+    cancelAiReads("book");
+    expect(pendingAiReads("book")).toBe(1);
+    finish();
+    await idle();
+    expect(seen).toEqual(["book1", "img"]);
+  });
+
+  it("失敗の理由を素材ごとに残し、積み直すと消す", async () => {
+    const err = new Error("x");
+    enqueueAiRead(pages(1), lang, vi.fn(async () => { throw err; }));
+    await idle();
+    expect(lastAiReadError("book")).toBe(err);
+    enqueueAiRead(pages(1), lang, vi.fn(async () => null));
+    expect(lastAiReadError("book")).toBeUndefined();
+    await idle();
   });
 });

@@ -61,6 +61,7 @@ import { linkFilesErrorNotice, linkFilesNotice, type LinkFilesOutcome } from "..
 import { useLinkStates } from "../linked-files/use-link-states";
 import { isTauri } from "../../lib/platform";
 import { MaterialSidePeek } from "./MaterialSidePeek";
+import type { MaterialStepSource } from "./MaterialStepsSection";
 import { MaterialFullView, type MaterialFullTab } from "./MaterialFullView";
 import { MemoChip, canHoverDevice } from "./MemoChip";
 import { AssetMemoPopover } from "./AssetMemoPopover";
@@ -785,6 +786,8 @@ export type AssetGalleryViewProps = {
   onOpenNoteInSidePeek?: (noteId: string) => void;
   /** AI との会話の画面: ノートの題を引く（索引に無い・ゴミ箱は undefined） */
   noteTitleOf?: (noteId: string) => string | undefined;
+  /** 素材を置いたステップと条件の一覧（省略時は出さない） */
+  stepSource?: MaterialStepSource;
   /** 開くノートサイドピークの noteId。指定時は PDF を Full view にして右パネルの左に並べる */
   notePeekId?: string | null;
   /** notePeekId のノートサイドピーク要素を生成する（呼び出し側で SidePeek を組み立てる） */
@@ -824,6 +827,8 @@ export type AssetGalleryViewProps = {
    */
   /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
   onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
+  /** 動画から写真を取り出すダイアログを開く（動画の素材だけ） */
+  onTakeVideoPhotos?: (entry: MediaIndexEntry) => void;
   onExpandOffice?: (
     entry: MediaIndexEntry,
     onProgress?: (done: number, total: number) => void,
@@ -979,6 +984,7 @@ export function AssetGalleryView({
   onCreateProvNote,
   onTranslatePdf,
   onOpenNoteInSidePeek,
+  stepSource,
   noteTitleOf,
   notePeekId,
   renderNotePeek,
@@ -989,6 +995,7 @@ export function AssetGalleryView({
   onExtractDocxImages,
   onExpandOffice,
   onExcelToCalcNote,
+  onTakeVideoPhotos,
   getKnowledgeKind,
   focusFileId,
   focusFullMode,
@@ -2044,6 +2051,7 @@ export function AssetGalleryView({
         onCreateProvNote={onCreateProvNote}
         onTranslatePdf={onTranslatePdf}
         onOpenNoteInSidePeek={onOpenNoteInSidePeek}
+        stepSource={stepSource}
         noteTitleOf={noteTitleOf}
         noteSidePeek={notePeekId && renderNotePeek ? renderNotePeek(notePeekId) : null}
         knowledgeWikiNoteId={resolveKnowledgeWikiId?.(detailEntry)}
@@ -2055,6 +2063,7 @@ export function AssetGalleryView({
         onExtractDocxImages={onExtractDocxImages}
         onExpandOffice={onExpandOffice}
         onExcelToCalcNote={onExcelToCalcNote}
+        onTakeVideoPhotos={onTakeVideoPhotos}
         mediaIndex={mediaIndex}
         getKnowledgeKind={getKnowledgeKind}
         onSwitchAsset={(nextEntry) => {
@@ -2690,12 +2699,12 @@ export function AssetGalleryView({
                               </span>
                             ) : null;
                           })()}
-                          {(versionGroups.versionsOf.get(entry.fileId)?.length ?? 1) > 1 && (
-                            <VersionCountBadge count={versionGroups.versionsOf.get(entry.fileId)!.length} className="ml-1" />
-                          )}
                           {/* まだどのフォルダにも入っていない行は、ホバーで「＋ フォルダ」
                               （ノート一覧のフォルダ列と同じ）。名前の行に置き、行の高さを変えない */}
                           {onEditMediaContexts && foldersOf(entry).length === 0 && (
+                            // 見えないあいだは幅を取らない（狭い一覧で、名前がそのぶん切れる）。
+                            // 折り返しを止めないと、幅 0 の中で 1 文字ずつ縦に並び、行が高くなる
+                            <span className="shrink-0 w-0 overflow-hidden whitespace-nowrap group-hover:w-auto group-hover:overflow-visible focus-within:w-auto focus-within:overflow-visible [@media(hover:none)]:w-auto [@media(hover:none)]:overflow-visible">
                             <button
                               type="button"
                               onClick={(e) => {
@@ -2711,15 +2720,19 @@ export function AssetGalleryView({
                             >
                               ＋ {t("nav.noteContexts")}
                             </button>
+                            </span>
                           )}
                         </div>
-                        {/* 「リンク」の札と状態の印は名前の下の行に置く。名前と同じ行に並べると、
+                        {/* 「リンク」の札と状態の印、版の数は名前の下の行に置く。名前と同じ行に並べると、
                             右に詳細を開いた狭い幅で名前が押しつぶされて読めなくなる */}
-                        {isLinkedEntry(entry) && (
+                        {(isLinkedEntry(entry) || (versionGroups.versionsOf.get(entry.fileId)?.length ?? 1) > 1) && (
                           <div className="mt-0.5 flex items-center gap-1 min-w-0">
-                            <LinkedBadge />
-                            {linkStates.get(entry.fileId) && linkStates.get(entry.fileId) !== "ok" && (
+                            {isLinkedEntry(entry) && <LinkedBadge />}
+                            {isLinkedEntry(entry) && linkStates.get(entry.fileId) && linkStates.get(entry.fileId) !== "ok" && (
                               <LinkStateBadge state={linkStates.get(entry.fileId)!} className="shrink min-w-0" />
+                            )}
+                            {(versionGroups.versionsOf.get(entry.fileId)?.length ?? 1) > 1 && (
+                              <VersionCountBadge count={versionGroups.versionsOf.get(entry.fileId)!.length} />
                             )}
                           </div>
                         )}
@@ -2923,6 +2936,7 @@ export function AssetGalleryView({
           onCreateProvNote={onCreateProvNote}
           onTranslatePdf={onTranslatePdf}
           onOpenNoteInSidePeek={onOpenNoteInSidePeek}
+          stepSource={stepSource}
         noteTitleOf={noteTitleOf}
           knowledgeWikiNoteId={resolveKnowledgeWikiId?.(detailEntry)}
           onSharedRefUpdated={async (entry, sharedRef) => {
@@ -2933,6 +2947,7 @@ export function AssetGalleryView({
           onExtractDocxImages={onExtractDocxImages}
           onExpandOffice={onExpandOffice}
           onExcelToCalcNote={onExcelToCalcNote}
+          onTakeVideoPhotos={onTakeVideoPhotos}
           mediaIndex={mediaIndex}
           getKnowledgeKind={getKnowledgeKind}
           onSwitchAsset={(nextEntry) => setDetailEntry(nextEntry)}

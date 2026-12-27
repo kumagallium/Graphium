@@ -8,12 +8,14 @@
 // ──────────────────────────────────────────────
 
 import { inlineContentToText, tableContentToText } from "../markdown-export/inline-text";
+import { ownGet } from "../../lib/own-table";
+import { headingLevelOf } from "../../lib/heading-level";
 
 const MEDIA_TYPES = new Set(["image", "video", "audio", "file", "pdf"]);
 
 /** props から文字列を取り出す（文字列でなければ空文字） */
 function propStr(block: any, key: string): string {
-  const v = block?.props?.[key];
+  const v = ownGet<any>(block?.props, key);
   return typeof v === "string" ? v : "";
 }
 
@@ -64,8 +66,8 @@ export function blockToPlainText(block: any): string {
       // HTML の画面ブロックの元の HTML（props.source。content は無い）をコードとして含める
       return propStr(block, "source");
     case "python":
-      // Python ブロックのコード（props.code。content は無い）
-      return propStr(block, "code");
+      // Python ブロックのコード（props.code。content は無い）と、結果のキャプション
+      return [propStr(block, "code"), propStr(block, "caption").trim()].filter((s) => s !== "").join("\n");
     case "diagram":
       // 図の文はコードとして含める（math と同じく props にあり content は無い）
       return propStr(block, "source");
@@ -104,8 +106,7 @@ export function blockToPlainText(block: any): string {
 /** 見出しは "# " を level 数だけ前置する。他はそのまま */
 function withHeadingPrefix(block: any, text: string): string {
   if (block?.type !== "heading") return text;
-  const level = Math.min(6, Math.max(1, Number(block.props?.level) || 1));
-  return `${"#".repeat(level)} ${text}`;
+  return `${"#".repeat(headingLevelOf(block, 1))} ${text}`;
 }
 
 /** 深さ優先（children を含む）でブロックごとの平文を集める。空のブロックは除く */

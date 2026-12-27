@@ -1595,16 +1595,6 @@
         ]
       },
       {
-        "@type": "Entity",
-        "@id": "graphium:note/trashed-note",
-        "label": [
-          {
-            "@value": "捨てたメモ"
-          }
-        ],
-        "graphium:external": true
-      },
-      {
         "@type": "p-plan:Step",
         "@id": "graphium:note/plan-bread/step/%E5%BB%83%E6%A3%84",
         "label": [
@@ -1614,9 +1604,6 @@
         ],
         "p-plan:isStepOfPlan": {
           "@id": "graphium:note/plan-bread"
-        },
-        "rdfs:seeAlso": {
-          "@id": "graphium:note/trashed-note"
         },
         "graphium:tableBlockId": "tbl-plan",
         "graphium:tableCaption": "工程表",
@@ -2628,9 +2615,6 @@
         "graphium:warningType": "row-note-unavailable",
         "graphium:step": {
           "@id": "graphium:note/plan-bread/step/%E5%BB%83%E6%A3%84"
-        },
-        "graphium:note": {
-          "@id": "graphium:note/trashed-note"
         }
       },
       {

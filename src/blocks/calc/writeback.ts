@@ -20,6 +20,7 @@ import { NAME_PATTERN, toHalfWidth } from "./familiar";
 import { readCellText } from "../../features/table-meta/table-cells";
 import { columnIndexOf, skippedRowIndexes } from "../../features/table-meta/calc-cells";
 import { withProtectionBypass } from "../../features/table-meta/column-protection";
+import { ownSet } from "../../lib/own-table";
 
 /** 書き戻し先。表は blockId で持つ（自動名「表 N」は表の増減でずれるため名前では持たない） */
 export type CalcTarget = { tableBlockId: string; column: string };
@@ -51,7 +52,7 @@ export function parseCalcTargets(raw: string): CalcTargets {
     for (const [name, t] of Object.entries(parsed as Record<string, unknown>)) {
       const target = t as Partial<CalcTarget> | null;
       if (target && typeof target.tableBlockId === "string" && typeof target.column === "string") {
-        out[name] = { tableBlockId: target.tableBlockId, column: target.column };
+        ownSet(out, name, { tableBlockId: target.tableBlockId, column: target.column });
       }
     }
     return out;

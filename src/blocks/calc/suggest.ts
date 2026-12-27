@@ -13,6 +13,7 @@
 
 import type { TableColumnsIndex, TableRowNamesIndex } from "../../features/table-meta/types";
 import { CALC_COMPLETABLE } from "./functions";
+import { ownGet } from "../../lib/own-table";
 import { NAME_LETTER } from "./familiar";
 
 /** 名前（または数）の途中で終わっているか */
@@ -41,6 +42,9 @@ function quoteName(name: string): string {
   return '"' + name.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
 }
 
+/** 候補を決めるのに読む、caret の手前の字数 */
+const SUGGEST_LINE_MAX = 2000;
+
 /**
  * caret 位置での補完候補を返す。候補ゼロ・補完文脈でないときは null。
  * 判定は caret のある行の中だけで行う（式は 1 行 1 式のため）。
@@ -53,7 +57,8 @@ export function computeCalcSuggestion(
 ): CalcSuggestion | null {
   const before = text.slice(0, caret);
   const lineStart = before.lastIndexOf("\n") + 1;
-  const line = before.slice(lineStart);
+  // 長い行は手前だけを見る。行末に固定した式が、開きの並びで開きのたびに末尾まで読むため
+  const line = before.slice(Math.max(lineStart, before.length - SUGGEST_LINE_MAX));
 
   // 長いパターン（列名）から順に試す
   const columnIndex = line.match(/table\[\s*"([^"]+)"\s*\]\s*\[\s*"?([^"\]\n]*)$/);
@@ -79,8 +84,8 @@ export function computeCalcSuggestion(
         ? Object.keys(tables)
         : kind === "row"
           // 空の名前は引けないので出さない。同じ名前は先の行が引かれるので 1 つにまとめる
-          ? [...new Set((rowNames?.[tableName ?? ""] ?? []).filter((name) => name !== ""))]
-          : Object.keys(tables[tableName ?? ""] ?? {});
+          ? [...new Set((ownGet(rowNames, tableName ?? "") ?? []).filter((name) => name !== ""))]
+          : Object.keys(ownGet(tables, tableName ?? "") ?? {});
     const items = pool.filter((name) => name.includes(prefix.trim()));
     if (items.length === 0) return null;
     return {
@@ -105,6 +110,17 @@ export function computeCalcSuggestion(
 }
 
 /**
+ * 末尾の識別子（無ければ空）。後ろから 1 回だけ走査する
+ * （末尾に固定した正規表現は、長い行で長さの 2 乗の時間がかかる）
+ */
+function identifierTail(line: string): string {
+  let start = line.length;
+  while (start > 0 && /[A-Za-z0-9_]/.test(line[start - 1])) start--;
+  while (start < line.length && /[0-9]/.test(line[start])) start++;
+  return line.slice(start);
+}
+
+/**
  * caret 直前の識別子が関数名の打ちかけなら、前方一致する関数を返す。
  * 次の場所では出さない:
  * - 文字列の中（`col("su` の su は表名）
@@ -112,9 +128,8 @@ export function computeCalcSuggestion(
  * - 識別子の途中の . の後（`.^` 等の演算子や、プロパティ参照）
  */
 function computeFunctionSuggestion(line: string, caret: number): CalcSuggestion | null {
-  const m = line.match(/([A-Za-z_][A-Za-z0-9_]*)$/);
-  if (!m) return null;
-  const prefix = m[1];
+  const prefix = identifierTail(line);
+  if (prefix === "") return null;
   if (prefix.length < FUNCTION_PREFIX_MIN) return null;
   const head = line.slice(0, line.length - prefix.length);
   // 識別子の前が英数字なら、識別子の途中（または数値に続く単位）

@@ -121,7 +121,7 @@
         "@id": "graphium:url/https%3A%2F%2Fexample.com%2Fmulti",
         "label": [
           {
-            "@value": "いろいろな出どころ"
+            "@value": "https://example.com/multi"
           }
         ],
         "graphium:sourceKind": "url"
@@ -161,7 +161,7 @@
         "@id": "graphium:import/sha256%3Abbbb2222",
         "label": [
           {
-            "@value": "recipes/multi.md"
+            "@value": "sha256:bbbb2222"
           }
         ],
         "graphium:sourceKind": "import"
@@ -327,7 +327,7 @@
         "@id": "graphium:url/https%3A%2F%2Fexample.com%2Fmulti",
         "label": [
           {
-            "@value": "いろいろな出どころ"
+            "@value": "https://example.com/multi"
           }
         ],
         "graphium:sourceKind": "url"
@@ -367,7 +367,7 @@
         "@id": "graphium:import/sha256%3Abbbb2222",
         "label": [
           {
-            "@value": "recipes/multi.md"
+            "@value": "sha256:bbbb2222"
           }
         ],
         "graphium:sourceKind": "import"

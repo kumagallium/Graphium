@@ -18,6 +18,7 @@ import { loadSealText, makeMediaReader } from "./seal-store";
 import { TSA_REGISTRY } from "./tsa-registry";
 import type { ReadMediaForSeal } from "./manifest";
 import type { SealManifest } from "./types";
+import { ownSet } from "../../lib/own-table";
 
 export interface EvidenceFiles {
   files: Record<string, Uint8Array>;
@@ -108,7 +109,7 @@ export function estimateEvidenceBytes(manifest: SealManifest, manifestTextBytes:
 /** zip のバイト列と、書き出し時の名前を作る */
 export function zipEvidence(ev: EvidenceFiles): { bytes: Uint8Array; filename: string } {
   const zippable: Zippable = {};
-  for (const [path, bytes] of Object.entries(ev.files)) zippable[path] = bytes;
+  for (const [path, bytes] of Object.entries(ev.files)) ownSet(zippable, path, bytes);
   const bytes = zipSync(zippable, { level: 6 });
   const safeTitle = (ev.manifest.title || "note").replace(/[\\/:*?"<>|\s]+/g, "-").slice(0, 60);
   const date = ev.manifest.sealedAt.slice(0, 10);

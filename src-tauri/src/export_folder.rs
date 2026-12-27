@@ -234,8 +234,8 @@ pub fn copy_media_into(dir: &Path, src: &Path, base: &str) -> Result<Option<Copi
     if !meta.file_type().is_file() {
         return Ok(None);
     }
-    // 開いただけでコードが動きうる形（スクリプト・ショートカット・アプリ束など。「アプリで開く」が断る
-    // のと同じ一覧）は、末尾に `.bin` を付けて写す。写したファイルには quarantine が付かず、
+    // 開いただけでコードが動きうる形（スクリプト・ショートカット・アプリ束など。`blocked_open_ext` の
+    // 止める一覧。「アプリで開く」はこれとは別の、許す一覧を使う）は、末尾に `.bin` を付けて写す。写したファイルには quarantine が付かず、
     // Windows のショートカットはフォルダを開いただけでアイコンを取りに行くため
     let name = match src.extension().and_then(|e| e.to_str()) {
         Some(ext) if !ext.is_empty() => {

@@ -24,6 +24,7 @@ import { assignedVariableOf } from "../../../blocks/calc/writeback";
 import { borrowedLines, collectCalcSources, sourcesAbove } from "../../../blocks/calc/chain";
 import { computeTableDisplayNames } from "../../table-meta/auto-name";
 import { parseNumeric } from "../../../blocks/chart/chart-data";
+import { ownGet } from "../../../lib/own-table";
 
 export const CALC_BLOCK_TYPE = "calc";
 
@@ -42,7 +43,8 @@ export type CalcPayloadProps = {
 
 /** 改行を揃え、末尾の空行を落とす */
 export function normalizeCalcSource(raw: string): string {
-  return raw.replace(/\r\n?/g, "\n").replace(/\s+$/, "");
+  // 末尾の空白は trimEnd で落とす（正規表現だと、長い空白の並びで長さの 2 乗の時間がかかる）
+  return raw.replace(/\r\n?/g, "\n").trimEnd();
 }
 
 /** 式として受け付けるか。だめなら理由（AI 向けの英語） */
@@ -71,7 +73,7 @@ export function textForAi(s: string, max: number): string {
 
 /** 文書の表の表示名（計算ブロックが col("名前", …) で引く名前と同じ規則） */
 export function calcTableNames(blocks: any[], captions: Record<string, string>): Map<string, string> {
-  return computeTableDisplayNames(blocks, (id) => captions[id] ?? "");
+  return computeTableDisplayNames(blocks, (id) => ownGet(captions, id) ?? "");
 }
 
 /** 式が読んでいる表のブロック ID（名前の付いた表のうち、式に出てくるもの） */
@@ -94,9 +96,9 @@ export function calcReadTableIds(source: string, names: Map<string, string>): st
 
 /** 式が、その表のその列を col("表", "列") / table["表"]["列"] で読んでいるか */
 export function calcReadsColumn(source: string, table: string, column: string): boolean {
-  // 文字列は "…" と '…' のどちらでも書ける（mathjs）
-  for (const m of source.matchAll(/table\[\s*(["'])(.+?)\1\s*\]\s*\[\s*(["'])(.+?)\3\s*\]/g)) if (m[2] === table && m[4] === column) return true;
-  for (const m of source.matchAll(/\bcol(?:umn)?\(\s*(["'])(.+?)\1\s*,\s*(["'])(.+?)\3/g)) if (m[2] === table && m[4] === column) return true;
+  // 文字列は "…" と '…' のどちらでも書ける（mathjs）。中の同じ引用符は \ を付けて書く
+  for (const m of source.matchAll(/table\[\s*(["'])((?:\\.|(?!\1|\\).)+)\1\s*\]\s*\[\s*(["'])((?:\\.|(?!\3|\\).)+)\3\s*\]/g)) if (m[2] === table && m[4] === column) return true;
+  for (const m of source.matchAll(/\bcol(?:umn)?\(\s*(["'])((?:\\.|(?!\1|\\).)+)\1\s*,\s*(["'])((?:\\.|(?!\3|\\).)+)\3/g)) if (m[2] === table && m[4] === column) return true;
   return false;
 }
 
@@ -357,8 +359,8 @@ export function compareCalcColumns(trial: Pick<CalcTrial, "exports" | "tables">,
   const matched: CalcColumnCheck[] = [];
   const mismatches: CalcColumnMismatch[] = [];
   for (const c of checks) {
-    const column = trial.tables[c.table]?.[c.column];
-    const values = trial.exports[c.variable];
+    const column = ownGet(ownGet(trial.tables, c.table), c.column)!;
+    const values = ownGet(trial.exports, c.variable)!;
     if (!column) {
       mismatches.push({ ...c, rows: [], reason: "no such column" });
       continue;

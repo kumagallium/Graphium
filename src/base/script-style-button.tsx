@@ -18,6 +18,7 @@ import { Subscript, Superscript } from "lucide-react";
 import type { ReactElement } from "react";
 import { useT } from "../i18n";
 import { SCRIPT_STYLES, type ScriptStyle } from "../lib/script-styles";
+import { withSafeDownloadButton } from "./safe-download-button";
 import { scriptStyleShortcutLabel, toggleScriptStyle } from "./script-styles";
 import { withLocalizedPreviewButton } from "./file-preview-button";
 
@@ -90,7 +91,7 @@ export function withScriptStyleButtons(items: ReactElement[]): ReactElement[] {
 export function DefaultFormattingToolbar(props: FormattingToolbarProps) {
   return (
     <FormattingToolbar {...props}>
-      {withLocalizedPreviewButton(withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems)))}
+      {withSafeDownloadButton(withLocalizedPreviewButton(withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems))))}
     </FormattingToolbar>
   );
 }

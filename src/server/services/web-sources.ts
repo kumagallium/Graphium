@@ -31,7 +31,7 @@ const NON_SOURCE_KEYS = new Set(["bing_searches"]);
 const URL_RE = /https?:\/\/[^\s"'<>)\]}【】]+/g;
 
 function pushUrl(raw: string, out: WebSource[], seen: Set<string>, title?: string): void {
-  const url = raw.replace(/[.,;]+$/, "");
+  const url = raw.replace(/(?<![.,;])[.,;]+$/, "");
   if (!/^https?:\/\//.test(url) || seen.has(url)) return;
   seen.add(url);
   out.push(title ? { title, url } : { url });

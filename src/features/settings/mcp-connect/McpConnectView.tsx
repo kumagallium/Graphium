@@ -18,6 +18,7 @@ import type { CuratedServer, CuratedText } from "./catalog";
 import type { ConnectField, ConnectOption, LocalOption, RegistryResult } from "./registry";
 import { publisherKind } from "./registry";
 import { SETTINGS_CARD_CLASS, SETTINGS_INNER_CARD_CLASS } from "../SettingsGroup";
+import { ownGet } from "../../../lib/own-table";
 
 const primaryButton =
   "shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50";
@@ -368,7 +369,7 @@ export function McpKeyView({
             </label>
             {__GRAPHIUM_IN_PROCESS_CORE__ && f.secret ? (
               <ApiKeyInput
-                value={values[f.header] ?? ""}
+                value={ownGet(values, f.header) ?? ""}
                 onChange={(v) => onValueChange(f.header, v)}
                 provider="mcp"
                 apiBase={option.url}
@@ -380,7 +381,7 @@ export function McpKeyView({
                 id={`mcp-connect-${f.header}`}
                 type={f.secret ? "password" : "text"}
                 autoComplete="off"
-                value={values[f.header] ?? ""}
+                value={ownGet(values, f.header) ?? ""}
                 onChange={(e) => onValueChange(f.header, e.target.value)}
                 placeholder={f.placeholder === undefined ? undefined : clip(f.placeholder, 80)}
               />

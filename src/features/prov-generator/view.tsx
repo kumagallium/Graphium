@@ -33,6 +33,7 @@ import { cn } from "../../lib/utils";
 import type { GraphiumIndex } from "../navigation/index-file";
 import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
 import type { CaptureIndex, MemoSourceEdge } from "../mobile-capture";
+import { ownGet } from "../../lib/own-table";
 
 
 // 後方互換
@@ -147,9 +148,9 @@ export function provToCytoscapeElements(doc: ProvJsonLd): cytoscape.ElementDefin
     for (const key of Object.keys(node)) {
       if (key.startsWith("graphium:") &&
           !RESERVED_KEYS.has(key) &&
-          typeof node[key as `graphium:${string}`] === "string") {
+          typeof ownGet<any>(node, key as `graphium:${string}`) === "string") {
         const shortKey = key.replace("graphium:", "");
-        const value = node[key as `graphium:${string}`] as string;
+        const value = ownGet<any>(node, key as `graphium:${string}`) as string;
         const attrId = `attr_${node["@id"]}_${attrNodeIdx++}`;
 
         // 値がローカルのメディア参照ならサムネイル、それ以外（http(s) URL や

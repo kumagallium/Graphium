@@ -2,16 +2,18 @@
 // 設計: docs/internal/judgment-rule-frames-design-2026-10.md §3
 
 import type { FrameComparator, FrameValue, WikiMeta, WikiMetaSummary } from "../../lib/document-types";
+import { ownTable } from "../../lib/own-table";
 import { isRegularNoteId } from "./rationale-write";
 
 /** 記号で書ける比較子。それ以外は i18n の短い語にする */
-const COMPARATOR_SYMBOLS: Partial<Record<FrameComparator, string>> = {
+// 比較子はナレッジのページ（他人が書きうる）の値で引くので、自前のキーだけを持つ表にする
+const COMPARATOR_SYMBOLS: Partial<Record<FrameComparator, string>> = ownTable({
   eq: "=",
   lt: "<",
   gt: ">",
   le: "≤",
   ge: "≥",
-};
+});
 
 /** 比較子の表示。記号があれば記号、無ければ label(key) の短い語 */
 export function comparatorLabel(

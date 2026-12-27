@@ -250,3 +250,16 @@ describe("buildDocumentFromTemplate", () => {
     expect(a.pages[0].blocks[1].id).not.toBe(b.pages[0].blocks[1].id);
   });
 });
+
+describe("cells が配列でない表", () => {
+  it("差し込み用の変換が投げない", () => {
+    const template = {
+      name: "t",
+      pageTitle: "",
+      blocks: [{ id: "b1", type: "table", content: { type: "tableContent", rows: [{ cells: 5 }] } }],
+      labels: [],
+      tableMeta: { b1: { columns: { a: ["datetime"] } } },
+    };
+    expect(() => pageTemplateToBuildResult(template as any)).not.toThrow();
+  });
+});

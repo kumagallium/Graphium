@@ -25,6 +25,21 @@ export type MarkdownBlockContext = {
    * 呼び出し元が tableMeta を渡さなかった場合は undefined。
    */
   tableNames?: ReadonlyMap<string, string>;
+  /**
+   * 中身を書かない素材か（fileId で聞く）。AI に渡す本文を作る側と、「参照しない」を含めない書き出しが渡す。
+   * 素材の中身を読んで書くブロック（データ表・会議の文字起こし）は、true ならまだ読めていないときと同じ形で書く
+   */
+  hideMedia?: (fileId: string) => boolean;
+  /**
+   * 共有フォルダに置く写しを作るときは true。録音の発言は、ノートではなく録音の素材の側にあり、
+   * 共有の本文には入らない。写しにだけ出ないように、読めていても書かない（会議の文字起こし）
+   */
+  forShare?: boolean;
+  /**
+   * 計算が表へ書き戻す宣言（tableMetaStore.calcWritebacks）。データ表に計算で足した列は
+   * ブロックにも素材にも無く、この宣言にだけある。画面を開いていない経路では undefined。
+   */
+  calcWritebacks?: Record<string, unknown[]>;
 };
 
 /**

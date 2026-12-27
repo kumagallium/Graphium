@@ -24,7 +24,9 @@
 import type { GraphiumDocument, NoteLink, TableMeta } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
 import { noteLinkKind } from "../../lib/note-link-kind";
+import { HEADING_LABEL_RE } from "./mention-menu";
 import { mentionLabelsInBlock } from "./mention-paste";
+import { normalizeNfc } from "../../lib/normalize-text";
 
 /** 相手ノートの一覧上の情報（一覧に無ければ null） */
 export type NoteLinkTargetInfo = { derivedFromNoteId?: string } | null;
@@ -57,7 +59,7 @@ export type ConnectionCleanupResult = {
   restored: NoteLink[];
 };
 
-const nfc = (s: string) => s.normalize("NFC").trim();
+const nfc = (s: string) => normalizeNfc(s).trim();
 
 /** ブロックとその子孫を平らに並べる */
 function flattenBlocks(blocks: ReadonlyArray<any>, out: any[] = []): any[] {
@@ -82,8 +84,9 @@ export function pruneUnreferencedConnections(input: ConnectionCleanupInput): Con
   const labelsByBlock = new Map<string, Set<string>>();
   const allLabels = new Set<string>();
   for (const b of flattenBlocks(blocks)) {
-    const labels = mentionLabelsInBlock(b);
-    if (typeof b.id === "string") labelsByBlock.set(b.id, labels);
+    // `#` で始まる題の相手もいるので、見えている名前には `@#…` も数える
+    const labels = [...mentionLabelsInBlock(b, true)];
+    if (typeof b.id === "string") labelsByBlock.set(b.id, new Set(labels.filter((l) => !HEADING_LABEL_RE.test(l))));
     for (const l of labels) allLabels.add(l);
   }
 

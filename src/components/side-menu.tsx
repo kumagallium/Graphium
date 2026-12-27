@@ -42,6 +42,8 @@ import { useT, getDisplayLabelName } from "../i18n";
 import { SideMenuHint } from "./side-menu-hint";
 import { useLabelStore, useProvLabelsEnabled, type CoreLabel } from "../features/context-label";
 import { isBlockInsideStep } from "../blocks/step/view";
+import { canSplitNoteAt, getSplitNoteFn } from "../blocks/step/step-handoff";
+import { useLinkStore } from "../features/block-link/store";
 import {
   useMediaInlineLabelStoreOptional,
   makeMediaEntityId,
@@ -52,6 +54,8 @@ import {
   runOcrForImage,
   OCR_CAPABLE_BLOCK_TYPES,
 } from "../features/media-ocr";
+import { ownGet } from "../lib/own-table";
+import { quoteMediaHider } from "../features/source-trust/quote-gate";
 
 // 派生ノート作成用のグローバルコールバック
 let openLinkDropdownFn: ((params: {
@@ -127,6 +131,32 @@ export function collectBlockScope(doc: any[], block: any): any[] {
 // 復活させないこと: このフックは document 内で最初に見つかった
 // [data-radix-popper-content-wrapper] を掴むため、テーブルの列ハンドルの
 // メニューをサイドメニューのハンドル基準で動かしてしまう。
+
+// DragHandle メニュー内: ここから下を新しいノートへ移す（提案・試作）。
+// 受け口（setSplitNoteFn）が登録されている画面でだけ出す。アプリ本体は、まだ登録しない
+function SplitNoteMenuItem() {
+  const Components = useComponentsContext()!;
+  const linkStore = useLinkStore();
+  const editor = useBlockNoteEditor<any, any, any>();
+  const t = useT();
+  const block = useExtensionState(SideMenuExtension, {
+    editor,
+    selector: (state) => state?.block,
+  });
+
+  const splitNoteFn = getSplitNoteFn(linkStore.noteId);
+  if (!block || !splitNoteFn) return null;
+  if (!canSplitNoteAt(editor.document as any[], block.id)) return null;
+
+  return (
+    <Components.Generic.Menu.Item
+      className="bn-menu-item"
+      onClick={() => splitNoteFn(block.id)}
+    >
+      {t("editor.splitNote")}
+    </Components.Generic.Menu.Item>
+  );
+}
 
 // DragHandle メニュー内: 派生ノート作成
 function DeriveNoteMenuItem() {
@@ -208,10 +238,14 @@ function AiAssistantMenuItem() {
           block.type === "heading" || block.type === "step"
             ? collectBlockScope(editor.document, block)
             : [block];
+        const hideMedia = await quoteMediaHider(targetBlocks);
+        if (!hideMedia) return;
         // 「表 N」の自動名は文書順で決まるので、番号付けはページ全体で行う
         const markdown = await blocksToMarkdown(editor, targetBlocks, {
           tableMeta: tableMetaStore?.getSnapshot(),
+          calcWritebacks: tableMetaStore?.calcWritebacks,
           documentBlocks: editor.document,
+          hideMedia,
         });
         aiAssistant.openChat({
           sourceBlockIds: targetBlocks.map((b: any) => b.id),
@@ -530,7 +564,7 @@ export function AlignmentMenuItems() {
   // textAlignment プロパティを持つブロックは標準プロパティで、持たないブロックは
   // サイドストアで配置を保存する。ストアが無い文脈では非対応ブロックは出さない。
   const supportsNativeAlign = Boolean(
-    (editor as any).schema?.blockSchema?.[block.type]?.propSchema?.textAlignment,
+    ownGet<any>((editor as any).schema?.blockSchema, block.type)?.propSchema?.textAlignment,
   );
   const useStore = !supportsNativeAlign;
   if (useStore && !alignStore) return null;
@@ -900,6 +934,7 @@ export function NoteSideMenu() {
           <ReadImageTextMenuItem />
           <AddMemoMenuItem />
           <DeriveNoteMenuItem />
+          <SplitNoteMenuItem />
           <AiAssistantMenuItem />
         </DragHandleButton>
       </SideMenuHint>

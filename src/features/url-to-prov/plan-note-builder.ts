@@ -17,6 +17,8 @@ import type { GraphiumDocument, NoteLink } from "../../lib/document-types";
 import type { BlockLink } from "../../lib/block-link-types";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import type { ProvIngesterBlock } from "./prov-note-builder";
+import { ownGet, ownSet } from "../../lib/own-table";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 export type PlanVariable = { key: string; label: string; unit?: string };
 export type PlanRun = { name: string; values: Record<string, string> };
@@ -74,7 +76,7 @@ export function variableHeader(v: PlanVariable): string {
 /** 条件の要約（工程ノートの冒頭と表の行で使う） */
 export function runConditionSummary(run: PlanRun, variables: PlanVariable[]): string {
   return variables
-    .map((v) => (run.values[v.key] ? `${v.label} = ${run.values[v.key]}` : null))
+    .map((v) => (ownGet(run.values, v.key) ? `${v.label} = ${ownGet(run.values, v.key)!}` : null))
     .filter(Boolean)
     .join(", ");
 }
@@ -108,8 +110,8 @@ export function buildRunBlocks(
   const base = plan.runs[0];
   const subs: { re: RegExp; keyed: RegExp | null; unit: boolean; to: string; key: string }[] = [];
   for (const v of plan.variables) {
-    const from = base?.values[v.key];
-    const to = run.values[v.key];
+    const from = ownGet(base?.values, v.key)!;
+    const to = ownGet(run.values, v.key)!;
     if (!from || !to || from.normalize("NFKC").trim() === to.normalize("NFKC").trim()) continue;
     const re = valuePattern(from);
     if (!re) continue;
@@ -230,7 +232,7 @@ export function buildPlanDocument(params: {
       rows: [
         { cells: header.map((h) => [text(h)]) },
         ...plan.runs.map((run) => ({
-          cells: [[text(run.name)], ...plan.variables.map((v) => [text(run.values[v.key] ?? "")])],
+          cells: [[text(run.name)], ...plan.variables.map((v) => [text(ownGet(run.values, v.key) ?? "")])],
         })),
       ],
     },
@@ -304,10 +306,10 @@ export function linkRunsInPlan(
     });
     return { ...b, content: { ...b.content, rows } };
   });
-  const meta = page.tableMeta?.[tableBlockId] ?? {};
+  const meta = ownGet(page.tableMeta, tableBlockId) ?? {};
   const links: Record<string, string> = { ...(meta.noteLinks ?? {}) };
   for (const r of runNoteIds) {
-    links[r.name] = r.id;
+    ownSet(links, r.name, r.id);
     links[`@${r.name}`] = r.id;
   }
   const noteLinks: NoteLink[] = [
@@ -335,9 +337,8 @@ export function resolveAnswerReferences(
   notes: { id: string; title: string }[],
 ): { id: string; title: string }[] {
   const strip = (s: string) =>
-    s
-      .normalize("NFKC")
-      .replace(/\s*[(（](?:note|ノート|노트)[)）]\s*$/i, "")
+    normalizeNfkc(s)
+      .replace(/(?<!\s)\s*[(（](?:note|ノート|노트)[)）]\s*$/i, "")
       .trim()
       .toLowerCase();
   const byTitle = new Map<string, { id: string; title: string }>();

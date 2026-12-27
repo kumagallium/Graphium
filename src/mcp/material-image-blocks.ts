@@ -22,8 +22,8 @@ import { join } from "node:path";
 import { sanitizeOfferText } from "../features/material-offer/offer-file";
 import type { Block } from "./markdown-to-blocks";
 import { findMediaDataFile, guessMimeType, mediaDir, validateMediaId } from "./media-tools";
-import { readMediaIndex } from "./sources";
-import { isMediaExcluded } from "./trust";
+import { isMediaTrashed, readMediaIndex } from "./sources";
+import { idKey, isMediaExcluded } from "./trust";
 
 export class MaterialImageError extends Error {}
 
@@ -84,10 +84,17 @@ export function vaultMaterialImageResolver(root: string): MaterialImageResolver 
       throw new MaterialImageError(`${where}: 素材 id が正しくありません（add_material の返りの id をそのまま使ってください）`);
     }
     const dir = mediaDir(root);
-    // 「参照しない」の素材は、存在しない id と同じ応答にする（名前も種類も返さない）
-    if (!findMediaDataFile(dir, id) || isMediaExcluded(id, root)) {
-      throw new MaterialImageError(`${where}: 素材 ${id} が見つかりません（add_material の返りの id を使ってください）`);
-    }
+    const notFound = () =>
+      new MaterialImageError(`${where}: 素材 ${id} が見つかりません（add_material の返りの id を使ってください）`);
+    // 「参照しない」とゴミ箱の素材は、存在しない id と同じ応答にする（名前も種類も返さない。get_media_file と揃える）
+    if (isMediaExcluded(id, root) || isMediaTrashed(id, root)) throw notFound();
+    // 実体は、フォルダの一覧と表記まで同じ名前だけを当てる（findMediaDataFile）。大文字にした id などは、無い id と同じ応答にする
+    if (!findMediaDataFile(dir, id)) throw notFound();
+    // 索引は id の表記をそろえて引く（表記だけ違う項目がアーカイブ済みなら、それも断る）
+    const key = idKey(id);
+    const matches = [...readMediaIndex(root).values()].filter((m) => typeof m.fileId === "string" && idKey(m.fileId) === key);
+    const entry = matches.find((m) => m.fileId === id);
+    if (matches.some((m) => m.archivedAt)) throw new MaterialImageError(`${where}: 素材 ${id} はアーカイブされています`);
     let meta: { name?: unknown; mimeType?: unknown } = {};
     const metaPath = join(dir, `${id}.meta.json`);
     if (existsSync(metaPath)) {
@@ -97,12 +104,6 @@ export function vaultMaterialImageResolver(root: string): MaterialImageResolver 
         meta = {};
       }
     }
-    const entry = readMediaIndex(root).get(id);
-    // ゴミ箱の素材は、無い id と同じ応答にする（get_media_file と揃える）
-    if (entry?.archivedAt && entry.deletedAt) {
-      throw new MaterialImageError(`${where}: 素材 ${id} が見つかりません（add_material の返りの id を使ってください）`);
-    }
-    if (entry?.archivedAt) throw new MaterialImageError(`${where}: 素材 ${id} はアーカイブされています`);
     // 名前は add_material で外から来た値。差分に出るので、改行・書式文字を除いて短くする（表示の偽装を防ぐ）
     const rawName =
       (typeof meta.name === "string" && meta.name) || (typeof entry?.name === "string" && entry.name) || id;

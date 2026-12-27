@@ -21,6 +21,7 @@ import { ChartPreview } from "../../../blocks/chart/preview";
 import { newChartConfigOf, newChartSourceIds, summarizeChartChange, withNewChartConfig, type ChartCardTable } from "./chart-style";
 import { newBlockLabelKey, newBlockRefs, summarizeNewBlock } from "./new-block";
 import { cleanCalcName, parseCalcRewrite, type CalcCheckSummary, type CalcWriteTo } from "./calc-proposal";
+import { ownGet } from "../../../lib/own-table";
 
 /** busy = サイドピーク・別ウィンドウの未保存の編集を書き出せず、書かなかった。もう一度押せる */
 export type EditProposalStatus = "pending" | "applied" | "declined" | "stale" | "failed" | "busy";
@@ -64,7 +65,7 @@ export function EditProposalCard({
   const proposal = {
     ...stored,
     changes: stored.changes.map(
-      (c): EditProposalChange => ({ ...c, after: afterOverrides?.[c.id] ?? c.after, status: statuses[c.id] ?? "pending" }),
+      (c): EditProposalChange => ({ ...c, after: ownGet(afterOverrides, c.id) ?? c.after, status: ownGet(statuses, c.id) ?? "pending" }),
     ),
   };
   const pendingIds = proposal.changes.filter((c) => c.status === "pending" || c.status === "busy").map((c) => c.id);

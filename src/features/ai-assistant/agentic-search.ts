@@ -28,7 +28,8 @@ export type AgenticSearchSession = {
 };
 
 /** citation-normalize と同じ番号付き見出しの正規表現（Kind は省略可） */
-const NUMBERED_PATTERN = /\[#(\d+)\s*\|\s*(?:[^|"]+\|\s*)?"([^"]+)"\]/g;
+// 空白を読む所は 1 つにする（区切りの後の長い空白で時間が 2 乗にならないように）
+const NUMBERED_PATTERN = /\[#(\d+)\s*\|(?:[^|"]+\|)?\s*"([^"]+)"\]/g;
 
 /** 経過表示に出す、道具の入力の一言（検索語・対象など）。`#N` は分かっていれば題名にする */
 export function describeToolInput(input: Record<string, unknown>, known?: Map<number, string>): string {

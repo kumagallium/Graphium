@@ -5,6 +5,8 @@
 import { jsonrepair } from "jsonrepair";
 import type { GenerationLanguage } from "../../lib/language.js";
 import type { VoiceRoutingStep } from "./voice-routing.js";
+import { matchWholeCodeFence } from "../../lib/llm-fence.js";
+import { normalizeNfkc } from "../../lib/normalize-text.js";
 
 export type PaperNoteKind = "add" | "correct" | "general";
 
@@ -189,7 +191,7 @@ export function sanitizeTable(input: unknown): string[][] | null {
   return rows;
 }
 
-const labelKey = (v: string) => v.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+const labelKey = (v: string) => normalizeNfkc(v).replace(/\s+/g, "").toLowerCase();
 
 /**
  * モデルの答えた [行, 列] を、紙から読んだ行の名前（左端のセル）と列の名前（見出しの行）で確かめる。
@@ -401,7 +403,7 @@ export function parsePaperNotesOutput(
   boxes?: PaperFlowBox[] | null,
 ): { entries: PaperNoteEntry[] } | null {
   let text = raw.trim();
-  const fenced = text.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/);
+  const fenced = matchWholeCodeFence(text);
   if (fenced) text = fenced[1].trim();
   const candidates = [text];
   const objFirst = text.indexOf("{");

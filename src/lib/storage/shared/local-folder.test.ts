@@ -140,6 +140,16 @@ describe("LocalFolderSharedProvider — write / read", () => {
     expect(got.entry.hash).toBe(expected);
   });
 
+  it("題が絵文字の途中で切れていても、殻が読める JSON を書く（指紋も合う）", async () => {
+    const provider = new LocalFolderSharedProvider("/tmp/shared", { email: author.email });
+    const entry = makeEntry({ extra: { title: "焼き色\uD83C" } });
+    await provider.write(entry, new TextEncoder().encode("body"));
+    // Rust の serde_json は、片方だけの \\ud8xx〜\\udfxx があると、その封筒を読めない
+    expect(fs.entries.get(`notes/${entry.id}`)).not.toMatch(/\\ud[89a-f]/i);
+    expect((await provider.read(entry.id)).entry.extra).toEqual({ title: "焼き色\uFFFD" });
+    expect(await provider.verifyHash(entry.id)).toBe(true);
+  });
+
   it("verifyHash は書き込み時に成功する", async () => {
     const provider = new LocalFolderSharedProvider("/tmp/shared", { email: author.email });
     const entry = makeEntry();
@@ -474,5 +484,57 @@ describe("共有フォルダの読み込みの検証（すり替え・なりす�
     stored.entry.id = makeEntry().id;
     fs.entries.set(key, JSON.stringify(stored));
     await expect(provider.read(entry.id)).rejects.toThrow(/id mismatch/);
+  });
+});
+
+describe("LocalFolderSharedProvider.list の読み落としの伝え方", () => {
+  const id = "0192a000-0000-7000-8000-000000000001";
+  const bad = "0192a000-0000-7000-8000-000000000002";
+  const json = JSON.stringify({
+    entry: {
+      id,
+      type: "note",
+      author,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+      hash: "sha256:x",
+      prov: { derived_from: [] },
+    },
+    body_base64: "",
+  });
+
+  function respond(value: unknown) {
+    invokeMock.mockReset();
+    invokeMock.mockImplementation(async () => value);
+  }
+
+  it("読めなかった id と打ち切りを onSkipped で返し、読めたものは一覧に出す", async () => {
+    respond({ entries: [json], skipped: [bad], truncated: true });
+    const onUnreadable = vi.fn();
+    const onSkipped = vi.fn();
+    const list = await new LocalFolderSharedProvider("/r").list("note", onUnreadable, onSkipped);
+    expect(list.map((e) => e.id)).toEqual([id]);
+    expect(onSkipped).toHaveBeenCalledWith({ skippedIds: [bad], truncated: true });
+    expect(onUnreadable).not.toHaveBeenCalled();
+  });
+
+  it("onSkipped を渡さない呼び出し元には onUnreadable で伝える", async () => {
+    respond({ entries: [], skipped: [bad], truncated: false });
+    const onUnreadable = vi.fn();
+    await new LocalFolderSharedProvider("/r").list("note", onUnreadable);
+    expect(onUnreadable).toHaveBeenCalledTimes(1);
+  });
+
+  it("配列だけの形でも読める", async () => {
+    respond([json]);
+    const onSkipped = vi.fn();
+    const list = await new LocalFolderSharedProvider("/r").list("note", undefined, onSkipped);
+    expect(list.map((e) => e.id)).toEqual([id]);
+    expect(onSkipped).not.toHaveBeenCalled();
+  });
+
+  it("どちらの形でもない応答は、空の一覧にせず失敗にする", async () => {
+    respond(null);
+    await expect(new LocalFolderSharedProvider("/r").list("note")).rejects.toThrow();
   });
 });

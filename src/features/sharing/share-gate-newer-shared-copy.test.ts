@@ -293,7 +293,7 @@ const mediaOptions = (author: AuthorIdentity): ShareNoteOptions => ({
   root: ROOT,
   author,
   blobRoot: "/tmp/blob",
-  __test: { extractFileId, fetchBytes },
+  __test: { extractFileId, fetchBytes }, hideSourceIds: "keep" as const,
 });
 
 const provenanceWithAdopt = {
@@ -308,7 +308,7 @@ const planRow = { planIds: ["plan-shared"], tableBlockId: "tbl-1", rowId: "row_a
 
 /** 作者が共有し、受け付けを入れる。共有 id と作者側の doc を返す */
 async function ownerShares(accepts: boolean, doc = makeDoc({ noteContexts: ["lab"] as any })) {
-  const shared = await shareNote(doc, { root: ROOT, author: owner });
+  const shared = await shareNote(doc, { root: ROOT, author: owner, hideSourceIds: "keep" as const });
   if (!shared.ok) throw new Error("share failed");
   const id = shared.doc.sharedRef!.id;
   if (accepts) {
@@ -384,11 +384,11 @@ describe("関所: 共有側の本文が新しい版なら、再共有は何も�
   });
 
   it("ナレッジ", async () => {
-    const first = await shareKnowledge(makeDoc({ wikiMeta: { kind: "summary" } as any }), { root: ROOT, author: owner });
+    const first = await shareKnowledge(makeDoc({ wikiMeta: { kind: "summary" } as any }), { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     if (!first.ok) throw new Error("share failed");
     setSharedVersion(first.doc.sharedRef!.id, NEWER);
     clearCalls();
-    const r = await shareKnowledge(first.doc, { root: ROOT, author: owner });
+    const r = await shareKnowledge(first.doc, { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     expect(r).toStrictEqual({ ok: false, error: NEWER_SHARED_COPY_ERROR });
     expectNothingWritten();
   });
@@ -409,19 +409,19 @@ describe("関所: 共有側の本文が新しい版なら、再共有は何も�
     const { id, ownerDoc } = await ownerShares(true);
     const bobDoc = await bobForks(id, "v2");
     advance();
-    expect((await updateSharedNoteFromCopy(bobDoc, { root: ROOT, author: bob })).ok).toBe(true);
+    expect((await updateSharedNoteFromCopy(bobDoc, { root: ROOT, author: bob, hideSourceIds: "keep" as const })).ok).toBe(true);
     // 手元の sharedRef.hash は古い（協力者の更新で共有側の hash が動いた）
     expect(ownerDoc.sharedRef!.hash).not.toBe(fs.entry(id).hash);
 
     // 比較: 本文が新しい版でなければ、今までどおり衝突を返す
     clearCalls();
-    const conflict = await shareNote(ownerDoc, { root: ROOT, author: owner });
+    const conflict = await shareNote(ownerDoc, { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     expect(conflict.ok).toBe(false);
     expect((conflict as any).conflict).toBe(true);
 
     setSharedVersion(id, NEWER);
     clearCalls();
-    const r = await shareNote(ownerDoc, { root: ROOT, author: owner });
+    const r = await shareNote(ownerDoc, { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     expect(r).toStrictEqual({ ok: false, error: NEWER_SHARED_COPY_ERROR });
     expect((r as any).conflict).toBeUndefined();
     expectNothingWritten();
@@ -447,7 +447,7 @@ describe("関所: 他人の写しへの更新", () => {
     const { id } = await ownerShares(false);
     const doc = await bobForks(id, "v2");
     setSharedVersion(id, NEWER);
-    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r).toStrictEqual({ ok: false, error: "The author is not accepting updates to this note." });
   });
 
@@ -456,7 +456,7 @@ describe("関所: 他人の写しへの更新", () => {
     const doc = await bobForks(id, "v2");
     setSharedVersion(id, NEWER);
     fs.seed(id, (e) => (e.hash = "sha256:someone-else"));
-    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r).toStrictEqual({ ok: false, conflict: true, currentHash: "sha256:someone-else" });
   });
 });
@@ -517,16 +517,16 @@ describe("新しい版でないときは、今までと変わらない（書く 
   });
 
   it("再共有（ナレッジ・提案）: 版なし・読めない本文でも書く JSON が変わらない", async () => {
-    const k = await shareKnowledge(makeDoc({ wikiMeta: { kind: "summary" } as any }), { root: ROOT, author: owner });
+    const k = await shareKnowledge(makeDoc({ wikiMeta: { kind: "summary" } as any }), { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     if (!k.ok) throw new Error("share failed");
     setSharedVersion(k.doc.sharedRef!.id, undefined);
     advance();
     const kNext = { ...k.doc, title: "改題" };
-    const kExpected = await referenceShareContent(kNext, "knowledge", { wikiKind: "summary" }, { root: ROOT, author: owner });
-    expect((await shareKnowledge(kNext, { root: ROOT, author: owner })).ok).toBe(true);
+    const kExpected = await referenceShareContent(kNext, "knowledge", { wikiKind: "summary" }, { root: ROOT, author: owner, hideSourceIds: "keep" as const });
+    expect((await shareKnowledge(kNext, { root: ROOT, author: owner, hideSourceIds: "keep" as const })).ok).toBe(true);
     expect(fs.lastContent()).toBe(kExpected);
 
-    const options = { root: ROOT, author: bob };
+    const options = { root: ROOT, author: bob, hideSourceIds: "keep" as const };
     const input = { target: "target-1", targetHash: "sha256:t", targetTitle: "元" };
     const p = await shareProposal(makeDoc(), input, options);
     if (!p.ok) throw new Error("share failed");
@@ -580,7 +580,7 @@ describe("新しい版でないときは、今までと変わらない（書く 
     const doc = await bobForks(id, "v2");
     fs.failRead = true;
     clearCalls();
-    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(false);
     expect((r as any).error).not.toBe(NEWER_SHARED_COPY_ERROR);
     expectNothingWritten();
@@ -590,24 +590,24 @@ describe("新しい版でないときは、今までと変わらない（書く 
 describe("新規の共有・手元の版の関所", () => {
   it("新規の共有は、共有側を読みに行かない（書く前の確認の 1 回だけ）", async () => {
     clearCalls();
-    const r = await shareNote(makeDoc(), { root: ROOT, author: owner });
+    const r = await shareNote(makeDoc(), { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     expect(r.ok).toBe(true);
     // 再共有では provider.read（shared_read）が増える。新規は書く前の存在確認の 1 回だけ
     expect(countOfCmds().shared_read).toBe(1);
-    const reshare = await shareNote((r as any).doc, { root: ROOT, author: owner });
+    const reshare = await shareNote((r as any).doc, { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     expect(reshare.ok).toBe(true);
     clearCalls();
     advance();
-    await shareNote((r as any).doc, { root: ROOT, author: owner });
+    await shareNote((r as any).doc, { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     expect(countOfCmds().shared_read).toBeGreaterThan(1);
   });
 
   it("手元の文書が新しい版なら、今までどおり NEWER_VERSION_SHARE_ERROR で、共有側を読む前に返る", async () => {
-    const first = await shareNote(makeDoc(), { root: ROOT, author: owner });
+    const first = await shareNote(makeDoc(), { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     if (!first.ok) throw new Error("share failed");
     setSharedVersion(first.doc.sharedRef!.id, NEWER);
     clearCalls();
-    const r = await shareNote({ ...first.doc, version: NEWER as any }, { root: ROOT, author: owner });
+    const r = await shareNote({ ...first.doc, version: NEWER as any }, { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     expect(r).toStrictEqual({ ok: false, error: NEWER_VERSION_SHARE_ERROR });
     expect(invokeMock).not.toHaveBeenCalled();
   });
@@ -617,7 +617,7 @@ describe("新規の共有・手元の版の関所", () => {
     const doc = await bobForks(id, "v2");
     setSharedVersion(id, NEWER);
     clearCalls();
-    const r = await updateSharedNoteFromCopy({ ...doc, version: NEWER as any }, { root: ROOT, author: bob });
+    const r = await updateSharedNoteFromCopy({ ...doc, version: NEWER as any }, { root: ROOT, author: bob, hideSourceIds: "keep" as const });
     expect(r).toStrictEqual({ ok: false, error: NEWER_VERSION_SHARE_ERROR });
     expect(invokeMock).not.toHaveBeenCalled();
   });
@@ -625,7 +625,7 @@ describe("新規の共有・手元の版の関所", () => {
 
 describe("isSharedCopyNewer（共有フォルダの本文が新しい版か。移す操作が使う）", () => {
   async function shared() {
-    const first = await shareNote(makeDoc(), { root: ROOT, author: owner });
+    const first = await shareNote(makeDoc(), { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     if (!first.ok) throw new Error("share failed");
     return first.doc.sharedRef!.id;
   }
@@ -672,7 +672,7 @@ describe("止めてはいけない操作は、共有側の本文が新しい版�
     const { id } = await ownerShares(true);
     const doc = await bobForks(id, "v2");
     advance();
-    expect((await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob })).ok).toBe(true);
+    expect((await updateSharedNoteFromCopy(doc, { root: ROOT, author: bob, hideSourceIds: "keep" as const })).ok).toBe(true);
     const previousName = (await invokeMock("shared_versions_list", { id })) as string[];
     expect(previousName.length).toBeGreaterThan(0);
     const previousBody = JSON.parse(fs.versions.get(`${id}/${previousName[0]}`)!).body_base64 as string;
@@ -709,7 +709,7 @@ describe("止めてはいけない操作は、共有側の本文が新しい版�
   it("別の id の新規の共有は成功する", async () => {
     const { id } = await ownerShares(false);
     setSharedVersion(id, NEWER);
-    const other = await shareNote(makeDoc({ title: "別のノート" }), { root: ROOT, author: owner });
+    const other = await shareNote(makeDoc({ title: "別のノート" }), { root: ROOT, author: owner, hideSourceIds: "keep" as const });
     expect(other.ok).toBe(true);
     if (other.ok) expect(other.doc.sharedRef!.id).not.toBe(id);
   });

@@ -16,6 +16,10 @@ describe("resolveFrameTitles", () => {
     const r = resolveFrameTitles(ing([" Foo ", "missing"]), [{ title: "foo", id: "w1" }]);
     expect(r.triggerClaimIds).toEqual(["w1"]);
   });
+  it("空白の違い（全角空白・改行）は無視して解決する", () => {
+    const r = resolveFrameTitles(ing(["低温焼結\u3000では緻密化しない"]), [{ title: "低温焼結 では緻密化しない", id: "w1" }]);
+    expect(r.triggerClaimIds).toEqual(["w1"]);
+  });
   it("created を優先し、無ければ existing で引く", () => {
     const r = resolveFrameTitles(
       ing(["A", "B"], ["B"]),

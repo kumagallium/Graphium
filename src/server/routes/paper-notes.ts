@@ -32,7 +32,8 @@ import { modelAcceptsImages } from "../../lib/model-vision.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
 import { appendSkillSection } from "../services/skill-section.js";
-import { cutOffRetryEffort } from "../services/short-thinking.js";
+import { describeErrorForLog } from "../services/log-redact.js";
+import { askWithCutOffRetryAddingUsage } from "../services/short-thinking.js";
 
 const app = new Hono();
 
@@ -99,7 +100,7 @@ app.post("/read", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt: appendSkillSection(
@@ -119,9 +120,10 @@ app.post("/read", async (c) => {
       maxSteps: 1,
       feature: "paperNotes.read",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
       temperature: 0,
-    });
+    }));
 
     // 出力が上限で切れていたら、後半の欠けた読み取りになるので失敗にして理由を伝える
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
@@ -131,7 +133,7 @@ app.post("/read", async (c) => {
     }
     return c.json({ ...parsed, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("paper-notes read error:", err);
+    console.error("paper-notes read error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -142,16 +144,17 @@ app.post("/transcribe", async (c) => {
   if (!isGenerationLanguage(body.language)) {
     return c.json({ error: `language must be one of: ${GENERATION_LANGUAGES.join(", ")}.` }, 400);
   }
+  const language = body.language;
   const checked = checkImageAndModel(c, body.image, body.model);
   if ("response" in checked) return checked.response;
   const { image, modelConfig } = checked;
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
-      systemPrompt: appendSkillSection(buildPaperPageSystemPrompt(body.language), body.skills, "handwriting"),
+      systemPrompt: appendSkillSection(buildPaperPageSystemPrompt(language), body.skills, "handwriting"),
       messages: [
         {
           role: "user" as const,
@@ -164,9 +167,10 @@ app.post("/transcribe", async (c) => {
       maxSteps: 1,
       feature: "paperNotes.transcribe",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
       temperature: 0,
-    });
+    }));
 
     // 出力が上限で切れていたら、後半の欠けた書き起こしになるので失敗にして理由を伝える
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
@@ -174,7 +178,7 @@ app.post("/transcribe", async (c) => {
     if (markdown === null) return c.json({ error: "The AI's reply could not be read." }, 502);
     return c.json({ markdown, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("paper-notes transcribe error:", err);
+    console.error("paper-notes transcribe error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -203,7 +207,8 @@ app.post("/locate", async (c) => {
     const unit = paperLineUnitFor(modelConfig.modelId);
     const format = paperLineFormatFor(modelConfig.modelId);
     const model = await createModel(modelConfig);
-    const ask = (reasoningEffort?: string) =>
+    // 考えるだけで上限を使い切ったら、考える量を抑えてもう一度聞く（位置が 1 つも出ないよりよい）
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) =>
       runAgentLoop({
         model,
         modelId: modelConfig.modelId,
@@ -223,17 +228,14 @@ app.post("/locate", async (c) => {
         abortSignal: c.req.raw.signal,
         temperature: 0,
         ...(reasoningEffort ? { reasoningEffort } : {}),
-      });
-    let result = await ask();
-    // 考えるだけで上限を使い切ったら、確かめてあるモデルに限り、考えずにもう一度聞く（位置が 1 つも出ないよりよい）
-    const retryEffort = result.finishReason === "length" ? cutOffRetryEffort(modelConfig) : undefined;
-    if (retryEffort) result = await ask(retryEffort);
+      }),
+    );
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     const lineBoxes = parsePaperLocateOutput(result.message ?? "", picked, lines.length, unit, size);
     if (lineBoxes === null) return c.json({ error: "The AI's reply could not be read." }, 502);
     return c.json({ lineBoxes, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("paper-notes locate error:", err);
+    console.error("paper-notes locate error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });

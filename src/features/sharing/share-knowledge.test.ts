@@ -73,7 +73,7 @@ function makeWikiDoc(overrides: Partial<GraphiumDocument> = {}): GraphiumDocumen
 
 describe("shareKnowledge", () => {
   it("writes a knowledge entry with wikiKind in extra and returns sharedRef", async () => {
-    const result = await shareKnowledge(makeWikiDoc(), { root: "/shared", author });
+    const result = await shareKnowledge(makeWikiDoc(), { root: "/shared", author, hideSourceIds: "keep" as const });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.entry.type).toBe("knowledge");
@@ -94,7 +94,7 @@ describe("shareKnowledge", () => {
   it("rejects a document without wikiMeta", async () => {
     const result = await shareKnowledge(
       makeWikiDoc({ wikiMeta: undefined }),
-      { root: "/shared", author },
+      { root: "/shared", author, hideSourceIds: "keep" as const },
     );
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -102,10 +102,10 @@ describe("shareKnowledge", () => {
   });
 
   it("re-share overwrites the same id (minor revision)", async () => {
-    const first = await shareKnowledge(makeWikiDoc(), { root: "/shared", author });
+    const first = await shareKnowledge(makeWikiDoc(), { root: "/shared", author, hideSourceIds: "keep" as const });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
-    const second = await shareKnowledge(first.doc, { root: "/shared", author });
+    const second = await shareKnowledge(first.doc, { root: "/shared", author, hideSourceIds: "keep" as const });
     expect(second.ok).toBe(true);
     if (!second.ok) return;
     expect(second.entry.id).toBe(first.entry.id);

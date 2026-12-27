@@ -5,6 +5,7 @@
 // クリックでリンク一覧を展開し、ターゲットへの遷移や削除ができる。
 // ──────────────────────────────────────────────
 
+import { cssAttrValue } from "../../lib/css-attr";
 import { revealStepTable } from "../../blocks/step/reveal";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -28,7 +29,7 @@ type LinkBadgeInfo = {
  */
 function getBlockText(blockId: string): string {
   const el = document.querySelector(
-    `[data-id="${blockId}"][data-node-type="blockOuter"]`
+    `[data-id=${cssAttrValue(blockId)}][data-node-type="blockOuter"]`
   );
   if (!el) return blockId.slice(0, 8);
   const heading = el.querySelector("h1, h2, h3");
@@ -63,7 +64,7 @@ export function LinkBadgeLayer() {
     const next: LinkBadgeInfo[] = [];
     blockIds.forEach((blockId) => {
       const el = document.querySelector(
-        `[data-id="${blockId}"][data-node-type="blockOuter"]`
+        `[data-id=${cssAttrValue(blockId)}][data-node-type="blockOuter"]`
       ) as HTMLElement | null;
       if (!el) return;
 
@@ -170,7 +171,7 @@ function LinkDetailPanel({
   const t = useT();
   const scrollToBlock = (targetId: string) => {
     const el = document.querySelector(
-      `[data-id="${targetId}"][data-node-type="blockOuter"]`
+      `[data-id=${cssAttrValue(targetId)}][data-node-type="blockOuter"]`
     );
     if (el) {
       revealStepTable(el);
@@ -228,7 +229,8 @@ function LinkDetailPanel({
   );
 }
 
-function LinkRow({
+/** 試験から直接描くために公開している */
+export function LinkRow({
   link,
   label,
   onClick,
@@ -240,7 +242,8 @@ function LinkRow({
   onRemove: () => void;
 }) {
   const t = useT();
-  const conf = LINK_TYPE_CONFIG[link.type];
+  // link.type はノートに保存された値。表に無い種類は、いちばん地味な「参照」の見た目で描く
+  const conf = LINK_TYPE_CONFIG[link.type] ?? LINK_TYPE_CONFIG.reference;
   return (
     <div className="flex items-center gap-1 px-2.5 py-1 text-xs">
       <span

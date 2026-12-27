@@ -85,7 +85,16 @@ revision/activity. Ordinary Skill metadata updates still preserve the existing
 Schema language.
 
 Each note is a single JSON file (or one row in IndexedDB for the `local`
-provider). The top-level shape:
+provider). When a note is loaded, a field whose type does not match the shape
+below is removed or replaced with an empty value. Unknown fields are kept, and
+so is a string this build does not know in a field with a fixed set of values
+(such as `source`, `kind` and `paperSize`), so that a value written by a newer
+build survives a save by an older one. The one exception is the `role` of a
+saved chat message (§2.5): anything other than `"user"` is read as
+`"assistant"`. A JSON file that is not note-shaped (`pages` is not an array, or
+holds no page object) is left as it is and does not appear in the note list.
+
+The top-level shape:
 
 ```ts
 type GraphiumDocument = {
@@ -238,7 +247,7 @@ type GraphiumDocument = {
   // reuses that note instead of creating a duplicate. A hand-authored note,
   // or one created any other way, has no `importSource`.
   importSource?: {
-    path: string;         // relative path at import time (filename only for a single-file drop)
+    path: string;         // relative path at import time (filename only for a single-file drop); "" in a shared copy
     contentHash: string;  // sha256 of the imported file's bytes, same format as computeBlobHash
     importedAt: string;   // ISO 8601
   };
@@ -287,7 +296,7 @@ type GraphiumDocument = {
 
 | Kind | Written by | Direction |
 |---|---|---|
-| **Derivation** | "Derive", creating a note from a table row, the slash "New note", the meeting note's minutes note — every flow that *creates* a note from this one | This note → the new note. The new note always stores this note in `derivedFromNoteId` |
+| **Derivation** | "Derive", creating a note from a table row, the slash "New note", the meeting note's minutes note, splitting a note at a step, "Continue in a new page" under a step — every flow that *creates* a note from this one | This note → the new note. The new note always stores this note in `derivedFromNoteId` |
 | **Connection** | An `@` mention in the body, pasting a note link, linking a table row to an existing note | None. A later note often mentions an earlier one ("as in @Trial 5"), so the data alone cannot say which came first |
 
 An entry X → Y is a derivation exactly when Y's `derivedFromNoteId` is X;
@@ -311,6 +320,26 @@ the rule as follows:
 - The index mirrors `derivedFromNoteId` and marks the `outgoingLinks` that
   come from `noteLinks` (v33, §5.1), so the global graph and the MCP server
   can tell the two apart without reading every note.
+
+**Splitting a note at a step** (`src/features/derivation/split-note.ts`)
+moves the steps below a boundary to a new note. It adds no new fields:
+the new note stores `derivedFromNoteId` / `derivedFromBlockId` (the last
+step that stays), and the original gets the matching `noteLinks` entry.
+Everything keyed by block id (labels, provLinks, table annotations, memos
+and so on) goes with its block. An `informed_by` line that crosses the
+boundary becomes a cross-note one: each output of the earlier step is added
+as an input row of the later step, with `sourceEntityId` pointing at the
+output. A line whose earlier step has no output cannot be expressed that
+way. For the step at the cut, `derivedFromBlockId` still records which
+step it continues; any other such line is dropped, after asking the user. The new note copies the
+original's `noteContexts` and its own AI-handling mark. A split is refused
+when another note receives from, or was derived from, a step that would
+move: those notes keep pointing at the original.
+
+When the original note is a row of a plan note (`tableMeta.noteLinks`), a
+row for the new note is inserted right below it, together with the plan's
+`noteLinks` entry (`src/features/derivation/plan-row.ts`). The new note's
+`derivedFromNoteId` stays the original note, not the plan.
 
 **Removing a connection.** The `@Title` in the body is plain blue text, so
 deleting it used to leave the connection in `noteLinks`. When a save is
@@ -355,6 +384,7 @@ load time.
 | **11** | Same shape as 10; no migration. Written only for a note that has an `mcpApp` block recording where its input came from (`inputSources`) or which server version drew it (`serverReport`). Builds up to v0.222.0 do not know these, so they open a version 11 note read-only. See §8, "Version 11". |
 | **12** | Same shape as 11; no migration. Written only for a note that has a handwriting space still being written (an `ink` block). Builds up to v0.224.1 do not know the block, so they open a version 12 note read-only. See §8, "Version 12". |
 | **13** | Same shape as 12; no migration. Written only for a note that has a `calc` block using the units in table headers (`units: "header"`). Builds up to v0.232.1 do not know this, so they open a version 13 note read-only. See §8, "Version 13". |
+| **14** | Same shape as 13; no migration. Written only for a note that has a `python` block with a caption (`caption`). Builds up to v0.234.10 do not know this, so they open a version 14 note read-only. See §8, "Version 14". |
 
 A note created by deriving a whole note (or a saved version) copies the
 source's content as it is, so it also inherits the source's `version` (1 if the
@@ -826,6 +856,21 @@ type MediaInlineLabel = {
 same referent share an `entityId` so the PROV generator emits one
 *Entity* node.
 
+**What an `attribute` highlight belongs to.** Its style value is
+`entityId`, `entityId@<entity's entityId>`, or `entityId@activity` (the
+step itself, i.e. a condition). The editor writes the owner when the mark is
+made, from the wording around it (`src/features/inline-label/value-owner.ts`):
+temperatures, times, speeds and pressures are conditions, "12 g of X" belongs
+to X, and an unclear value is a condition. In a block nested under one
+without an item the owner is left out. Inline markers in chat answers use
+the same rules, and the condition placeholder of the built-in template is
+written as `@activity`. A value with no `@` comes from an earlier version or from an
+extraction that did not state an owner. Readers attach it to the nearest
+entity in the block, then to the first entity of the parent block, then to the
+step. The editor does not rewrite such a value on its own, so graphs of
+existing notes stay as they were. It gets an owner only when the user picks one or
+asks for automatic linking again.
+
 `entityId` is also the handle for editing an entity that lives in prose:
 renaming and removing from the flow view rewrite the underlying inline
 span (`src/features/inline-label/entity-edit.ts`) rather than any graph
@@ -1067,6 +1112,21 @@ containment is inferred, never stated by the user:
 - Blocks inside a `step` belong to that step's Activity. Containment is
   the parent–child relation itself, so moving a block in or out with the
   drag handle rebinds it. Nested steps bind to the innermost one.
+  Steps are meant to sit at one level. The slash menu has no nested-step
+  item (v0.232.5 added one; it was withdrawn a few releases later). Tab,
+  Shift+Tab and the toolbar's indent and outdent buttons do nothing when
+  they would leave any step with more enclosing steps than it had before.
+  In the same situation the move-up/down shortcut swaps the selection
+  with the neighbouring step, or does nothing when the neighbour is not a
+  step. A template that contains steps is inserted after the step the
+  cursor is in, at that step's level. Drag and drop, paste, AI answers
+  inserted into a step and text edits that join blocks (for example
+  Backspace at the start of a block that has a step among its children)
+  are not restricted. A note that already holds a step inside another
+  step keeps working: the inner step's Activity carries
+  `graphium:partOf` → the enclosing step's Activity. An inner step that
+  sits directly in the outer step's body moves out with Shift+Tab, and
+  the blocks below it in that body move into it.
 - Blocks outside any step fall back to heading levels, which feed a
   `scopeStack` that infers containment from document structure.
 
@@ -1127,7 +1187,10 @@ provenance, not a step of that procedure, and an earlier release that did
 project image → OCR → extracted-text chains put distracting noise next to
 hand-labelled steps, so the projection was withdrawn. The extracted text
 still powers full-text search (`ocrText` in the note index, §5) and the
-asset gallery's detail panel.
+asset gallery's detail panel. When the image in a block is replaced, the
+text read from the old one is dropped; undo puts it back while the note
+stays open. In the main editor the new image is then read like any other
+image newly added to the note. The side peek does not read images on its own.
 
 On macOS the desktop app also keeps a second reading of each image from the
 OS's own Vision framework (`MediaOcrEntry.altText`, `altEngine: "apple-vision"`).
@@ -1152,9 +1215,9 @@ copies `page.mediaOcr` onto the matching material; a value already written
 from the gallery is never overwritten.
 
 A material's text can also be read by the model the user set up. Three
-entries lead to it, all off unless the user acts: the **Read with AI** link in
-the material's detail panel, **Read with AI** on images selected in the
-material list, and the setting **Also read added images with AI** (off by
+entries lead to it, all off unless the user acts: the **Turn into text with AI** link in
+the material's detail panel, **Turn into text with AI** on images selected in the
+material list, and the setting **Also turn added images into text with AI** (off by
 default, stored as `aiImageRead: true` in the app settings). All three read
 with the model named in the app setting `imageReadModel` (the picker under the
 same setting group; empty means the translation, procedure and plan model, and
@@ -1727,6 +1790,19 @@ type ScopeChat = {
       mimeType: string;
       name?: string;
     }[];
+    // User messages only: sent from a `python` block's "Ask AI". `content`
+    // holds only what the user typed; `context` is the text that was put in
+    // front of it for the model (the conditions the code runs under, the
+    // names of the note's tables and columns, and the block's code at that
+    // moment). It is sent again with the history, when the message is edited &
+    // resent, and when the response is regenerated. `blockId` is the block the
+    // returned code goes back to as a draft. On an assistant message the field
+    // is ignored: it is never shown nor sent. Messages sent before this field
+    // carry the same text inside `content`.
+    pythonAsk?: {
+      blockId: string;
+      context: string;
+    };
     // Assistant messages only, and only when the AI called tools on its own
     // (experimental agentic search): one entry per tool call, in order. Shown
     // collapsed under the reply as "How the AI looked it up". `input` is the
@@ -1848,7 +1924,9 @@ entry. Notes persist their chats as part of saving the note; neither of
 those two views has an explicit save action, so both write on a short
 debounce whenever the conversation changes and flush once more when the
 view closes (`useAppDataChatPersistence`). Deleting the last chat writes
-`null`, the same logical delete used for snapshots.
+`null`, the same logical delete used for snapshots. Both app-data chat
+stores are shaped when read, the same way as a note's `chats`: a value that
+is not an array reads as no chats, and an entry without an `id` is dropped.
 
 A chat can be **forked**: the messages up to a chosen point are copied
 into a new `ScopeChat` (new `id`, `forkedFrom` pointing at the parent)
@@ -2054,8 +2132,11 @@ and phone numbers itself and answers `masked: true`, which is stored on the
 doc. "Write out" then offers only a `masked` clean copy or summary — not
 the transcript — and Markdown export writes the header plus a notice
 instead of the utterances, so AI chat and every other reader of the note's
-text get the hidden version only. The transcript next to the recording is
-unchanged.
+text get the hidden version only. The MCP server, which reads `summary.json`
+directly, follows the same rule: it holds back a summary without `masked`. It
+cannot read `maskTerms` (an app setting), so words added to the list later apply
+only once the summary is made again or re-hidden in the app. The transcript next
+to the recording is unchanged.
 
 **Summary in blocks expanded before v0.92.** On a block that was already
 expanded with "Expand to paragraphs" (v0.91), the "Summarize" button keeps
@@ -2279,7 +2360,8 @@ cites it — no `usedIn`, no shared entry, no note revision snapshot and no
 template refer to it. Otherwise the edits are registered as a new material
 that carries `revisionOf: <previous fileId>` (the PROV `wasRevisionOf`
 relation) and the same id in `derivedFromAssets`, so the asset graph links the
-two; the name, folders (`noteContexts`), `sourceInfo` and the source date are carried over, and
+two; the name, folders (`noteContexts`), `sourceInfo`, the source date and
+the material's own mark for AI (§5.5) are carried over, and
 the earlier material is left untouched. The field is optional and older
 indexes simply lack it. Like `derivedFromAssets`, it is kept in the media
 index and is not yet written into the PROV export.
@@ -2297,6 +2379,27 @@ fold a material or a version the person made. The new entry also takes the
 previous one's folders, `sourceInfo` and source date, when the previous entry
 is already in the index.
 
+**AI reading of a bound PDF.** The detail panel of a bound PDF (`booklet`, below),
+and the screen shown right after one is made, can send its pages to the same model, one page per request, through the same
+queue (`AiReadTarget.page`). All pages share one `ocrText`: each page starts with
+a line holding only `[p. N]`, in page order (`src/features/booklet/page-reading.ts`),
+and `ocrTextBy` holds the model that read last. A blank page keeps its marker, so
+a missing marker means "not read yet". A page that would push the text past
+100,000 characters is refused rather than cut. Adding pages copies `ocrText` and
+`ocrTextBy` to the new version, whose earlier pages are byte-identical. The markers
+are parsed only when both `booklet` and `ocrTextBy` are present.
+
+**Bound PDFs: `MediaIndexEntry.booklet`.** A PDF that Graphium made by binding
+photos (`src/features/booklet/`) carries `booklet: { pages: <number> }`.
+Pages can be added only to such a PDF, because the reader understands only the
+layout written by `booklet-pdf.ts` (one untouched JPEG per page, marked by a
+`%GraphiumBooklet1` comment near the top of the file). Adding pages never
+rewrites the PDF: it adds a new material with `revisionOf: <previous fileId>`
+and `derivedFromAssets: [<previous fileId>, <video fileId>]`. The mark is not
+copied to a version edited in another app, and when that version is the newest
+one, pages can no longer be added. An entry whose `booklet` has no numeric
+`pages` is read as an ordinary PDF.
+
 Materials linked by `revisionOf` form one group (the connected component, so
 two revisions of the same material share a group; `buildVersionGroups` in
 `features/asset-browser/material-versions.ts`). The material list, the type
@@ -2305,10 +2408,12 @@ unarchived member (by `uploadedAt`) of the same `type`; a group whose
 versions differ in type keeps one entry per type. Folded members are not
 archived or changed, and are listed under **Versions** in the material's
 details. The list's search and folder filter also match on a folded member's
-name and folders. Notes keep pointing at the `fileId` they stored: a note's
-block holds one version through `props.url`, and replacing it with the newest
-one is a user action that only rewrites that block's `url` and `name` (the
-media index is not changed; `usedIn` follows at the next save). A
+name and folders, so taking a material out of a folder also takes out its other
+versions of the same `type` (`editMediaEntriesContexts`); putting it in a
+folder changes that version only. Notes keep pointing at the `fileId` they
+stored: a note's block holds one version through `props.url`, and replacing it
+with the newest one is a user action that only rewrites that block's `url` and
+`name` (the media index is not changed; `usedIn` follows at the next save). A
 `revisionOf` that names the entry itself or a missing entry is ignored;
 entries whose `revisionOf` form a cycle are still one group.
 
@@ -2490,7 +2595,8 @@ two or more stages) is not a collection: its caption goes to the parent
 Activity as `graphium:tableCaption`.
 
 **AI chats.** `doc.chats` (§2.5) are exported only on request. Each chat is a
-collection of message `Entity` nodes with their text, role and order; an
+collection of message `Entity` nodes with their text (for a request from a
+`python` block, including its `pythonAsk.context`), role and order; an
 assistant message is attributed to the model's AI agent.
 
 ### 2.8 MCP Apps panel block (`mcpApp`)
@@ -2710,14 +2816,20 @@ A custom block (`content: "none"`) that holds Python code and runs it only when 
 type PythonProps = {
   code: string;    // the Python code; "" when empty
   output: string;  // the last run result as a JSON string (shape and limits below); "" when none
+  caption: string; // the caption shown under the result; "" when none (cut at 2,000 characters on load)
 };
 ```
+
+A block with a kept result is shown as the result and its caption, and the code opens with "Show code". Whether the code
+is open is not saved. The code stays open when there is no result, when the run ended in an exception and when nothing
+was printed or drawn. "Run" is offered only while the code is open.
 
 `code` is plain text, cut at 200 K characters on load. Opening a note, including one from a shared folder, never
 runs it. Markdown export writes a ```` ```python ```` code fence (an empty `code` writes nothing) and, when a valid
 `output` is kept, a ```` ```text ```` fence after it with the standard output and the value of the last expression, and
-another one for an exception (standard error, figures and packages are not written). The MCP `get_note`, PROV plain
-text and the knowledge extraction use `code` only (as with `calc`, kept results are not included). A build that does
+another one for an exception (standard error, figures and packages are not written), and the caption as a paragraph at
+the end. The MCP `get_note`, PROV plain text and the knowledge extraction use `code` and `caption` (as with `calc`, kept
+results are not included). A build that does
 not know `python` removes the block on load.
 
 `output` is the last run result, a JSON string (`""` when none). It is written only when a run the user started
@@ -2851,7 +2963,7 @@ type WikiMeta = {
   generatedBy: { model: string; version: string };
 
   lastIngestedAt?: string;
-  skillsUsed?: string[];
+  skillsUsed?: string[];          // titles of the skills applied; not in a shared copy (§7.1)
   editedSections?: string[];      // blockIds protected from re-ingest
   sectionEmbeddings?: { sectionId: string; modelVersion: string }[];
   language?: string;
@@ -2922,7 +3034,8 @@ type WikiMeta = {
   // format; `derivedFromClaims` is left empty (unused). For Topics, absent
   // `topicMarkdown` means the legacy format above (body is a pure function of
   // member Claims in `derivedFromClaims`, two-hop source-check) — see section
-  // 3.1b. Answer pages always use this new format.
+  // 3.1b. Answer pages always use this new format. In a shared copy, the lines
+  // that the page no longer shows are replaced with what it shows now (§7.1).
   topicMarkdown?: string;
 
   // For each passage the body copied from a note: the sentence right before
@@ -2931,7 +3044,7 @@ type WikiMeta = {
   // page is opened to tell that the text around a passage changed even
   // though the passage itself is still there (`passage-context.ts`). Only
   // note passages; each sentence is capped at 240 characters, keeping the
-  // side nearest the passage.
+  // side nearest the passage. Never in a shared copy (§7.1).
   passageContexts?: Array<{
     sourceId: string;
     passage: string; // same text as in [[source:<id>|<passage>]]
@@ -4568,8 +4681,8 @@ procedure extraction, recording summaries, handwriting reading.
 
 `GraphiumDocument.generatedBy.skills` holds the titles of the skills that were
 passed when a procedure note or plan note was generated. It is absent when no
-skill was used. A shared copy drops the field
-(`stripAppliedSkillTitles`): skills are local documents and are not shared.
+skill was used. A shared copy drops the field, and `wikiMeta.skillsUsed` with it
+(`stripLocalRecords`, §7.1): skills are local documents and are not shared.
 
 Skills inherit storage / index treatment from notes; the `source` field
 discriminates them downstream.
@@ -4623,6 +4736,15 @@ The functions that build the replaced document are in
 A single JSON file aggregates the metadata of every note, Wiki document,
 and Skill. It powers the left-nav list, search, back-link computation,
 and label filters.
+
+The media index and the memo (captures) index are also shaped when read: a
+field whose type does not match is removed or replaced with an empty value,
+items that cannot be referred to (not an object, or without an id / `fileId`)
+are dropped, and unknown fields are kept.
+
+When an index entry is built or read back, each field is shaped to its
+declared type and fields whose type does not match are dropped (the process
+index in §5.3 does the same).
 
 ```ts
 type GraphiumIndex = {
@@ -5195,6 +5317,13 @@ app and the MCP server):
 3. When a file's folders disagree, `excluded` wins.
 4. A material's folders are the ones set on it plus the folders of the
    notes that use it — the same folders the materials list shows it under.
+   Materials linked by `revisionOf` (**Material versions**, §2.7) count as one
+   for `excluded`: when it applies to any version, by its own mark or a
+   folder's, every version is left out, including archived ones, one that
+   carries its own `trusted` mark, and one of another `type` that the list
+   keeps on its own row. `trusted` does not spread to the other versions by
+   this rule. Marking a material in the list writes the mark to every
+   version, since they count as one.
 5. A Knowledge page (claim, topic, insight, answer) ignores folder marks.
    It is left out when it has its own `excluded` mark, or when **every**
    source it derives from (`derivedFromNotes` / `derivedFromClaims`,
@@ -5215,7 +5344,19 @@ app and the MCP server):
    not left out unless a mark for that anchor is still in the file.
 7. A note made from a left-out source (a translation, an extracted
    procedure) is a note of its own and is not left out by that; only the
-   source's original text is withheld.
+   source's original text is withheld. A copy of the whole source is the
+   exception: duplicating a note, one of its saved versions, or the shared
+   copy of a note that is on this device writes `excluded` on the new note
+   when the original is left out, and so does turning a left-out Excel
+   file's calculations into a note, which copies all of its tables and
+   formulas, and turning an answer in the chat of a left-out note into a
+   note, which copies the quoted text and the answer. The new note is not put in the original's folders, so a
+   folder's mark is written as the note's own. A note that continues
+   another one takes the original's mark and its folders. If the marks
+   cannot be read or written, the copy is not made. The mark is written when
+   the copy is made, so copies made by an app version without this rule have
+   none. Saving a note as a template does not carry the mark over, and neither
+   does making a note from that template.
 
 **What `excluded` does.** The file is not handed to AI on these paths:
 chat context and the tools the chat model can call, explicit `@`
@@ -5234,13 +5375,31 @@ found by search, not named in the operation log, and cannot be read by
 id — ids are matched without regard to letter case, Unicode form or a
 file extension, since a tool's id becomes a file name). Voice writing in
 a left-out note still works: what the person says is sent, the note's
-existing content is not. One path is not covered: summarizing or
-cleaning up a meeting transcript block acts on the block the person is
-looking at and does not consult the marks. A left-out URL source keeps
+existing content is not. Cleaning up or summarizing a meeting transcript
+block is refused when its recording is left out. When only the note that
+holds the block is left out, the recording's transcript is still sent, without
+that note's title and text as hints (a memo note taken during the meeting is
+judged by its own mark). A block whose transcript an earlier app version
+expanded into paragraphs of the note (`expanded`) is summarized from those
+paragraphs, so that is refused when the note is left out. A left-out URL source keeps
 its URL in a visible page's source list (the URL is the source's id);
 its title and text are not shown. A copy of a page that was shared
-before the mark was set is not recalled from the shared folder, and the
-shared-library chat and embeddings do not consult the marks. An answer
+is not recalled from the shared folder, so other people and their AI can
+still read it. In your own app, while the note or material it was made
+from is still on this device (the note index links a note by
+`sharedEntryId`, the media index links a material by `sharedRef.id`), the
+copy of a left-out note or material is left out as well: cross-search (its
+passages, sections and title), the chat beside the opened copy (including
+turning that chat into knowledge) and the embeddings made on this device.
+Copies shared by other people, copies whose original was permanently
+deleted, and copies shared as proposals or templates carry no such link
+and are not left out. A copy of a note or material that is in the trash is
+left out of cross-search and the embeddings, with or without a mark (unless
+another note or material that is not in the trash links to the same copy).
+Opening such a copy and asking in the chat beside it still sends it, the
+same as asking beside a note opened from the trash. Turning off shared
+content for AI in settings covers the cross-search and embeddings for all
+shared entries. An answer
 the model already gave stays in that conversation's history and is sent
 again with the next turn, even if a source it drew on is marked later.
 In a left-out note, actions that start from its chat (saving an answer
@@ -5908,7 +6067,14 @@ Key model choices:
 - **`id` is uuidv7** (sortable, monotonic, content-independent).
   Persists across edits.
 - **`hash` is content-addressed** over body + metadata (excluding hash,
-  history, and `superseded_by` to avoid self-reference).
+  history, and `superseded_by` to avoid self-reference). Text cut through
+  the middle of an emoji leaves half of a character pair (a lone
+  surrogate), and the desktop shell cannot read a JSON file that holds
+  one: the entry would not be listed and could not be withdrawn. So such a
+  half in the envelope's fields (the title and the other metadata) becomes
+  U+FFFD both in the file and in what is hashed (`withoutBrokenChars` in
+  `src/lib/storage/shared/hash.ts`). The body is stored as base64 and is left
+  as it is.
 - **Minor vs major revision** — same-`id` writes append to `history`;
   major changes mint a new id and link back via `supersedes`. A
   `HistoryEntry` is `{ hash, updated_at, updated_by, change_kind: "minor"
@@ -5935,7 +6101,7 @@ Key model choices:
   anything else, the copy loses every top-level field and every field of
   the first page that the build's types do not list, and every page after
   the first (`withoutUnknownFields` in
-  `src/lib/document-unknown-fields.ts`, called first in `prepareEntryDoc`,
+  `src/lib/document-unknown-fields.ts`, called first in `sharedScopeOf`,
   so media on a dropped page is not uploaded as a blob either). Such a
   field was written by a newer build or another tool, and this build
   cannot tell whether its content may leave the author's machine; pages
@@ -5946,22 +6112,60 @@ Key model choices:
   on one page — every note a current build writes — share exactly as
   before. What the shared copy itself already holds is a separate matter:
   see "Fields of a shared entry a build does not know" below.
+- **What the author removed from the page is not in the shared body** —
+  a document keeps records beside the text, and removing something from the
+  text leaves most of its records in the author's own file, so that undo, or
+  pasting back what was cut, restores it. The same goes for settings that are
+  no longer in use and for names as they were before a change. The copy leaves
+  these out.
+  `sharedScopeOf` in `src/features/sharing/shared-scope.ts` does all of it,
+  for the body and for the readable copy's provenance file (§7.8):
+
+  | Removed from the page, or no longer in use | Left out of the copy |
+  |---|---|
+  | A block | Every entry keyed by its id (`tableMeta`, `mediaOcr`, `imageAnnotations`, `highlights` and others in §2.2) |
+  | A column or a row of a table | Its choices, column behaviors, row links and edge names. Behaviors that apply even when no header has that name (`note-link`, `datetime-auto`, `planned-input`) stay; the page shows the names of the first two beside the table name |
+  | A line between two rows in the process diagram | Its name. A name stays while the line can still be drawn: the receiving row names the other in its `planned-input` column, or both rows have a note. Rows that share a note are one box in the diagram, and the name of its lines is kept under the first of those rows, so that name stays as well |
+  | An image, by putting another in its place | The text read from the old image. The author's own file drops it as well (§2.3, "Image OCR"), but a note edited with an earlier build may still hold it, so the copy leaves out any `mediaOcr` entry older than the material now in the block. It also leaves out an entry on an image that is still on another website, since Graphium does not read text from those. Dates are not compared in a note forked from a shared one. In a note made from another one (`derivedFromNoteId`: a duplicate, a continuation that was split off), they are compared only for images whose material was added to the library after the note was made. The other images there can be newer than their own reading |
+  | An `@` label | The record of its target in `knowledgeLinks`, `noteLinks` and `citedAssetFileIds`. A record stays when it is not certain that its label is gone, for example when the same block shows an `@` label that no record explains. The records of an AI chat (`chat:`) and of a cited shared entry (`shared:`) stay as well, because their titles cannot be looked up; the pages Graphium writes keep only the id in them. So does the `noteLinks` entry of a note that was made from this one: that line does not depend on an `@` label, and it holds only ids |
+  | A table, column or row that a Python block wrote to | The values the block remembers having written there |
+  | A table or column that a Python block read or wrote to, by deleting or renaming it | Its name in the record of what the block read (`inputs.tables`, `inputs.skip`). The digest of what it read (`inputs.sha256`) stays, so leaving the name out does not change whether the block says that a table has changed |
+  | A variable of a calculation block | The column its answer was sent to (`targets`) |
+  | A column of a table that was filled from a file through a filter | Its name in the record of that filter (`source.derivation.columns`). The number of columns stays, because the page shows it. Conditions that were never filled in are left out too |
+  | A panel of a chart (by splitting the chart into fewer), or its right axis | The axis names and ranges, marks and annotations of that panel, and the name and range of the right axis. When panels are joined, the axis names of a panel that shares another panel's axis are left out as well |
+  | A column left from another chart type: X and the error column of a histogram or a box plot, the group column of any other type | Its name, unless a table header or a calculation variable in the note still shows that name. In a series that reads a data table block the name stays, because those columns are read from the file. The names of the columns a chart does use are copied as the chart holds them, even after the column is renamed or deleted, or its whole table is deleted. The chart then cannot draw that column. Were these names left out, a proposal that only changes the table would count the chart as changed, and taking that change in would clear the columns in the author's chart |
+  | The title, changed in the side peek | The earlier title, which stays in `pages[0].title` |
+  | The name of the source, in a note made from a web page, a PDF or another document | `sourceTitle`, `sourcePdfName` and `sourceDocumentName`, once neither the title nor the text shows the name. Which source it was (`sourceUrl`, `sourcePdfFileId`, `sourceDocumentFileId`) stays, because the lineage shows it |
+  | The earlier title of another note whose output a step uses | `targetNoteTitle` is written as that note's current title, which is what the page shows. It is copied as recorded when the author's library has no such note. The names of the step and of the output (`targetStepTitle`, `targetEntityLabel`) are always copied as recorded. Opening the note brings them up to date, together with the table row that shows the output's name |
+  | Text of a Knowledge page with `topicMarkdown` | The sentences and citations the page no longer shows. The lines of `topicMarkdown` that the page still shows are copied as they are; the others are replaced with what the page shows in their place, so text the author removed or corrected does not come back through the reader's next AI rewrite. Text the author only added, or moved below the References heading, may be missing from it. A citation on a replaced line keeps its quoted passage only while the sentence it closes, and any uncited sentence next to it, is unchanged; otherwise only the source id is copied. A line that holds only citations, with or without punctuation and brackets, has no sentence to compare, so once any line is replaced, only its source ids are copied. An edit that changes only formatting, spacing or brackets does not count as a change. A period that may belong to an abbreviation (`et al.`, `Fig.`) is not read as the end of a sentence, so what follows it counts as the same sentence. Check results are copied as they are: `sourceCheck.entries[]` holds the sentence as it was when it was checked (`statement`) and the reason for the verdict, and `grounding.validity.rationale` may repeat it. The page shows them (the world check's only while **Use world grounding** is on), and clearing the result removes them |
+
+  Table records in the old form (`indexTables`, `logTables`) are turned into
+  `tableMeta` first, as opening the note does. Templates follow the rows for
+  blocks, tables, and the settings of Python, calculation and chart blocks
+  when they are saved, shared or exported. Saving from the main editor drops
+  a few of these records from the author's own file as well: the text of a
+  replaced image, the `memoQuotes` and `imageAnnotations` of a deleted
+  block, the links that start or end at a deleted block, and the
+  `noteLinks` whose `@` label is gone. A copy shared before this rule keeps
+  what it had until it is shared again. Sharing a template adds a new entry
+  each time, so an earlier one stays until it is unshared.
 - **A `"note"` / `"knowledge"` body is a `GraphiumDocument` JSON, minus
   the private history** — by default `chats` (§2.5) and
   `documentProvenance` (§2.4) are dropped from the shared copy
-  (`stripPrivateHistory` in `src/features/sharing/share-note.ts`, applied
-  after blob substitution and before the hash is computed, so `hash`
-  covers what the reader actually gets). Sharing publishes the record,
-  not the trial and error behind it. The Settings → Sharing switch
+  (`stripPrivateHistory` in `src/features/sharing/shared-scope.ts`, applied
+  before the hash is computed, so `hash` covers what the reader actually
+  gets). Sharing publishes the record, not the trial and error behind it. The Settings → Sharing switch
   "Include AI chats and edit history when sharing"
   (`graphium-share-include-private-history`, default off) and the bulk
-  share dialog's checkbox turn it back on per share. The structured
+  share dialog's checkbox turn it back on per share. The edit history holds
+  text that was deleted or changed (`summary.contentDiff`), so that text is
+  shared with it. The structured
   fields that trace back to a memo are dropped whether the switch is on
   or off (`stripMemoTraces` in `src/features/sharing/strip-memo-traces.ts`,
   at the same point in the flow): `pages[].memoQuotes` (§2.2), links whose
   `targetNoteId` is `memo:<captureId>`, and in `wikiMeta` the `memo:`
-  entries of `derivedFromNotes`, `procedureContext.derivedFromNotes` and
-  `passageContexts`, the `[[source:memo:…]]` citations in `topicMarkdown`,
+  entries of `derivedFromNotes` and `procedureContext.derivedFromNotes`,
+  the `[[source:memo:…]]` citations in `topicMarkdown`,
   `evidenceSpan` and the decision, rule and observation frames when a
   memo is among the sources (they copy source text word for word), and
   the whole `sourceCheck` when a memo was checked (its overall verdict
@@ -5978,7 +6182,13 @@ Key model choices:
   are not rewritten**, so a chat that quoted a memo still carries that
   text; turning the switch on is the author's choice to hand them over.
   A copy shared before this rule keeps these values until it is shared
-  again. **Sources that are not in the destination folder** get the same
+  again. **Records that only the author's own app uses** are dropped
+  whether the switch is on or off as well (`stripLocalRecords`): the titles
+  of applied skills (`generatedBy.skills`, `wikiMeta.skillsUsed`), the path
+  in `importSource` (its `contentHash` stays), `templateFrom` of a personal
+  template, and `wikiMeta.passageContexts` (sentences next to a quoted
+  passage, which the page never shows).
+  **Sources that are not in the destination folder** get the same
   treatment, but only when the author chooses it at share time: before
   sharing (and before moving to another folder), `decideHiddenSources`
   (`src/features/sharing/unshared-sources.ts`) collects the ids the
@@ -5992,11 +6202,11 @@ Key model choices:
   cancel. Without them, `stripUnsharedSources` removes those ids the way
   memos are removed, replaces their `@<title>` labels with
   `@Unshared source` (`@共有していない資料`), and also drops them from
-  `noteLinks`, which the readable copy's `.prov.jsonld` would otherwise
-  name by title. The summary text of a knowledge page stays. The local
+  `noteLinks` and `citedAssetFileIds`, which the readable copy's
+  `.prov.jsonld` would otherwise name. The summary text of a knowledge page stays. The local
   document keeps everything; only the shared copy and the readable copy
   change. Everything else travels unchanged — the rest of `pages` (blocks,
-  `labels`, `provLinks`), `noteContexts`, `forkedFrom`, `templateFrom`, `sharedRef`, `wikiMeta` —
+  `labels`, `provLinks`), `noteContexts`, `forkedFrom`, `templateFrom` of a shared or built-in template, `sharedRef`, `wikiMeta` —
   because the shared projection (§7.6) and the reverse links read them. The shared
   format version is unchanged: these fields were already optional, so an
   older build reading a newer shared copy simply finds them absent.
@@ -6009,7 +6219,8 @@ Key model choices:
   `pageTitle` / `blocks` / `labels` / `attributes` / `tableMeta` /
   `mediaInlineLabels`) instead of a note. A template does not carry
   lineage, chats, or shared refs — only the page's blocks and label/table
-  behavior. `attributes` (step checked / executor / status) lives only in
+  behavior, without the row note links (`tableMeta.noteLinks`), which point
+  at the sharer's own notes. `attributes` (step checked / executor / status) lives only in
   the runtime `LabelStore`, never in `GraphiumPage`, so the share dialog
   passes a snapshot of it explicitly; entries whose block carries no label
   are dropped. Those attributes are restored when a shared template is
@@ -6055,6 +6266,8 @@ no source-note title (the importer sees "Not recorded"), and anything that
 only means something on the exporter's side is dropped on export: recording
 block ids, table row note links (`tableMeta.noteLinks`), and media that could
 not be read or bundled (their `url` is emptied, shown as a broken reference).
+So are entries about blocks that are not in the template, which one saved by
+an earlier app version may still hold.
 On import the shape of `blocks` / `labels` / `attributes` / `tableMeta` /
 `mediaInlineLabels` is validated and an unknown shape is rejected.
 
@@ -6109,12 +6322,14 @@ extra.planRow?: {
   note you own, the original or a fork, in the desktop app. A read-only view
   of the plan in the shared folder lists the matching records by row name.
 
-**Forking and row links.** `forkSharedNote` drops, from the fork, the table
-row links (`tableMeta.noteLinks`) that point at notes which do not exist on
-the forking device, turns those rows' first cells from "@name" back into
-"name" (the row identity and other cell styles stay), and removes the
-matching entries from the document's `noteLinks`. Row links to notes that do
-exist locally (forking your own shared note) are kept.
+**Forking and row links.** `forkSharedNote` keeps, in the fork, only the table
+row links (`tableMeta.noteLinks`) that you made yourself: the note must exist on
+the forking device, and one of your own notes for this entry (the note you
+shared, or an earlier fork) must link a row to it too. For the other links it
+turns the rows' first cells from "@name" back into "name" (the row identity and
+other cell styles stay), and removes the matching entries from the document's
+`noteLinks`. Forking your own shared note, with its body as you shared it, keeps
+every link to a note on the device.
 
 #### Checklist count of a shared note (`extra.checklist`)
 
@@ -6295,7 +6510,9 @@ email addresses are self-declared.
   copy fails, the overwrite is not done. Unsharing the note (`shared_delete`)
   removes the folder; a failure there does not fail the unshare. A previous
   version is restored by writing its body again as the current version; the
-  previous-version file itself is not removed.
+  previous-version file itself is not removed. These files are the shared
+  copies exactly as they were, so records that an earlier build left in one
+  stay there as long as the file does, and come back when it is restored.
 
 ### 7.1.1 Comment entries (`SharedEntryType: "comment"`)
 
@@ -6342,7 +6559,7 @@ allow-list), because the shared folder never lets one author rewrite
 another author's entry. Unlike a comment, its `body` is a full
 `GraphiumDocument` JSON — the forked note as the proposer would have it
 — written through the same `shareGraphiumDocument` path as a note share
-(auto-blob → `stripPrivateHistory` → hash → write), so previews, media,
+(`sharedScopeOf` → auto-blob → hash → write), so previews, media,
 and hashing behave identically.
 
 `prov.derived_from = [target]`, and `extra` narrows to:
@@ -6512,7 +6729,10 @@ forkedFrom?: {
 The fork is treated as a separate identity from the original; PROV
 records the lineage between them (the fork's first revision lists
 `shared:<sharedId>` in `prov:used`, the same way a note created from a
-shared template does).
+shared template does). A fork starts without the shared body's
+`documentProvenance` (edit history), which belongs to the original. If the
+sender included the note's `chats`, the fork keeps them without their MCP
+panels.
 
 Forking also stashes the shared body it just read, so a later proposal
 can diff against the version that was forked:
@@ -6566,6 +6786,9 @@ templateFrom?: {
   usedAt: string;      // ISO 8601
 };
 ```
+
+A shared copy keeps `templateFrom` only when it names a shared or a built-in
+template; the title of a personal template stays on the author's device.
 
 A note started from a personal or built-in template (left nav "+ Note" ▾ →
 "From a template…") carries `userTemplateId` / `officialTemplateId` instead
@@ -6779,7 +7002,14 @@ an empty result becomes `untitled`.
 **Content.** AI chats, edit history and memos are never written, even when
 "include private history" is on for sharing (the history carries editors'
 email addresses, and these files are plain text anyone can open). Otherwise
-the same range as the shared copy.
+the same range as the shared copy. The words of a voice note live with its
+recording, not in the note, so the shared copy does not hold them; the `.md`
+says only that there is a transcript, even while the app has it open
+(`forShare` in `src/blocks/markdown-block.ts`). Text written out from the
+voice note into the page is part of the page and is written. The rows of a
+data table live in a material too, but the table is part of the page the
+author sees: the `.md` shows its first 50 rows when the file has been read
+in this session, although the shared copy holds only the reference.
 
 - `.md` starts with a front matter of five keys, all JSON-quoted:
   `title`, `graphium_note_id`, `graphium_shared_id`, `author` (name only,
@@ -6792,7 +7022,8 @@ the same range as the shared copy.
   carry the other note's id and title. Asset nodes (name, URL, MIME type,
   source info) are looked up in this device's asset index, so an asset
   that is only cited by the note (not embedded in the shared body) also
-  appears there by name and source.
+  appears there by name and source, unless its `@` label is known to be
+  gone from the body (§7.1).
 
 **Lifecycle.** A note has at most one pair of copies at any time.
 
@@ -6814,7 +7045,7 @@ Hard rules for changing any schema in this document.
 
 | If you change | You must |
 |---|---|
-| `GraphiumDocument` (add field) | Make the field `optional`, and add its name to `KNOWN_DOCUMENT_KEYS` (or `KNOWN_PAGE_KEYS`) in `src/lib/document-unknown-fields.ts` — the type check fails until you do. Listing it there is also what lets the field into shared copies, so decide at that point whether its content may be shared, and strip it in `prepareEntryDoc` if not. Builds released before the field existed treat it as described under "Fields a build does not know" below. |
+| `GraphiumDocument` (add field) | Make the field `optional`, and add its name to `KNOWN_DOCUMENT_KEYS` (or `KNOWN_PAGE_KEYS`) in `src/lib/document-unknown-fields.ts` — the type check fails until you do. Listing it there is also what lets the field into shared copies, so decide at that point whether its content may be shared, and strip it in `sharedScopeOf` (`src/features/sharing/shared-scope.ts`) if not. Builds released before the field existed treat it as described under "Fields a build does not know" below. |
 | `GraphiumDocument` (rename / remove / retype) | Bump `version`, write a migration in `src/lib/document-migration.ts`. |
 | `GraphiumPage` shape | Same as `GraphiumDocument`. |
 | `WikiMeta` shape | Same as `GraphiumDocument`. New optional fields are free. |
@@ -7125,13 +7356,25 @@ Builds up to v0.232.1 do not know the `units` prop of a `calc` block. `"header"`
 unit written in its header, such as `Resistivity (mΩ cm)`; `""` (the default, and every block saved before) means that
 such a column is plain numbers. Such a build would drop the prop on save and evaluate the block without the units, so the
 saved results, and the values the block writes back to a table, would change. A note that contains the following is
-therefore written as 13 (`level: 13`; `MAX_DOCUMENT_VERSION` is 13) and those builds open it read-only:
+therefore written as 13 (`level: 13`) and those builds open it read-only:
 
 | Added in | What makes a note version 13 | What an older build would lose |
 |---|---|---|
 | v0.232.2 | a `calc` block with `units: "header"` | the units of the columns, and the results that depend on them |
 
 Turning the setting off in every block takes the note back to a lower version on the next save.
+
+### Version 14
+
+Builds up to v0.234.10 do not know the `caption` prop of a `python` block (§2.11). Such a build would drop it on save. A
+note that contains the following is therefore written as 14 (`level: 14`; `MAX_DOCUMENT_VERSION` is 14) and those builds
+open it read-only:
+
+| Added in | What makes a note version 14 | What an older build would lose |
+|---|---|---|
+| v0.234.11 | a `python` block with a non-empty `caption` | the caption |
+
+Clearing the caption in every block takes the note back to a lower version on the next save.
 
 ### Blocks a build does not know
 

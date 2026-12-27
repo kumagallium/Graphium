@@ -13,6 +13,7 @@
 //   - いずれの場合も、既に付いている現在のラベルは外せるよう残す
 // ──────────────────────────────────────────────
 
+import { cssAttrValue } from "../../lib/css-attr";
 import { CORE_LABELS, LABEL_SCOPE, type CoreLabel } from "./labels";
 
 /**
@@ -23,8 +24,8 @@ import { CORE_LABELS, LABEL_SCOPE, type CoreLabel } from "./labels";
 export function isHeadingBlock(blockId: string): boolean {
   if (typeof document === "undefined") return false;
   const wrapper =
-    document.querySelector(`[data-id="${blockId}"]`) ??
-    document.querySelector(`[data-prov-label-anchor="${blockId}"]`)?.closest("[data-id]");
+    document.querySelector(`[data-id=${cssAttrValue(blockId)}]`) ??
+    document.querySelector(`[data-prov-label-anchor=${cssAttrValue(blockId)}]`)?.closest("[data-id]");
   if (!wrapper) return false;
   return !!wrapper.querySelector("h1, h2, h3, h4, h5, h6");
 }
@@ -36,8 +37,8 @@ export function isHeadingBlock(blockId: string): boolean {
 export function isTableBlock(blockId: string): boolean {
   if (typeof document === "undefined") return false;
   const wrapper =
-    document.querySelector(`[data-id="${blockId}"]`) ??
-    document.querySelector(`[data-prov-label-anchor="${blockId}"]`)?.closest("[data-id]");
+    document.querySelector(`[data-id=${cssAttrValue(blockId)}]`) ??
+    document.querySelector(`[data-prov-label-anchor=${cssAttrValue(blockId)}]`)?.closest("[data-id]");
   if (!wrapper) return false;
   return !!wrapper.querySelector("table");
 }

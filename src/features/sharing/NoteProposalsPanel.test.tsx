@@ -16,6 +16,7 @@ import type { GraphiumDocument } from "../../lib/document-types";
 import type { BlobRef, SharedEntry } from "../../lib/storage/shared";
 import { NoteProposalsPanel, type AdoptProposalRequest } from "./NoteProposalsPanel";
 import { SHARED_SEEN_KEY } from "./shared-seen";
+import { __resetAiGateForTest, setAiGateIndexes } from "../source-trust/ai-gate";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -238,6 +239,80 @@ describe("NoteProposalsPanel — 差分と選択", () => {
     expect(screen.getByTestId("note-proposals-panel")).toBeTruthy();
     // 戻るときにハイライトを残さない
     expect(highlights).toContain(null);
+  });
+});
+
+describe("NoteProposalsPanel — 提案が、この端末の素材を id で指しているとき", () => {
+  const FILE = "11111111-1111-4111-8111-111111111111";
+  const REPLACED = "22222222-2222-4222-8222-222222222222";
+  const THEIRS = "99999999-9999-4999-8999-999999999999";
+  const table = (id: string, fileId: string | undefined, caption = "測定") => ({
+    id,
+    type: "dataTable",
+    props: {
+      caption,
+      source: JSON.stringify({
+        kind: "delimited-file",
+        fileName: "a.csv",
+        fileId,
+        importedAt: "t",
+        options: { headerRow: 1, endRow: 9, delimiter: "comma", collapseConsecutive: false },
+      }),
+    },
+    children: [],
+  });
+
+  /** 提案を開いて、選ばれている項目・項目ごとに誰の変更か・取り込みに渡る相手の本文を返す */
+  async function adopt(base: any[], theirs: any[], mine: any[]) {
+    const calls: AdoptProposalRequest[] = [];
+    const bytes = (blocks: any[]) => new TextEncoder().encode(JSON.stringify(doc(blocks)));
+    renderPanel({
+      resolveMine: async () => doc(mine),
+      readBody: async () => ({ body: bytes(theirs), verified: true }),
+      readBlob: async () => bytes(base),
+      onAdopt: async (request) => {
+        calls.push(request);
+        return { applied: 1, skipped: [] };
+      },
+    });
+    fireEvent.click(screen.getByTestId("note-proposal-row-prop-1"));
+    const button = (await screen.findByTestId("note-proposal-adopt")) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await waitFor(() => expect(calls.length).toBe(1));
+    return {
+      selected: [...calls[0].selected],
+      by: Object.fromEntries(calls[0].diff.blocks.map((b) => [b.id, b.by])),
+      blocks: calls[0].theirs.pages[0].blocks as any[],
+    };
+  }
+
+  beforeEach(() => setAiGateIndexes({ notes: [], media: [{ fileId: FILE }, { fileId: REPLACED }] }));
+  afterEach(() => __resetAiGateForTest());
+
+  it("往復しただけの自分の表は変わらず、提案された設定だけを取り込める", async () => {
+    const mine = [table("t1", FILE), table("t2", FILE)];
+    const { selected, blocks } = await adopt(mine, [table("t1", FILE, "測定（1 回目）"), table("t2", FILE)], mine);
+    expect(selected).toEqual(["block:t1"]);
+    expect(blocks).toEqual([table("t1", FILE, "測定（1 回目）"), table("t2", FILE)]);
+  });
+
+  it("提案のあとで自分が差し替えたファイルは、提案者の変更に見えない", async () => {
+    const before = [paragraph("b1", "600 度"), table("t1", REPLACED)];
+    const { selected, by } = await adopt(before, [paragraph("b1", "650 度"), table("t1", REPLACED)], [
+      paragraph("b1", "600 度"),
+      table("t1", FILE),
+    ]);
+    expect(selected).toEqual(["block:b1"]);
+    expect(by).toEqual({ "block:b1": "theirs", "block:t1": "mine" });
+  });
+
+  it("このノートで使っていない手元の素材を新しく指していても、取り込んだ本文からは引けない", async () => {
+    const mine = [paragraph("b1", "600 度")];
+    const { selected, blocks } = await adopt(mine, [...mine, table("x1", REPLACED), table("x2", THEIRS)], mine);
+    expect(selected).toEqual(["block:x1", "block:x2"]);
+    expect(blocks[1]).toEqual(table("x1", undefined));
+    expect(blocks[2]).toEqual(table("x2", THEIRS));
   });
 });
 

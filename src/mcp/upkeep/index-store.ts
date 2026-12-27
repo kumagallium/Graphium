@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { buildIndexEntry, type GraphiumIndex, type NoteIndexEntry } from "../../features/navigation/index-file";
 import { writeFileAtomic } from "./atomic-write";
+import { idKey } from "../trust";
 import { appDataDir, readNote } from "../vault";
 
 export type IndexReadResult =
@@ -47,6 +48,14 @@ function readOrThrow(root: string): GraphiumIndex {
   return r.index;
 }
 
+/**
+ * ID からエントリを引く。完全一致が無ければ大文字小文字を畳んで引く
+ * （ファイル名は区別しない環境があり、表記を変えた ID でゴミ箱の判定が外れないようにする）
+ */
+function findEntry(index: GraphiumIndex, id: string): NoteIndexEntry | undefined {
+  return index.notes.find((n) => n.noteId === id) ?? index.notes.find((n) => idKey(n.noteId) === idKey(id));
+}
+
 /** 索引のフラグ。エントリが無い（索引が読めない場合も）ときは null */
 export function getFlags(
   root: string,
@@ -54,7 +63,7 @@ export function getFlags(
 ): { deletedAt: string | null; archivedAt: string | null } | null {
   const r = readIndexStrict(root);
   if (!r.ok) return null;
-  const e = r.index.notes.find((n) => n.noteId === id);
+  const e = findEntry(r.index, id);
   if (!e) return null;
   return { deletedAt: e.deletedAt ?? null, archivedAt: e.archivedAt ?? null };
 }
@@ -89,6 +98,8 @@ export async function setFlag(
   value: string | null,
 ): Promise<void> {
   let index = readOrThrow(root);
+  // 表記違いの ID で二重のエントリを作らないよう、索引にある ID にそろえる
+  id = findEntry(index, id)?.noteId ?? id;
   if (!index.notes.some((n) => n.noteId === id)) {
     const doc = readNote(id, root);
     if (!doc) throw new Error(`NOT_FOUND: ページを読めません: ${id}`);

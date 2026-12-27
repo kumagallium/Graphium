@@ -8,12 +8,14 @@
 // 上付き・下付きの中は lib/script-styles.ts の restoreScriptTags が戻し済みなので触らない
 // （二重に戻すと、書き手が意図した「&amp;lt;」が「<」になってしまう）。
 
+import { ownTable } from "./own-table";
+
 const ENTITY = /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z][A-Za-z0-9]{1,31}));/g;
 
 /** 名前付きの文字参照を DOM に解かせる（textarea の innerHTML は実行されない）。DOM が無ければ主要なものだけ */
-const FALLBACK_NAMED: Record<string, string> = {
+const FALLBACK_NAMED: Record<string, string> = ownTable({
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", copy: "©", reg: "®",
-};
+});
 let decoder: HTMLTextAreaElement | null = null;
 function decodeNamed(name: string): string | null {
   if (typeof document !== "undefined") {

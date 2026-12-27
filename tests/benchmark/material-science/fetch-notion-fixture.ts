@@ -13,7 +13,7 @@
 //
 // 例:
 //   pnpm test:benchmark:fetch-notion \
-//     https://www.notion.so/.../1fa97d4ef44280ff9504e54f45b75439 \
+//     https://www.notion.so/.../0123456789abcdef0123456789abcdef \
 //     10-1002__advs-201600035__fe1xnb0-75ti0-25sb_composition-variation
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -85,7 +85,7 @@ function parseArgs(argv: string[]): { url?: string; slug?: string; section?: str
 
 /**
  * Notion URL から page id を取り出す。
- * URL 例: https://www.notion.so/sakurainternetrc/title-slug-1fa97d4ef44280ff9504e54f45b75439?source=...
+ * URL 例: https://www.notion.so/your-workspace/title-slug-0123456789abcdef0123456789abcdef?source=...
  * 末尾の 32 hex char を UUID 形式（8-4-4-4-12）に整形する。
  * 直接 page id (uuid) も受け付ける。
  */

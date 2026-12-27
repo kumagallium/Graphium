@@ -10,6 +10,7 @@ import { Check, Inbox, Loader2, X } from "lucide-react";
 import { useT } from "@/i18n";
 import { MaterialOfferItem } from "./MaterialOfferItem";
 import type { MaterialOffer } from "./types";
+import { ownGet } from "../../lib/own-table";
 
 /** 隅に並べるカードの上限 */
 export const NOTICE_MAX_CARDS = 2;
@@ -79,7 +80,7 @@ export function MaterialOfferNoticeView({
             </div>
             <MaterialOfferItem
               offer={offer}
-              pasteToNote={pasteToNote[offer.id] ?? Boolean(offer.pasteDefault)}
+              pasteToNote={ownGet(pasteToNote, offer.id) ?? Boolean(offer.pasteDefault)}
               onPasteToNoteChange={(v) => onPasteToNoteChange(offer.id, v)}
               disabled={running}
             />

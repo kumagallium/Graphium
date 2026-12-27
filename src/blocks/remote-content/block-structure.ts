@@ -10,6 +10,8 @@
 // 描画して「読み込み済みブロックの外側」と「ブロック中の外側」の class・属性が
 // 一致することを確かめている。BlockNote 側が変わればそのテストが落ちる。
 
+import { ownGet } from "../../lib/own-table";
+
 /** camelCase のプロップ名 → `data-kebab-case` 属性名 */
 function propAttrName(prop: string): string {
   return "data-" + prop.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
@@ -52,7 +54,7 @@ export function createBlockContentElement({
   dom.className = mergeClasses("bn-block-content", blockContentDOMAttributes?.class);
   dom.setAttribute("data-content-type", type);
   for (const [name, value] of Object.entries(props ?? {})) {
-    if (value === propSchema?.[name]?.default) continue;
+    if (value === ownGet(propSchema, name)?.default) continue;
     dom.setAttribute(propAttrName(name), String(value));
   }
   if (isFileBlock) dom.setAttribute("data-file-block", "");

@@ -13,6 +13,8 @@
 // pdfjs は自分の package.json の場所から cMap・標準フォントを引くので、パッケージの形のまま置く。
 
 import { build } from "esbuild";
+import { canvasStubPath, moduleSearchGuardBanner, stubRuntimeUndici, writeBundlePackageScope, writeCanvasStubPackage } from "./bundle-guards.mjs";
+import { checkBundleRequires } from "./check-bundle-requires.mjs";
 import { buildChartAppHtml, buildGraphViewHtml, buildKnowledgeGraphHtml, buildNotePreviewHtml } from "./build-mcp-app-html.mjs";
 import { cpSync, readFileSync, mkdirSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -78,7 +80,12 @@ await build({
   // node 標準モジュールは外部化（bundle-server.mjs と同じ扱い）。
   // pdfjs-dist / mammoth は動的 import で読むので bundle 時に解決しない（--app では mammoth だけ入れる）
   external: appMode ? ["node:*", "pdfjs-dist", "pdfjs-dist/*"] : ["node:*", "pdfjs-dist", "pdfjs-dist/*", "mammoth"],
-  plugins: [stubBrowserPdf],
+  plugins: [stubBrowserPdf, stubRuntimeUndici],
+  // 同梱していないネイティブ依存はスタブへ（bundle-server.mjs と同じ）
+  alias: {
+    koffi: join(here, "koffi-stub.mjs"),
+    canvas: canvasStubPath,
+  },
   define: {
     __GRAPHIUM_VERSION__: JSON.stringify(pkg.version),
     __GRAPHIUM_NOTE_PREVIEW_HTML__: JSON.stringify(notePreviewHtml),
@@ -92,6 +99,9 @@ await build({
   banner: {
     // ESM バンドルで __dirname 等を参照する依存が混ざったときの保険
     js: [
+      // 同梱版はモジュール探索を bundle のフォルダの中に限る（createRequire より前に置く）。
+      // --app でない出力は clone の node_modules（親フォルダ）から読むので、限らない
+      ...(appMode ? [moduleSearchGuardBanner()] : []),
       "import { createRequire as __createRequire } from 'node:module';",
       "const require = __createRequire(import.meta.url);",
     ].join("\n"),
@@ -113,6 +123,12 @@ if (appMode) {
   ]) {
     cpSync(join(from, rel), join(to, rel), { recursive: true, dereference: true });
   }
+  // 親フォルダの package.json に pdfjs-dist を差し替えられないようにする
+  writeBundlePackageScope(appDir);
+  // pdfjs が探す @napi-rs/canvas は、同梱の node_modules で先に見つかるようにする
+  writeCanvasStubPackage(join(appDir, "node_modules"));
+  // 同梱する形で残してよい読み込みは pdfjs-dist だけ。ほかが残っていたらビルドを止める
+  checkBundleRequires(outfile, { allow: ["pdfjs-dist"] });
 }
 
 process.stdout.write(`bundled: ${outfile}\n`);

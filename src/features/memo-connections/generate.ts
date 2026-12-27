@@ -12,7 +12,7 @@ import { apiBase } from "../../lib/platform";
 import { ensureAiGate, isMemoExcludedFromAi } from "../source-trust/ai-gate";
 import type { GenerationLanguage } from "../../lib/language";
 import { embedTexts } from "../embedding/client";
-import { getMeetingAiModelName, isAgentConfigured, isMemoConnectionsAiEnabled } from "../settings/store";
+import { getMeetingAiModelName, isAgentConfigured, isMeetingAiEnabled, isMemoConnectionsAiEnabled } from "../settings/store";
 import { cleanupHeaders } from "../meeting-recorder/cleanup-service";
 import { splitMemoBody } from "../asset-browser/MemoList";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture";
@@ -25,6 +25,7 @@ import {
   type MemoConnectionCandidateFile,
   type MemoConnectionCandidatePair,
 } from "./candidates";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 /** 本文がこの文字数に満たないメモは対象にしない */
 export const MEMO_CONNECTION_MIN_BODY = 15;
@@ -244,9 +245,11 @@ export async function ensureMemoConnectionCandidates(captureIndex: CaptureIndex 
 // ── B: AI の組（ワクワクの付いたメモだけ・自動・まだ見てもらっていない分だけ） ──
 
 /** AI に選んでもらえる状態か（設定がオン・モデルがある）。3 段のころは高度の段のスイッチも見ていた。
- *  高度をオフにしていた人は、引き継ぎでこの設定がオフになる（migrateModelByFeature） */
+ *  高度をオフにしていた人は、引き継ぎでこの設定がオフになる（migrateModelByFeature）。
+ *  音声ノートの「清書とまとめに AI を使う」をオフにしていれば動かない（メモの本文を自動で送るので、
+ *  設定とマニュアルの約束どおりに止める） */
 export function memoConnectionsAiAllowed(): boolean {
-  return isMemoConnectionsAiEnabled() && isAgentConfigured();
+  return isMemoConnectionsAiEnabled() && isMeetingAiEnabled() && isAgentConfigured();
 }
 
 let aiRunning = false;
@@ -273,7 +276,7 @@ export async function ensureMemoConnectionAiPicks(
     if (memos.length < 2) return 0;
     const existing = await loadMemoConnectionCandidateFile();
     const checked = existing?.ai?.checked ?? {};
-    const targets = memos.filter((m) => sparkMemoIds.has(m.id) && checked[m.id] !== m.stamp).slice(0, MEMO_CONNECTION_AI_MAX_OWN);
+    const targets = memos.filter((m) => sparkMemoIds.has(m.id) && ownGet(checked, m.id) !== m.stamp).slice(0, MEMO_CONNECTION_AI_MAX_OWN);
     if (targets.length === 0) return 0;
     const v = await vectorsFor(memos, memoConnectionBasis(memos));
     if (!v) return 0;
@@ -321,8 +324,8 @@ export async function ensureMemoConnectionAiPicks(
       const base = (await loadMemoConnectionCandidateFile()) ?? { version: 1 as const, generatedAt: new Date().toISOString(), pairs: [] };
       const prevChecked = base.ai?.checked ?? {};
       const nextChecked: Record<string, string> = {};
-      for (const [id, stamp] of Object.entries(prevChecked)) if (liveIds.has(id)) nextChecked[id] = stamp;
-      for (const id of batchIds) nextChecked[id] = byId.get(id)!.stamp;
+      for (const [id, stamp] of Object.entries(prevChecked)) if (liveIds.has(id)) ownSet(nextChecked, id, stamp);
+      for (const id of batchIds) ownSet(nextChecked, id, byId.get(id)!.stamp);
       const model = typeof json.model === "string" ? json.model : base.ai?.model;
       await saveMemoConnectionCandidateFile({
         ...base,

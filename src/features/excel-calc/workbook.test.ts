@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { strToU8, zipSync } from "fflate";
+import { strToU8, unzipSync, zipSync } from "fflate";
 import { readWorkbookWithFormulas } from "./workbook";
+import { OfficeTooLargeError } from "../../lib/office-unzip";
 import { planWorkbook } from "./plan";
 import { buildCalcNoteDocument } from "./note";
 
@@ -56,4 +57,56 @@ describe("Excel を式つきで読む", () => {
     expect(code.content[0].text).toContain('C "密度" (g/cm^3) = B{r}/2');
     expect(doc.sourceDocumentFileId).toBe("f1");
   });
+});
+
+describe("大きすぎる中身", () => {
+  it("項目の合計が上限を超える .xlsx は展開せずに止まる", () => {
+    const sheets = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`xl/worksheets/sheet${i + 1}.xml`, strToU8("<worksheet/>")]));
+    const zip = zipSync(sheets);
+    // 目次の宣言（展開後の大きさ）を 1 項目 60MB に書き換える。1 項目の上限は超えず、合計が超える
+    const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    for (let i = 0; i + 46 <= zip.length; i++) {
+      if (view.getUint32(i, true) === 0x02014b50) view.setUint32(i + 24, 60 * 1024 * 1024, true);
+    }
+    expect(() => readWorkbookWithFormulas(zip)).toThrow(OfficeTooLargeError);
+  });
+});
+
+describe("展開した共有式の合計の上限", () => {
+  it("上限ちょうどまでは同じ結果で、超えたら止まる", () => {
+    // 共有式の子は 2 つで、展開した式は "B4/2" と "B5/2" の 8 字
+    expect(readWorkbookWithFormulas(buildXlsx(), 8)).toEqual(readWorkbookWithFormulas(buildXlsx()));
+    expect(() => readWorkbookWithFormulas(buildXlsx(), 7)).toThrow(OfficeTooLargeError);
+  });
+
+  it("シートごとではなく、ブック全体で数える", () => {
+    // どちらのシートも、展開した共有式は 4 字 × 2 つ = 8 字
+    const files = unzipSync(buildXlsx());
+    const zip = zipSync({
+      ...files,
+      "xl/workbook.xml": strToU8(
+        `<workbook ${NS} ${NS_R}><sheets><sheet name="a" sheetId="1" r:id="rId1"/><sheet name="b" sheetId="2" r:id="rId2"/></sheets></workbook>`,
+      ),
+      "xl/_rels/workbook.xml.rels": strToU8(
+        `<Relationships xmlns="x"><Relationship Id="rId1" Type="x" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="x" Target="worksheets/sheet2.xml"/></Relationships>`,
+      ),
+      "xl/worksheets/sheet2.xml": files["xl/worksheets/sheet1.xml"],
+    });
+    expect(readWorkbookWithFormulas(zip, 16).sheets.map((s) => s.cells.get(4)?.get(3)?.formula)).toEqual(["B4/2", "B4/2"]);
+    expect(() => readWorkbookWithFormulas(zip, 15)).toThrow(OfficeTooLargeError);
+  });
+
+  it("長い式を多くのセルで共有する小さな .xlsx は、既定の上限で止まる", () => {
+    const master = `"${"x".repeat(3_998)}"`;
+    const children = Array.from({ length: 10_001 }, (_, i) => `<row><c r="A${i + 2}"><f t="shared" si="0"/></c></row>`).join("");
+    const zip = zipSync({
+      "xl/workbook.xml": strToU8(`<workbook ${NS} ${NS_R}><sheets><sheet name="s" sheetId="1" r:id="rId1"/></sheets></workbook>`),
+      "xl/_rels/workbook.xml.rels": strToU8(`<Relationships xmlns="x"><Relationship Id="rId1" Type="x" Target="worksheets/sheet1.xml"/></Relationships>`),
+      "xl/worksheets/sheet1.xml": strToU8(
+        `<worksheet ${NS}><sheetData><row><c r="A1"><f t="shared" ref="A1:A10002" si="0">${master}</f></c></row>${children}</sheetData></worksheet>`,
+      ),
+    });
+    expect(zip.length).toBeLessThan(100_000);
+    expect(() => readWorkbookWithFormulas(zip)).toThrow(OfficeTooLargeError);
+  }, 60_000);
 });

@@ -475,14 +475,6 @@
         "targetBlockId": ""
       },
       {
-        "noteId": "claim-trashed",
-        "title": "claim-trashed",
-        "type": "derived_from",
-        "layer": "knowledge",
-        "sourceBlockId": "",
-        "targetBlockId": ""
-      },
-      {
         "noteId": "claim-archived",
         "title": "claim-archived",
         "type": "derived_from",
@@ -526,18 +518,6 @@
         {
           "noteId": "claim-overproof",
           "title": "過発酵は生地を弱くする",
-          "depth": 1,
-          "fromId": "topic-bread",
-          "via": {
-            "type": "derived_from",
-            "layer": "knowledge",
-            "sourceBlockId": "",
-            "targetBlockId": ""
-          }
-        },
-        {
-          "noteId": "claim-trashed",
-          "title": "claim-trashed",
           "depth": 1,
           "fromId": "topic-bread",
           "via": {
@@ -725,18 +705,6 @@
         {
           "noteId": "claim-overproof",
           "title": "過発酵は生地を弱くする",
-          "depth": 1,
-          "fromId": "topic-bread",
-          "via": {
-            "type": "derived_from",
-            "layer": "knowledge",
-            "sourceBlockId": "",
-            "targetBlockId": ""
-          }
-        },
-        {
-          "noteId": "claim-trashed",
-          "title": "claim-trashed",
           "depth": 1,
           "fromId": "topic-bread",
           "via": {

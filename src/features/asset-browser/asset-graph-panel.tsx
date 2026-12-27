@@ -35,6 +35,7 @@ import {
   KNOWLEDGE_KIND_LEGEND_ORDER,
 } from "../network-graph/knowledge-colors";
 import { isThumbnailable, resolveMediaThumbUrl } from "./media-thumbnails";
+import { ownGet } from "../../lib/own-table";
 
 ensureCytoscapePlugins();
 
@@ -340,7 +341,7 @@ export function AssetGraphPanel({
     const { unplacedIds, placedCount } = applySavedPositions(elements, basePositions);
     // 手で整えた並び（保存）を持つノードが 1 つでもあれば fcose は流さない
     const persistedCount = persisted
-      ? elements.filter((el) => !el.data.source && persisted[String(el.data.id)]).length
+      ? elements.filter((el) => !el.data.source && ownGet(persisted, String(el.data.id))!).length
       : 0;
     const useSavedLayout = persistedCount > 0;
     // ノードが増えていない組み直しも並べ直さない

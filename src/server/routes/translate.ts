@@ -18,14 +18,25 @@ import {
   type GlossaryEntry,
 } from "../services/translate.js";
 import { noModelRegisteredBody, errorBody } from "../../lib/ai-error-codes.js";
+import { describeErrorForLog } from "../services/log-redact.js";
+import { askWithCutOffRetry, askWithCutOffRetryAddingUsage } from "../services/short-thinking.js";
 
 const app = new Hono();
 
 /** 出力全体が ```...``` で囲まれていた場合に外側のフェンスだけ剥がす */
 function stripOuterFence(text: string): string {
   const trimmed = text.trim();
-  const m = trimmed.match(/^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/);
-  return m ? m[1].trim() : trimmed;
+  // /^```(?:markdown|md)?\s*\n([\s\S]*?)\n```$/ と同じ結果（改行が並ぶと 2 乗になるので手で読む）
+  const bodyEnd = trimmed.length - 4;
+  if (!trimmed.startsWith("```") || !trimmed.endsWith("\n```")) return trimmed;
+  let p = 3;
+  if (trimmed.startsWith("markdown", p)) p += 8;
+  else if (trimmed.startsWith("md", p)) p += 2;
+  let q = p;
+  while (q < bodyEnd && /\s/.test(trimmed[q])) q++;
+  // 開きの行の後ろの空白のうち、最後の改行の次から中身
+  const newline = trimmed.lastIndexOf("\n", Math.min(q, bodyEnd) - 1);
+  return newline < p ? trimmed : trimmed.slice(newline + 1, bodyEnd).trim();
 }
 
 app.post("/", async (c) => {
@@ -57,7 +68,7 @@ app.post("/", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetry(modelConfig, undefined, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -65,10 +76,11 @@ app.post("/", async (c) => {
       maxSteps: 1,
       feature: "translate.pdf",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
       temperature: 0, // 翻訳は実行間のブレを抑えるため決定的に
 
-    });
+    }));
 
     const markdown = stripOuterFence(result.message ?? "");
     if (!markdown) {
@@ -81,7 +93,7 @@ app.post("/", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("translate error:", err);
+    console.error("translate error:", describeErrorForLog(err));
     // runAgentLoop 由来の CodedError（認証エラー等）は code を JSON に通す
     return c.json(errorBody(err), 500);
   }
@@ -104,7 +116,7 @@ app.post("/glossary", async (c) => {
   const language = body.language || "en";
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt: buildGlossarySystemPrompt(language),
@@ -112,15 +124,18 @@ app.post("/glossary", async (c) => {
       maxSteps: 1,
       feature: "translate.glossary",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
       temperature: 0, // 用語集も毎回同じ結果になるよう決定的に
 
-    });
+    }));
+    // 用語集は無くても翻訳できるので、切れても断らずに記録だけ残す
+    if (result.finishReason === "length") console.warn("glossary: the reply was cut off");
     const glossary = parseGlossaryOutput(result.message ?? "");
     return c.json({ glossary, tokenUsage: result.tokenUsage, model: result.model });
   } catch (err) {
     // 用語集はベストエフォート。失敗しても翻訳本体は続行できるよう空で返す。
-    console.error("glossary error:", err);
+    console.error("glossary error:", describeErrorForLog(err));
     return c.json({ glossary: [] });
   }
 });

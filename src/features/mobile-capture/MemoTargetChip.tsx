@@ -20,15 +20,16 @@ import { useT } from "../../i18n";
 import type { MediaType } from "../asset-browser/media-index";
 import { formatMemoEdgeLabel } from "./memo-edge";
 import type { MemoTarget } from "./memo-target";
+import { ownTable } from "../../lib/own-table";
 
-const ASSET_ICON: Partial<Record<MediaType, LucideIcon>> = {
+const ASSET_ICON: Readonly<Partial<Record<MediaType, LucideIcon>>> = ownTable<Partial<Record<MediaType, LucideIcon>>>({
   image: ImageIcon,
   video: Video,
   audio: Volume2,
   pdf: FileText,
   url: LinkIcon,
   data: Table2,
-};
+});
 
 /** 付け先の種類ごとのアイコン（付け先チップと、保存済みメモの付け先の行で共通） */
 export function memoTargetIcon(kind: "asset" | "block" | "note" | "edge", assetType?: MediaType): LucideIcon {

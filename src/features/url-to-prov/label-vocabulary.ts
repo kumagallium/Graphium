@@ -12,6 +12,7 @@
 // ノートが 1,000 件になっても送る量は変わらない。
 
 import type { NoteIndexEntry } from "../navigation/index-file";
+import { normalizeNfc } from "../../lib/normalize-text";
 
 export type ProvVocabulary = {
   step: string[];
@@ -48,7 +49,7 @@ function attributeKeyOf(label: string): string | null {
 }
 
 function normalize(text: string): string | null {
-  const s = text.normalize("NFC").replace(/\s+/g, " ").trim();
+  const s = normalizeNfc(text).replace(/\s+/g, " ").trim();
   if (!s || s.length > MAX_LABEL_LENGTH) return null;
   // 数字・記号だけの断片はラベルではない
   if (!/[\p{L}]/u.test(s)) return null;

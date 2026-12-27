@@ -73,3 +73,12 @@ describe("resolveModelConfig — 画像を読める（vision）", () => {
     expect(odd).not.toHaveProperty("vision");
   });
 });
+
+describe("resolveModelConfig — ヘッダーのキー", () => {
+  it("apiKey が無い・文字列でないときは空にする（環境変数に落とさない）", () => {
+    for (const apiKey of [undefined, null, 1, {}]) {
+      const cfg = resolveModelConfig(fakeCtx({ "X-LLM-API-Key": JSON.stringify({ provider: "anthropic", modelId: "m", apiKey }) }));
+      expect(cfg?.apiKey).toBe("");
+    }
+  });
+});

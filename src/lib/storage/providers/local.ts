@@ -4,10 +4,12 @@
 import type { StorageProvider, AuthState, MediaUploadResult } from "../types";
 import type { GraphiumDocument, GraphiumFile } from "../../document-types";
 import { migrateToLatest } from "../../document-migration";
+import { assertNotePages } from "../../document-shape";
 import { assertWritableDocumentVersion } from "../../document-version-gate";
 import { stampDocumentVersion } from "../../document-version";
 import { newId } from "../../id";
 import { assertValidAppDataKey, isValidAppDataKey } from "../app-data-key";
+import { isPrototypeKey } from "../../own-table";
 
 const DEFAULT_DB_NAME = "graphium-local";
 const DB_VERSION = 1;
@@ -134,7 +136,7 @@ export class LocalStorageProvider implements StorageProvider {
     const records = await getAll<{ id: string; name: string; content: GraphiumDocument; modifiedTime: string; createdTime: string }>(STORE_FILES);
     return records
       // アプリ内部データ（インデックス等）と Wiki ドキュメントを除外
-      .filter((r) => !r.id.startsWith("__app__") && !r.id.startsWith("__wiki__"))
+      .filter((r) => !r.id.startsWith("__app__") && !r.id.startsWith("__wiki__") && !isPrototypeKey(r.id))
       .map((r) => ({
         id: r.id,
         name: r.name,
@@ -149,7 +151,7 @@ export class LocalStorageProvider implements StorageProvider {
       store.get(fileId)
     );
     if (!record) throw new Error(`ファイルが見つかりません: ${fileId}`);
-    return migrateToLatest(record.content, fileId);
+    return assertNotePages(migrateToLatest(record.content, fileId));
   }
 
   async loadFileRaw(fileId: string): Promise<GraphiumDocument> {
@@ -237,6 +239,8 @@ export class LocalStorageProvider implements StorageProvider {
   }
 
   extractFileId(url: string): string | null {
+    // url は他人の JSON のブロックからも来る（文字列とは限らない）。文字列でなければ、手元の素材を指していない
+    if (typeof url !== "string") return null;
     // local-media://{fileId} 形式から ID を抽出
     const match = url.match(/^local-media:\/\/(.+)$/);
     return match ? match[1] : null;
@@ -328,7 +332,7 @@ export class LocalStorageProvider implements StorageProvider {
     // saveMediaText で入れた原文テキストレコードは blob を持たないので、メディア一覧からは除外する
     const records = await getAll<{ id: string; name: string; mimeType: string; createdTime: string; blob?: Blob }>(STORE_MEDIA);
     return records
-      .filter((r) => r.blob != null)
+      .filter((r) => r.blob != null && !isPrototypeKey(r.id))
       .map((r) => ({ id: r.id, name: r.name, mimeType: r.mimeType, createdTime: r.createdTime }));
   }
 
@@ -364,7 +368,7 @@ export class LocalStorageProvider implements StorageProvider {
 
   async listWikiFiles(): Promise<GraphiumFile[]> {
     const records = await getAll<{ id: string; name: string; modifiedTime: string; createdTime: string }>(STORE_FILES);
-    const wikiRecords = records.filter((r) => r.id.startsWith("__wiki__"));
+    const wikiRecords = records.filter((r) => r.id.startsWith("__wiki__") && !isPrototypeKey(r.id.replace("__wiki__", "")));
     console.log(`[wiki-debug] LocalProvider.listWikiFiles: total records=${records.length}, wiki records=${wikiRecords.length}`, wikiRecords.map(r => r.id));
     return wikiRecords
       .map((r) => ({
@@ -381,7 +385,7 @@ export class LocalStorageProvider implements StorageProvider {
       store.get(`__wiki__${fileId}`)
     );
     if (!record) throw new Error(`Wiki が見つかりません: ${fileId}`);
-    return migrateToLatest(record.content, fileId);
+    return assertNotePages(migrateToLatest(record.content, fileId));
   }
 
   async createWikiFile(title: string, content: GraphiumDocument): Promise<string> {
@@ -427,7 +431,7 @@ export class LocalStorageProvider implements StorageProvider {
 
   async listSkillFiles(): Promise<GraphiumFile[]> {
     const records = await getAll<{ id: string; name: string; modifiedTime: string; createdTime: string }>(STORE_FILES);
-    const skillRecords = records.filter((r) => r.id.startsWith("__skill__"));
+    const skillRecords = records.filter((r) => r.id.startsWith("__skill__") && !isPrototypeKey(r.id.replace("__skill__", "")));
     return skillRecords
       .map((r) => ({
         id: r.id.replace("__skill__", ""),

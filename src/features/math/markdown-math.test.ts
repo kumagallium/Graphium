@@ -30,6 +30,30 @@ describe("stashMath", () => {
     expect(math).toEqual([{ latex: "b = -0.126", display: false }]);
   });
 
+  it("written に、元の書き方を math と同じ番号で入れる（目印の番号が本文と重なるときも）", () => {
+    const written: string[] = [];
+    const { text, math } = stashMath("$$\na\n$$ と \\[ b \\] と \\(c\\) と $d$ と {{GWMATH_1}}", written);
+    const numbers = [...text.matchAll(/\{\{GWMATH_(\d+)\}\}/g)].map((m) => Number(m[1])).filter((n) => n in math);
+    expect(numbers.map((n) => [math[n].latex, written[n]])).toEqual([
+      ["a", "$$\na\n$$"],
+      ["b", "\\[ b \\]"],
+      ["c", "\\(c\\)"],
+      ["d", "$d$"],
+    ]);
+  });
+
+  it.each([
+    ["$200は\\(x\\)で$T$", "$200は\\(x\\)で$"],
+    ["\\(a $$b$$ c\\)", "\\(a $$b$$ c\\)"],
+    ["\\[ a $$b$$ c \\]", "\\[ a $$b$$ c \\]"],
+    ["$200は`x`で$T$", "$200は`x`で$"],
+    ["$a{{GWMATH_0}}$", "$a{{GWMATH_0}}$"],
+  ])("written は、数式の中に別の数式があっても、元の書き方のまま（%s）", (markdown, whole) => {
+    const written: string[] = [];
+    const { math } = stashMath(markdown, written);
+    expect(written[math.length - 1]).toBe(whole);
+  });
+
   it("金額表記は数式として拾わない", () => {
     const { text, math } = stashMath("価格は $100 から $200 に上がった。");
     expect(math).toEqual([]);

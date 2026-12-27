@@ -53,10 +53,11 @@ export function loadAuthorIdentity(): AuthorIdentity | null {
     return {
       name: parsed.name.trim(),
       email: parsed.email.trim(),
-      ...(parsed.public_key ? { public_key: parsed.public_key } : {}),
-      ...(parsed.signature ? { signature: parsed.signature } : {}),
-      ...(parsed.verified_by ? { verified_by: parsed.verified_by } : {}),
-      ...(parsed.subject ? { subject: parsed.subject } : {}),
+      // 文字列でない値は持ち込まない（共有や版の記録に写るため）
+      ...(typeof parsed.public_key === "string" && parsed.public_key ? { public_key: parsed.public_key } : {}),
+      ...(typeof parsed.signature === "string" && parsed.signature ? { signature: parsed.signature } : {}),
+      ...(typeof parsed.verified_by === "string" && parsed.verified_by ? { verified_by: parsed.verified_by } : {}),
+      ...(typeof parsed.subject === "string" && parsed.subject ? { subject: parsed.subject } : {}),
     };
   } catch {
     return null;

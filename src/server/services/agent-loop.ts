@@ -5,7 +5,7 @@ import { generateText, stepCountIs, type ModelMessage, type LanguageModel } from
 import type { LanguageModelV3Prompt } from "@ai-sdk/provider";
 import type { ModelConfig } from "../config/models.js";
 import { recordUsage, extractTokenFields } from "./llm-usage.js";
-import { FINAL_ANSWER_NUDGE, runTextToolsLoop } from "./agent-loop-text-tools.js";
+import { FINAL_ANSWER_NUDGE, runTextToolsLoop, refuseDownload } from "./agent-loop-text-tools.js";
 import { aliasToolNames, restoreToolNames } from "./tool-name-alias.js";
 import { deferTools, type DeferrableTools } from "./deferred-tools.js";
 import { toWellFormed, sanitizeMessages } from "./well-formed-text.js";
@@ -305,6 +305,7 @@ async function runAgentLoopInner(params: AgentRunParams): Promise<AgentRunResult
   const generate = (withTemperature: boolean, withEffort: boolean) =>
     generateText({
       model,
+      experimental_download: refuseDownload,
       system: systemPrompt,
       messages,
       ...(temperature !== undefined && withTemperature ? { temperature } : {}),
@@ -399,6 +400,7 @@ async function runAgentLoopInner(params: AgentRunParams): Promise<AgentRunResult
   if (!message.trim() && toolCalls.length > 0 && !abortSignal?.aborted) {
     const final = await generateText({
       model,
+      experimental_download: refuseDownload,
       system: systemPrompt,
       messages: [...messages, ...result.response.messages, { role: "user", content: FINAL_ANSWER_NUDGE }],
       ...(maxOutputTokens !== undefined

@@ -18,7 +18,8 @@ Insert one from the slash menu (**Step**, in the **Advanced** group). New steps 
 **Steps added one after another are linked to the previous step.** Choosing **Step** while you are inside a step does not nest it: the next step appears right after the current one. The link shows in the **Prev step** chip next to the title. To branch, remove it or pick another step there.
 
 - Steps separated by a heading are treated as separate flows and are not linked.
-- To put a smaller piece of work inside the current step, choose **Step inside this step**.
+- Steps are meant to sit at one level. To group several steps, put a heading above them; write the finer details of one piece of work in the step's body.
+- Notes that already have a step inside another step keep working. When the inner step sits directly in the outer step's body, put the cursor in its title and press Shift+Tab to move it out. Blocks that came below it in that body move into the step you moved out.
 - Links between steps you have already written do not change.
 
 ![Two linked steps, Mix and Ferment. Under each numbered title are the Used, Conditions and Made fields, and the text follows below them](/screenshots/step-block.png)
@@ -32,6 +33,45 @@ Insert one from the slash menu (**Step**, in the **Advanced** group). New steps 
 - The **Next step** chip, next to it in the header, jumps ahead: with no successor it creates one (**Create new**) pre-linked to the current step; with successors it opens a picker to link, unlink, or add.
 
 Chaining steps gives you the run order for free — that order becomes the arrows in the graph. Because a label needs a step to attach to, the [labeling UI](#inline-labels) only appears while your cursor is inside one. Outside of steps, Graphium stays a plain, quiet editor.
+
+### Continue in another note <Badge type="tip" text="Added in v0.233.0 (2026-12-25)" /> {#continue-in-another-note}
+
+When the work moves to another day, or someone else takes over partway, you can put the rest in a note of its own.
+
+| What you want | What to do | What you get |
+|---|---|---|
+| Move steps you have already written | Point at the boundary between two steps and press **Split the page here** | The steps below the boundary move to a new note |
+| Start the part you have not written yet | Press **Continue in a new page** under the last step | An empty note. The original stays as it is |
+
+![After splitting before Bake: a “Continues in” row stays under Ferment in Country loaf, and the Bake note open beside it already lists Fermented dough under Used](/screenshots/step-split-note.png)
+
+- The new note opens beside the original. Under the step it came from, a **Continues in “…”** row stays; press it to open the rest.
+- When you split, the first moved step receives the **Made** items of the step before it as its **Used** items. If the step before it has nothing under Made, the new note only records which step it continues.
+- The new note goes into the same folders as the original. If the original carries an AI mark such as **Don't reference**, the new note gets the same mark.
+- Right after splitting, **Undo** at the bottom right puts everything back. If you have written more in either note since the split, Graphium does not undo, so that nothing you wrote is lost.
+- If the original note is a row in the table of a [plan note](/notes-and-editor#folders), a row for the new note is added right below it.
+- One step can have any number of continuations — for example, when you cut a sample in two and take each half its own way.
+- You cannot split where a step above receives from a step below, or where another note receives from, or continues, one of the steps that would move.
+
+### Compare notes side by side <Badge type="tip" text="Added in v0.234.3 (2026-12-25)" /> {#compare-notes}
+
+When you repeat the same work with one thing changed, you can see what you changed and how the result moved in one table.
+
+| Where you are | What to press |
+|---|---|
+| A note you made with **Duplicate as new note** | **Compare side by side** under the title |
+| The note list | Select two or more notes that have steps, then **Compare side by side** in the bar |
+
+![Three Country loaf notes in one table. The columns are Water amount, Temperature, Loaf height and Score, and the values that changed from the note above are highlighted. The note of the selected value is open on the right at its Bake step](/screenshots/compare-notes.png)
+
+- Each row is a note, from the oldest at the top. The columns are only the values that differ. Highlighted values changed from the note above.
+- Values that are the same in every note are gathered under the table.
+- Click a value to open its step next to the table. When you correct it there, the table follows.
+- **Add a note** puts another note in the table. You can compare up to 30 notes.
+- A note with no values in its steps is left out of the table, and its name is shown above it.
+- The table only reads your notes and is not saved. It is built from the notes each time you open it.
+
+What it compares is what you wrote in steps: the [fields](#step-fields) and the text you labeled. Numbers in plain text do not appear. Values line up when the step name, the item they belong to and the parameter name are the same, so a step called "Bake" in one note and "Baking" in another becomes two columns. A value without a parameter name, such as "250 °C", is shown under its unit.
 
 ### Step fields <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#step-fields}
 
@@ -97,6 +137,15 @@ The panel is a place to write, not just a picture to read. Everything you do her
 - **Add step** — the button in the top-right adds a step block after the last step and links the two.
 - **Select a step card** to rename it, jump to its text (**Go to text**), or delete it. A step with content asks for confirmation, telling you how many blocks go with it.
 - **Connect** by dragging the dot under a node onto a step — the entity becomes that step's input. Drop it on empty canvas instead and a new step is created to receive it. When an output and an input of a later step are the same thing but show as two nodes, drag the output onto the input with the same name: the two become one node and the steps are linked. Nothing is merged when the names differ, so match the names first. They are also kept apart when the two give different values for the same column (5 g made, 2 g used). Connecting two steps records order only (the dashed edge). Cycles are blocked.
+- **Change the order from a line.** <Badge type="tip" text="Added in v0.234.7 (2026-12-26)" /> Click the line between two steps to put a step in between, or to unlink them.
+  - **Add a step in between**, then **New step**, inserts an empty step there. Picking a step under **Move here** moves that step — with everything in it — to that place in the note, and the steps that were around it are joined up. Only steps at the same level of the note are listed.
+  - If the later step names something the earlier one made, that line stays when you put a step in between. You wrote it in the note, so reordering doesn't remove it.
+  - **Unlink** removes the link between the two steps. The text stays as it is.
+- **Take a material or tool out of a step.** <Badge type="tip" text="Added in v0.234.7 (2026-12-26)" /> Click its line and choose **Remove “…” from this step**. A name highlighted in a sentence loses only its highlight; the words stay. A name in a table loses its row, so you are asked first. Other steps that use the same name are not changed.
+
+After each of these, a notice at the bottom right offers **Undo**. When a step was added or moved, `⌘Z` in the note (`Ctrl+Z` on Windows/Linux) also puts back both the text and the links.
+
+![The small window opened from the line between Mix the dough and Bake after choosing Add a step in between: New step at the top, and Ferment and Cool listed under Move here](/screenshots/step-insert-between.png)
 
 **The panel is the step's contents.** Selecting a node — the step or any of its entities — opens the same panel below the graph (to the right when full-screen): the step's tables, one card per table, in the note's label colors. Selecting an entity just highlights its row. Each card *is* the table in your note — editing here and editing the table in the note are the same act. While nothing is selected the panel folds away to give the graph the room; the divider between them can be dragged to taste (double-click resets it).
 
@@ -117,11 +166,11 @@ A parameter table's rows are **stages** <Badge type="tip" text="Added in v0.60.0
 
 ### Memos on connections <Badge type="tip" text="Added in v0.109.0 (2026-10-30)" /> {#memos-on-connections}
 
-A connection in the **Steps** graph, or in the **Operations** graph of a plan note, can carry memos — "let it dry for 12 hours before firing", "cool it before the hand-over". Click a line and a small window opens right away: read the memos on that connection, and write a new one right there. A line that has memos shows a sticky-note mark with the count; click the mark to open the same window. The line's own actions sit as small icons at the right of the window's title — name the line (or rename it, or remove the name) and delete the connection (**Remove planned line** on a planned line). Delete asks twice: the first click turns the icon into "Delete?", and a second click within a few seconds does it. A window opened on a screen that is read-only shows no icons. Lines that can't carry memos (see below) keep the small menu they always had.
+A connection in the **Steps** graph, or in the **Operations** graph of a plan note, can carry memos — "let it dry for 12 hours before firing", "cool it before the hand-over". Click a line and a small window opens right away: read the memos on that connection, and write a new one right there. A line that has memos shows a sticky-note mark with the count; click the mark to open the same window. In the **Steps** graph, **Add a step in between** and **Unlink** sit above the memo box (see [Editing from the graph](#editing-from-the-graph)). In the **Operations** graph, the line's own actions sit as small icons at the right of the window's title — name the line (or rename it, or remove the name) and delete the connection (**Remove planned line** on a planned line). Delete asks twice: the first click turns the icon into "Delete?", and a second click within a few seconds does it. A window opened on a screen that is read-only shows none of these actions. Lines that can't carry memos (see below) keep the small menu they always had.
 
-![The Steps graph with the step Mix dough, and the next step hidden behind the window, joined by a line that carries a sticky-note mark with 1, and the window opened from the line: the heading Mix dough to First rise, a box to write a memo, and one memo.](/screenshots/connection-memo.png)
+![The Steps graph with a line that carries a sticky-note mark with 1, and the window opened from the line: the heading Ferment to Cool, Add a step in between, Unlink, a box to write a memo, and one memo.](/screenshots/connection-memo.png)
 
-- **In the Steps graph, a memo belongs to the pair of steps**, not to one drawn line. The dashed order-only line between two steps, and the two lines through a material that one step made and the next one uses, are the same connection, so they share their memos. Lines for materials and tools that no step in the note made can't carry memos. If several steps use the same material, memo the line that goes into the step you mean.
+- **In the Steps graph, a memo belongs to the pair of steps**, not to one drawn line. The dashed order-only line between two steps, and the two lines through a material that one step made and the next one uses, are the same connection, so they share their memos. Lines for materials and tools that no step in the note made can't carry memos. Putting a step in between can replace the line that carried a memo; the memo then stays in the **Memos** tab. If several steps use the same material, memo the line that goes into the step you mean.
 - **In the Operations graph, a memo belongs to the pair of operations.** A planned line and the actual hand-off between the same two operations share their memos. An operation that has no note yet (a row with no note) can carry memos too, and they stay on the line when you later create that row's note, rename the row or reorder the rows. Recreating the row (a different row) detaches them.
 - A memo on a connection is an ordinary memo of the note. It appears in the note's **Memos** tab with "from → to" where a block memo shows the ¶ mark, and in the memo list. The two names are the ones the steps had when you wrote the memo, so the memo stays readable if you rename them later.
 - If a step at one end is deleted, or a step is duplicated or pasted so that it becomes a different step, the memos of the old pair come off the line. They are no longer shown on the line, but they stay in the note's **Memos** tab and in the export (where the end is written as the name it had when the memo was written).
@@ -156,7 +205,19 @@ A few rules about where inline labels work:
 - **Not inside table cells.** To bring a table into the graph, label the whole table instead (see below).
 - **Removing is always allowed**, even outside a step: select the highlighted text and click the same label button (or press its shortcut) again to toggle it off. You can also click the small label badge on a labeled block and choose **Remove label**.
 
-Clicking an existing highlight opens a **Link & merge** popover, where you can merge two highlights that refer to the same thing or change which entity a highlight binds to. Most of the time you won't need it — the defaults do the right thing.
+#### What a value belongs to {#value-owner}
+
+<Badge type="tip" text="Added in v0.234.0 (2026-12-25)" /> When you label an amount, a temperature or a time as **Parameter**, the wording decides what it belongs to. In "12 g of flour", 12 g belongs to the flour. In "bake for 30 min", 30 min is one of the step's **Conditions**. When the wording is unclear, the value also goes to the conditions. You can label the value first and the item after it.
+
+Click a value, and the name of what it **Belongs to** appears above it, with that word outlined. If it is wrong, click the name and pick an item from the same paragraph, or **Condition (not tied to an item)**. To attach it to an item in another paragraph or another step, use **Choose from other steps…**.
+
+![A clicked value. The name of what it belongs to appears above it and that word is outlined; clicking the name opens the list of choices](/screenshots/value-owner-menu.png)
+
+Labels you already have keep what they belong to. If an earlier value ended up on the wrong item, you can change it the same way. We [measured how well the wording rules work](/evaluations/value-owner-wording).
+
+#### Merging highlights that mean the same thing
+
+Click a highlight other than a value and press **Link & merge** to merge two highlights that refer to the same thing. For a value, it is inside **Choose from other steps…**. Most of the time you won't need it.
 
 ### Labeling a whole media block
 
@@ -410,7 +471,7 @@ Provenance has a second axis: not just "how was the result made," but "how was t
 
 ## Derived notes
 
-When a new experiment builds on an old one, don't copy-paste — derive. The note menu (**⋯**) has **Duplicate as new note**, and the drag handle (⠿) menu has **Derive new page** for branching from a single block. The copy opens as a new note carrying a **Derived note** banner with a **Source note** link back to the original, and the derivation is recorded in both notes' histories and in the lineage graph.
+When a new experiment builds on an old one, don't copy-paste — derive. The note menu (**⋯**) has **Duplicate as new note**, and the drag handle (⠿) menu has **Derive new page** for branching from a single block. The copy opens as a new note carrying a **Derived note** banner with a **Source note** link back to the original, and the derivation is recorded in both notes' histories and in the lineage graph. If **Don't reference** applies to the original, the duplicate gets a **Don't reference** mark of its own ([choosing what AI may reference](/ai-chat-and-ask#choosing-what-ai-may-reference)).
 
 ## Turning a URL, PDF, or Word file into a pre-labeled note
 
@@ -491,15 +552,20 @@ In the Steps view, grabbing the middle of a card moves it; the small ports at th
 
 ## Step list <Badge type="tip" text="Added in v0.40.0 (2026-08-20)" /> {#process-list}
 
-**Steps** in the sidebar lists the flow each note describes, side by side.
+**Steps** in the sidebar lists your flows of steps, one after another.
 
 <Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" /> Tabs under the **Steps** title switch how you look at the steps: **Flows** (the list below, open at first), then one tab per kind of label — **Step**, **Input**, **Tool**, **Parameter**, **Output** — each with its count. A label tab lists what you labeled across all notes, one row per name, with how many notes use it; press a row to see those notes. The tabs follow the order you read a step in, not their counts, so they stay where they are as notes are added. A kind no note uses yet has no tab. These lists used to be a **Labels** section in the left nav; they live here now because they are the same steps seen another way. In the **Parameter** tab, a row that is only a value also shows, in small type and where it is known, what the value belongs to (the input or tool) and which step it is in.
 
-![The step list, with the steps of the selected note drawn beside it](/screenshots/process-list.png)
+![The step list. The Bake note is indented under Country loaf, the note it continues, and the steps of both notes are drawn as one figure on the right](/screenshots/process-list.png)
 
-- A row leads with the **flow** rather than the title (**Ball milling → Hot pressing**), because what an experiment *is* comes across through its sequence long before its name does. Arrows appear only between steps that are actually linked.
-- Selecting a row draws that flow on the right — **the same figure** you see in the right panel with the note open.
-- Search **matches step names too**, so "which notes did a sintering step" is findable without knowing what those notes were called.
+- <Badge type="tip" text="Changed in v0.233.0 (2026-12-25)" /> When a flow continues in another note, that note is indented under the one it continues. The first row shows how many notes the flow has, such as **3 notes**. Notes made from a plan note are grouped under the plan.
+- A note is grouped when it was made from another note, or when its steps receive from exactly one other note. A note that receives from two or more notes, or that was made by copying, is listed as a flow of its own.
+- The counts in the sidebar and on the **Flows** tab are numbers of flows, not notes.
+- Under the title, a row shows the **flow** of its steps (**Ball milling → Hot pressing**), because what an experiment *is* comes across through its sequence long before its name does. Arrows appear only between steps that are actually linked.
+- Selecting a row draws the steps of **that row and the rows indented under it** as one figure on the right. Select the plan to see everything, or a row partway down to see only that part. Each note has its own frame, and the button beside a frame's title opens that note.
+- When the selected row continues another note, the step it continues is added as one dashed card.
+- When there is too much for one figure, Graphium asks you to select a row further down.
+- Search **matches step names too**, so "which notes did a sintering step" is findable without knowing what those notes were called. The whole flow around a match is shown, with the rows that do not match dimmed.
 - To use existing steps as the starting point for another run, select the note and choose **Copy these steps and open a note** <Badge type="tip" text="Added in v0.41.0 (2026-08-21)" />. Graphium copies the whole note, opens the copy, and records which note it came from. The original stays unchanged.
 - Steps **cannot be edited directly here**. It is derived from the note's text, so use **Open note** to change the original.
 

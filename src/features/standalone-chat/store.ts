@@ -9,6 +9,9 @@
 
 import type { StorageProvider } from "../../lib/storage/types";
 import type { StandaloneChat, StandaloneChatSummary } from "./types";
+import { applyFixes, chatMessages, orElse, type Fix } from "../../lib/document-shape";
+import { isPlainObject, num, str, strArray } from "../../lib/shape";
+import { isPrototypeKey } from "../../lib/own-table";
 
 const INDEX_KEY = "standalone-chat-index";
 const chatKey = (id: string) => `standalone-chat:${id}`;
@@ -18,13 +21,30 @@ type StandaloneChatIndex = {
   chats: StandaloneChatSummary[];
 };
 
+// 索引の 1 行の欄。文字列として描く・比べる欄が違う型だと画面が落ちる（知らない欄は残す）
+const SUMMARY_FIXES: Record<Exclude<keyof StandaloneChatSummary, "id">, Fix> = {
+  title: str,
+  firstQuestion: orElse(str, () => ""),
+  messageCount: orElse(num, () => 0),
+  modifiedAt: orElse(str, () => ""),
+};
+
 /** 索引を読む。未保存・非対応プロバイダ・壊れた内容はすべて空配列として扱う */
 async function readIndex(provider: StorageProvider): Promise<StandaloneChatSummary[]> {
   const raw = await provider.readAppData?.(INDEX_KEY);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
   const index = raw as Partial<StandaloneChatIndex>;
   if (!Array.isArray(index.chats)) return [];
-  return index.chats;
+  // オブジェクトでない行と id の無い行は、開くことも消すこともできないので落とす
+  return index.chats.filter((chat) => {
+    if (!isPlainObject(chat) || typeof chat.id !== "string" || chat.id === "" || isPrototypeKey(chat.id)) return false;
+    applyFixes(chat, SUMMARY_FIXES);
+    const row = chat as Record<string, unknown>;
+    row.firstQuestion ??= "";
+    row.modifiedAt ??= "";
+    row.messageCount ??= 0;
+    return true;
+  });
 }
 
 async function writeIndex(provider: StorageProvider, chats: StandaloneChatSummary[]): Promise<void> {
@@ -69,7 +89,22 @@ export async function loadStandaloneChat(
   id: string,
 ): Promise<StandaloneChat | null> {
   const raw = await provider.readAppData?.(chatKey(id));
-  return raw ? (raw as StandaloneChat) : null;
+  if (!isPlainObject(raw)) return null;
+  // 本文も同じく、描く欄の型を直してから渡す
+  const chat = applyFixes(raw, {
+    title: str,
+    scopeLabel: str,
+    createdAt: str,
+    modifiedAt: str,
+    messages: orElse(chatMessages, () => []),
+    // 添えたノート・素材の id は、読み手がそのまま回して描く（配列でない値・文字列でない要素で画面が落ちる）
+    attachedNoteIds: strArray,
+    attachedAssetIds: strArray,
+  });
+  chat.messages ??= [];
+  // 保存のキーは id から作るので、壊れていたら読んだキーの id にそろえる
+  if (chat.id !== undefined && typeof chat.id !== "string") chat.id = id;
+  return chat as unknown as StandaloneChat;
 }
 
 /**

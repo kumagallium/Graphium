@@ -125,6 +125,13 @@ describe("pruneUnreferencedConnections", () => {
     expect(result.noteLinks).toEqual([link("b", "p1")]);
   });
 
+  it("`#` で始まる題への @ が残っていれば外さない。見出しへの @（`@## …`）しか残っていなければ外す", () => {
+    const hashed = index([{ id: "a", title: "#1 実験" }, { id: "b", title: "スパイスの配合" }]);
+    const blocks = [para("p1", [blue("@#1 実験"), text(" "), blue("@## 条件")])];
+    const result = run({ idx: hashed, noteLinks: [link("a", "p1"), link("b", "p1")], blocks, links: [ref("p1", "a"), ref("p1", "b")] });
+    expect(result.noteLinks).toEqual([link("a", "p1")]);
+  });
+
   it("前の保存で外した線は、取り消しで @ が戻れば戻す", () => {
     const removed = link("a", "p1");
     const blocks = [para("p1", [blue("@カレーの下ごしらえ")])];

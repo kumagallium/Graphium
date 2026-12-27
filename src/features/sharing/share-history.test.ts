@@ -143,7 +143,7 @@ describe("appendHistory", () => {
 
 describe("再共有で history が積まれる", () => {
   it("note: 2 回目・3 回目の共有で 1 件ずつ増える", async () => {
-    const first = await shareNote(doc(), { root: ROOT, author });
+    const first = await shareNote(doc(), { root: ROOT, author, hideSourceIds: "keep" as const });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     expect(first.entry.history).toBeUndefined();
@@ -152,7 +152,7 @@ describe("再共有で history が積まれる", () => {
 
     const second = await shareNote(doc({ title: "Note v2", sharedRef: first.doc.sharedRef }), {
       root: ROOT,
-      author,
+      author, hideSourceIds: "keep" as const,
     });
     expect(second.ok).toBe(true);
     if (!second.ok) return;
@@ -163,7 +163,7 @@ describe("再共有で history が積まれる", () => {
 
     const third = await shareNote(doc({ title: "Note v3", sharedRef: second.doc.sharedRef }), {
       root: ROOT,
-      author,
+      author, hideSourceIds: "keep" as const,
     });
     expect(third.ok).toBe(true);
     expect(fs.entry("notes", id).history).toHaveLength(2);

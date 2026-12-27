@@ -15,7 +15,7 @@
 import { createReactBlockSpec } from "@blocknote/react";
 import { useState, useRef, useEffect, useLayoutEffect } from "react";
 import { Sigma } from "lucide-react";
-import { renderMath } from "../../features/math/render-katex";
+import { isTooLongToRender, renderMath } from "../../features/math/render-katex";
 import { MathField } from "../../features/math/math-field";
 import { focusParagraphAfter } from "../../base/tail-paragraph";
 import { getMathEditorMode, setMathEditorMode, type MathEditorMode } from "../../features/math/editor-mode";
@@ -43,6 +43,9 @@ export const MathBlock = createReactBlockSpec(
       const [mode, setMode] = useState<MathEditorMode>(getMathEditorMode);
       const rootRef = useRef<HTMLDivElement>(null);
       const textareaRef = useRef<HTMLTextAreaElement>(null);
+      // 描けない長さの式は、見た目のエディタに渡さない（文字の編集で開く。短くすれば戻る）
+      const tooLong = isTooLongToRender(draft);
+      const visual = mode === "visual" && !tooLong;
 
       // 外部（取り込み・undo 等）で latex が変わったら下書きも追従させる
       useEffect(() => {
@@ -51,14 +54,14 @@ export const MathBlock = createReactBlockSpec(
 
       // LaTeX ソース編集に切り替えたらフォーカスし、高さを内容に合わせる
       useLayoutEffect(() => {
-        if (!editing || mode !== "latex") return;
+        if (!editing || visual) return;
         const el = textareaRef.current;
         if (!el) return;
         el.focus();
         el.selectionStart = el.selectionEnd = el.value.length;
         el.style.height = "auto";
         el.style.height = `${el.scrollHeight}px`;
-      }, [editing, mode]);
+      }, [editing, visual]);
 
       const commit = (value: string) => {
         (props.editor as any).updateBlock(props.block, { props: { latex: value } });
@@ -100,19 +103,21 @@ export const MathBlock = createReactBlockSpec(
             <div style={styles.editorHeader}>
               <span style={styles.editorTitle}>
                 <Sigma size={14} strokeWidth={2} />
-                {mode === "visual" ? t("math.editorLabel") : t("math.editorLabelLatex")}
+                {visual ? t("math.editorLabel") : t("math.editorLabelLatex")}
               </span>
               {/* 記号パレットは math-field 内蔵のトグルから開く（自前に持つと二重になる） */}
-              <button
-                type="button"
-                onClick={() => switchMode(mode === "visual" ? "latex" : "visual")}
-                style={styles.modeButton}
-              >
-                {mode === "visual" ? t("math.switchToLatex") : t("math.switchToVisual")}
-              </button>
+              {!tooLong && (
+                <button
+                  type="button"
+                  onClick={() => switchMode(mode === "visual" ? "latex" : "visual")}
+                  style={styles.modeButton}
+                >
+                  {mode === "visual" ? t("math.switchToLatex") : t("math.switchToVisual")}
+                </button>
+              )}
             </div>
 
-            {mode === "visual" ? (
+            {visual ? (
               <div style={styles.fieldShell}>
                 <MathField
                   value={draft}

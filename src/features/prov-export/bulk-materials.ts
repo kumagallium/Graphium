@@ -23,6 +23,7 @@ import type { MediaIndexEntry } from "../asset-browser/media-index";
 import { sanitizeFilename } from "../markdown-export/filenames";
 import { assetIriOf, noteIriOf } from "./note-export";
 import { toW3CLabel } from "./export-jsonld";
+import { ownTable } from "../../lib/own-table";
 
 /** 1 件の素材の実体の上限（これを超える素材は入れない） */
 export const MATERIAL_MAX_BYTES = 100 * 1024 * 1024;
@@ -66,7 +67,7 @@ export type MaterialFiles = {
   placedBytes: number;
 };
 
-const MIME_EXT: Record<string, string> = {
+const MIME_EXT: Record<string, string> = ownTable({
   "application/pdf": "pdf",
   "image/png": "png",
   "image/jpeg": "jpg",
@@ -86,7 +87,7 @@ const MIME_EXT: Record<string, string> = {
   "text/csv": "csv",
   "text/plain": "txt",
   "application/json": "json",
-};
+});
 
 /** 実体のファイルの拡張子。元の名前の拡張子 → MIME の順。分からなければ bin */
 export function materialExtension(entry: Pick<MediaIndexEntry, "name" | "mimeType">): string {

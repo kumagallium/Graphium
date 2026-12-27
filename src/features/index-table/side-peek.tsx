@@ -4,6 +4,7 @@
 // ラベル機能（ProvIndicatorLayer）対応
 
 import { useEscapeClose } from "../../hooks/use-escape-close";
+import { splitConfirmMessage } from "../derivation/split-confirm";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -12,6 +13,7 @@ import { isNewerDocumentVersion } from "../../lib/document-version-gate";
 import { displayBlockTypeNames, unknownBlockTypesOf } from "../../blocks/unknown-block-types";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { isTauri } from "../../lib/platform";
+import { fitTextareaHeight } from "../../lib/fit-textarea-height";
 import { NewerVersionBanner } from "../note-version-gate/NewerVersionBanner";
 import { newerVersionUpdateAction, runNewerVersionUpdate } from "../note-version-gate/update-action";
 import { canOpenViewerWindow, openViewerWindow } from "../../lib/viewer-window";
@@ -19,8 +21,10 @@ import {
   hasStructuredHtml,
   pasteMultilineIntoEmptyListItem,
 } from "../block-lifecycle/multiline-list-paste";
-import { loadSnapshot } from "../version-snapshots/snapshot-store";
-import { isReadOnlyPeekId, TEMPLATE_PEEK_PREFIX } from "../../lib/peek-ids";
+import { loadSnapshotPreferringSeal } from "../version-seal/seal-store";
+import { EXAMPLE_PEEK_PREFIX, isNonNotePeekId, isReadOnlyPeekId } from "../../lib/peek-ids";
+import { ExamplePeekNotice, loadExampleDoc } from "../examples";
+import { PeekContentScope } from "./peek-content-scope";
 import { summarizeWikiGrowth } from "../network-graph/growth-summary";
 import { activityTypeLabelKey } from "../document-provenance/activity-label";
 import {
@@ -98,22 +102,23 @@ import type { MediaIndex, MediaIndexEntry, MediaType, AssetDisplayMode } from "@
 import type { MaterialFocus } from "@features/asset-browser/pdf-quote-anchor";
 import { parseExternalSource } from "@features/network-graph/external-source";
 import { openExternalUrl } from "../../lib/external-link";
+import { classifyEditorLink } from "../../base/open-link-in-side-peek";
 import {
-  GRAPHIUM_CLIPBOARD_MIME,
   applyClipboardPayload,
   buildClipboardPayload,
   carriesBlockStructure,
   computeIdMap,
   embedPayloadInHtml,
-  extractPayloadFromHtml,
   flattenBlockIds,
-  parseClipboardPayload,
+  readClipboardPayload,
 } from "@features/block-lifecycle/clipboard";
 import { regenInlineEntitiesInBlocks } from "@features/inline-label/regen-on-paste";
+import { settlePastedValues, snapshotValues } from "@features/inline-label/value-owner-doc";
 import {
   normalizeTableRowIdentities,
   remintPastedRowIdentities,
   syncTableRowIdentitiesToEditor,
+  unrepairedBodyOf,
 } from "../../lib/table-row-identity";
 import {
   setMemoPickerCallback,
@@ -123,6 +128,17 @@ import type { CaptureIndex, CaptureEntry } from "@features/mobile-capture";
 import { LabelStoreProvider, ProvLabelsEnabledProvider, useProvLabelsEnabled, useLabelStore } from "@features/context-label/store";
 import { LinkStoreProvider, useLinkStore } from "@features/block-link/store";
 import { registerOpenNoteEditor } from "@/lib/open-note-editors";
+import { getNoteBranchHost } from "@/lib/note-branch-host";
+import {
+  setContinueInNewNoteFn,
+  setNoteDerivations,
+  setPageOrigin,
+  setSplitNoteFn,
+  type NoteDerivation,
+} from "../../blocks/step/step-handoff";
+import { requestLatestProcessIndexRefresh } from "../network-graph/process-index";
+import { showUndoNotice } from "../../ui/undo-toast";
+import { extractBlockTitle } from "../../components/SourceDocPanel";
 import {
   TableMetaStoreProvider,
   useTableMetaStore,
@@ -216,7 +232,7 @@ import {
   type ChartAssetSourceResult,
 } from "../../blocks/chart";
 import { useTemplatePicker } from "@features/template";
-import { useT, t as tStatic } from "../../i18n";
+import { getLocale, useT, t as tStatic } from "../../i18n";
 import {
   RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
   RIGHT_PANEL_FLEX_MIN_WIDTH,
@@ -242,6 +258,8 @@ import { applyCalcWritebacks, type CalcWritebackRequest } from "../../blocks/cal
 import { hasCalcTargetWithin, remapCalcTargetsInEditor } from "../../blocks/calc/remap-targets";
 import { resolvePickerDisplayMode } from "../linked-files/display-type";
 import { sanitizeAnnotationMap } from "../image-annotations/geometry";
+import { withSwappedReadings, type RemovedReadings } from "../media-ocr/replaced-images";
+import { ownGet } from "../../lib/own-table";
 
 type SidePeekProps = {
   noteId: string;
@@ -567,7 +585,10 @@ function SidePeekInner({
   // doc は読み込んだままの文書（掃除の前）を渡す。ふつうのノートは false
   const isGateLockedDoc = (d: GraphiumDocument | null | undefined): boolean =>
     isNewerDocumentVersion(d) ||
-    (!!d && unlockedUnknownRef.current !== noteId && unknownBlockTypesOf(d).length > 0);
+    (!!d && unlockedUnknownRef.current !== noteId && unknownBlockTypesOf(d).length > 0) ||
+    // エディタが保存内容から作れず、合わないブロックを文字にして開いた（base/editor.tsx の修復）。
+    // 画面にあるのは修復後の本文なので、書くと表示できなかった所がファイルから消える
+    (!!editorRef.current && unrepairedBodyOf(editorRef.current) !== undefined);
   useEffect(
     () =>
       registerOpenNoteEditor(noteId, {
@@ -623,6 +644,7 @@ function SidePeekInner({
         tableMetaStoreRef.current.setColumnChoices(blockId, columnName, choices),
     },
     uploadFile,
+    sanitizeBlocks,
     // 計画テンプレートを差し込んだら、このノートを計画にする。docRef に書けば、差し込みで走る
     // 自動保存（doSave は ...docRef.current を spread する）が一緒に書き出す
     onApplyKind: (kind) => {
@@ -707,6 +729,7 @@ function SidePeekInner({
   const noteLinkTargetInfoRef = useRef<(targetNoteId: string) => NoteLinkTargetInfo>(() => null);
   noteLinkTargetInfoRef.current = noteLinkTargetInfoResolver(noteIndex);
   const removedNoteLinksRef = useRef<NoteLink[]>([]);
+  const removedReadingsRef = useRef<RemovedReadings>(new Map());
   const citeAssetInPeekRef = useRef((fileId: string) => {
     // 引用素材は docRef に積む（doSave が spread して一緒に書き出す）
     const cur = docRef.current;
@@ -976,8 +999,10 @@ function SidePeekInner({
     // snapshot:xxxx は手動で残した版（不変の全文スナップショット、読み取り専用）。
     const isWiki = noteId.startsWith("wiki:");
     const isSnapshot = noteId.startsWith("snapshot:");
-    const loadFn = isSnapshot
-      ? loadSnapshot(getActiveProvider(), noteId.replace(/^snapshot:/, "")).then((d) => {
+    const loadFn = noteId.startsWith(EXAMPLE_PEEK_PREFIX)
+      ? loadExampleDoc(noteId, getLocale())
+      : isSnapshot
+      ? loadSnapshotPreferringSeal(getActiveProvider(), noteId.replace(/^snapshot:/, "")).then((d) => {
           if (!d) throw new Error(tStatic("sidePeek.loadError"));
           return d;
         })
@@ -1220,14 +1245,12 @@ function SidePeekInner({
         cursorBlock.content.length === 0 &&
         e.clipboardData
       ) {
-        const graphiumPayload =
-          parseClipboardPayload(e.clipboardData.getData(GRAPHIUM_CLIPBOARD_MIME)) ??
-          extractPayloadFromHtml(e.clipboardData.getData("text/html"));
+        const graphiumPayload = readClipboardPayload(e.clipboardData);
         // @リンクだけのペイロード（段落の文字のコピー）はブロックの構造を運ばないので救済する
         const hasGraphiumPayload = !!graphiumPayload && carriesBlockStructure(graphiumPayload);
         const plain = e.clipboardData.getData("text/plain");
         if (!hasGraphiumPayload && plain) {
-          const cleaned = plain.replace(/\r?\n+$/g, "");
+          const cleaned = plain.replace(/\r?(?<!\n)\n+$/g, "");
           const token = cleaned.trim();
           if (token && !/\s/.test(token) && tryConvertNoteLinkPaste(e, token)) return;
           // 複数行で HTML にリストなどの構造があれば BlockNote の貼り付けに任せる
@@ -1246,8 +1269,10 @@ function SidePeekInner({
       // 同 entityId 共有は意図しない場合が多いので、コピー範囲内では一貫した
       // 新 ID に置き換える（旧 ID 同一なら新 ID も同一になる remap）。
       const beforeIdsForRegen = new Set(flattenBlockIds(editor.document));
+      const valuesBeforePaste = snapshotValues(editor);
       const scheduleEntityRegen = () => {
         setTimeout(() => {
+          settlePastedValues(editor, valuesBeforePaste);
           const afterIds = flattenBlockIds(editor.document);
           const newIds = new Set(afterIds.filter((id) => !beforeIdsForRegen.has(id)));
           if (newIds.size === 0) return;
@@ -1259,9 +1284,8 @@ function SidePeekInner({
 
       // 2) Graphium ペイロード（ブロックコピー）を適用: labels / links を復元する。
       //    1) 同タブ内はカスタム MIME、2) OS clipboard 経由は text/html コメントから取り出す。
-      const graphiumRaw = e.clipboardData?.getData(GRAPHIUM_CLIPBOARD_MIME);
-      const htmlData = e.clipboardData?.getData("text/html");
-      const payload = parseClipboardPayload(graphiumRaw) ?? extractPayloadFromHtml(htmlData);
+      //    どちらも、このアプリがコピーした中身と一緒に来たときだけ読む（readClipboardPayload）
+      const payload = readClipboardPayload(e.clipboardData);
       if (payload) {
         const beforeIds = new Set(flattenBlockIds(editor.document));
         // BlockNote のネイティブパースを動かしてから、追加されたブロック ID を確定させる
@@ -1361,8 +1385,9 @@ function SidePeekInner({
       // クリックが無反応（Web）／外部ブラウザ直行（旧 Tauri 挙動）になる。
       const linkEl = target.closest("a[href]") as HTMLAnchorElement | null;
       if (linkEl && linkEl.closest('[contenteditable="true"]')) {
-        const href = linkEl.getAttribute("href") || "";
-        if (/^https?:\/\//i.test(href)) {
+        const link = classifyEditorLink(linkEl);
+        if (link.kind === "peek") {
+          const href = link.url;
           e.preventDefault();
           e.stopPropagation();
           if (onOpenMaterialPeek) {
@@ -1372,6 +1397,14 @@ function SidePeekInner({
           }
           return;
         }
+      }
+      // 「続きは『…』へ」の行と、口の中の続きのノート → この面で開き直す（主の画面と同じ）
+      const openNoteId = target.closest("[data-open-note-id]")?.getAttribute("data-open-note-id");
+      if (openNoteId) {
+        e.preventDefault();
+        e.stopPropagation();
+        leavePeek(() => onOpenNoteInPeek(openNoteId));
+        return;
       }
       // 外部参照インプット行（data-row-identity）: このピークの linkStore で
       // informed_by を解決し、参照元ノートをピークで開き直す（@と同じ導線）
@@ -1760,7 +1793,9 @@ function SidePeekInner({
   const unknownBlockTypes = useMemo(() => unknownBlockTypesOf(effectiveDoc), [effectiveDoc]);
   const unknownBlocksLocked = !newerVersion && unknownBlockTypes.length > 0 && unlockedUnknownFor !== noteId;
   // エディタを読むだけにするか（番号が新しい、または知らない種類のブロック）
-  const readOnlyGate = newerVersion || unknownBlocksLocked;
+  // 修復して開いたときも読むだけ（エディタは編集できない。題・フォルダ・取り込みも書かない）
+  const repairLocked = !!sidePeekEditor && unrepairedBodyOf(sidePeekEditor) !== undefined;
+  const readOnlyGate = newerVersion || unknownBlocksLocked || repairLocked;
   const [checkingNewerUpdate, setCheckingNewerUpdate] = useState(false);
   const handleEditAnyway = async () => {
     const ok = await confirmAction(
@@ -1834,7 +1869,7 @@ function SidePeekInner({
     if (!editor || !base) return null;
 
     const currentBlocks = opts?.unmounting
-      ? (editor.document ?? [])
+      ? (unrepairedBodyOf(editor) ?? editor.document ?? [])
       : syncTableRowIdentitiesToEditor(editor);
     // ページ差分フィールド（labels / provLinks / knowledgeLinks / blockAlignments）は
     // メインエディタ（note-app.tsx buildDocument）と同じ組み立てを共有モジュールに集約。
@@ -1860,6 +1895,9 @@ function SidePeekInner({
     // 復元が済む前（restoredPagesRef が空）に保存が先行しても、docRef 側の既存の紐づけを消さない
     // 本文に実在する quote ブロックのものだけを書く（消したブロックの項目は quotedText にメモの全文を持つ）
     const memoQuotesSnapshot = pruneMemoQuotes(memoQuoteStoreRef.current.getSnapshot(), currentBlocks);
+    // 差し替えた画像に、前の画像の文字を残さない（ピークでは読み直さない）。取り消しで前の画像に戻ったら、その文字を戻す
+    const savedPage = base.pages[0];
+    const mediaOcr = withSwappedReadings(savedPage?.mediaOcr, savedPage?.blocks, currentBlocks, removedReadingsRef.current);
 
     // 来歴（documentProvenance）は docRef.current の spread で温存し、版は doSave が
     // 保存の列の中で刻む（recordPeekRevision）。共有モジュール（saveNoteDoc）は来歴を記録しない。
@@ -1882,6 +1920,7 @@ function SidePeekInner({
               ? base.pages[0]?.memoQuotes
               : memoQuotesSnapshot,
           tableMeta: hasTableMeta ? tableMetaSnapshot : base.pages[0]?.tableMeta,
+          ...(mediaOcr !== savedPage?.mediaOcr && { mediaOcr }),
         },
       ],
       modifiedAt: new Date().toISOString(),
@@ -2161,7 +2200,7 @@ function SidePeekInner({
       editorRef.current,
       tableMetaStoreRef.current.blockIdsWithColumnType("note-link"),
       {
-        metaOf: (id) => tableMetaStoreRef.current.getSnapshot()[id],
+        metaOf: (id) => ownGet(tableMetaStoreRef.current.getSnapshot(), id)!,
         onRenameColumn: (id, from, to) => tableMetaStoreRef.current.renameColumn(id, from, to),
         emptyHeaderName: tStatic("indexTable.colName"),
       },
@@ -2224,6 +2263,167 @@ function SidePeekInner({
     [handleChange],
   );
   updateNoteLinksRef.current = updateNoteLinks;
+
+  // ── ステップの続きを別のノートへ（提案・試作）。主の画面と同じ入口を、横のノートにも出す ──
+  // 入口を出すのは、書ける自分のノートだけ（一覧にあるノート。読むだけ・ゴミ箱・アーカイブ・
+  // ナレッジ・テンプレート・AI が作ったページ・複製したノートでは出さない）
+  const branchEntry = noteIndex?.notes.find((n) => n.noteId === noteId);
+  const canBranchPeek =
+    !!doc &&
+    !!branchEntry &&
+    !branchEntry.deletedAt &&
+    !branchEntry.archivedAt &&
+    !readOnlyGate &&
+    !isReadOnlyPeekId(noteId) &&
+    !doc.forkedFrom &&
+    doc.source !== "ai" &&
+    doc.source !== "skill";
+  // このノートのステップから作ったノートを、ステップの表示へ知らせる
+  const peekDerivations = useCallback((): NoteDerivation[] => {
+    const rows: NoteDerivation[] = [];
+    for (const link of docRef.current?.noteLinks ?? []) {
+      const entry = noteIndex?.notes.find((n) => n.noteId === link.targetNoteId);
+      if (!entry || entry.derivedFromNoteId !== noteId || entry.deletedAt) continue;
+      rows.push({ stepId: link.sourceBlockId, noteId: entry.noteId, title: entry.title });
+    }
+    return rows;
+  }, [noteId, noteIndex]);
+  useEffect(() => {
+    if (!doc) return;
+    setNoteDerivations(noteId, peekDerivations(), "peek");
+    return () => setNoteDerivations(noteId, null, "peek");
+  }, [noteId, doc, peekDerivations]);
+
+  // 「続きを新しいノートで書く」: 空のノートを作り、この横の面で開く
+  useEffect(() => {
+    if (!canBranchPeek) return;
+    setContinueInNewNoteFn(noteId, (stepId) => {
+      void (async () => {
+        const host = getNoteBranchHost();
+        const block = editorRef.current?.getBlock(stepId);
+        if (!host || !block) return;
+        const title = `↳ ${extractBlockTitle(block) || tStatic("editor.derivedNote")}`;
+        const cur = docRef.current;
+        const newId = await host.createContinuation({
+          sourceNoteId: noteId,
+          sourceBlockId: stepId,
+          title,
+          bodyWidth: cur ? { fullWidth: cur.fullWidth, paperSize: cur.paperSize } : undefined,
+        });
+        if (!newId) return;
+        updateNoteLinksRef.current((links) => [
+          ...links,
+          { targetNoteId: newId, sourceBlockId: stepId, type: "derived_from" },
+        ]);
+        setNoteDerivations(noteId, [...peekDerivations(), { stepId, noteId: newId, title }], "peek");
+        // 元のステップのできたものを、新しいノートの最初のステップの候補に出す
+        setPageOrigin(newId, { noteId, stepId });
+        setTimeout(() => requestLatestProcessIndexRefresh(), 400);
+        const open = onOpenNoteInPeekRef.current;
+        // 開ける面が無ければ、このノートに「続きは…へ」の行を残すだけにする
+        if (open) leavePeek(() => open(newId));
+        else void doSaveRef.current();
+      })();
+    }, "peek");
+    return () => setContinueInNewNoteFn(noteId, null, "peek");
+  }, [canBranchPeek, noteId, peekDerivations, leavePeek]);
+
+  // 「ここでノートを分ける」: 切り口から下を新しいノートへ移し、この横の面で開く
+  const splittingRef = useRef(false);
+  useEffect(() => {
+    if (!canBranchPeek) return;
+    setSplitNoteFn(noteId, (stepId) => {
+      void (async () => {
+        const host = getNoteBranchHost();
+        const editor = editorRef.current;
+        if (!host || !editor || splittingRef.current || replacingRef.current) return;
+        splittingRef.current = true;
+        const wasEditable = editor.isEditable;
+        editor.isEditable = false;
+        let done = false;
+        try {
+          // 未保存を書き切ってから分ける（分ける処理は保存先の中身を読む）
+          if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+          autoSaveTimerRef.current = null;
+          if (unsavedRef.current) await doSaveRef.current();
+          await pendingPeekSave(noteId);
+          if (unsavedRef.current) throw new Error("未保存の編集を保存できませんでした");
+          const cur = docRef.current;
+          const result = await host.splitNote(noteId, stepId, {
+            fallbackTitle: tStatic("editor.derivedNote"),
+            nameHeader: tStatic("graphTable.nameColumn"),
+            bodyWidth: cur ? { fullWidth: cur.fullWidth, paperSize: cur.paperSize } : undefined,
+            // 元のノートは書き直される。このエディタの古い中身を書き戻さない
+            onCreated: () => {
+              replacingRef.current = true;
+              if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+              autoSaveTimerRef.current = null;
+            },
+            confirm: async (plan) => {
+              const message = splitConfirmMessage(plan);
+              return message ? confirmAction(message, { confirmLabel: tStatic("step.splitConfirmGo") }) : true;
+            },
+          });
+          if (result.status === "refused") {
+            alert(
+              tStatic(
+                result.reason === "receives-from-below"
+                  ? "step.splitRefusedBelow"
+                  : result.reason === "others-receive"
+                    ? "step.splitRefusedOthers"
+                    : result.reason === "others-continue"
+                    ? "step.splitRefusedContinued"
+                    : result.reason === "newer"
+                      ? "noteVersionGate.notChanged"
+                      : "step.splitFailed",
+              ),
+            );
+            return;
+          }
+          if (result.status === "failed") {
+            // 移した先は片付けてある。元のノートは保存先のまま
+            alert(tStatic("step.splitFailed"));
+            return;
+          }
+          if (result.status !== "done") return;
+          done = true;
+          setTimeout(() => requestLatestProcessIndexRefresh(), 400);
+          const open = onOpenNoteInPeekRef.current;
+          // 移した先をこの面で開く。開ける面が無ければ、このノートを書き直した中身で開き直す
+          if (open) open(result.newId);
+          else reopenWithDocRef.current(result.kept);
+          showUndoNotice({
+            message: tStatic("editor.splitNoteDone", { title: result.title }),
+            onUndo: () => {
+              void host
+                .undoSplit(noteId, result)
+                .then((undone) => {
+                  if (undone === "done") open?.(noteId);
+                  else alert(tStatic("step.splitUndoEdited"));
+                })
+                .catch((err) => {
+                  console.error("分けたノートを元に戻せませんでした:", err);
+                  alert(tStatic("step.splitUndoFailed"));
+                });
+            },
+          });
+        } catch (err) {
+          console.error("ノートを分けられませんでした:", err);
+          alert(tStatic("step.splitFailed"));
+        } finally {
+          splittingRef.current = false;
+          // 分けられたときは締めを解かない（このエディタは作り直されて消える）
+          if (!done) {
+            replacingRef.current = false;
+            editor.isEditable = wasEditable;
+            // 分ける間に入った変更（フォルダなど）があれば、いつもの自動保存に戻す
+            if (unsavedRef.current) handleChange();
+          }
+        }
+      })();
+    }, "peek");
+    return () => setSplitNoteFn(noteId, null, "peek");
+  }, [canBranchPeek, noteId, handleChange]);
 
   // スラッシュメニューの「新しいノート」。組み立てはメインと共通
   // （block-link/new-note-slash-item.ts）で、記録先だけこのピークのものを渡す:
@@ -2417,6 +2617,7 @@ function SidePeekInner({
       title: docRef.current?.title ?? "",
       editor: sidePeekEditor,
       tableMeta: tableMetaStoreRef.current.getSnapshot(),
+      calcWritebacks: tableMetaStoreRef.current.calcWritebacks,
     }).catch((e) => console.error("[markdown-export] export failed:", e));
   }, [sidePeekEditor]);
   // ⋯ の「Word で書き出し」。Markdown と同じ入力で、チャートはピークのエディタの DOM から画像にする
@@ -2434,6 +2635,7 @@ function SidePeekInner({
         }),
         blocks: sidePeekEditor.document,
         tableMeta: tableMetaStoreRef.current.getSnapshot(),
+        calcWritebacks: tableMetaStoreRef.current.calcWritebacks,
         // 注釈のある画像は、注釈を焼き込んだ画像で書き出す（ページに保存されている注釈）
         imageAnnotations: sanitizeAnnotationMap(docRef.current?.pages?.[0]?.imageAnnotations),
         captureBlockImage: async (blockId) => {
@@ -2591,8 +2793,8 @@ function SidePeekInner({
         </button>}
 
         {/* 版スナップショットは通常ノートとしてフル画面で開けない（index に無い ID のため）。
-            拡大ボタンは隠し、閲覧はピーク内で完結させる。 */}
-        {!noteId.startsWith("snapshot:") && (
+            見本も同じ。拡大ボタンは隠し、閲覧はピーク内で完結させる。 */}
+        {!noteId.startsWith("snapshot:") && !noteId.startsWith(EXAMPLE_PEEK_PREFIX) && (
           <button
             onClick={handleNavigate}
             data-tooltip={standalone ? t("viewerWindow.openInMainHint") : t("sidePeek.fullscreen")}
@@ -2629,7 +2831,7 @@ function SidePeekInner({
 
         {/* 別ウィンドウで開く（2 枚目の画面に出して、見ながら書く）。ウィンドウを並べられる
             デスクトップ幅のときだけ出す */}
-        {isDesktop && !standalone && canOpenViewerWindow() && !noteId.startsWith(TEMPLATE_PEEK_PREFIX) && (
+        {isDesktop && !standalone && canOpenViewerWindow() && !isNonNotePeekId(noteId) && (
           <button
             onClick={handlePopOut}
             data-tooltip={t("sidePeek.popOut")}
@@ -2686,9 +2888,9 @@ function SidePeekInner({
           <PeekReactionButtons target={reactionTargetForWiki(noteId.slice("wiki:".length))} />
         )}
 
-        {/* テンプレートのピークは何も書かず、ノートのリンク・書き出しも持たないので、
+        {/* テンプレートと見本のピークは何も書かず、ノートのリンク・書き出しも持たないので、
             保存の状態と ⋯ を出さない（テンプレートの操作は本文の上の知らせに置く） */}
-        {!noteId.startsWith(TEMPLATE_PEEK_PREFIX) && (
+        {!isNonNotePeekId(noteId) && (
           <>
             <span
               style={{
@@ -2823,6 +3025,7 @@ function SidePeekInner({
             >
               {/* 呼び出し側が渡す読み取り専用の知らせ（テンプレートのピークの帯と操作） */}
               {readOnlyNotice}
+              {noteId.startsWith(EXAMPLE_PEEK_PREFIX) && <ExamplePeekNotice peekId={noteId} onOpenPeek={onOpenNoteInPeek} />}
               {/* 手動で残した版（snapshot:）の状態表示。エディタは read-only。 */}
               {noteId.startsWith("snapshot:") && (
                 <div
@@ -2961,7 +3164,8 @@ function SidePeekInner({
                 readOnly={readOnlyGate || trashed}
                 onChange={(e) => {
                   // 新しい版のページ・ゴミ箱のノートは題も変えない
-                  if (readOnlyGate || trashed) return;
+                  // 分けている間も変えない（書き直しに含まれず消えるため）
+                  if (readOnlyGate || trashed || splittingRef.current) return;
                   // 全部消したら既定名に戻す（メインの題の欄と同じ。ナレッジ・スキルは空のまま）
                   const isPage =
                     noteId.startsWith("wiki:") ||
@@ -2976,16 +3180,9 @@ function SidePeekInner({
                   setDoc((d) => (d ? { ...d, title: newTitle } : d));
                   handleChange();
                 }}
-                onInput={(e) => {
-                  const el = e.currentTarget;
-                  el.style.height = "auto";
-                  el.style.height = el.scrollHeight + "px";
-                }}
+                onInput={(e) => fitTextareaHeight(e.currentTarget)}
                 ref={(el) => {
-                  if (el) {
-                    el.style.height = "auto";
-                    el.style.height = el.scrollHeight + "px";
-                  }
+                  if (el) fitTextareaHeight(el);
                 }}
                 {...titleCompositionHandlers}
                 onKeyDown={(e) => {
@@ -3013,8 +3210,8 @@ function SidePeekInner({
                 effectiveDoc.source !== "skill" &&
                 !noteId.startsWith("wiki:") &&
                 !noteId.startsWith("skill:") &&
-                // テンプレートはノートではないので、フォルダを持たない
-                !noteId.startsWith(TEMPLATE_PEEK_PREFIX) &&
+                // テンプレートと見本はノートではないので、フォルダを持たない
+                !isNonNotePeekId(noteId) &&
                 (peekContexts.length > 0 || !(archived || trashed || readOnlyGate)) && (
                   <div className="px-[54px] -mt-2 mb-4 flex flex-wrap items-center gap-1.5">
                     {peekContexts.map((c) => (
@@ -3087,6 +3284,7 @@ function SidePeekInner({
               <AlignmentStyleLayer />
               {/* 外部画像のローカル取り込みの進行トースト（メインエディタと同じ右下ピル） */}
               <RemoteImportToast state={remoteImportToast} />
+              <PeekContentScope noteId={noteId}>
               <SandboxEditor
                 key={noteId}
                 editable={!archived && !trashed && !readOnlyGate && !isReadOnlyPeekId(noteId)}
@@ -3215,6 +3413,7 @@ function SidePeekInner({
                   return blobUrl;
                 }}
               />
+              </PeekContentScope>
               {/* 知見・洞察・トピックの関連・文脈（派生元・世界照合・出典照合など）。
                   フル画面の本文下（contextDrawerSlot）と同じ部品を同じ余白で置く。 */}
               {!trashed && renderWikiContext && wikiContextDoc?.source === "ai" && wikiContextDoc.wikiMeta && (

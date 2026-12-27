@@ -152,7 +152,8 @@ function stripMovedMarks(blocks: any[], moved: Set<string>): void {
         if (!param) return { ...c, styles };
         // 前後の空白は文のつなぎなので残す
         const lead = c.text.match(/^\s*/)?.[0] ?? "";
-        const trail = c.text.match(/\s*$/)?.[0] ?? "";
+        // 末尾の空白。正規表現で探すと長い空白で 2 乗になる
+        const trail = c.text.slice(c.text.trimEnd().length);
         return { ...c, text: `${lead}${param.key} ${param.value}${trail}`, styles };
       });
     }

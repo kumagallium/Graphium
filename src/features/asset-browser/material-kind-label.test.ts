@@ -13,4 +13,13 @@ describe("materialKindLabel", () => {
     expect(materialKindLabel({ name: "SEM 1.5um", mimeType: "image/png" })).toBe("PNG");
     expect(materialKindLabel({ name: "x", mimeType: "application/octet-stream" })).toBe("");
   });
+
+  it("原型の名前や文字でない値が来ても、文字を返す", () => {
+    for (const mimeType of ["__proto__", "__PROTO__;x", "constructor", "toString", "hasOwnProperty"]) {
+      expect(materialKindLabel({ name: "a.txt", mimeType }), mimeType).toBe("TXT");
+      expect(materialKindLabel({ name: "a", mimeType }), mimeType).toBe("");
+    }
+    const odd = { name: 5, mimeType: { a: 1 } } as unknown as { name?: string; mimeType?: string };
+    expect(materialKindLabel(odd)).toBe("");
+  });
 });

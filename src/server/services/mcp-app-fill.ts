@@ -7,6 +7,7 @@
 // 利用者の選択で決まっていて、AI の出力では変えられない。
 
 import { extractJsonObjectFromProse, parseJsonLenient } from "./llm-json.js";
+import { matchWholeCodeFence } from "../../lib/llm-fence.js";
 
 /** AI に見せる道具の情報（/tools と同じく丸めた後のもの） */
 export type FillToolInfo = {
@@ -130,7 +131,7 @@ export function buildFillArgsUserMessage(tool: FillToolInfo, request: string): s
 
 /** コードフェンスで囲まれていたら中身だけにする */
 function stripFence(text: string): string {
-  const m = text.trim().match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i);
+  const m = matchWholeCodeFence(text.trim(), { ignoreCase: true });
   return m ? m[1] : text.trim();
 }
 

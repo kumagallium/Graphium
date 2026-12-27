@@ -4,7 +4,7 @@
  * manual/public/screenshots/ に次の 2 枚を出す。隔離データで起動した開発サーバーに英語 UI で入り、
  * `/python` でブロックを置き、実行して、対象ブロックだけを局所クリップで撮る。
  *   - note-python-block.png       … コードと出力（テキストと図）。パン生地の膨らみを numpy で平均して matplotlib で線にする
- *   - note-python-kept-result.png … 「Last run」の行と、コードを変えたあとの「The code has changed」
+ *   - note-python-kept-result.png … コードを閉じて、図とキャプションだけにした姿
  *
  * 前提: Python の実行環境（Pyodide と numpy・matplotlib）が隔離 DATA_DIR に導入済みであること
  * （未導入なら、このスクリプトが「Enable Python」を押して導入する。ネットワークが要る）。
@@ -171,22 +171,20 @@ await settle();
 await page.screenshot({ path: outBlock, clip: await clipOf(await blk.boundingBox()) });
 console.log(`  ✓ ${outBlock}`);
 
-// 2 枚目: コードを変えると、残した結果に「前のコードの結果」の注意が出る（1 行だけ直す）
-const ta = blk.locator("textarea");
-await ta.fill(CODE.replace('marker="o"', 'marker="s"'));
-await fitCode();
-await blk.locator('[data-test="python-output-stale"]').waitFor({ timeout: 10000 });
-await shot("stale");
+// 2 枚目: コードを閉じて、結果とキャプションだけにした姿（ノートを開き直したときの見え方）
+await blk.locator('[data-test="python-close-code"]').click();
+await blk.hover();
+await blk.locator('[data-test="python-add-caption"]').click();
+await blk.locator('[data-test="python-caption-input"]').fill("Mean dough height in three bowls against proofing time");
+await page.keyboard.press("Enter");
+await shot("folded");
 await settle();
-// 行と注意を含む出力の部分だけを撮る（ブロックの上端のコードは 1 枚目と同じなので入れない）
-const savedBox = await blk.locator('[data-test="python-saved-output"]').boundingBox();
-const lastBox = await blk.locator('[data-test="python-last-run"]').boundingBox();
-if (!savedBox || !lastBox) throw new Error("python-saved-output / python-last-run が見つからない");
-const top = Math.min(savedBox.y, lastBox.y);
-const bottom = Math.max(savedBox.y + savedBox.height, lastBox.y + lastBox.height);
+const lead = await page.locator(".bn-editor .bn-block-outer").first().boundingBox();
+const box = await blk.boundingBox();
+if (!lead || !box) throw new Error("段落か Python ブロックが見つからない");
 await page.screenshot({
   path: outKept,
-  clip: await clipOf({ x: Math.min(savedBox.x, lastBox.x), y: top, width: Math.max(savedBox.width, lastBox.width), height: bottom - top }, 3),
+  clip: await clipOf({ x: box.x, y: lead.y, width: box.width, height: box.y + box.height - lead.y }, 8),
 });
 console.log(`  ✓ ${outKept}`);
 

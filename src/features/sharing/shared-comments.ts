@@ -23,6 +23,8 @@ import {
   newSharedId,
   type SharedEntry,
 } from "../../lib/storage/shared";
+import { normalizeEnvelope } from "../../lib/storage/shared/normalize";
+import { clipText } from "../../lib/normalize-text";
 import { readSharedEntryBody } from "./shared-library-store";
 
 /** コメント封筒の extra。対象と、付けた時点のスナップショットを持つ。 */
@@ -136,7 +138,8 @@ export async function createComment(
       target: options.target,
       targetHash: options.targetHash,
       ...(options.blockId ? { blockId: options.blockId } : {}),
-      ...(options.blockText ? { blockText: options.blockText.slice(0, 80) } : {}),
+      // 文字の途中で切ると、封筒の JSON を殻（Rust）が読めず、一覧に出ず・取り消しもできなくなる
+      ...(options.blockText ? { blockText: clipText(options.blockText, 80) } : {}),
       ...(options.parentId ? { parentId: options.parentId } : {}),
     };
     const entry: SharedEntry = {
@@ -243,9 +246,11 @@ export function commentEntriesFor(
   entries: readonly SharedEntry[],
 ): SharedEntry[] {
   if (!targetId) return [];
-  return entries.filter(
-    (e) => e.type === "comment" && readExtra(e)?.target === targetId,
-  );
+  // コメント欄に渡す前に封筒の形を確かめる（形の合うものは同じ参照のまま）
+  return entries.flatMap((raw) => {
+    const e = normalizeEnvelope(raw);
+    return e && e.type === "comment" && readExtra(e)?.target === targetId ? [e] : [];
+  });
 }
 
 /** 対象に付いたコメントの件数（ヘッダのバッジ・新着判定用）。 */
@@ -339,17 +344,22 @@ export function commentsFor(
   comments.sort(byCreatedAtAsc);
 
   const byId = new Map(comments.map((c) => [c.id, c] as const));
+  // コメントの id → 根の id。返信の鎖が長くても、1 件を 1 回だけたどる
+  const roots = new Map<string, string>();
   /** 返信の返信は親をたどって root に寄せる（1 段しか作らない） */
   const rootIdOf = (c: SharedComment): string => {
-    const seen = new Set<string>([c.id]);
+    const path: string[] = [];
     let cur = c;
-    while (cur.parentId) {
-      const parent = byId.get(cur.parentId);
-      if (!parent || seen.has(parent.id)) break;
-      seen.add(parent.id);
+    while (!roots.has(cur.id)) {
+      path.push(cur.id);
+      roots.set(cur.id, cur.id); // 親が輪になっていても、ここへ戻ったところで止まる
+      const parent = cur.parentId ? byId.get(cur.parentId) : undefined;
+      if (!parent) break;
       cur = parent;
     }
-    return cur.id;
+    const root = roots.get(cur.id)!;
+    for (const id of path) roots.set(id, root);
+    return root;
   };
 
   const threads = new Map<string, CommentThread>();

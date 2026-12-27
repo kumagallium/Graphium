@@ -115,3 +115,21 @@ describe("isHtmlMaterial", () => {
     expect(isHtmlMaterial({ type: "url", mimeType: "text/html", name: "x.html" })).toBe(false);
   });
 });
+
+describe("長い HTML の名前読み", () => {
+  // 閉じの無い開きが上限いっぱい（512 KB）並んでも固まらない
+  it.each(["<title ", "<script ", "<script>", "<title>"])("%s の繰り返し", (unit) => {
+    const html = unit.repeat(Math.floor((512 * 1024) / unit.length));
+    const start = performance.now();
+    expect(htmlBlockName(html, "a.html")).toBe("a");
+    expect(performance.now() - start).toBeLessThan(3_000);
+  });
+
+  it("先の script を飛ばして書き置きと title を読む", () => {
+    const html =
+      '<script>let a = "<script>";</script ><TITLE lang="ja">題</title foo>' +
+      '<script id="graphium-block" type="application/json">{"name":"表"}</script>';
+    expect(parseBlockManifest(html)?.name).toBe("表");
+    expect(htmlTitleOf(html)).toBe("題");
+  });
+});

@@ -11,6 +11,7 @@
 // Graphium 側で取り込みのたびに改訂・点検・出典照合の対象になる（ノートは一切自動で
 // 変更されない）。
 
+import { foldTitleSpaces } from "../lib/blank-text";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -18,7 +19,7 @@ import { randomUUID } from "node:crypto";
 import type { GraphiumDocument } from "../lib/document-types";
 import { recordRevision } from "../features/document-provenance/tracker";
 import { buildNoteIndex, buildSourceBackedWikiDocument, type TopicSourceRef } from "../features/wiki/wiki-service";
-import { readNote, readNoteIndex, resolveGraphiumRoot, wikiDir } from "./vault";
+import { readNote, readNoteIndex, resolveGraphiumRoot, wikiDir, canonicalIdResolver, withCanonicalCitations } from "./vault";
 import { resolveAuthor } from "./upkeep/actor";
 import { stampDocumentVersion } from "../lib/document-version";
 
@@ -130,14 +131,19 @@ export function buildAnswerDocument(
   input: SaveAnswerInput,
   root = resolveGraphiumRoot(),
 ): GraphiumDocument {
-  if (!input.question?.trim()) throw new Error("question is required");
+  const question = foldTitleSpaces(input.question ?? "");
+  if (!question) throw new Error("question is required");
   if (typeof input.answer !== "string" || !input.answer.trim()) throw new Error("answer is required");
 
-  const sources = resolveSources(input.citations ?? [], root);
+  // 引用の id は、実際のファイル名の表記で保存する（本文の [[source:id]] も同じ表記にする）
+  const canonical = canonicalIdResolver(root);
+  const citations = (input.citations ?? []).map((c) => ({ ...c, id: canonical(c.id) || c.id }));
+  const answer = withCanonicalCitations(input.answer, canonical);
+  const sources = resolveSources(citations, root);
   const noteIndex = buildNoteIndex(readNoteIndex(root));
   const model = input.model?.trim() || "unknown";
 
-  let doc = buildSourceBackedWikiDocument("answer", input.question, input.answer, sources, model, noteIndex);
+  let doc = buildSourceBackedWikiDocument("answer", question, answer, sources, model, noteIndex);
   doc = fixReferenceBlockExistence(doc, sources, root);
 
   // wikiMeta.generatedBy（AI モデルの記録。lint・改訂の対象判定に使われる）はそのまま残し、
@@ -182,6 +188,7 @@ export async function saveAnswer(
 
   // 本文に [[source:<id>]] が 1 つも無い回答ページは、出典照合が文ごとに照らす対象を持たない。
   // 呼び出し側（外部チャット）に気づいてもらうため件数を返す（ツール側が注意文を添える）。
-  const sourceRefCount = (input.answer.match(/\[\[source:[^\]]+\]\]/g) ?? []).length;
+  // 閉じの無い形が並んでも読み直さないように、閉じは任意にして、閉じたものだけを数える
+  const sourceRefCount = (input.answer.match(/\[\[source:[^\]]+(?:\]\])?/g) ?? []).filter((m) => m.endsWith("]]")).length;
   return { noteId, filePath, title: doc.title, sourceRefCount, doc };
 }

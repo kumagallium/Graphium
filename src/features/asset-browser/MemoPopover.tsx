@@ -43,6 +43,8 @@ export type MemoPopoverProps = {
   onClose: () => void;
   /** 見出しの下に差し込む領域（状態表示など） */
   children?: ReactNode;
+  /** true の間はメモの欄と一覧を隠し、children だけを見せる（ほかの選択をしてもらうとき） */
+  hideMemos?: boolean;
 };
 
 export function MemoPopover({
@@ -56,6 +58,7 @@ export function MemoPopover({
   emptyText,
   onClose,
   children,
+  hideMemos = false,
 }: MemoPopoverProps) {
   const boxRef = useRef<HTMLDivElement | null>(null);
   // 開いている間は最新の onClose を使う（リスナーの付け直しを避ける）
@@ -100,7 +103,7 @@ export function MemoPopover({
       data-test="memoPopover"
       className="rounded-lg border border-border bg-popover text-popover-foreground shadow-lg"
       style={{ width: MEMO_POPOVER_WIDTH }}
-      deps={[memos.length, Boolean(onCreate)]}
+      deps={[memos.length, Boolean(onCreate), hideMemos]}
     >
       <div
         className="flex items-center gap-2 px-3 py-2 border-b border-border-subtle"
@@ -115,8 +118,8 @@ export function MemoPopover({
         {headerAction}
       </div>
       {children}
-      {onCreate && <MemoComposer onSubmit={onCreate} placeholder={placeholder} autoFocus />}
-      <div style={{ maxHeight: 280, overflowY: "auto" }}>
+      {!hideMemos && onCreate && <MemoComposer onSubmit={onCreate} placeholder={placeholder} autoFocus />}
+      <div style={{ maxHeight: 280, overflowY: "auto" }} hidden={hideMemos}>
         <MemoList
           memos={memos}
           onOpenMemo={

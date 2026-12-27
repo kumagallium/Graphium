@@ -36,6 +36,7 @@ import {
   planRowKey,
   type PlanRowRef,
 } from "./plan-row-ref";
+import { ownGet } from "../../lib/own-table";
 
 /** 一覧に出す計画の行（plan-flow の OperationRow から必要な分だけ） */
 export type PlanRecordsRow = {
@@ -64,7 +65,7 @@ export function planRecordFreshness(
   seen: SharedSeenStore,
 ): PlanRecordFreshness {
   if (selfEmail && entry.author?.email === selfEmail) return null;
-  const record = seen[entry.id];
+  const record = ownGet(seen, entry.id)!;
   if (!record) return "new";
   return record.hash !== entry.hash ? "updated" : null;
 }

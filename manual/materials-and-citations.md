@@ -128,6 +128,61 @@ This is the way in for what is in front of you right now. To bring in files you 
 - While you are typing on a screen with no note open (while the keyboard is up), the circle is not shown.
 - On the phone capture screen, the bar at the bottom takes its place — see [Mobile](/mobile).
 
+### Taking photos from a video <Badge type="tip" text="Added in v0.234.0 (2026-12-25)" /> {#photos-from-a-video}
+
+Film a paper notebook or a book while you turn the pages, and Graphium turns the video into photos in your materials, one per spread or one per page. It saves photographing a pile of old lab notebooks page by page. You can also use it to keep a single frame of any video as a photo.
+
+![The screen for taking photos from a video. On the left, the video with an Add this moment button and arrows to step by frame. On the right, six spreads that were picked up, each with its time and a line down the middle where it will be split. The button at the bottom right says Add 12 to materials](/screenshots/photos-from-video.png)
+
+1. Add the video to your materials. A video filmed on your phone can also be sent with **Library** on the [phone capture screen](/mobile).
+2. Open the video in **Materials → Videos**, and choose **Take photos from a video** in the **⋯** menu.
+3. For a notebook or a book, press **Pick up all turned pages**. Graphium looks for moments that are still and have no hand in them, and lines up one photo per spread. If you press **Stop** partway, the photos found so far are kept.
+4. Leave out a photo with **×**. For a moment that is missing, stop the video there and press **Add this moment**. **‹** and **›** move one frame at a time.
+5. Tick **Split spreads into left and right pages** to cut each spread at the fold. If the photos are turned the wrong way, press **Rotate all**.
+6. Press **Add … to materials**. The photos go into **Images**, with a record of the video they came from.
+
+When the photos are in, Graphium asks whether to move the original video to the trash. The photos stay either way. It does not ask when a note uses the video.
+
+The text in the new photos is read on your device automatically, like any other image. If handwriting is not picked up, connect an AI model, select the photos and press **Turn into text with AI** ([reading text from images](#reading-text-from-images-ocr)).
+
+**Filming so the pages are picked up well**
+
+- **Film in 4K.** In a shrunken video, small numbers are misread more often. [Here is what I measured](/evaluations/notebook-video-pages).
+- Film from straight above and keep the notebook still. After each turn, take your hand out of the picture and wait one or two seconds.
+- Before sending the video, check that it has not been shrunk. Attaching it to a chat or an email can make it smaller.
+
+**Good to know**
+
+- Picking up pages happens on your computer only. The video is not sent to an AI. The photos are sent only if you have turned on **Also turn added images into text with AI** in the settings (off by default), like any other image you add.
+- A 4K video of about three minutes took between 1 and 1.5 minutes.
+- When similar spreads follow each other, a photo may be marked **Same as before?**. Compare them and leave out the duplicate.
+- When pages with little writing follow each other, one can be taken for the spread before it and skipped. Check the number of photos and that the pages run on before you add them.
+- Only still moments are picked up automatically. Graphium does not choose the decisive moment of something that moves; add that one by hand.
+- The desktop app opens videos up to 1.5 GB. The 4K video I measured was 629 MB for 3 min 18 s. For longer ones, film in parts.
+- Videos that are [linked rather than copied](#linked-files) cannot be used.
+
+### Making one PDF from the photos <Badge type="tip" text="Added in v0.234.4 (2026-12-26)" /> {#photos-to-pdf}
+
+After picking up the turned pages, you can make one PDF with the pages in order instead of adding the photos one by one. Use it to keep a notebook or a book as a single material.
+
+1. Pick up the pages as above, and leave out the photos you do not need.
+2. Press **Make one PDF** and give it a name. For something read from the right page first, such as a Japanese book set vertically, tick **Right page first (for books that open from the right)** (shown when spreads are split).
+3. Press the button that shows the number of pages. The PDF goes into **Documents**.
+
+**When you have written more, add it to the end.** Film the next pages, choose **Add more pages** in the **⋯** menu of the PDF, and pick that video. The last page so far and the first new pages are shown side by side, so check that they run on before you add them.
+
+- The result is a new version with the same name. The earlier version is kept.
+- Pages go to the end of a PDF made in Graphium. You cannot insert them in the middle or reorder them.
+- You cannot add pages to other PDFs, such as papers, or when the newest version was edited in another app.
+- The photos are not compressed again.
+
+<Badge type="tip" text="Added in v0.234.6 (2026-12-26)" /> **To turn the handwriting in the PDF into text**, connect an AI model and press **Turn … pages into text with AI** on the screen that appears when the PDF is made. You can also press it later, in the **Text on pages** row of the PDF's details. The pages are sent one at a time to the model that [turns images into text](#reading-text-from-images-ocr), and nothing is sent until you press it.
+
+- You can close the screen while it works. **Stop** ends it after the page being read. Pages already read are kept, and the next press reads only the rest.
+- After you add pages to the end, the earlier pages keep their text. Only the new pages are left to read.
+- Search, **Add to Knowledge**, **Extract steps into a note**, AI chat and source check use the text. Pages the AI has not read are read on this computer when you add the PDF to Knowledge, up to 30 pages, and handwriting mostly cannot be read that way.
+- The AI can misread numbers, and a misread number goes into Knowledge as it is. Check the values you rely on against the page.
+
 ### Finding tables by their contents <Badge type="tip" text="Added in v0.225.1 (2026-12-21)" /> {#searching-tables}
 
 The words inside a CSV, TSV or other delimited file, and inside an Excel file, are searchable from `⌘K`: sheet names, column names, and the text in the cells. The sheets of an `.xlsx` show up as their CSV materials. Tables that were already in your library are read in the background after you update the app. Japanese files saved in Shift_JIS are read too.
@@ -158,6 +213,7 @@ An `.xlsx` that calculates with formulas — like the template a lab has passed 
 - At the end of the note, **Excel formulas (as imported)** keeps each column's formula (formulas copied down a column are shown once; rows with a different formula are listed)
 - The formulas are moved into a calculation block named **Excel calculations** (arithmetic, references to the same row — on the same sheet or another — `AVERAGE`, `SUM`, `PI` and a few more). The results are checked against the values Excel saved, and only the columns that match on every row are written back to the tables by the block. A column with rows that hold a value but have empty inputs (values typed in by hand, for example) is not written back and keeps the table's values. Add a row to a table and it is calculated too
 - Formulas that read another row, `IF` and the like are not moved. If AI is set up, the chat suggests adding just the columns that were not moved or did not match to the block (see [Asking for a calculation](/ai-chat-and-ask#asking-for-a-calculation)); its suggestions are checked against Excel's values the same way
+- If **Don't reference** applies to the Excel file, the note gets [that mark](/ai-chat-and-ask#choosing-what-ai-may-reference) too, and the chat doesn't suggest the remaining columns
 
 For an `.xlsx` without formulas, the menu says there is nothing to turn into calculations.
 
@@ -384,6 +440,8 @@ To go back, click the source line of the quote block (— file name · p.3). Cho
 
 In the [desktop app](/desktop-app), a Word, Excel or PowerPoint material opens in the app your computer uses for that kind of file, with the material's name in the title bar. There are three ways in: **double-click** the file in **Documents** (the row or the card), press the **Open in app** button next to the ⋯ menu at the top of the material, or choose **Open in app** from the ⋯ menu. In the browser version, use **Download original** instead.
 
+On Windows, Word, Excel and PowerPoint may open the copy in Protected View. To edit it, press **Enable Editing** in the bar at the top. Macros in the copy may not run.
+
 ### Bringing edits back from Word, Excel or PowerPoint <Badge type="tip" text="Added in v0.108.0 (2026-10-30)" /> {#bringing-edits-back}
 
 What the app opens is a copy, not the material itself, so you can edit and save it freely. When you come back to Graphium after saving, a notice in the bottom-right corner says the file was edited in another app and asks what to do. Nothing is brought in until you choose.
@@ -410,6 +468,8 @@ A material and its new versions count as one material in the list.
 - **Notes do not change by themselves.** A note keeps showing the version that was put into it
 - **You can replace it from the note.** <Badge type="tip" text="Added in v0.229.0 (2026-12-23)" /> When an image, video or PDF in a note is an earlier version, a **Newer version** label appears at the top left of it. Click the label and choose **Replace with it** to switch that block to the newest version. Undo (`⌘Z`, `Ctrl+Z` on Windows/Linux) brings the earlier one back
 - **Archiving the newest version** brings the one before it back into the list
+- **A [mark for AI](/ai-chat-and-ask#choosing-what-ai-may-reference) you set in the list goes on every version.** **Add as new version** carries the earlier version's mark over to the new one. A version redrawn by an AI assistant does not take over a **Trusted** mark set on the earlier version (a folder's mark still applies)
+- **Taking a material out of a folder** takes its other versions out of that folder too
 
 ![A chart in a note with a "Newer version" label at its top left. The open popover shows the date and name of the newest version and a "Replace with it" button](/screenshots/material-newer-version.png)
 
@@ -449,6 +509,22 @@ Every material carries its own workspace. In full view, the right panel has four
 Everything except **Ask AI** works without any AI setup.
 
 ![A PDF material, bread-science.pdf, open in full view: the whole PDF page is readable on the left, and the Asset graph panel on the right shows the PDF node linked to two notes, with the icon rail at the far right.](/screenshots/material-full-view.png)
+
+### Tracing an image back to its steps and conditions <Badge type="tip" text="Added in v0.234.6 (2026-12-26)" /> {#material-steps}
+
+When you open an image from **Materials** and it sits in a step, that step and its conditions are listed right under it, along with the steps that led there. You can see how it was made without looking for the note.
+
+![A photo of a sliced loaf open in the side peek. Below it, the steps Mix the dough, Ferment and Melt the butter are listed with their conditions, then Brush and bake, marked as coming from Ferment and Melt the butter, and finally Cut and photograph, marked as this image](/screenshots/material-steps.png)
+
+- Click a step to open the note at that step.
+- Only the steps that lead to the image are listed. A step that branches off elsewhere is left out.
+- Where separate steps come together, each path is its own group, and the step that joins them says which steps it comes from.
+- The order follows **Previous step** in the note. If no previous step is set, only the step with the image is listed.
+- A previous step in another note is listed by name only. Click it to open that note.
+- When there are more than five steps, the ones in between are folded. Click **more steps** to show them.
+- An image used in several notes gets one list per note, for up to 10 notes.
+
+Videos, audio, data files and documents placed in a step work the same way. Values come from the **Conditions** field of each step; amounts written on materials are not listed. In the full view, the list is at the top of the **Asset graph** tab.
 
 ### Seeing what a material holds from the side peek {#peek-markers}
 
@@ -554,15 +630,17 @@ Three ways in:
 
 1. Click an image block — the toolbar shows **Read text from image**.
 2. The same item lives in the block's drag-handle (⠿) menu.
-3. Images newly added while a note is open are read automatically, with a progress toast so nothing runs silently.
+3. Images newly added while a note is open are read automatically, with a progress toast so nothing runs silently. In a note open in the side peek, they are not read automatically.
+
+When you replace an image, the text read from the old one is removed. Undo with `⌘Z` brings back both the image and its text.
 
 Images that go straight into materials are read automatically too, in the background, one at a time, however they arrive: [bringing in files or a folder](#bring-in-what-you-already-have), **Upload** in the material gallery, photos sent from your phone, **Add a photo or video to materials** in the [round button at the bottom right](#add-from-any-screen), and images an AI hands over through MCP (including ones it adds directly, which are read the next time Graphium rebuilds its material list). Images that were already read are not read again. Picking an existing material from the library and inserting it into a note does not read it.
 
 To re-read images that were read the old way in one go, open **Images** under **Materials** in the sidebar, select the images (checkboxes, as in the [material gallery](#the-material-gallery)) and choose **Read text** in the selection bar (under **More** if it is not on the bar); images that were already read are included. This updates the reading kept with the material, which is what the material list and `⌘K` search; the reading you see when you open a note stays as it was until you run **Read text from image** again in that note.
 
-<Badge type="tip" text="Added in v0.229.0 (2026-12-23)" /> **Read with AI.** When an AI model is connected, the **Text in image** row of a material's details also shows **Read with AI**. It sends that one photo to the model you set up and keeps the model's reading with the material, marked **Read by AI** with the model's name. Use it for handwriting, which the on-device reader mostly cannot read: once it is read this way, the page can be found by its words and used by the AI without turning it into a note. The on-device reading is kept for search. Nothing is sent unless you press it, and it gives up after two minutes if the model does not answer. A small model can write down plausible text that is not on the page, so check a reading you will rely on against the photo. To go back to the on-device reading, press **Back to the on-device reading** in the same row; the AI reading is removed.
+<Badge type="tip" text="Added in v0.229.0 (2026-12-23)" /> **Turn into text with AI.** When an AI model is connected, the **Text in image** row of a material's details also shows **Turn into text with AI**. It sends that one photo to the model you set up and keeps the model's reading with the material, marked **Text from AI** with the model's name. Use it for handwriting, which the on-device reader mostly cannot read: once it is read this way, the page can be found by its words and used by the AI without turning it into a note. The on-device reading is kept for search. Nothing is sent unless you press it, and it gives up after two minutes if the model does not answer. A small model can write down plausible text that is not on the page, so check a reading you will rely on against the photo. To go back to the on-device reading, press **Back to the on-device reading** in the same row; the AI reading is removed.
 
-To read several at once, select the images in the material list and choose **Read with AI** in the selection bar. To have it happen by itself, turn on **Also read added images with AI** under **Settings → AI → Model for reading text in images**. It is off by default. The model that reads is the one picked in **Model for reading with AI** in the same group; left empty, it is the translation, procedure and plan model (the base model if that is empty too). While it is on, each image you add from then on is read on the device first and then sent to the model, one at a time in the background; images that were already there are not sent. Images added from outside the app — by a connected AI through MCP, or by someone else in a shared folder — are sent the same way when they are first found. If the model fails three times in a row, the rest are left with their on-device reading and nothing more is sent automatically for ten minutes. Turning the setting off also stops the images that were still waiting.
+To read several at once, select the images in the material list and choose **Turn into text with AI** in the selection bar. To have it happen by itself, turn on **Also turn added images into text with AI** under **Settings → AI → Model for reading text in images**. It is off by default. The model that reads is the one picked in **Model for turning images into text** in the same group; left empty, it is the translation, procedure and plan model (the base model if that is empty too). While it is on, each image you add from then on is read on the device first and then sent to the model, one at a time in the background; images that were already there are not sent. Images added from outside the app — by a connected AI through MCP, or by someone else in a shared folder — are sent the same way when they are first found. If the model fails three times in a row, the rest are left with their on-device reading and nothing more is sent automatically for ten minutes. Turning the setting off also stops the images that were still waiting.
 
 Once extracted, the text works for you in several places: note search matches it (results show an **image text** badge), the [Composer finds the image itself](/ai-chat-and-ask#finding-images) by the words inside it <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" />, and you can view and **Copy** the raw text from the image toolbar.
 

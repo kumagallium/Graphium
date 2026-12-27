@@ -15,6 +15,7 @@ import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import type { StorageProvider } from "../../lib/storage/types";
 import type { ReactionValue } from "./ReactionButtons";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 export const REACTIONS_APP_DATA_KEY = "reactions";
 /** 履歴の上限。超えたら古いものから落とす */
@@ -80,7 +81,7 @@ export function parseReactionFile(raw: unknown): ReactionFile {
         if (!isReactionValue(kind) || !isRecord(v) || typeof v.at !== "string") continue;
         entry[kind] = { at: v.at, ...(typeof v.via === "string" ? { via: v.via } : {}) };
       }
-      if (Object.keys(entry).length > 0) reactions[target] = entry;
+      if (Object.keys(entry).length > 0) ownSet(reactions, target, entry);
     }
   }
   const log: ReactionLogEntry[] = [];
@@ -108,18 +109,18 @@ export function applyReaction(
   at: string,
   via?: string,
 ): ReactionFile {
-  const current = file.reactions[target]?.[reaction] !== undefined;
+  const current = ownGet(file.reactions, target)?.[reaction] !== undefined;
   if (current === on) return file;
   const reactions = { ...file.reactions };
-  const entry = { ...reactions[target] };
+  const entry = { ...ownGet(reactions, target)! };
   if (on) {
     entry[reaction] = { at, ...(via ? { via } : {}) };
-    reactions[target] = entry;
+    ownSet(reactions, target, entry);
   } else {
     delete entry[reaction];
     // 何も付いていない対象はキーごと消す
     if (Object.keys(entry).length === 0) delete reactions[target];
-    else reactions[target] = entry;
+    else ownSet(reactions, target, entry);
   }
   let log = [...file.log, { target, reaction, on, at, ...(via ? { via } : {}) }];
   if (log.length > REACTION_LOG_LIMIT) log = log.slice(log.length - REACTION_LOG_LIMIT);
@@ -135,7 +136,7 @@ export function filterByReactions<T>(
 ): T[] {
   if (selected.length === 0) return items as T[];
   const set = new Set(selected);
-  return items.filter((item) => (reactions[getTarget(item)] ?? NONE).some((r) => set.has(r)));
+  return items.filter((item) => (ownGet(reactions, getTarget(item)) ?? NONE).some((r) => set.has(r)));
 }
 
 // ── 保存先 ──
@@ -212,10 +213,10 @@ function recompute(): void {
   for (const [target, s] of sets) {
     if (s.size === 0) continue;
     const next = REACTION_VALUES.filter((r) => s.has(r));
-    const prev = snapshot[target];
-    if (prev && sameValues(prev, next)) out[target] = prev;
+    const prev = ownGet(snapshot, target)!;
+    if (prev && sameValues(prev, next)) ownSet(out, target, prev);
     else {
-      out[target] = next;
+      ownSet(out, target, next);
       changed = true;
     }
   }
@@ -376,12 +377,12 @@ export function useReaction(target: ReactionTarget, via?: string): [readonly Rea
   // 値は recompute で作ったものを返すだけ（参照が安定。無ければ共通の空）
   const value = useSyncExternalStore(
     subscribe,
-    () => snapshot[target] ?? NONE,
-    () => snapshot[target] ?? NONE,
+    () => ownGet(snapshot, target) ?? NONE,
+    () => ownGet(snapshot, target) ?? NONE,
   );
   const toggle = useCallback((reaction: ReactionValue) => {
     // 押した時点の表示（楽観反映込み）を見て、付いていれば外し、無ければ付ける
-    const on = !(snapshot[target] ?? NONE).includes(reaction);
+    const on = !(ownGet(snapshot, target) ?? NONE).includes(reaction);
     void setReaction(target, reaction, on, via);
   }, [target, via]);
   return [value, toggle];

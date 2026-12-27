@@ -11,6 +11,7 @@ import {
   type ReaderError,
 } from "../services/url-reader.js";
 import { BlockedTargetError, guardedFetch, isBlockedUrl } from "../services/safe-fetch.js";
+import { describeErrorForLog } from "../services/log-redact.js";
 
 const app = new Hono();
 
@@ -19,6 +20,21 @@ const app = new Hono();
 const PDF_PROXY_USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
 const PDF_PROXY_TIMEOUT_MS = 20_000;
+
+/**
+ * 中継の口（pdf-proxy・image-proxy）への、文書としての遷移（タブ・枠・埋め込み）かどうか。
+ * 中継は <img>・fetch・pdf.js から読むためのもので、遷移で開く使い方は無い。ページの移動だけで
+ * 中継させられないよう、外へ取りに行く前に断る。
+ * Sec-Fetch-* が付かない要求（LAN の http など）は、Accept が HTML を求めていれば遷移とみなす。
+ */
+function isDocumentNavigation(c: Context): boolean {
+  const dest = c.req.header("sec-fetch-dest")?.toLowerCase();
+  const mode = c.req.header("sec-fetch-mode")?.toLowerCase();
+  if (dest && ["document", "iframe", "frame", "embed", "object"].includes(dest)) return true;
+  if (mode === "navigate") return true;
+  const hasSecFetch = ["dest", "mode", "site", "user"].some((k) => c.req.header(`sec-fetch-${k}`) !== undefined);
+  return !hasSecFetch && (c.req.header("accept") ?? "").toLowerCase().includes("text/html");
+}
 
 app.post("/reader", async (c) => {
   const body = await c.req.json<{ url?: string }>().catch(() => ({ url: undefined }));
@@ -55,7 +71,7 @@ app.post("/reader", async (c) => {
       return c.json({ error: e.message }, e.status);
     }
     const message = err instanceof Error ? err.message : "Unknown error";
-    console.error("URL reader error:", err);
+    console.error("URL reader error:", describeErrorForLog(err));
     return c.json({ error: message }, 500);
   }
 });
@@ -70,6 +86,7 @@ app.post("/reader", async (c) => {
 // 同じ信頼レベルであり、新たな到達性を増やすものではない。http(s) のみ許可し、
 // content-type が PDF でなければ 415 で弾いて汎用プロキシへの転用を防ぐ。
 app.get("/pdf-proxy", async (c) => {
+  if (isDocumentNavigation(c)) return c.json({ error: "Navigation to this endpoint is not allowed" }, 403);
   const url = c.req.query("url")?.trim();
   if (!url || !/^https?:\/\//i.test(url)) {
     return c.json({ error: "A url query parameter starting with http(s):// is required" }, 400);
@@ -90,7 +107,7 @@ app.get("/pdf-proxy", async (c) => {
       (c as Context).get("authBypassed") ? "strict" : "metadata-only",
     );
   } catch (err) {
-    if (err instanceof BlockedTargetError) return c.json({ error: "This host is not allowed" }, 403);
+    if (err instanceof BlockedTargetError) return c.json({ error: err.message }, err.reason === "unresolved" ? 502 : 403);
     return c.json({ error: "Failed to fetch the PDF" }, 502);
   }
 
@@ -143,6 +160,7 @@ const IMAGE_PROXY_TIMEOUT_MS = 15_000;
 const IMAGE_PROXY_MAX_BYTES = 32 * 1024 * 1024;
 
 app.get("/image-proxy", async (c) => {
+  if (isDocumentNavigation(c)) return c.json({ error: "Navigation to this endpoint is not allowed" }, 403);
   const url = c.req.query("url")?.trim();
   if (!url || !/^https?:\/\//i.test(url)) {
     return c.json({ error: "A url query parameter starting with http(s):// is required" }, 400);
@@ -155,8 +173,8 @@ app.get("/image-proxy", async (c) => {
   try {
     // リダイレクトは自動で辿らず、1 段ずつ（最大 5 回）要求を送る前に宛先を検査する
     // （公開ホストから LAN・ループバックへ 302 で飛ばされても、その GET は送らない）。
-    // ホスト名は DNS で解決した全アドレスも見る。検査後に接続先が変わる DNS リバインディングは
-    // ここでは防げない —— それにはカスタム DNS lookup とソケット単位の検査が要る。
+    // ホスト名は DNS で解決した全アドレスも見て、確かめたアドレスにだけつなぐ
+    // （services/safe-fetch.ts。プロキシを通る要求は、名前をプロキシが引くので対象外）。
     res = await guardedFetch(
       url,
       {
@@ -167,7 +185,7 @@ app.get("/image-proxy", async (c) => {
       "strict",
     );
   } catch (err) {
-    if (err instanceof BlockedTargetError) return c.json({ error: "This host is not allowed" }, 403);
+    if (err instanceof BlockedTargetError) return c.json({ error: err.message }, err.reason === "unresolved" ? 502 : 403);
     return c.json({ error: "Failed to fetch the image" }, 502);
   }
 

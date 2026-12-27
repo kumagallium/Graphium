@@ -4,6 +4,7 @@ import {
   chatUsedPageWeights,
   citedTitles,
   contextTitles,
+  countWebSources,
   EARLIER_WEIGHT,
   latestWebSourceCount,
   outOfScopePageIds,
@@ -187,5 +188,27 @@ describe("点の無いページ（要約・素材）", () => {
         standIns,
       }),
     ).toEqual({ placed: 2, missing: 2 });
+  });
+});
+
+describe("contextTitles: 区切りの後の長い空白", () => {
+  it("固まらず、種別ラベルの有無どちらも読む", () => {
+    const start = performance.now();
+    expect(contextTitles("[#1|" + " ".repeat(300_000))).toEqual([]);
+    expect(performance.now() - start).toBeLessThan(3_000);
+    expect(contextTitles('[#1 | "a"] [#2 | Kind |  "b"]')).toEqual(["a", "b"]);
+  });
+});
+
+describe("countWebSources: 閉じの無いリンク", () => {
+  it("閉じているリンクだけを数える", () => {
+    expect(countWebSources("[a](https://a.jp) [b](http://b) [c](https://c d) [d](https://a.jp)")).toBe(2);
+  });
+
+  it("開きが大量に並んでもすぐ終わる", () => {
+    const text = "](http://a".repeat(28_000);
+    const t = performance.now();
+    expect(countWebSources(text)).toBe(0);
+    expect(performance.now() - t).toBeLessThan(3_000);
   });
 });

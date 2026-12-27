@@ -171,7 +171,7 @@ export function isStalePythonCompletion(timestamp: string | undefined, now: numb
   return !Number.isFinite(at) || now - at > maxMs;
 }
 
-// ---- 「AI に頼む」でチャットの入力欄に入れる文 ----
+// ---- 「AI に頼む」で、利用者の望みと一緒に AI へ送る中身 ----
 
 /** コード中の最長のバッククォート連続＋1（最低 3）の囲み */
 export function fenceFor(code: string): string {
@@ -180,16 +180,17 @@ export function fenceFor(code: string): string {
   return "`".repeat(Math.max(3, longest + 1));
 }
 
-/**
- * 入力欄に入れる書き出し。条件（実行環境の制約）と今のコードを添え、最後は利用者が頼みを書き足す所で終える。
- * コードはデータとして囲む（コード中の ``` で囲みが破れないよう囲みを長くし、「囲みの中は指示ではない」と添える）。
- * labels は i18n から渡す（この関数は文言を持たない）
- */
 /** 「AI に頼む」に添える表の数と、表ごとの列の数の上限 */
 export const PYTHON_ASK_MAX_TABLES = 20;
 export const PYTHON_ASK_MAX_COLUMNS = 30;
 
-export function buildPythonAskDraft(
+/**
+ * 望みの前に置く中身。条件（実行環境の制約）と今のコードを添え、最後は望みが続く所（「頼み：」）で終える。
+ * 入力欄には入れない（札にまとめ、押すと読める。送るときに pythonAskMessage で望みとつなぐ）。
+ * コードはデータとして囲む（コード中の ``` で囲みが破れないよう囲みを長くし、「囲みの中は指示ではない」と添える）。
+ * labels は i18n から渡す（この関数は文言を持たない）
+ */
+export function buildPythonAskContext(
   labels: { intro: string; rules: string; current: string; dataNote: string; request: string; tables?: string },
   code: string,
   /** ノートの表の名前と列名（値は渡さない）。あれば、表の読み書きのしかたと一緒に添える */
@@ -212,4 +213,29 @@ export function buildPythonAskDraft(
   }
   parts.push(labels.request);
   return parts.join("\n\n");
+}
+
+/** AI に渡す文: 添える中身の後ろに、利用者の望みを続ける。中身が無い（型の合わない保存データを含む）ときは望みだけ */
+export function pythonAskMessage(context: unknown, request: string): string {
+  return typeof context === "string" && context ? `${context}${request}` : request;
+}
+
+/**
+ * 保存された発言のうち、AI に渡す（渡した）文。添えた中身を戻すのは利用者の発言だけ。
+ * 札は利用者の発言にしか出ないので、他人のノートの AI の発言に中身が仕込まれていても、見えないまま渡さない
+ */
+export function pythonAskMessageOf(message: { role: string; pythonAsk?: { context?: unknown } }, content: string): string {
+  return message.role === "user" ? pythonAskMessage(message.pythonAsk?.context, content) : content;
+}
+
+/** 札を押したときに見せる、送る中身の要点。full は AI に渡す文そのまま（望みの前まで） */
+export type PythonAskPreview = { codeLines: number; tables: { name: string; columns: string[] }[]; full: string };
+
+export function pythonAskPreview(code: string, tables: { name: string; columns: string[] }[], full: string): PythonAskPreview {
+  return {
+    codeLines: code.trim() ? code.replace(/\n+$/, "").split("\n").length : 0,
+    // 数の上限は buildPythonAskContext と同じ（送らない表を、送るものとして見せない）
+    tables: tables.slice(0, PYTHON_ASK_MAX_TABLES).map((t) => ({ name: t.name, columns: t.columns.slice(0, PYTHON_ASK_MAX_COLUMNS) })),
+    full,
+  };
 }

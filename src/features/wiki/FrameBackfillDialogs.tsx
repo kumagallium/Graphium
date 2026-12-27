@@ -5,9 +5,10 @@ import { useEffect, useId } from "react";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useT } from "../../i18n";
 import type { FrameBackfillSummary } from "./frame-backfill";
+import { ownTable } from "../../lib/own-table";
 
 /** スキップ理由コード → i18n キー（未知の理由は reason.other に生の値を添える） */
-const REASON_KEYS: Record<string, string> = {
+const REASON_KEYS: Record<string, string> = ownTable({
   "no-sources": "frameBackfill.reason.noSources",
   deleted: "frameBackfill.reason.deleted",
   empty: "frameBackfill.reason.empty",
@@ -16,7 +17,7 @@ const REASON_KEYS: Record<string, string> = {
   "no-frame": "frameBackfill.reason.noFrame",
   "open-in-editor": "frameBackfill.reason.openInEditor",
   "not-loaded": "frameBackfill.reason.notLoaded",
-};
+});
 
 /** Esc で閉じ、開いたらダイアログへフォーカスを移す（背景クリックでも閉じる） */
 function useDialogBehavior(onClose: () => void) {

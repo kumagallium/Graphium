@@ -4,12 +4,22 @@
 // ループバック・LAN（プライベート）・リンクローカル（クラウドのメタデータ 169.254.169.254 など）宛は取りに行かない。
 // 登録済みの URL がリダイレクトで内側へ飛ぶ場合に備え、リダイレクトは 1 段ずつ追って毎回検査する。
 // 解決後の IP も見る（ホスト名が内側の IP に解決される DNS でも止まる）。
+// 要求は確かめたアドレスにだけつなぐ（接続のときに名前を引き直さない。プロキシを通る要求では働かない）。
 
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
 
+import { host as nodeHost } from "../server/host";
+import { BodyTooLargeError, readTextCapped } from "../server/services/read-capped";
+
 const MAX_REDIRECTS = 5;
 const FETCH_TIMEOUT_MS = 15_000;
+/** 読む HTML の上限。url-reader.ts の READER_MAX_HTML_BYTES と同じ値 */
+const MAX_HTML_BYTES = 8 * 1024 * 1024;
+
+/** 本文の取り出しに渡さない種類（画像・音声・動画・フォント・圧縮ファイル） */
+const NON_TEXT_TYPE =
+  /^\s*(?:(?:image|audio|video|font)\/|application\/(?:zip|gzip|x-gzip|x-tar|x-bzip2?|x-xz|zstd|x-7z-compressed|x-rar-compressed|vnd\.rar|wasm)\b)/i;
 
 type LookupFn = (host: string) => Promise<{ address: string }[]>;
 
@@ -75,8 +85,11 @@ function expandIPv6(ip: string): number[] | null {
   return all.length === 8 && all.every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffff) ? all : null;
 }
 
-/** 取りに行ってよい宛先か確かめる。だめなら Error。許すときは何も返さない */
-export async function assertPublicUrl(rawUrl: string, lookup: LookupFn = defaultLookup): Promise<void> {
+/**
+ * 取りに行ってよい宛先か確かめる。だめなら Error。
+ * 名前を引いたときは確かめたアドレスを返す（IP の字面のときは null）
+ */
+export async function assertPublicUrl(rawUrl: string, lookup: LookupFn = defaultLookup): Promise<string[] | null> {
   let u: URL;
   try {
     u = new URL(rawUrl);
@@ -90,7 +103,7 @@ export async function assertPublicUrl(rawUrl: string, lookup: LookupFn = default
   }
   if (isIP(host)) {
     if (isBlockedIp(host)) throw new Error("この PC 内・社内ネットワークの宛先は、MCP からは取得しません");
-    return;
+    return null;
   }
   let addrs: { address: string }[];
   try {
@@ -101,6 +114,7 @@ export async function assertPublicUrl(rawUrl: string, lookup: LookupFn = default
   if (addrs.length === 0 || addrs.some((a) => isBlockedIp(a.address))) {
     throw new Error("この PC 内・社内ネットワークの宛先は、MCP からは取得しません");
   }
+  return addrs.map((a) => a.address);
 }
 
 /**
@@ -117,16 +131,41 @@ export async function fetchPublicUrlText(
   return { title: article.title, text: article.textContent };
 }
 
-/** 登録済みの Web ページの HTML を取る。宛先は毎回（リダイレクト先も）検査する */
+/** 本文を先頭から maxBytes まで読む。残りは読まずに接続を放す */
+async function readTextHead(res: Response, maxBytes: number): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder("utf-8");
+  let out = "";
+  let total = 0;
+  while (total < maxBytes) {
+    const { done, value } = await reader.read();
+    if (done) return out + decoder.decode();
+    const part = value.subarray(0, maxBytes - total);
+    total += part.byteLength;
+    out += decoder.decode(part, { stream: true });
+  }
+  await reader.cancel().catch(() => undefined);
+  return out + decoder.decode();
+}
+
+/** 本文を使わない応答は、読まずに接続を放す */
+function discardBody(res: Response): void {
+  void res.body?.cancel().catch(() => undefined);
+}
+
+/**
+ * 登録済みの Web ページの HTML を取る。宛先は毎回（リダイレクト先も）検査する。
+ * headBytes を渡すと先頭のそこまでを読んで残りは捨てる。渡さなければ、上限を超えるページはエラー
+ */
 export async function fetchPublicUrlHtml(
   url: string,
-  deps: { fetchFn?: typeof fetch; lookup?: LookupFn } = {},
+  deps: { fetchFn?: typeof fetch; lookup?: LookupFn; headBytes?: number } = {},
 ): Promise<{ html: string; finalUrl: string }> {
-  const fetchFn = deps.fetchFn ?? fetch;
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    await assertPublicUrl(current, deps.lookup);
-    const res = await fetchFn(current, {
+    const addresses = await assertPublicUrl(current, deps.lookup);
+    const init: RequestInit = {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
@@ -135,18 +174,41 @@ export async function fetchPublicUrlHtml(
       },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       redirect: "manual",
-    });
+    };
+    const res = deps.fetchFn
+      ? await deps.fetchFn(current, init)
+      : addresses && nodeHost.net.fetchPinned
+        ? await nodeHost.net.fetchPinned(current, init, addresses)
+        : await fetch(current, init);
     if (res.status >= 300 && res.status < 400) {
+      discardBody(res);
       const location = res.headers.get("location");
       if (!location) throw new Error(`Fetch failed: ${res.status}`);
       current = new URL(location, current).toString();
       continue;
     }
-    if (!res.ok) throw new Error(`Fetch failed: ${res.status} ${res.statusText}`);
-    if ((res.headers.get("content-type") ?? "").includes("application/pdf")) {
+    if (!res.ok) {
+      discardBody(res);
+      throw new Error(`Fetch failed: ${res.status} ${res.statusText}`);
+    }
+    const contentType = res.headers.get("content-type") ?? "";
+    if (contentType.includes("application/pdf")) {
+      discardBody(res);
       throw new Error("PDF の URL は読めません");
     }
-    return { html: await res.text(), finalUrl: current };
+    // 画像・音声・動画・フォント・圧縮ファイルは本文の取り出しに渡さない（SVG などの XML は文字として読む）。
+    // ほかの種類（HTML・テキスト・XML・JSON など）と、種類の無い応答は通す
+    if (NON_TEXT_TYPE.test(contentType) && !/\+xml\b/i.test(contentType)) {
+      discardBody(res);
+      throw new Error("Web ページではない URL は読めません");
+    }
+    if (deps.headBytes !== undefined) return { html: await readTextHead(res, deps.headBytes), finalUrl: current };
+    try {
+      return { html: await readTextCapped(res, MAX_HTML_BYTES), finalUrl: current };
+    } catch (e) {
+      if (e instanceof BodyTooLargeError) throw new Error("ページが大きすぎます");
+      throw e;
+    }
   }
   throw new Error("リダイレクトが多すぎます");
 }

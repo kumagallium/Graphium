@@ -23,8 +23,16 @@ import {
   type SharedEntry,
 } from "../../lib/storage/shared";
 import { shareProposal, type ShareProposalResult } from "./share-proposal";
-import { getSharedEntryRoot, notifySharedLibraryChanged, useSharedLibrary } from "./shared-library-store";
+import { ownCopyBlockedMessage } from "./own-copy-message";
+import { findOwnCopyByContent } from "./share-target";
+import {
+  decideOwnCopyRoot,
+  ensureSharedEntryRoots,
+  notifySharedLibraryChanged,
+  useSharedLibrary,
+} from "./shared-library-store";
 import { sharedEntryTitle } from "./shared-entry-parts";
+import type { KnownTargets } from "./gone-links";
 import { isTargetUpdatedSinceFork, type ResolvedProposalBase } from "./proposal-base";
 
 export type ProposeChangesDialogProps = {
@@ -56,6 +64,8 @@ export type ProposeChangesDialogProps = {
    * 呼び出し側（note-app）が resolveProposalBase を通して渡す。
    */
   resolveBase?: (target: SharedEntry) => Promise<ResolvedProposalBase>;
+  /** 本文の `@…` がだれを指すかを引く材料（消した相手の記録を、提案に残さないため） */
+  known: KnownTargets;
   onClose: () => void;
   /** 提案成功後（共有ライブラリへの通知は済ませてある）。呼び出し側が doc を保存する */
   onShared?: (doc: GraphiumDocument, entry: SharedEntry) => void;
@@ -71,6 +81,7 @@ export function ProposeChangesDialog({
   isUpdate,
   resolveSource,
   resolveBase,
+  known,
   onClose,
   onShared,
   __share,
@@ -97,12 +108,21 @@ export function ProposeChangesDialog({
   const handlePropose = useCallback(async () => {
     const author = loadAuthorIdentity();
     if (!author || !target) return;
-    // 提案は元のノートがある共有フォルダへ出す（既定の共有先とは限らない）
-    const sharedRoot = getSharedEntryRoot(target.id);
-    if (!sharedRoot) return;
     setBusy(true);
     setError(null);
     try {
+      // 提案は元のノートがある共有フォルダへ出す（既定の共有先とは限らない）。同じ id が複数の
+      // フォルダにあるときは、先に見つかった方へ黙って出さない（「共有に反映」と同じ規則）
+      await ensureSharedEntryRoots();
+      const others = target.author?.email !== author.email;
+      const decision = decideOwnCopyRoot(target.id, undefined, { remember: !others, others });
+      const sharedRoot =
+        decision.root ??
+        (others ? null : await findOwnCopyByContent({ id: target.id, hash: forkedFrom?.hash }));
+      if (!sharedRoot) {
+        setError(ownCopyBlockedMessage(decision, { others }));
+        return;
+      }
       const doc = await resolveSource();
       if (!doc) {
         setError(t("share.propose.dialog.noTarget"));
@@ -126,6 +146,7 @@ export function ProposeChangesDialog({
           blobRoot: getBlobRoot(sharedRoot) ?? undefined,
           // 単発の共有と同じく、設定のスイッチがそのまま効く（§24）
           includePrivateHistory: getShareIncludesPrivateHistory(),
+          known,
         },
       );
       if (!result.ok) {
@@ -139,7 +160,7 @@ export function ProposeChangesDialog({
     } finally {
       setBusy(false);
     }
-  }, [target, resolveSource, resolveBase, message, onShared, onClose, t, __share]);
+  }, [target, forkedFrom, resolveSource, resolveBase, known, message, onShared, onClose, t, __share]);
 
   if (!open) return null;
 

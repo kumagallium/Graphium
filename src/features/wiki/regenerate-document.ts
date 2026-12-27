@@ -34,6 +34,7 @@ import { BASE_DOCUMENT_VERSION, MAX_DOCUMENT_VERSION } from "../../lib/document-
 import type { AsterismSettings } from "../settings/store";
 import { applyAsterismDefaults } from "./asterism-link";
 import { mergeFrame } from "./merge-frame";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 type FieldPolicy = "generated" | "carried" | "body" | "notWiki";
 
@@ -88,7 +89,7 @@ function carryManagedFields(built: GraphiumDocument, previous: GraphiumDocument)
   const prev = previous as unknown as Record<string, unknown>;
   for (const [key, policy] of Object.entries(REGENERATE_FIELD_POLICY)) {
     if (policy !== "carried" || CARRIED_WITH_OWN_RULE.has(key as keyof GraphiumDocument)) continue;
-    if (prev[key] !== undefined) out[key] = prev[key];
+    if (ownGet(prev, key) !== undefined) ownSet(out, key, ownGet(prev, key)!);
   }
   return built;
 }

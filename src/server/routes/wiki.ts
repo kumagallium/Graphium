@@ -4,6 +4,7 @@
 
 import { Hono } from "hono";
 import { createModel } from "../services/llm.js";
+import { describeErrorForLog } from "../services/log-redact.js";
 import { resolveModelConfig } from "../services/header-model.js";
 import { runAgentLoop } from "../services/agent-loop.js";
 import {
@@ -126,7 +127,7 @@ import type { ReconcileInput } from "../../features/wiki/reconcile-types.js";
 import { generateEmbeddings } from "../services/embedding.js";
 import { fetchPageAsText, type FetchPageError } from "../services/url-fetcher.js";
 import type { ClaimSnapshot } from "../services/wiki-types.js";
-import { noModelRegisteredBody, errorBody, topicOutputUnparseableBody } from "../../lib/ai-error-codes.js";
+import { noModelRegisteredBody, errorBody, outputTruncatedBody, topicOutputUnparseableBody, aiErrorCodeOf, CodedError } from "../../lib/ai-error-codes.js";
 import { isBlankText } from "../../lib/blank-text.js";
 import {
   buildSourceCheckSystemPrompt,
@@ -165,6 +166,7 @@ import {
   isOrganizeStep,
   parseOrganizeOutput,
 } from "../services/wiki-topic-organizer.js";
+import { askWithCutOffRetry, askWithCutOffRetryAddingUsage } from "../services/short-thinking.js";
 
 const app = new Hono();
 
@@ -174,7 +176,7 @@ const EXTRACT_MAX_TITLE_LENGTH = 200;
 const EXTRACT_MIN_FACTS = 3;
 /**
  * ここまでにこれより長くかかったら読ませ直さない（startBy）。読ませ直し自体の期限が timeout。
- * 合わせて呼び出し元の待ち時間（既定 5 分、自分で動かすサーバーは 15 分）に収める
+ * 合わせて呼び出し元の待ち時間（既定 10 分、自分で動かすサーバーは 15 分）に収める
  */
 const EXTRACT_FOLLOW_UP_LIMITS = { startBy: 120_000, timeout: 120_000 };
 const EXTRACT_FOLLOW_UP_LIMITS_SELF_HOSTED = { startBy: 9 * 60_000, timeout: 5 * 60_000 };
@@ -266,7 +268,7 @@ app.post("/ingest", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki ingest error:", err);
+    console.error("Wiki ingest error:", describeErrorForLog(err));
     // runAgentLoop 由来の CodedError（認証エラー等）は code を JSON に通す
     return c.json(errorBody(err), 500);
   }
@@ -325,7 +327,7 @@ app.post("/frames", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki frames error:", err);
+    console.error("Wiki frames error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -364,7 +366,7 @@ app.post("/embed", async (c) => {
       modelVersion: result.modelVersion,
     });
   } catch (err) {
-    console.error("Wiki embed error:", err);
+    console.error("Wiki embed error:", describeErrorForLog(err));
     // generateEmbeddings 由来の CodedError（EMBEDDING_MODEL_UNSUPPORTED 等）は code を JSON に通す
     return c.json(errorBody(err), 500);
   }
@@ -390,11 +392,15 @@ app.post("/lint", async (c) => {
     recentLog?: string;
     /** 進み具合を GET /lint/progress/:id で見るための ID（クライアントが作る。省略可） */
     progressId?: string;
-  }>();
+  }>().catch(() => null);
 
-  if (!body.wikis || body.wikis.length === 0) {
+  if (!body || !Array.isArray(body.wikis) || body.wikis.length === 0 || body.wikis.some((w) => !w || typeof w !== "object")) {
     return c.json({ error: "wikis is required" }, 400);
   }
+
+  // id・題・更新日時は文字列として扱うので、文字列でないものは空にそろえる
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  body.wikis = body.wikis.map((w) => ({ ...w, id: text(w.id), title: text(w.title), modifiedAt: text(w.modifiedAt) }));
 
   // ローカル検出（LLM 不要）
   const localIssues = detectLocalIssues(body.wikis);
@@ -457,25 +463,30 @@ app.post("/lint", async (c) => {
     model = await createModel(modelConfig);
     for (const userMessage of windowMessages) {
       try {
-        const result = await runAgentLoop({
-          model,
+        const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
+          model: model!,
           modelId: modelConfig.modelId,
           systemPrompt,
           messages: [{ role: "user" as const, content: userMessage }],
           maxSteps: 1,
           feature: "wiki.lint",
           modelConfig,
+          ...(reasoningEffort ? { reasoningEffort } : {}),
           abortSignal: c.req.raw.signal,
-        });
+        }));
+        usages.push(result.tokenUsage);
+        usedModel = result.model;
+        // 切れた返事を「指摘なし」と数えない
+        if (result.finishReason === "length") {
+          throw new CodedError(outputTruncatedBody().error, "AI_OUTPUT_TRUNCATED");
+        }
         const parsed = parseLinterOutput(result.message, validWikiIds, titleToId, numberToId);
         issuesPerWindow.push(parsed.issues);
         questionsPerWindow.push(parsed.questions);
-        usages.push(result.tokenUsage);
-        usedModel = result.model;
       } catch (err) {
         // 利用者が止めたときは残りの窓を送らない
         if (c.req.raw.signal.aborted) throw err;
-        console.error("Wiki lint error (window):", err);
+        console.error("Wiki lint error (window):", describeErrorForLog(err));
         failed++;
         lastError = err;
       }
@@ -490,7 +501,8 @@ app.post("/lint", async (c) => {
   const lintParts = windowMessages.length > 1 ? { total: windowMessages.length, failed } : undefined;
   const lintErrorFields = (err: unknown) => ({
     lintError: errorBody(err).error,
-    ...(isContextOverflowError(err) ? { lintErrorKind: "context" as const } : {}),
+    // 出力切れの文面は「context length」を含むので、入力の超過と取り違えない
+    ...(aiErrorCodeOf(err) !== "AI_OUTPUT_TRUNCATED" && isContextOverflowError(err) ? { lintErrorKind: "context" as const } : {}),
   });
 
   if (failed === windowMessages.length) {
@@ -519,17 +531,20 @@ app.post("/lint", async (c) => {
     const coverageUser = buildGapCoverageUserMessage(gapIssues, topicTitles);
     if (estimateTokens(coverageSystem) + estimateTokens(coverageUser) <= lintBudget) {
       try {
-        const result = await runAgentLoop({
-          model,
+        const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
+          model: model!,
           modelId: modelConfig.modelId,
           systemPrompt: coverageSystem,
           messages: [{ role: "user" as const, content: coverageUser }],
           maxSteps: 1,
           feature: "wiki.lint",
           modelConfig,
+          ...(reasoningEffort ? { reasoningEffort } : {}),
           abortSignal: c.req.raw.signal,
-        });
+        }));
         usages.push(result.tokenUsage);
+        // 穴は残るだけなので、知らせずに記録する
+        if (result.finishReason === "length") console.warn("Wiki lint gap coverage: the reply was cut off");
         const titleById = new Map(topicTitles.map((t) => [t.id, t.title]));
         const drop = new Set<LintIssue>();
         for (const { gapIndex, topicId } of parseGapCoverage(result.message, gapIssues, topicTitles)) {
@@ -545,7 +560,7 @@ app.post("/lint", async (c) => {
         }
       } catch (err) {
         // 利用者が止めたときは記録しない（応答は捨てられる）
-        if (!c.req.raw.signal.aborted) console.error("Wiki lint error (gap coverage):", err);
+        if (!c.req.raw.signal.aborted) console.error("Wiki lint error (gap coverage):", describeErrorForLog(err));
       }
     }
   }
@@ -666,7 +681,7 @@ app.post("/rewrite", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki rewrite error:", err);
+    console.error("Wiki rewrite error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -706,7 +721,7 @@ app.post("/consolidate-topics", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -714,8 +729,11 @@ app.post("/consolidate-topics", async (c) => {
       maxSteps: 1,
       feature: "wiki.consolidate-topics",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseTopicConsolidatorOutput(result.message);
     if (!parsed) {
@@ -731,7 +749,7 @@ app.post("/consolidate-topics", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki consolidate-topics error:", err);
+    console.error("Wiki consolidate-topics error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -834,6 +852,8 @@ app.post("/route-topics", async (c) => {
       }
     }
 
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
+
     const parsed = parseTopicRouterOutput(result.message);
     if (!parsed) {
       return c.json(topicOutputUnparseableBody(), 500);
@@ -850,7 +870,7 @@ app.post("/route-topics", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki route-topics error:", err);
+    console.error("Wiki route-topics error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -900,7 +920,7 @@ app.post("/revise-topic", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetry(modelConfig, undefined, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -908,8 +928,11 @@ app.post("/revise-topic", async (c) => {
       maxSteps: 1,
       feature: "wiki.revise-topic",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+    // 途中までの本文で、いまのページを置き換えない（後半が黙って消える）
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseSourceTopicReviserOutput(result.message);
     if (!parsed) {
@@ -922,7 +945,7 @@ app.post("/revise-topic", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki revise-topic error:", err);
+    console.error("Wiki revise-topic error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1087,7 +1110,7 @@ app.post("/extract-window", async (c) => {
     }
     return c.json(topicOutputUnparseableBody(), 500);
   } catch (err) {
-    console.error("Wiki extract-window error:", err);
+    console.error("Wiki extract-window error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1174,7 +1197,7 @@ app.post("/organize-topic", async (c) => {
     }
     return c.json(topicOutputUnparseableBody(), 500);
   } catch (err) {
-    console.error("Wiki organize-topic error:", err);
+    console.error("Wiki organize-topic error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1214,7 +1237,7 @@ app.post("/reconcile", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -1222,8 +1245,11 @@ app.post("/reconcile", async (c) => {
       maxSteps: 1,
       feature: "wiki.reconcile",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseReconcilerOutput(result.message, body.format);
     if (!parsed) {
@@ -1237,7 +1263,7 @@ app.post("/reconcile", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki reconcile error:", err);
+    console.error("Wiki reconcile error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1280,6 +1306,8 @@ app.post("/survey-source", async (c) => {
       abortSignal: c.req.raw.signal,
     }));
 
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
+
     const parsed = parseSourceSurveyOutput(result.message);
     if (!parsed) {
       return c.json({ error: "Failed to parse source survey output" }, 500);
@@ -1291,7 +1319,7 @@ app.post("/survey-source", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki survey-source error:", err);
+    console.error("Wiki survey-source error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1347,7 +1375,7 @@ app.post("/summarize-source", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki summarize-source error:", err);
+    console.error("Wiki summarize-source error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1377,7 +1405,7 @@ app.post("/type-topics", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -1385,8 +1413,11 @@ app.post("/type-topics", async (c) => {
       maxSteps: 1,
       feature: "wiki.type-topics",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseTopicTyperOutput(result.message, body.topics.map((t) => t.id));
     if (!parsed) {
@@ -1399,7 +1430,7 @@ app.post("/type-topics", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki type-topics error:", err);
+    console.error("Wiki type-topics error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1457,7 +1488,7 @@ app.post("/link-claims-to-topics", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki link-claims-to-topics error:", err);
+    console.error("Wiki link-claims-to-topics error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1497,7 +1528,7 @@ app.post("/merge-topics", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -1505,8 +1536,11 @@ app.post("/merge-topics", async (c) => {
       maxSteps: 1,
       feature: "wiki.merge-topics",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseTopicMergerOutput(result.message);
     if (!parsed) {
@@ -1519,7 +1553,7 @@ app.post("/merge-topics", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki merge-topics error:", err);
+    console.error("Wiki merge-topics error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1559,7 +1593,7 @@ app.post("/rewrite-answer", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,
@@ -1567,8 +1601,11 @@ app.post("/rewrite-answer", async (c) => {
       maxSteps: 1,
       feature: "wiki.rewrite-answer",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
-    });
+    }));
+
+    if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
 
     const parsed = parseAnswerRewriterOutput(result.message);
     if (!parsed) {
@@ -1582,7 +1619,7 @@ app.post("/rewrite-answer", async (c) => {
       model: result.model,
     });
   } catch (err) {
-    console.error("Wiki rewrite-answer error:", err);
+    console.error("Wiki rewrite-answer error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });
@@ -1664,7 +1701,7 @@ app.post("/atomize", async (c) => {
         atoms = applyTransferVerdicts(atoms, transferPlan, parseTransferJudgeOutput(judgeRes.message));
       } catch (err) {
         // ジャッジ失敗時は保守的に全 transfer を外す（こじつけを残すより安全）。
-        console.error("Wiki transfer-judge error:", err);
+        console.error("Wiki transfer-judge error:", describeErrorForLog(err));
         atoms = applyTransferVerdicts(atoms, transferPlan, null);
       }
     }
@@ -1696,7 +1733,7 @@ app.post("/atomize", async (c) => {
       } catch (err) {
         // fail-open: ジャッジ失敗時は Atom をそのまま返す（検証できないフォールを黙って
         // 削るより、atomizer の誠実な当て推量を残すほうが安全）。
-        console.error("Wiki fold-judge error:", err);
+        console.error("Wiki fold-judge error:", describeErrorForLog(err));
       }
     }
 
@@ -1727,12 +1764,12 @@ app.post("/atomize", async (c) => {
       await runRelift(planReliftResidual(atoms));
     } catch (err) {
       // relift 失敗時も B の Atom を消さずそのまま返す。
-      console.error("Wiki relift error:", err);
+      console.error("Wiki relift error:", describeErrorForLog(err));
     }
 
     return c.json({ atoms, reinforcements, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("Wiki atomize error:", err);
+    console.error("Wiki atomize error:", describeErrorForLog(err));
     // degrade（200 + 空 atoms）だが code は添えておく（クライアントで i18n 変換される）
     return c.json({ atoms: [], ...errorBody(err) });
   }
@@ -1776,7 +1813,7 @@ app.post("/judge-atom-duplicates", async (c) => {
     const verdicts = parseAtomDuplicateJudgeOutput(result.message);
     return c.json({ verdicts, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("Wiki judge-atom-duplicates error:", err);
+    console.error("Wiki judge-atom-duplicates error:", describeErrorForLog(err));
     // fail-closed（黙って統合しない側に倒す）: 呼び出し側が verdicts 欠落を "different" として扱う
     return c.json({ verdicts: [], ...errorBody(err) });
   }
@@ -1837,7 +1874,7 @@ app.post("/judge-atom-reinforcements", async (c) => {
       tokenUsage: result.tokenUsage,
     });
   } catch (err) {
-    console.error("Wiki judge-atom-reinforcements error:", err);
+    console.error("Wiki judge-atom-reinforcements error:", describeErrorForLog(err));
     // fail-closed: 審査できなかった申し出は足さない
     return c.json({ reinforcements: [], ...errorBody(err) });
   }
@@ -1890,7 +1927,7 @@ app.post("/check-sources", async (c) => {
       tokenUsage: result.tokenUsage,
     });
   } catch (err) {
-    console.error("Wiki check-sources error:", err);
+    console.error("Wiki check-sources error:", describeErrorForLog(err));
     // LLM 呼び出し失敗 → degrade（world-grounding と同じ精神）
     return c.json({ result: null, ...errorBody(err) });
   }

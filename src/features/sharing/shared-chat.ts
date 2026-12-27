@@ -23,6 +23,7 @@ import { buildPageRetrievalQuery } from "../ai-assistant/retrieval-topic";
 import { parseSharedBody } from "./shared-entry-source";
 import { parseSharedTemplateBody } from "./shared-template-doc";
 import { sharedEntryTitle, sharedEntryTypeLabel } from "./shared-entry-parts";
+import { ownGet } from "../../lib/own-table";
 
 // ── 会話の保存先（手元の appData） ──
 //
@@ -152,7 +153,7 @@ function truncateAtLineBoundary(
 
 /** extra から文字列フィールドを読む（前後の空白は落とす） */
 function extraString(entry: SharedEntry, key: string): string {
-  const v = (entry.extra as Record<string, unknown> | undefined)?.[key];
+  const v = ownGet((entry.extra as Record<string, unknown> | undefined), key);
   return typeof v === "string" ? v.trim() : "";
 }
 

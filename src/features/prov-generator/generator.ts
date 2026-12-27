@@ -17,6 +17,18 @@ import { extractTableCellText } from "../../lib/table-row-identity";
 import { blockToPlainText } from "./plain-text";
 import { calcOutflowOf, calcProvenanceOf, calcValueId } from "../../blocks/calc/provenance";
 import { computeTableDisplayNames } from "../table-meta/auto-name";
+import { ownGet, ownSet } from "../../lib/own-table";
+import { mediaBlockName, mediaBlockUrl } from "../../lib/media-block-name";
+import { NodeList, RelationList, relationKey } from "./prov-lists";
+
+/** Date が表せる範囲（±8.64e15 ms）。超える値で toISOString() は投げる */
+const MAX_DATE_MS = 8.64e15;
+
+/**
+ * 表の行のすべてへ同じものを写す所（表の下の画像・表を読む計算）で、写す数の合計の上限。
+ * 行の数との掛け算になるので、小さな文書でもメモリを使い切れる。超えた分は行へ分けずに扱う
+ */
+const MAX_ROW_COPIES = 200_000;
 
 // ── PROV-JSON-LD の型定義（Phase 3: 埋め込み形式） ──
 
@@ -204,12 +216,22 @@ type StructuredTable = {
   rows: StructuredTableRow[];
 };
 
+/**
+ * 表の行（見出し + 1 行以上。無ければ null）。関所を通らない本文も来るので、
+ * 行や cells が壊れていても空の行として読む
+ */
+function tableRows(block: any): { cells: any[] }[] | null {
+  const rows = block.content?.rows;
+  if (!Array.isArray(rows) || rows.length < 2) return null;
+  return rows.map((r: any) => (Array.isArray(r?.cells) ? r : { cells: [] }));
+}
+
 /** [使用したもの]/[結果] ラベル付きテーブルのヘッダーをkey、セルをvalueとして構造化 */
 export function parseStructuredTable(block: any): StructuredTable | null {
   if (block.type !== "table") return null;
 
-  const rows = block.content?.rows;
-  if (!rows || rows.length < 2) return null;
+  const rows = tableRows(block);
+  if (!rows) return null;
 
   // ヘッダー行
   const headerRow = rows[0];
@@ -225,7 +247,7 @@ export function parseStructuredTable(block: any): StructuredTable | null {
     for (let j = 1; j < cells.length && j < headers.length; j++) {
       const value = extractCellText(cells[j]);
       if (value) {
-        attrs[headers[j]] = value;
+        ownSet(attrs, headers[j], value);
       }
     }
     const rowIdentity = extractTableRowIdentity(cells[0]);
@@ -251,8 +273,8 @@ export function parseStructuredTable(block: any): StructuredTable | null {
 export function parseParameterTable(block: any): Record<string, string> | null {
   if (block.type !== "table") return null;
 
-  const rows = block.content?.rows;
-  if (!rows || rows.length < 2) return null;
+  const rows = tableRows(block);
+  if (!rows) return null;
 
   const headers = rows[0].cells.map((cell: any) => extractCellText(cell));
   const valueCells = rows[1].cells;
@@ -262,7 +284,7 @@ export function parseParameterTable(block: any): Record<string, string> | null {
     const key = headers[j];
     const value = extractCellText(valueCells[j]);
     if (key && value) {
-      params[key] = value;
+      ownSet(params, key, value);
     }
   }
 
@@ -280,8 +302,8 @@ export function parseParameterTableRows(
 ): { params: Record<string, string>; rowIdentity?: string }[] | null {
   if (block.type !== "table") return null;
 
-  const rows = block.content?.rows;
-  if (!rows || rows.length < 2) return null;
+  const rows = tableRows(block);
+  if (!rows) return null;
 
   const headers = rows[0].cells.map((cell: any) => extractCellText(cell));
 
@@ -293,7 +315,7 @@ export function parseParameterTableRows(
       const key = headers[j];
       const value = extractCellText(cells[j]);
       if (key && value) {
-        params[key] = value;
+        ownSet(params, key, value);
       }
     }
     if (Object.keys(params).length === 0) continue; // 全セル空の行はスキップ
@@ -311,15 +333,16 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   // PROV 層のリンクのみ使用（知識層は PROV グラフに含めない）
   const links = input.links.filter((l) => !l.layer || isProvLink(l.type));
   const warnings: ProvWarning[] = [];
-  const nodes: InternalNode[] = [];
-  const relations: InternalRelation[] = [];
+  const nodes = new NodeList<InternalNode>();
+  const relations = new RelationList<InternalRelation>();
 
   if (import.meta.env?.DEV) {
     console.group("[PROV] 生成開始");
     console.log("ブロック数:", blocks.length, "ラベル数:", labels.size, "リンク数:", links.length);
   }
 
-  const flatBlocks = flattenBlocks(blocks);
+  const tree = indexBlocks(blocks);
+  const flatBlocks = tree.flat;
 
   // ── Step 0: step コンテナの containment 解決 ──
   // 「手順」は 2 通りの書き方がある:
@@ -395,8 +418,8 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   const crossNoteRaw: BlockLink[] = [];
   const informedByMap = new Map<string, BlockLink[]>();
   for (const link of links) {
-    const sourceExists = blocks.some((b: any) => findBlockById(b, link.sourceBlockId));
-    const targetExists = blocks.some((b: any) => findBlockById(b, link.targetBlockId));
+    const sourceExists = tree.byId.has(link.sourceBlockId);
+    const targetExists = tree.byId.has(link.targetBlockId);
 
     if (!sourceExists) {
       warnings.push(createWarning("broken-link", link.sourceBlockId,
@@ -532,11 +555,10 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   /** メディアブロックの場合にラベル・mediaType・mediaUrl を返すヘルパー */
   const MEDIA_BLOCK_TYPES_SET = new Set(["image", "video", "audio", "file", "pdf"]);
   function getEntityLabelAndMedia(block: any): { label: string; mediaType?: string; mediaUrl?: string; caption?: string } {
-    if (MEDIA_BLOCK_TYPES_SET.has(block.type) && block.props?.url) {
-      const url: string = block.props.url;
-      const name = block.props.name
-        || decodeURIComponent(url.split("/").pop()?.split("?")[0] ?? "")
-        || block.id.slice(0, 8);
+    // url・name は文字列のときだけ読む（文字列でない値・復号できない % で投げない。lib/media-block-name）
+    const url = MEDIA_BLOCK_TYPES_SET.has(block.type) ? mediaBlockUrl(block) : "";
+    if (url) {
+      const name = mediaBlockName(block);
       const caption = getMediaCaption(block);
       return { label: name, mediaType: block.type, mediaUrl: url, ...(caption ? { caption } : {}) };
     }
@@ -707,13 +729,13 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
       //     - 有効行 1 → 従来どおり親 Activity の params にマージ（子は作らない）
       //     - 有効行 ≥2 → 親には何もマージせず、行ごとに子 Activity（段階）を生成する
       if (lb.block.type === "table") {
-        const parentNodeId = findParentLabeledNodeId(lb.block.id, blocks, labels, labeledBlocks);
+        const parentNodeId = findParentLabeledNodeId(lb.block.id, tree, labels);
 
         if (parentNodeId) {
           // 親が Entity。段階化しない（従来どおり）。
           const params = parseParameterTable(lb.block);
           if (params) {
-            const node = nodes.find((n) => n["@id"] === parentNodeId);
+            const node = nodes.get(parentNodeId);
             if (node) node.params = { ...(node.params ?? {}), ...params };
           }
           continue;
@@ -724,7 +746,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         if (!rows) continue;
 
         for (const actId of getActivityIdsForScope(lb.block.id)) {
-          const parentActNode = nodes.find((n) => n["@id"] === actId);
+          const parentActNode = nodes.get(actId);
           if (!parentActNode) continue;
 
           if (rows.length === 1) {
@@ -781,9 +803,9 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
       };
 
       // 親ブロックの PROV ノードを探す
-      const parentNodeId = findParentLabeledNodeId(lb.block.id, blocks, labels, labeledBlocks);
+      const parentNodeId = findParentLabeledNodeId(lb.block.id, tree, labels);
       if (parentNodeId) {
-        const parentNode = nodes.find((n) => n["@id"] === parentNodeId);
+        const parentNode = nodes.get(parentNodeId);
         if (parentNode) {
           if (!parentNode.attributes) parentNode.attributes = [];
           parentNode.attributes.push(attrEntry);
@@ -791,7 +813,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
       } else {
         // 親がない場合はスコープの Activity に埋め込む
         for (const actId of getActivityIdsForScope(lb.block.id)) {
-          const actNode = nodes.find((n) => n["@id"] === actId);
+          const actNode = nodes.get(actId);
           if (actNode) {
             if (!actNode.attributes) actNode.attributes = [];
             actNode.attributes.push(attrEntry);
@@ -818,27 +840,26 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     for (const id of input.mediaInlineLabels.keys()) mediaInlineLabeledIds.add(id);
   }
 
+  let mediaCopies = 0;
   for (const block of flatBlocks) {
     // ラベル付き or 非メディア → スキップ
     if (labels.has(block.id)) continue;
     if (mediaInlineLabeledIds.has(block.id)) continue;
     if (!MEDIA_BLOCK_TYPES.includes(block.type)) continue;
-    if (!block.props?.url) continue;
+    const url = mediaBlockUrl(block);
+    if (!url) continue;
 
     // ブロックツリーを遡って [材料]/[ツール]/[結果] の祖先を探す
-    const parentNodeId = findParentLabeledNodeId(block.id, blocks, labels, labeledBlocks);
+    const parentNodeId = findParentLabeledNodeId(block.id, tree, labels);
     if (!parentNodeId) continue;
 
-    const url: string = block.props.url;
-    const mediaName = block.props.name
-      || decodeURIComponent(url.split("/").pop()?.split("?")[0] ?? "")
-      || block.id.slice(0, 8);
+    const mediaName = mediaBlockName(block);
     const mediaCaption = getMediaCaption(block);
 
     // 親ノードを探す（テーブル展開時は複数行 Entity がある → 全行に付与）
-    const parentNodes = nodes.filter((n) =>
-      n["@id"] === parentNodeId || n["@id"].startsWith(`${parentNodeId}_`)
-    );
+    const parentNodes = nodes.family(parentNodeId);
+    mediaCopies += parentNodes.length;
+    if (mediaCopies > MAX_ROW_COPIES) break;
 
     for (const parentNode of parentNodes) {
       if (!parentNode.attributes) parentNode.attributes = [];
@@ -933,12 +954,12 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     // メディアブロックの検出（子ブロックとして既に処理済みのものは除外）
     if (
       MEDIA_BLOCK_TYPES.includes(block.type) &&
-      block.props?.url &&
+      mediaBlockUrl(block) &&
       currentEntityLabel &&
       !embeddedMediaIds.has(block.id) &&
       !mediaInlineLabeledIds.has(block.id) // Phase D-3-β: インラインラベル付きは別経路
     ) {
-      const url: string = block.props.url;
+      const url = mediaBlockUrl(block);
       const actIds = getActivityIdsForScope(block.id);
       const { coreLabel } = currentEntityLabel;
 
@@ -952,9 +973,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         // 新規メディア Entity を生成
         const prefix = coreLabel === "output" ? "result_media" : "entity_media";
         const entityId = `${prefix}_${block.id}`;
-        const mediaName = block.props.name
-          || decodeURIComponent(url.split("/").pop()?.split("?")[0] ?? "")
-          || block.id.slice(0, 8);
+        const mediaName = mediaBlockName(block);
 
         const subtype = LABEL_TO_ENTITY_SUBTYPE[coreLabel];
         const sectionCaption = getMediaCaption(block);
@@ -1036,7 +1055,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
       const styles = textInline?.styles ?? {};
       const len = text.length;
       for (const styleKey of Object.keys(STYLE_TO_LABEL)) {
-        const raw = styles[styleKey];
+        const raw = ownGet<any>(styles, styleKey);
         if (typeof raw === "string" && raw) {
           const labelKind = STYLE_TO_LABEL[styleKey];
           let entityId: string = raw;
@@ -1130,13 +1149,8 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
       const block = blockById.get(blockId);
       if (!block) continue;
       if (!MEDIA_BLOCK_TYPES.includes(block.type)) continue;
-      const url: string | undefined = block.props?.url || undefined;
-      const mediaName: string =
-        block.props?.name ||
-        (url
-          ? decodeURIComponent(url.split("/").pop()?.split("?")[0] ?? "")
-          : "") ||
-        block.id.slice(0, 8);
+      const url: string | undefined = mediaBlockUrl(block) || undefined;
+      const mediaName: string = mediaBlockName(block);
       const key = `${blockId}::${entry.label}::${entry.entityId}`;
       const inlineCaption = getMediaCaption(block);
       aggregatedByKey.set(key, {
@@ -1177,13 +1191,13 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     if (agg.label === "attribute") continue; // Parameter は後段で処理
     const phase = getPhaseForBlock(agg.blockId);
     const nodeId = nodeIdFor(agg);
-    if (!nodes.find((n) => n["@id"] === nodeId)) {
+    if (!nodes.has(nodeId)) {
       const node: InternalNode = {
         "@id": nodeId,
         "@type": "prov:Entity",
         label: agg.text || agg.entityId,
         blockId: agg.blockId,
-        entitySubtype: LABEL_TO_ENTITY_SUBTYPE[agg.label],
+        entitySubtype: ownGet(LABEL_TO_ENTITY_SUBTYPE, agg.label),
       };
       if (agg.mediaUrl) node.mediaUrl = agg.mediaUrl;
       if (agg.mediaType) node.mediaType = agg.mediaType;
@@ -1215,6 +1229,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     }
   }
   if (planEntityKeys.size > 0) {
+    const derived = new Set<string>();
     for (const agg of aggregatedList) {
       if (agg.label === "attribute") continue;
       if (getPhaseForBlock(agg.blockId) === "plan") continue;
@@ -1222,11 +1237,9 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
       if (planEntityKeys.has(key)) {
         const fromId = `inline_${agg.label}_${agg.entityId}`;
         const toId = `inline_${agg.label}_${agg.entityId}_plan`;
-        // 重複防止
-        const exists = relations.some(
-          (r) => r["@type"] === "prov:wasDerivedFrom" && r.from === fromId && r.to === toId,
-        );
-        if (!exists) {
+        // 重複防止（wasDerivedFrom を張るのは、ここが最初）
+        if (!derived.has(fromId)) {
+          derived.add(fromId);
           relations.push({ "@type": "prov:wasDerivedFrom", from: fromId, to: toId });
         }
       }
@@ -1237,12 +1250,19 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   //    Phase F: parentOverride（明示指定）があればそれを最優先。
   //    隣接判定（fallback）: 同ブロック内の Entity ハイライトのうち、Parameter の char 範囲との
   //    最短距離（重なり=0、隣接=1、離れる=距離）を優先
+  /** ブロック → その中の Entity ハイライト（出てきた順） */
+  const entitiesByBlock = new Map<string, AggregatedEntity[]>();
+  /** entityId → 文書で最初の Entity ハイライト */
+  const firstEntityById = new Map<string, AggregatedEntity>();
+  for (const agg of aggregatedList) {
+    if (agg.label === "attribute") continue;
+    addToList(entitiesByBlock, agg.blockId, agg);
+    if (!firstEntityById.has(agg.entityId)) firstEntityById.set(agg.entityId, agg);
+  }
   for (const agg of aggregatedList) {
     if (agg.label !== "attribute") continue;
 
-    const sameBlockEntities = aggregatedList.filter(
-      (other) => other.blockId === agg.blockId && other.label !== "attribute",
-    );
+    const sameBlockEntities = entitiesByBlock.get(agg.blockId) ?? [];
 
     let chosenNodeId: string | null = null;
     let bindToActivity = false;
@@ -1254,10 +1274,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
       // 同ブロック内 → 他ブロック の順で該当 Entity を探す（cross-block 紐付け対応）
       const explicit =
         sameBlockEntities.find((o) => o.entityId === agg.parentOverride) ??
-        aggregatedList.find(
-          (o) =>
-            o.label !== "attribute" && o.entityId === agg.parentOverride,
-        );
+        firstEntityById.get(agg.parentOverride);
       if (explicit) {
         chosenNodeId = nodeIdFor(explicit);
       }
@@ -1267,8 +1284,8 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     // fallback: 最寄り推論
     if (!chosenNodeId && !bindToActivity && sameBlockEntities.length > 0) {
       let bestDist = Number.POSITIVE_INFINITY;
+      let nearest = sameBlockEntities[0];
       for (const other of sameBlockEntities) {
-        const otherNodeId = nodeIdFor(other);
         // 範囲距離: 重なりは 0、それ以外は最短ギャップ
         const overlap = !(agg.charEnd <= other.charStart || other.charEnd <= agg.charStart);
         const dist = overlap
@@ -1279,9 +1296,10 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
             );
         if (dist < bestDist) {
           bestDist = dist;
-          chosenNodeId = otherNodeId;
+          nearest = other;
         }
       }
+      chosenNodeId = nodeIdFor(nearest);
     }
 
     // fallback (階層): 同ブロックに Entity が無ければ、親ブロックを遡って
@@ -1290,24 +1308,20 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     //     - Amount: 300g (inline attribute)  ← parent block の Bread flour に紐づく
     if (!chosenNodeId && !bindToActivity && sameBlockEntities.length === 0) {
       // ブロックレベルラベル経由 (block-level material/tool/output 用)
-      const parentLabeledId = findParentLabeledNodeId(agg.blockId, blocks, labels, labeledBlocks);
-      if (parentLabeledId && nodes.some((n) => n["@id"] === parentLabeledId)) {
+      const parentLabeledId = findParentLabeledNodeId(agg.blockId, tree, labels);
+      if (parentLabeledId && nodes.has(parentLabeledId)) {
         chosenNodeId = parentLabeledId;
       } else {
         // インライン Entity 経由: 親ブロックを遡り、aggregatedList に
         // 非 attribute の entry を持つ最も近い祖先ブロックを採用する。
-        let cursorId = findParentBlockId(blocks, agg.blockId);
-        while (cursorId) {
-          const parentEntities = aggregatedList.filter(
-            (other) => other.blockId === cursorId && other.label !== "attribute",
-          );
-          if (parentEntities.length > 0) {
+        for (const parentId of ancestorIds(tree, agg.blockId)) {
+          const parentEntities = entitiesByBlock.get(parentId);
+          if (parentEntities) {
             // 親ブロックに複数 entity がある場合は先頭（=最初に出現したもの）。
             // 通常 1 つを想定（Bread flour のような single-entity ブロック）。
             chosenNodeId = nodeIdFor(parentEntities[0]);
             break;
           }
-          cursorId = findParentBlockId(blocks, cursorId);
         }
       }
     }
@@ -1326,7 +1340,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     if (agg.caption) attrEntry.caption = agg.caption;
 
     if (chosenNodeId) {
-      const target = nodes.find((n) => n["@id"] === chosenNodeId);
+      const target = nodes.get(chosenNodeId);
       if (target) {
         if (!target.attributes) target.attributes = [];
         target.attributes.push(attrEntry);
@@ -1334,7 +1348,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     } else {
       // bindToActivity または 同ブロック内に Entity が無い → 親 Activity に attach
       for (const actId of getActivityIdsForScope(agg.blockId)) {
-        const actNode = nodes.find((n) => n["@id"] === actId);
+        const actNode = nodes.get(actId);
         if (actNode) {
           if (!actNode.attributes) actNode.attributes = [];
           actNode.attributes.push(attrEntry);
@@ -1370,25 +1384,57 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   // 出力は inline_output_（span）に加えて result_（output ラベル付き段落 /
   // テーブル行）も対象にする — テーブルの出力行を次工程が同名入力で受けた
   // ときも unification が効くように。synthetic placeholder は除く。
-  const findOutputEntitiesForActivity = (actId: string) =>
-    nodes.filter(
-      (n) =>
-        (n["@id"].startsWith("inline_output_") ||
-          (n["@id"].startsWith("result_") && !n["@id"].startsWith("result_synthetic_"))) &&
-        blockToActivityId.get(n.blockId) === actId,
-    );
+  const outputsByActivity = new Map<string, InternalNode[]>();
   // 入力は span（inline_material_ / inline_tool_）に加えて、ラベル付きの表の行・段落
   // （entity_*）も対象にする。手順グラフから足した入力は表の行として書かれるので、
   // span だけを見ていると「同名を書けば繋がる」が表では成り立たなかった。
-  const findMatToolEntitiesForActivity = (actId: string) =>
-    nodes.filter(
-      (n) =>
-        (n["@id"].startsWith("inline_material_") ||
-          n["@id"].startsWith("inline_tool_") ||
-          n["@id"].startsWith("entity_")) &&
-        blockToActivityId.get(n.blockId) === actId,
-    );
+  const inputsByActivity = new Map<string, InternalNode[]>();
+  /** 手順 → その中のブロックを指す最初の result_ ノード（出力の無い手順の受け皿。旧形式と合成） */
+  const firstResultByActivity = new Map<string, string>();
+  // リンクのたびに全部のノードを読み直さないように、手順ごとに分けておく。
+  // このあとで増えるのは合成の Entity だけ（出力・入力には数えない）
+  for (const n of nodes) {
+    const actId = blockToActivityId.get(n.blockId);
+    if (!actId) continue;
+    const id = n["@id"];
+    if (id.startsWith("result_") && !firstResultByActivity.has(actId)) firstResultByActivity.set(actId, id);
+    if (id.startsWith("inline_output_") || (id.startsWith("result_") && !id.startsWith("result_synthetic_"))) {
+      addToList(outputsByActivity, actId, n);
+    } else if (id.startsWith("inline_material_") || id.startsWith("inline_tool_") || id.startsWith("entity_")) {
+      addToList(inputsByActivity, actId, n);
+    }
+  }
   const labelForMatch = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+  const matchNames = new Map<InternalNode, string>();
+  /** 突き合わせに使う名前（この節の間、label は変わらない） */
+  const matchNameOf = (n: InternalNode) => {
+    let name = matchNames.get(n);
+    if (name === undefined) matchNames.set(n, (name = labelForMatch(n.label)));
+    return name;
+  };
+  const outputsByName = new Map<string, Map<string, InternalNode>>();
+  /** 手順の出力を名前で引く表（同名なら先に出たもの） */
+  const namedOutputsOf = (actId: string) => {
+    let byName = outputsByName.get(actId);
+    if (!byName) {
+      outputsByName.set(actId, (byName = new Map()));
+      for (const o of outputsByActivity.get(actId) ?? []) {
+        if (!byName.has(matchNameOf(o))) byName.set(matchNameOf(o), o);
+      }
+    }
+    return byName;
+  };
+  const sameNameKey = (n: InternalNode) => `${n.blockId.length} ${n.blockId}${matchNameOf(n)}`;
+  const inputCounts = new Map<string, Map<string, number>>();
+  /** 手順の入力を「ブロックと名前」ごとに数えた表 */
+  const inputCountsOf = (actId: string) => {
+    let counts = inputCounts.get(actId);
+    if (!counts) {
+      inputCounts.set(actId, (counts = new Map()));
+      for (const n of inputsByActivity.get(actId) ?? []) counts.set(sameNameKey(n), (counts.get(sameNameKey(n)) ?? 0) + 1);
+    }
+    return counts;
+  };
   // 表の行・段落の入力（entity_*）は「情報を失う統合はしない」を守る（下の同名統合と同じ考え方）:
   //   - 同じブロックに同名が 2 つ以上ある（同じ表に 2 行書いたのは意図）→ まとめない
   //   - 出力と属性の値が食い違う（作った 5g に対して使った 2g）→ まとめない
@@ -1396,7 +1442,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   const crossNoteSourceIds = new Set(crossNoteRaw.map((l) => l.sourceEntityId).filter(Boolean) as string[]);
   const unifyParamsConflict = (a?: Record<string, string>, b?: Record<string, string>) => {
     if (!a || !b) return false;
-    return Object.entries(b).some(([k, v]) => a[k] != null && a[k] !== "" && v !== "" && a[k] !== v);
+    return Object.entries(b).some(([k, v]) => ownGet(a, k) != null && ownGet(a, k) !== "" && v !== "" && ownGet(a, k) !== v);
   };
   // まとめて消えた入力ノードの「元のブロック → まとめ先」。ブロックを端点にするリンク
   // （derived_from 等）が、消えた行を数え落として別の行や合成ノードへ解決されないように使う
@@ -1409,33 +1455,29 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     const currentActId = `activity_${link.sourceBlockId}`;
 
     // (a) explicit output Entity of prev activity（v5+ では inline_output_*）
-    const prevOutputs = findOutputEntitiesForActivity(prevActId);
+    const prevOutputs = outputsByActivity.get(prevActId) ?? [];
+    const namedOutputs = namedOutputsOf(prevActId);
 
     // (b) current activity の material/tool で、prev output と label が一致するものを merge
-    const currMatTools = findMatToolEntitiesForActivity(currentActId);
+    const currMatTools = namedOutputs.size > 0 ? inputsByActivity.get(currentActId) ?? [] : [];
     const unifiedFromIds = new Set<string>();
     for (const curr of currMatTools) {
-      const match = prevOutputs.find((o) => labelForMatch(o.label) === labelForMatch(curr.label));
+      const match = namedOutputs.get(matchNameOf(curr));
       if (!match) continue;
       if (curr["@id"].startsWith("entity_")) {
-        const sameNameInBlock = currMatTools.filter(
-          (o) => o.blockId === curr.blockId && labelForMatch(o.label) === labelForMatch(curr.label),
-        ).length;
+        const sameNameInBlock = inputCountsOf(currentActId).get(sameNameKey(curr)) ?? 0;
         if (sameNameInBlock > 1) continue;
         if (unifyParamsConflict(match.params, curr.params)) continue;
         if (curr.tableRowIdentity && crossNoteSourceIds.has(curr.tableRowIdentity)) continue;
       }
       // reroute all relations referencing curr to match
-      for (const rel of relations as InternalRelation[]) {
-        if (rel.from === curr["@id"]) rel.from = match["@id"];
-        if (rel.to === curr["@id"]) rel.to = match["@id"];
-      }
+      relations.reroute(curr["@id"], match["@id"]);
       // 入力の側にだけあるもの（表の列の値・従属の属性・画像）は出力の側へ引き継ぐ。
       // ノードが 1 つになっても、書いてあったものは消さない
       if (curr.params) {
         const merged: Record<string, string> = { ...(match.params ?? {}) };
         for (const [k, v] of Object.entries(curr.params)) {
-          if (v !== "" && (merged[k] == null || merged[k] === "")) merged[k] = v;
+          if (v !== "" && (ownGet(merged, k) == null || ownGet(merged, k) === "")) ownSet(merged, k, v);
         }
         if (Object.keys(merged).length > 0) match.params = merged;
       }
@@ -1450,19 +1492,17 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
       unifiedFromIds.add(curr["@id"]);
     }
     if (unifiedFromIds.size > 0) {
-      // unified node を nodes 配列から除去
-      for (let i = nodes.length - 1; i >= 0; i--) {
-        if (unifiedFromIds.has(nodes[i]["@id"])) nodes.splice(i, 1);
+      // unified node を一覧から除去
+      nodes.remove(unifiedFromIds);
+      const counts = inputCountsOf(currentActId);
+      const remaining: InternalNode[] = [];
+      for (const n of currMatTools) {
+        if (unifiedFromIds.has(n["@id"])) counts.set(sameNameKey(n), (counts.get(sameNameKey(n)) ?? 1) - 1);
+        else remaining.push(n);
       }
+      inputsByActivity.set(currentActId, remaining);
       // 同名の入力が 2 つ同じ出力へまとまると、同じ used が 2 本になる。1 本にする
-      const seenRel = new Set<string>();
-      for (let i = 0; i < relations.length; i++) {
-        const r = relations[i];
-        if (r.from !== currentActId && r.to !== currentActId) continue;
-        const k = `${r["@type"]} ${r.from} ${r.to}`;
-        if (seenRel.has(k)) relations.splice(i--, 1);
-        else seenRel.add(k);
-      }
+      relations.dedupeAround(currentActId);
       // wasInformedBy は (b) の merged Entity を介してすでに表現済み。追加 edge は不要。
       // （例外: 同一表内の段階間 wasInformedBy はここでは扱わない。上の
       //  attribute → 親ノードへのマージ節で生成時に直接張られる）
@@ -1476,33 +1516,13 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
       proxyId = prevOutputs[0]["@id"];
     } else if (prevOutputs.length === 0) {
       // 旧形式の result_* ノード（後方互換）も拾う
-      const legacyResult = nodes.find(
-        (n) => n["@id"].startsWith("result_") && blockToActivityId.get(n.blockId) === prevActId,
-      );
-      if (legacyResult) proxyId = legacyResult["@id"];
+      proxyId = firstResultByActivity.get(prevActId) ?? null;
     }
     // 出力が複数ある（どれを使ったか特定できない）／何も無い場合は
     // 「〜の結果」placeholder に落とす。勝手に 1 つを選ぶと、知らないことを
     // 知っているかのように描いてしまう。特定したいときは次工程の入力に
     // 同名を書けば (a)(b) の unification が正確に繋ぐ。
-    if (!proxyId) {
-      const syntheticId = `result_synthetic_${link.targetBlockId}`;
-      if (!nodes.find((n) => n["@id"] === syntheticId)) {
-        const prevActLabel = nodes.find((n) => n["@id"] === prevActId)?.label ?? t("prov.prevStepFallback");
-        nodes.push({
-          "@id": syntheticId,
-          "@type": "prov:Entity",
-          label: t("prov.resultOf", { label: prevActLabel }),
-          blockId: link.targetBlockId,
-        });
-        relations.push({
-          "@type": "prov:wasGeneratedBy",
-          from: syntheticId,
-          to: prevActId,
-        });
-      }
-      proxyId = syntheticId;
-    }
+    if (!proxyId) proxyId = ensureSyntheticOutputEntity(prevActId, link.targetBlockId);
 
     relations.push({ "@type": "prov:used", from: currentActId, to: proxyId, linkId: link.id });
   }
@@ -1519,18 +1539,27 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   //   ちょうど1個ならそれ、0個/複数なら block_<blockId> を合成する。
   // - resolveActivityForBlock: ブロック → Activity。見出し/step 自身、もしくは
   //   スコープ帰属（blockToActivityId）。無ければ null。
+  const entityNodesByBlock = new Map<string, InternalNode[]>();
+  for (const n of nodes) {
+    if (
+      n["@id"].startsWith("inline_") ||
+      n["@id"].startsWith("entity_") ||
+      (n["@id"].startsWith("result_") && !n["@id"].startsWith("result_synthetic_"))
+    ) {
+      addToList(entityNodesByBlock, n.blockId, n);
+    }
+  }
+  const ownEntityNodes = new Map<string, InternalNode[]>();
   const ownEntityNodesForBlock = (blockId: string) => {
-    const own = nodes.filter(
-      (n) =>
-        n.blockId === blockId &&
-        (n["@id"].startsWith("inline_") ||
-          n["@id"].startsWith("entity_") ||
-          (n["@id"].startsWith("result_") && !n["@id"].startsWith("result_synthetic_"))),
-    );
-    // unification で出力へまとまった入力も、このブロックの Entity として数える
-    for (const id of unifiedIntoByBlock.get(blockId) ?? []) {
-      const merged = nodes.find((n) => n["@id"] === id);
-      if (merged && !own.includes(merged)) own.push(merged);
+    let own = ownEntityNodes.get(blockId);
+    if (!own) {
+      const found = new Set(entityNodesByBlock.get(blockId) ?? []);
+      // unification で出力へまとまった入力も、このブロックの Entity として数える
+      for (const id of unifiedIntoByBlock.get(blockId) ?? []) {
+        const merged = nodes.get(id);
+        if (merged) found.add(merged);
+      }
+      ownEntityNodes.set(blockId, (own = [...found]));
     }
     return own;
   };
@@ -1539,8 +1568,8 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   // （informed_by が先に同じ Activity の合成を作っていた場合、二重に作らない）。
   function ensureSyntheticOutputEntity(actId: string, blockId: string): string {
     const syntheticId = `result_synthetic_${blockId}`;
-    if (!nodes.find((n) => n["@id"] === syntheticId)) {
-      const actLabel = nodes.find((n) => n["@id"] === actId)?.label ?? t("prov.prevStepFallback");
+    if (!nodes.has(syntheticId)) {
+      const actLabel = nodes.get(actId)?.label ?? t("prov.prevStepFallback");
       nodes.push({
         "@id": syntheticId,
         "@type": "prov:Entity",
@@ -1548,6 +1577,8 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         blockId,
       });
       relations.push({ "@type": "prov:wasGeneratedBy", from: syntheticId, to: actId });
+      const owner = blockToActivityId.get(blockId);
+      if (owner && !firstResultByActivity.has(owner)) firstResultByActivity.set(owner, syntheticId);
     }
     return syntheticId;
   }
@@ -1557,7 +1588,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
 
   function ensureBlockEntity(blockId: string): string {
     const blockEntityId = `block_${blockId}`;
-    if (!nodes.find((n) => n["@id"] === blockEntityId)) {
+    if (!nodes.has(blockEntityId)) {
       const block = blockById.get(blockId);
       const text = block ? getBlockText(block).trim() : "";
       nodes.push({
@@ -1572,14 +1603,12 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
 
   function resolveEntityForBlock(blockId: string): string {
     const actId = `activity_${blockId}`;
-    if (nodes.some((n) => n["@id"] === actId)) {
-      const outputs = findOutputEntitiesForActivity(actId);
+    if (nodes.has(actId)) {
+      const outputs = outputsByActivity.get(actId) ?? [];
       if (outputs.length === 1) return outputs[0]["@id"];
       if (outputs.length === 0) {
-        const legacyResult = nodes.find(
-          (n) => n["@id"].startsWith("result_") && blockToActivityId.get(n.blockId) === actId,
-        );
-        if (legacyResult) return legacyResult["@id"];
+        const legacyResult = firstResultByActivity.get(actId);
+        if (legacyResult) return legacyResult;
       }
       // 0個（legacy も無し）または複数 → synthetic に落とす（勝手に1つを選ばない）
       return ensureSyntheticOutputEntity(actId, blockId);
@@ -1594,7 +1623,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
 
   function resolveActivityForBlock(blockId: string): string | null {
     const actId = `activity_${blockId}`;
-    if (nodes.some((n) => n["@id"] === actId)) return actId;
+    if (nodes.has(actId)) return actId;
     return blockToActivityId.get(blockId) ?? null;
   }
 
@@ -1611,7 +1640,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     if (!fileId) continue;
     const mediaId = `media_${fileId}`;
     const actId = `transcription_${block.id}`;
-    if (!nodes.some((n) => n["@id"] === mediaId)) {
+    if (!nodes.has(mediaId)) {
       nodes.push({
         "@id": mediaId,
         "@type": "prov:Entity",
@@ -1621,8 +1650,12 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         params: { channels: "left=others,right=self" },
       });
     }
-    const startMs = block.props?.startedAt ? Date.parse(block.props.startedAt) : NaN;
-    const durationMs = Number(block.props?.durationMs) || 0;
+    // 保存された値をそのまま日時にする。文字列でない開始時刻・日時の範囲を超える長さで投げない
+    // （ここで投げると、そのノートの来歴の生成がまるごと止まる）
+    const startMs = typeof block.props?.startedAt === "string" ? Date.parse(block.props.startedAt) : NaN;
+    const rawDuration = block.props?.durationMs;
+    const durationMs =
+      typeof rawDuration === "number" || typeof rawDuration === "string" ? Number(rawDuration) || 0 : 0;
     const activity: InternalNode = {
       "@id": actId,
       "@type": "prov:Activity",
@@ -1633,12 +1666,13 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
     };
     if (!Number.isNaN(startMs)) {
       activity.startTime = new Date(startMs).toISOString();
-      if (durationMs > 0) activity.endTime = new Date(startMs + durationMs).toISOString();
+      const endMs = startMs + durationMs;
+      if (durationMs > 0 && Math.abs(endMs) <= MAX_DATE_MS) activity.endTime = new Date(endMs).toISOString();
     }
     nodes.push(activity);
     relations.push({ "@type": "prov:used", from: actId, to: mediaId });
     const blockEntityId = ensureBlockEntity(block.id);
-    const blockNode = nodes.find((n) => n["@id"] === blockEntityId);
+    const blockNode = nodes.get(blockEntityId);
     if (blockNode) blockNode.label = t("prov.meetingTranscript");
     relations.push({ "@type": "prov:wasGeneratedBy", from: blockEntityId, to: actId });
   }
@@ -1670,17 +1704,18 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
       const tableEntity = (tableBlockId: string) => {
         const id = resolveEntityForBlock(tableBlockId);
         const name = tableNames.get(tableBlockId);
-        const node = id === `block_${tableBlockId}` && name ? nodes.find((n) => n["@id"] === id) : undefined;
+        const node = id === `block_${tableBlockId}` && name ? nodes.get(id) : undefined;
         if (node && name) node.label = name;
         return id;
       };
       // 計算が読む・書き戻す表の Entity。手順のラベル（出力・材料など）が付いた表は行ごとの
       // Entity に分かれるので、行の Entity すべてにつなぐ（合成の block_ に落とすと手順の来歴と
       // 別の島になる）。行に分かれていない表は、上の 1 つの Entity
+      let rowCopies = 0;
       const tableEntities = (tableBlockId: string): string[] => {
-        if (!nodes.some((n) => n["@id"] === `activity_${tableBlockId}`)) {
+        if (!nodes.has(`activity_${tableBlockId}`)) {
           const rows = ownEntityNodesForBlock(tableBlockId);
-          if (rows.length > 1) return rows.map((n) => n["@id"]);
+          if (rows.length > 1 && (rowCopies += rows.length) <= MAX_ROW_COPIES) return rows.map((n) => n["@id"]);
         }
         return [tableEntity(tableBlockId)];
       };
@@ -1722,7 +1757,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
       }
       for (const w of writebacks) {
         const revised = calcTableId(w.tableBlockId);
-        if (!nodes.some((n) => n["@id"] === revised)) {
+        if (!nodes.has(revised)) {
           nodes.push({
             "@id": revised,
             "@type": "prov:Entity",
@@ -1737,13 +1772,13 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
       }
       for (const r of chartTableReads) {
         const chartEntityId = ensureBlockEntity(r.chartId);
-        const chartNode = nodes.find((n) => n["@id"] === chartEntityId);
+        const chartNode = nodes.get(chartEntityId);
         if (chartNode) chartNode.label = r.title || t("prov.chart");
         addRelationUnique({ "@type": "prov:wasDerivedFrom", from: chartEntityId, to: calcTableId(r.tableBlockId) });
       }
       for (const r of chartReads) {
         const chartEntityId = ensureBlockEntity(r.chartId);
-        const chartNode = nodes.find((n) => n["@id"] === chartEntityId);
+        const chartNode = nodes.get(chartEntityId);
         if (chartNode) chartNode.label = r.title || t("prov.chart");
         addRelationUnique({ "@type": "prov:wasDerivedFrom", from: chartEntityId, to: valueId(r.calcId, r.name) });
       }
@@ -1751,10 +1786,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   }
 
   function addRelationUnique(rel: InternalRelation) {
-    const exists = relations.some(
-      (r) => r["@type"] === rel["@type"] && r.from === rel.from && r.to === rel.to,
-    );
-    if (!exists) relations.push(rel);
+    relations.pushUnique(rel);
   }
 
   for (const link of validLinks) {
@@ -1841,12 +1873,13 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   //   - 同じブロック由来の同名同士は別のまま（同じ表に 2 行書いたのは意図。M6）
   //   - plan / result の位相が違えば別のまま（wasDerivedFrom の関係で繋がる）
   //   - params の値が食い違えば別のまま（別バッチの「量: 1g / 2g」を潰さない）
+  let finalRelations: InternalRelation[];
   {
     const phaseOf = (n: InternalNode) => ((n as any)["graphium:phase"] as string) ?? "execution";
     const paramsConflict = (a?: Record<string, string>, b?: Record<string, string>) => {
       if (!a || !b) return false;
       for (const [k, v] of Object.entries(b)) {
-        const av = a[k];
+        const av = ownGet(a, k)!;
         if (av != null && av !== "" && v !== "" && av !== v) return true;
       }
       return false;
@@ -1885,15 +1918,12 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         if (dup === canonical) continue;
         if (dup.blockId === canonical.blockId) continue;
         if (paramsConflict(canonical.params, dup.params)) continue;
-        for (const rel of relations) {
-          if (rel.from === dup["@id"]) rel.from = canonical["@id"];
-          if (rel.to === dup["@id"]) rel.to = canonical["@id"];
-        }
+        relations.reroute(dup["@id"], canonical["@id"]);
         // 属性は取りこぼさない（表の列 = params / ハイライト由来 = attributes）
         if (dup.params) {
           const merged = { ...(canonical.params ?? {}) };
           for (const [k, v] of Object.entries(dup.params)) {
-            if (merged[k] == null || merged[k] === "") merged[k] = v;
+            if (ownGet(merged, k) == null || ownGet(merged, k) === "") ownSet(merged, k, v);
           }
           canonical.params = merged;
         }
@@ -1912,21 +1942,15 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
         dropIds.add(dup["@id"]);
       }
     }
+    finalRelations = relations.toArray();
     if (dropIds.size > 0) {
-      for (let i = nodes.length - 1; i >= 0; i--) {
-        if (dropIds.has(nodes[i]["@id"])) nodes.splice(i, 1);
-      }
+      nodes.remove(dropIds);
       // 統合で同一ペアに重なったリレーションは 1 本にする（最初の出現を残す）
       const seen = new Set<string>();
-      const deduped: InternalRelation[] = [];
-      for (const r of relations) {
-        const k = `${r["@type"]} ${r.from} ${r.to}`;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        deduped.push(r);
-      }
-      relations.length = 0;
-      relations.push(...deduped);
+      finalRelations = finalRelations.filter((r) => {
+        const k = relationKey(r);
+        return !seen.has(k) && !!seen.add(k);
+      });
     }
   }
 
@@ -1937,26 +1961,25 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   // あると、from/to が両方 canonical になり自己参照 relation が残ってしまう。
   // PROV では used / wasGeneratedBy / wasDerivedFrom いずれも自己参照は無意味なので、
   // 個別の reroute 箇所ではなく最終組み立て段階でまとめて除去する。
-  for (let i = relations.length - 1; i >= 0; i--) {
-    if (relations[i].from === relations[i].to) relations.splice(i, 1);
-  }
+  finalRelations = finalRelations.filter((r) => r.from !== r.to);
+  const finalNodes = nodes.toArray();
 
   if (import.meta.env?.DEV) {
-    console.log("生成ノード:", nodes.map((n) => `${n["@type"]} "${n.label}" (${n["@id"]})`));
-    console.log("生成リレーション:", relations.map((r) => `${r["@type"]} ${r.from} → ${r.to}`));
+    console.log("生成ノード:", finalNodes.map((n) => `${n["@type"]} "${n.label}" (${n["@id"]})`));
+    console.log("生成リレーション:", finalRelations.map((r) => `${r["@type"]} ${r.from} → ${r.to}`));
     console.log("警告:", warnings);
     console.groupEnd();
   }
 
   // ── 中間表現 → PROV-JSON-LD 埋め込み形式に変換 ──
-  const result = buildProvJsonLd(nodes, relations, warnings, input.documentProvenance);
+  const result = buildProvJsonLd(finalNodes, finalRelations, warnings, input.documentProvenance);
 
   // ── 手順の自由記述 → Activity の rdfs:comment（統合後のノードに対して付ける） ──
   if (input.includeFreeText !== false) {
     const comments = collectActivityFreeText({
       flatBlocks,
       labels,
-      nodes,
+      nodes: finalNodes,
       blockToActivityId,
       inlineSegmentBlockIds: new Set(inlineSegments.map((seg) => seg.blockId)),
       embeddedMediaIds,
@@ -1969,7 +1992,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
   }
 
   // ── 他ノート参照（informed_by + targetNoteId）→ top-level graphium:crossNoteLinks ──
-  const crossNoteLinks = resolveCrossNoteLinks(crossNoteRaw, nodes, blockToActivityId);
+  const crossNoteLinks = resolveCrossNoteLinks(crossNoteRaw, finalNodes, blockToActivityId);
   if (crossNoteLinks.length > 0) result["graphium:crossNoteLinks"] = crossNoteLinks;
 
   return result;
@@ -1992,7 +2015,7 @@ export function generateProvDocument(input: GeneratorInput): ProvJsonLd {
 function collectActivityFreeText(args: {
   flatBlocks: any[];
   labels: Map<string, string>;
-  nodes: InternalNode[];
+  nodes: readonly InternalNode[];
   blockToActivityId: Map<string, string>;
   inlineSegmentBlockIds: Set<string>;
   embeddedMediaIds: Set<string>;
@@ -2084,25 +2107,33 @@ function inlineEntityIdOf(nodeId: string): string | null {
 
 function resolveCrossNoteLinks(
   raw: BlockLink[],
-  nodes: InternalNode[],
+  nodes: readonly InternalNode[],
   blockToActivityId: Map<string, string>,
 ): CrossNoteLinkRef[] {
   const out: CrossNoteLinkRef[] = [];
+  if (raw.length === 0) return out;
+  // リンクのたびにノードを読み直さないための表（どれも、先に出たノードが勝つ）
+  const ids = new Set<string>();
+  const byRowIdentity = new Map<string, string>();
+  const byInlineEntityId = new Map<string, string>();
+  for (const n of nodes) {
+    ids.add(n["@id"]);
+    if (n.tableRowIdentity && !byRowIdentity.has(n.tableRowIdentity)) byRowIdentity.set(n.tableRowIdentity, n["@id"]);
+    const entityId = inlineEntityIdOf(n["@id"]);
+    if (entityId !== null && !byInlineEntityId.has(entityId)) byInlineEntityId.set(entityId, n["@id"]);
+  }
   for (const link of raw) {
     if (!link.targetNoteId || !link.targetEntityId) continue;
 
     // 受け側 Activity: スコープ帰属 → activity_<sourceBlockId>
     const scoped = blockToActivityId.get(link.sourceBlockId);
     const own = `activity_${link.sourceBlockId}`;
-    const activityId = scoped ?? (nodes.some((n) => n["@id"] === own) ? own : undefined);
+    const activityId = scoped ?? (ids.has(own) ? own : undefined);
 
     // 受け側ローカルノード: 表の行 identity → inline span の厳密一致（emitCrossNoteLinks と同じ）
     let localEntityId: string | undefined;
     if (link.sourceEntityId) {
-      const local =
-        nodes.find((n) => n.tableRowIdentity === link.sourceEntityId) ??
-        nodes.find((n) => inlineEntityIdOf(n["@id"]) === link.sourceEntityId);
-      localEntityId = local?.["@id"];
+      localEntityId = byRowIdentity.get(link.sourceEntityId) ?? byInlineEntityId.get(link.sourceEntityId);
     }
 
     const ref: CrossNoteLinkRef = {
@@ -2148,8 +2179,8 @@ const STRUCTURAL_PARAM_NAMES = new Set([
 ]);
 
 function buildProvJsonLd(
-  nodes: InternalNode[],
-  relations: InternalRelation[],
+  nodes: readonly InternalNode[],
+  relations: readonly InternalRelation[],
   warnings: ProvWarning[],
   documentProvenance?: import("../document-provenance/types").DocumentProvenance,
 ): ProvJsonLd {
@@ -2201,7 +2232,7 @@ function buildProvJsonLd(
           collided.push({ "rdfs:label": `${k}: ${v}`, "graphium:blockId": n.blockId });
           continue;
         }
-        jsonLdNode[`graphium:${k}` as `graphium:${string}`] = v;
+        ownSet(jsonLdNode, `graphium:${k}` as `graphium:${string}`, v);
       }
     }
     // 埋め込み属性（[属性] ラベルの段落テキスト、メディア子ブロック）
@@ -2233,6 +2264,12 @@ function buildProvJsonLd(
   }
 
   // 関係をノードに埋め込む
+  const embedded = new Set<string>();
+  /** 種類・from・to が同じ関係が初めてか */
+  const isFirst = (rel: InternalRelation) => {
+    const key = `${rel["@type"]} ${rel.from.length} ${rel.from}${rel.to}`;
+    return !embedded.has(key) && !!embedded.add(key);
+  };
   for (const rel of relations) {
     const sourceNode = nodeMap.get(rel.from);
     if (!sourceNode) continue;
@@ -2254,7 +2291,7 @@ function buildProvJsonLd(
         if (!sourceNode["prov:wasGeneratedBy"]) {
           sourceNode["prov:wasGeneratedBy"] = [];
         }
-        if (!sourceNode["prov:wasGeneratedBy"]!.some((g) => g["@id"] === rel.to)) {
+        if (isFirst(rel)) {
           sourceNode["prov:wasGeneratedBy"]!.push({ "@id": rel.to });
         }
         break;
@@ -2264,7 +2301,7 @@ function buildProvJsonLd(
         if (!sourceNode["prov:wasInformedBy"]) {
           sourceNode["prov:wasInformedBy"] = [];
         }
-        if (!sourceNode["prov:wasInformedBy"]!.some((g) => g["@id"] === rel.to)) {
+        if (isFirst(rel)) {
           sourceNode["prov:wasInformedBy"]!.push({ "@id": rel.to });
         }
         break;
@@ -2274,7 +2311,7 @@ function buildProvJsonLd(
         if (!sourceNode["graphium:partOf"]) {
           sourceNode["graphium:partOf"] = [];
         }
-        if (!sourceNode["graphium:partOf"]!.some((g) => g["@id"] === rel.to)) {
+        if (isFirst(rel)) {
           sourceNode["graphium:partOf"]!.push({ "@id": rel.to });
         }
         break;
@@ -2350,11 +2387,11 @@ function getBlockText(block: any): string {
   if (block.content) {
     if (Array.isArray(block.content)) {
       return block.content
-        .map((c: any) => (c.type === "text" ? c.text : ""))
+        .map((c: any) => (c?.type === "text" && typeof c.text === "string" ? c.text : ""))
         .join("");
     }
   }
-  return block.id?.slice(0, 8) ?? "";
+  return typeof block.id === "string" ? block.id.slice(0, 8) : "";
 }
 
 /** テーブルセルからテキストを抽出 */
@@ -2366,7 +2403,7 @@ function extractCellText(cell: any): string {
 function findInlineImageFileId(cells: any[]): string | undefined {
   for (const cell of cells ?? []) {
     const content = Array.isArray(cell) ? cell : cell?.type === "tableCell" ? cell.content : null;
-    for (const inline of content ?? []) {
+    for (const inline of Array.isArray(content) ? content : []) {
       if (
         inline?.type === "inlineImage" &&
         typeof inline.props?.fileId === "string" &&
@@ -2393,79 +2430,67 @@ function extractTableRowIdentity(cell: any): string | undefined {
   return undefined;
 }
 
-/** ネストされたブロックをフラット化 */
-function flattenBlocks(blocks: any[]): any[] {
-  const result: any[] = [];
-  for (const block of blocks) {
-    result.push(block);
-    if (block.children && Array.isArray(block.children)) {
-      result.push(...flattenBlocks(block.children));
+/** 一覧の表に 1 件足す */
+function addToList<T>(map: Map<string, T[]>, key: string, item: T): void {
+  const list = map.get(key);
+  if (list) list.push(item);
+  else map.set(key, [item]);
+}
+
+/** 木を 1 回だけたどって作る表 */
+type BlockIndex = {
+  /** 入れ子をほどいた並び（文書の順） */
+  flat: any[];
+  /** id → ブロック（同じ id が 2 つあれば、文書の順で先のほう） */
+  byId: Map<string, any>;
+  /** id → 親の id（同上。トップレベルのブロックは載らない） */
+  parentOf: Map<string, string>;
+};
+
+function indexBlocks(blocks: any[]): BlockIndex {
+  const index: BlockIndex = { flat: [], byId: new Map(), parentOf: new Map() };
+  const walk = (list: any[], parentId: string | null) => {
+    for (const block of list) {
+      index.flat.push(block);
+      if (!index.byId.has(block.id)) index.byId.set(block.id, block);
+      if (parentId && !index.parentOf.has(block.id)) index.parentOf.set(block.id, parentId);
+      if (Array.isArray(block.children)) walk(block.children, block.id);
     }
+  };
+  walk(blocks, null);
+  return index;
+}
+
+/** 祖先の id を近い順に返す。同じ id のブロックが 2 つあって輪になるときは、そこで止まる */
+function* ancestorIds(index: BlockIndex, blockId: string): Generator<string> {
+  const seen = new Set<string>();
+  for (let id = index.parentOf.get(blockId); id && !seen.has(id); id = index.parentOf.get(id)) {
+    seen.add(id);
+    yield id;
   }
-  return result;
 }
 
 /**
  * [属性] ブロックの親ラベル付きブロックの PROV ノード ID を探す。
  */
-function findParentLabeledNodeId(
-  blockId: string,
-  blocks: any[],
-  labels: Map<string, string>,
-  labeledBlocks: { block: any; coreLabel: string | null }[]
-): string | null {
-  const parentId = findParentBlockId(blocks, blockId);
-  if (!parentId) return null;
+function findParentLabeledNodeId(blockId: string, index: BlockIndex, labels: Map<string, string>): string | null {
+  for (const parentId of ancestorIds(index, blockId)) {
+    // step コンテナは工程の境界なので、そこで探索を打ち切る（procedure と同じ扱い）。
+    // 素通りさせると step 直下の [属性] が step の外側にある material Entity に
+    // 紐づいてしまう。
+    if (index.byId.get(parentId)?.type === "step") return null;
 
-  // step コンテナは工程の境界なので、そこで探索を打ち切る（procedure と同じ扱い）。
-  // 素通りさせると step 直下の [属性] が step の外側にある material Entity に
-  // 紐づいてしまう。
-  const parentBlock = blocks
-    .map((b: any) => findBlockById(b, parentId))
-    .find((b: any) => b);
-  if (parentBlock?.type === "step") return null;
+    const parentLabel = labels.get(parentId);
+    if (!parentLabel) continue;
 
-  const parentLabel = labels.get(parentId);
-  if (!parentLabel) {
-    return findParentLabeledNodeId(parentId, blocks, labels, labeledBlocks);
-  }
-
-  const normalized = normalizeLabel(parentLabel);
-
-  switch (normalized) {
-    case "material":
-    case "tool":
-      return `entity_${parentId}`;
-    case "output":
-      return `result_${parentId}`;
-    case "procedure":
-      return null;
-    default:
-      return null;
-  }
-}
-
-/** ブロックツリー内で指定ブロックの親ブロック ID を探す */
-function findParentBlockId(blocks: any[], targetId: string): string | null {
-  for (const block of blocks) {
-    if (block.children && Array.isArray(block.children)) {
-      for (const child of block.children) {
-        if (child.id === targetId) return block.id;
-        const found = findParentBlockId([child], targetId);
-        if (found) return found;
-      }
-    }
-  }
-  return null;
-}
-
-/** ブロックツリーからIDで検索 */
-function findBlockById(block: any, id: string): any | null {
-  if (block.id === id) return block;
-  if (block.children) {
-    for (const child of block.children) {
-      const found = findBlockById(child, id);
-      if (found) return found;
+    switch (normalizeLabel(parentLabel)) {
+      case "material":
+      case "tool":
+        return `entity_${parentId}`;
+      case "output":
+        return `result_${parentId}`;
+      default:
+        return null;
     }
   }
   return null;

@@ -22,6 +22,7 @@ import type { LineageResult } from "./lineage";
 import { describeSource, isExternalSourceId } from "./sources";
 import { allEntries } from "./search";
 import { excludedSets, TrustFileUnreadableError } from "./trust";
+import { hiddenRefs, readNoteForOutput, withoutHiddenEntryRefs } from "./trashed-links";
 import { appDataDir, readNote, readNoteIndex, resolveGraphiumRoot } from "./vault";
 import type { GraphiumIndex } from "../features/navigation/index-file";
 import { existsSync, readFileSync } from "node:fs";
@@ -253,6 +254,7 @@ export function readClaimTopicMetas(
   root: string,
 ): Map<string, { kind: "claim"; topicIds: string[] }> {
   const map = new Map<string, { kind: "claim"; topicIds: string[] }>();
+  const hidden = hiddenRefs(root);
   for (const e of index.notes) {
     if (e.wikiKind !== "claim" || e.deletedAt || e.archivedAt) continue;
     let topicIds: unknown;
@@ -262,7 +264,7 @@ export function readClaimTopicMetas(
       continue;
     }
     if (!Array.isArray(topicIds)) continue;
-    const ids = topicIds.filter((t): t is string => typeof t === "string");
+    const ids = topicIds.filter((t): t is string => typeof t === "string" && !hidden.ref(t));
     if (ids.length) map.set(e.noteId, { kind: "claim", topicIds: ids });
   }
   return map;
@@ -279,7 +281,12 @@ export function buildKnowledgeAppPayload(
   // 知見を使わない設定なら、アプリの全体グラフと同じく知見を点にしない（読めないときは見せる）
   const flags = readFeatureFlags(root);
   const hiddenKinds = flags.ok && !flags.flags.claims ? new Set(["claim"]) : null;
-  const { nodes, edges } = buildGlobalGraph(index, readMediaIndexRaw(root), readClaimTopicMetas(index, root), hiddenKinds);
+  // ゴミ箱と「参照しない」は点にも線の先にもしない（題・ファイル名・ID が点の名前になる）
+  const hidden = hiddenRefs(root);
+  const shown = { ...index, notes: withoutHiddenEntryRefs(index.notes, root, hidden) };
+  const media = readMediaIndexRaw(root);
+  const shownMedia = media && { ...media, media: media.media.filter((m) => !hidden.media(m.fileId)) };
+  const { nodes, edges } = buildGlobalGraph(shown, shownMedia, readClaimTopicMetas(shown, root), hiddenKinds);
   const data = { nodes, edges };
   const folder = normalizeFolderScope(options.folder);
   const scope = folder ? collectFolderScopeIds(allEntries(root), folder) : null;

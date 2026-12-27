@@ -11,7 +11,9 @@
 // 端末の暦日に直す。読めない・あり得ない日付（未来・1980 年より前・実在しない日）は null。
 // 1980 年より前を捨てるのは、ZIP の既定時刻（1980-01-01）や壊れた値を資料の日付にしないため。
 
-import { unzipSync, strFromU8 } from "fflate";
+import { strFromU8 } from "fflate";
+import { linearRegExp, type StartFinder } from "./linear-scan";
+import { OFFICE_UNZIP_LIMITS, unzipOffice } from "./office-unzip";
 
 const OOXML_EXTS = [".docx", ".pptx", ".xlsx"];
 const MIN_YEAR = 1980;
@@ -82,11 +84,29 @@ export function isoLikeToDay(raw: string, now = new Date()): string | null {
   return partsToDay({ y: +y, mo: +mo, d: +d, h: +h, mi: +mi, s: +sec, offsetMin }, now);
 }
 
+/**
+ * 最初の <dcterms:created …>値</dcterms:created> の値。1 本の正規表現にすると、> の手前に開始が
+ * 並んだとき開始のたびに読み直すので、同じ > を指す開始は 1 回だけ調べる（結果は同じ）
+ */
+function createdElementValue(xml: string): string | null {
+  const open = /<dcterms:created\b/g;
+  const body = /\s*([^<\s]+)\s*<\/dcterms:created>/y;
+  while (open.exec(xml)) {
+    const gt = xml.indexOf(">", open.lastIndex);
+    if (gt < 0) return null;
+    body.lastIndex = gt + 1;
+    const m = body.exec(xml);
+    if (m) return m[1];
+    open.lastIndex = gt + 1;
+  }
+  return null;
+}
+
 /** docProps/core.xml の文字列から dcterms:created を読む */
 export function createdFromCoreXml(xml: string, now = new Date()): string | null {
-  const m = xml.match(/<dcterms:created\b[^>]*>\s*([^<\s]+)\s*<\/dcterms:created>/);
-  if (!m) return null;
-  return isoLikeToDay(m[1], now);
+  const value = createdElementValue(xml);
+  if (value === null) return null;
+  return isoLikeToDay(value, now);
 }
 
 /**
@@ -121,6 +141,15 @@ function pdfWindows(bytes: Uint8Array): { head: string; tail: string } {
   };
 }
 
+/** 閉じ括弧が後ろに残っている /CreationDate だけを調べる（無い開始ごとに末尾まで読み直さない） */
+function creationDateStarts(text: string): StartFinder {
+  const lastClose = text.lastIndexOf(")");
+  return (from) => {
+    const at = text.indexOf("/CreationDate", from);
+    return at < lastClose ? at : -1;
+  };
+}
+
 /**
  * 情報辞書の /CreationDate（平文の文字列のもの）。いちばん後ろに出たものを採る。
  * 情報辞書はふつう末尾にあり、追記保存でも後ろに足される。前に出るのは添付ファイルの
@@ -130,7 +159,8 @@ function pdfWindows(bytes: Uint8Array): { head: string; tail: string } {
 export function pdfInfoCreatedFromBytes(bytes: Uint8Array, now = new Date()): string | null {
   const { head, tail } = pdfWindows(bytes);
   for (const text of head === tail ? [tail] : [tail, head]) {
-    const all = [...text.matchAll(/\/CreationDate\s*\(\s*(D:\d{4}[^)]*)\)/g)];
+    const re = linearRegExp(/\/CreationDate\s*\(\s*(D:\d{4}[^)]*)\)/g, creationDateStarts);
+    const all = [...text.matchAll(re)];
     for (let i = all.length - 1; i >= 0; i -= 1) {
       const day = pdfDateToDay(all[i][1], now);
       if (day) return day;
@@ -173,8 +203,10 @@ export function createdFromOoxmlBytes(bytes: Uint8Array, now = new Date()): stri
   let files: Record<string, Uint8Array>;
   try {
     // 展開後の大きさで絞る（中身を偽った ZIP で core.xml だけが巨大に膨らむのを避ける）
-    files = unzipSync(bytes, {
-      filter: (f) => f.name === "docProps/core.xml" && f.originalSize <= CORE_XML_MAX_BYTES,
+    files = unzipOffice(bytes, (name) => name === "docProps/core.xml", {
+      maxEntryBytes: CORE_XML_MAX_BYTES,
+      maxTotalBytes: CORE_XML_MAX_BYTES,
+      maxEntries: OFFICE_UNZIP_LIMITS.maxEntries,
     });
   } catch {
     return null;

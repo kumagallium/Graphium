@@ -1,9 +1,10 @@
 // 操作を 1 行の文にするための i18n キーと引数（翻訳は後続スライスが足す）
 
 import type { MaintenanceOperation } from "./types";
+import { ownTable } from "../../lib/own-table";
 
 /** i18n キー名（ja / en の両方に足すこと） */
-export const MAINTENANCE_OP_I18N_KEYS = {
+export const MAINTENANCE_OP_I18N_KEYS = ownTable({
   merge_topics: "maintenance.op.merge_topics",
   merge_atoms: "maintenance.op.merge_atoms",
   regenerate: "maintenance.op.regenerate",
@@ -17,7 +18,7 @@ export const MAINTENANCE_OP_I18N_KEYS = {
   mcp_generate_topics: "maintenance.op.mcp_generate_topics",
   undo: "maintenance.op.undo",
   undo_generic: "maintenance.op.undo_generic",
-} as const;
+} as const);
 
 export type MaintenanceOpI18nKey =
   (typeof MAINTENANCE_OP_I18N_KEYS)[keyof typeof MAINTENANCE_OP_I18N_KEYS];

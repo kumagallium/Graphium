@@ -7,6 +7,7 @@
 // （composeThingBody。性質ごとの内容を要約で落とさないため）。ここは組と節の見出しを決めるだけ。
 
 import { topicTitleParts } from "../../lib/topic-title-key";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 export type ThingGroupTopic = { id: string; title: string; sourceCount: number };
 
@@ -28,23 +29,44 @@ export type ThingGroup = {
 /** X の最小の長さ（コードポイント数）。短い語は別のものを巻き込みやすいので対象にしない */
 export const THING_GROUP_MIN_THING_LENGTH = 3;
 
-const OF_PATTERN = /^(.+?)\s*の\s*(.+)$/;
+const NEWLINE_RE = /[\n\r\u2028\u2029]/;
+const SPACE_CHAR_RE = /\s/;
+
+/**
+ * 「X の Y」を分ける。/^(.+?)\s*の\s*(.+)$/ の [X, Y] と同じ結果を、長さに比例する時間で返す
+ * （正規表現は長い空白や「の」の並びで 2 乗になる）
+ */
+export function splitOfTitle(title: string): [string, string] | null {
+  let firstBreak = title.search(NEWLINE_RE);
+  if (firstBreak < 0) firstBreak = title.length;
+  let lastBreak = title.length - 1;
+  while (lastBreak >= 0 && !NEWLINE_RE.test(title[lastBreak])) lastBreak--;
+  for (let j = title.indexOf("の", 1); j >= 0; j = title.indexOf("の", j + 1)) {
+    let end = j;
+    while (end > 1 && SPACE_CHAR_RE.test(title[end - 1])) end--;
+    if (end > firstBreak) return null;
+    if (j + 1 >= title.length) return null;
+    let rest = j + 1;
+    while (rest < title.length - 1 && SPACE_CHAR_RE.test(title[rest])) rest++;
+    if (rest > lastBreak) return [title.slice(0, end), title.slice(rest)];
+  }
+  return null;
+}
 
 type Parsed = { topic: ThingGroupTopic; index: number; x: string; key: string };
 
 /** 「X の Y」の形か。形に合えば X（NFKC・trim 済み）を返す。X が短すぎる場合は valid: false */
 function parseOf(title: string): { x: string; valid: boolean } | null {
-  const m = OF_PATTERN.exec(title.normalize("NFKC"));
+  const m = splitOfTitle(normalizeNfkc(title));
   if (!m) return null;
-  const x = m[1].trim();
+  const x = m[0].trim();
   if (x === "") return null;
   return { x, valid: [...x].length >= THING_GROUP_MIN_THING_LENGTH };
 }
 
 /** 元の表記の題「X の Y」から Y を切り出す（NFKC 前の表記のまま）。切り出せなければ題そのまま */
 function extractHeading(title: string): string {
-  const m = OF_PATTERN.exec(title);
-  const y = m?.[2].trim();
+  const y = splitOfTitle(title)?.[1].trim();
   return y ? y : title;
 }
 
@@ -179,9 +201,9 @@ export function composeThingBody(parts: { heading: string | null; body: string }
   for (const { heading, body } of parts) {
     if (body.trim() === "") continue;
     if (heading === null) {
-      chunks.push(body.replace(/\s+$/, ""));
+      chunks.push(body.trimEnd());
     } else {
-      chunks.push(`## ${heading}\n\n${demoteHeadings(body).replace(/^\s*\n/, "").replace(/\s+$/, "")}`);
+      chunks.push(`## ${heading}\n\n${demoteHeadings(body).replace(/^\s*\n/, "").trimEnd()}`);
     }
   }
   return chunks.length > 0 ? `${chunks.join("\n\n")}\n` : "";

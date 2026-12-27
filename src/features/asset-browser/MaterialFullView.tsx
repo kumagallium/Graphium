@@ -23,6 +23,7 @@ import type { ContextSuggestion } from "../note-context/ContextTagPicker";
 import { MediaPreview } from "./media-preview";
 import { FindInMaterial, isFindableMaterial } from "./FindInMaterial";
 import type { CitationSource } from "./SelectionPill";
+import { MaterialStepsSection, useMaterialSteps, type MaterialStepSource } from "./MaterialStepsSection";
 import { AssetGraphPanel, shouldShowAssetGraph, type KnowledgeKindLookup } from "./asset-graph-panel";
 import { MaterialDetailHeader } from "./material-detail-header";
 import { MaterialMetadataSection } from "./material-metadata-section";
@@ -79,6 +80,8 @@ export type MaterialFullViewProps = {
   onOpenNoteInSidePeek?: (noteId: string) => void;
   /** AI との会話の画面: ノートの題を引く（索引に無い・ゴミ箱は undefined） */
   noteTitleOf?: (noteId: string) => string | undefined;
+  /** 素材を置いたステップと条件の一覧（省略時は出さない） */
+  stepSource?: MaterialStepSource;
   /** PDF ビューアと右パネルの間に差し込むノートサイドピーク（翻訳ノート等） */
   noteSidePeek?: ReactNode;
   onRename?: (entry: MediaIndexEntry, newName: string) => Promise<void>;
@@ -97,6 +100,8 @@ export type MaterialFullViewProps = {
   /** PowerPoint (.pptx) / Excel (.xlsx) 素材を展開する（未展開のときだけメニューに出す） */
   /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
   onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
+  /** 動画から写真を取り出すダイアログを開く（動画の素材だけ） */
+  onTakeVideoPhotos?: (entry: MediaIndexEntry) => void;
   onExpandOffice?: (
     entry: MediaIndexEntry,
     onProgress?: (done: number, total: number) => void,
@@ -134,6 +139,7 @@ export function MaterialFullView({
   onDelete,
   onNavigateNote,
   onOpenNoteInSidePeek,
+  stepSource,
   noteTitleOf,
   noteSidePeek,
   onRename,
@@ -144,6 +150,7 @@ export function MaterialFullView({
   onExtractDocxImages,
   onExpandOffice,
   onExcelToCalcNote,
+  onTakeVideoPhotos,
   onSharedRefUpdated,
   knowledgeWikiNoteId,
   mediaIndex,
@@ -160,6 +167,7 @@ export function MaterialFullView({
   // 右パネルの幅はノートの右パネルと同じ記憶を使う（どちらで変えても両方そろう）
   const rightPanelResize = useRightPanelWidth();
   const aiAssistant = useAiAssistant();
+  const steps = useMaterialSteps(entry, mediaIndex, stepSource);
   const graphAvailable = shouldShowAssetGraph(entry, mediaIndex);
 
   // 素材をチャットに添付する参照（AiAssistantPanel の pendingAttachment 経由で自動添付）。
@@ -342,6 +350,7 @@ export function MaterialFullView({
         onExtractDocxImages={onExtractDocxImages}
         onExpandOffice={onExpandOffice}
         onExcelToCalcNote={onExcelToCalcNote}
+        onTakeVideoPhotos={onTakeVideoPhotos}
         mediaIndex={mediaIndex}
         onSharedRefUpdated={onSharedRefUpdated}
         onNavigateNote={onNavigateNote}
@@ -421,15 +430,27 @@ export function MaterialFullView({
                 />
               )}
               {rightTab === "graph" && onNavigateNote && (
-                <AssetGraphPanel
-                  entry={entry}
-                  mediaIndex={mediaIndex}
-                  getKnowledgeKind={getKnowledgeKind}
-                  onNavigateNote={onNavigateNote}
-                  onOpenNoteSidePeek={onOpenNoteInSidePeek}
-                  onSwitchAsset={onSwitchAsset}
-                  showLegend
-                />
+                <div className="flex h-full flex-col">
+                  {stepSource && (
+                    <MaterialStepsSection
+                      entry={entry}
+                      steps={steps}
+                      onOpenStep={stepSource.onOpenStep}
+                      className="max-h-[60%] shrink-0 border-b border-border"
+                    />
+                  )}
+                  <div className="min-h-0 flex-1">
+                    <AssetGraphPanel
+                      entry={entry}
+                      mediaIndex={mediaIndex}
+                      getKnowledgeKind={getKnowledgeKind}
+                      onNavigateNote={onNavigateNote}
+                      onOpenNoteSidePeek={onOpenNoteInSidePeek}
+                      onSwitchAsset={onSwitchAsset}
+                      showLegend
+                    />
+                  </div>
+                </div>
               )}
               {rightTab === "metadata" && (
                 <MaterialVersionsSection entry={entry} mediaIndex={mediaIndex} onSwitchAsset={onSwitchAsset} variant="plain" />

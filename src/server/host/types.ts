@@ -70,11 +70,25 @@ export type HostNet = {
    */
   fetchPublic?: typeof globalThis.fetch;
   /**
+   * 確かめたアドレスにだけつなぐ fetch。addresses は呼び出し側が確かめ済みの、その名前のアドレス。
+   * 接続のときに名前を引き直さず、addresses のどれかにつなぐこと。TLS の SNI・証明書の確かめ・Host ヘッダーは
+   * 元の名前のまま。転送は辿らない（呼び出し側が redirect: "manual" で 1 段ずつ確かめる）。
+   * 持たない端末では、中核は今までどおり fetchPublic か標準の fetch を使う。
+   */
+  fetchPinned?(input: string, init: RequestInit, addresses: readonly string[]): Promise<Response>;
+  /**
    * ホスト名を引いて、返ってきたアドレスを全部返す。引けない・timeoutMs 待っても返らないときは投げる。
    * 名前を引く手段が無い端末は null を返す。そのとき中核（services/safe-fetch.ts）は、
    * checksTargetsOnConnect が true なら URL の字面の確認だけで通し、false ならホスト名の宛先を止める。
    */
   resolveAddresses(hostname: string, timeoutMs: number): Promise<string[] | null>;
+  /**
+   * この URL への要求を、環境変数で指定されたプロキシが届けるか（名前はプロキシが引く）。
+   * true なら、中核は resolveAddresses で名前を引けなくても、URL の字面の確認だけで通し、fetchPinned に
+   * 空の addresses を渡す。fetchPinned は、同じ判定でプロキシを通さないとき、空の addresses では投げること。
+   * 持たない端末では、引けない名前の宛先は止まる。
+   */
+  namesResolvedByProxy?(url: string): boolean;
   /**
    * この端末が、実際につなぐ側で safe-fetch と同じ宛先の確認をしているか
    * （つなぐ直前のアドレスを見て、内向きの番地・メタデータへ行かせない）。
@@ -159,7 +173,17 @@ export type HostEnv = {
   processId(): number;
 };
 
+export type HostCompute = {
+  /**
+   * 同期の処理を、時間の上限つきで動かす。上限を超えたら打ち切って DeadlineExceededError を投げる。
+   * 打ち切られた側では finally も catch も動かない。後片付けが要る状態は、呼ぶ側が外で戻す。
+   */
+  runWithDeadline<T>(fn: () => T, ms: number): T;
+};
+
 export type Host = {
+  /** 無い土台（画面の中など）では、時間の上限なしで動かす */
+  compute?: HostCompute;
   privateFiles: HostPrivateFiles;
   secrets: HostSecrets;
   hashes: HostHashes;

@@ -3,6 +3,8 @@
 // editedSections（ユーザーが手動編集したセクション）は保護する
 
 import { generationLanguageName } from "../../lib/language.js";
+import { matchCodeFence } from "../../lib/llm-fence.js";
+import { describeErrorForLog } from "./log-redact.js";
 
 export type RewriteSection = {
   heading: string;
@@ -105,7 +107,7 @@ Rewrite the page by integrating the new information. Remember: sections marked [
 export function parseRewriterOutput(text: string): RewriteOutput {
   try {
     let jsonText = text.trim();
-    const jsonMatch = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const jsonMatch = matchCodeFence(jsonText);
     if (jsonMatch) {
       jsonText = jsonMatch[1].trim();
     }
@@ -126,7 +128,7 @@ export function parseRewriterOutput(text: string): RewriteOutput {
         })),
     };
   } catch (err) {
-    console.error("Rewriter 出力のパース失敗:", err);
+    console.error("Rewriter 出力のパース失敗:", describeErrorForLog(err));
     return { sections: [] };
   }
 }

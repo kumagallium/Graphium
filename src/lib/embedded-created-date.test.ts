@@ -125,3 +125,48 @@ describe("createdFromPdfBytes", () => {
   });
 });
 
+
+/** 件数の欄だけを最大にした、項目の無い ZIP64 */
+function zipClaimingManyEntries(): Uint8Array {
+  const b = new Uint8Array(98);
+  const v = new DataView(b.buffer);
+  v.setUint32(0, 0x06064b50, true);
+  v.setUint32(32, 0xffffffff, true);
+  v.setUint32(56, 0x07064b50, true);
+  v.setUint32(76, 0x06054b50, true);
+  v.setUint16(84, 0xffff, true);
+  return b;
+}
+
+describe("細工されたファイルでも時間が伸びない", () => {
+  const fast = <T>(fn: () => T): T => {
+    const t = performance.now();
+    const out = fn();
+    expect(performance.now() - t).toBeLessThan(3_000);
+    return out;
+  };
+
+  it("件数の欄が偽られた zip は null", () => {
+    expect(fast(() => createdFromOoxmlBytes(zipClaimingManyEntries(), NOW))).toBeNull();
+  });
+  it("core.xml が上限ちょうどなら読み、超えたら読まない", () => {
+    const sized = (bytes: number) => {
+      const xml = coreXml("2012-03-15T09:00:00Z");
+      return zipSync({ "docProps/core.xml": strToU8(xml + " ".repeat(bytes - xml.length)) });
+    };
+    expect(createdFromOoxmlBytes(sized(256 * 1024), NOW)).toBe(localDay("2012-03-15T09:00:00Z"));
+    expect(createdFromOoxmlBytes(sized(256 * 1024 + 1), NOW)).toBeNull();
+  });
+  it("閉じ括弧の無い CreationDate が並んでも、後ろの正しい日付を読む", () => {
+    const open = "/CreationDate (D:2000 ".repeat(25_000);
+    expect(fast(() => pdfInfoCreatedFromBytes(strToU8(open), NOW))).toBeNull();
+    const pdf = strToU8("/CreationDate (D:20080808) " + open);
+    expect(fast(() => pdfInfoCreatedFromBytes(pdf, NOW))).toBe("2008-08-08");
+  });
+  it("閉じない dcterms:created が並んでも、後ろの要素を読む", () => {
+    const open = "<dcterms:created ".repeat(25_000);
+    expect(fast(() => createdFromCoreXml(open, NOW))).toBeNull();
+    const xml = open + ">x" + coreXml("2016-05-03");
+    expect(fast(() => createdFromCoreXml(xml, NOW))).toBe("2016-05-03");
+  });
+});

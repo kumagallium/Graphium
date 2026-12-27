@@ -5,6 +5,7 @@ import type { RevisionSummary, BlockContentDiff } from "./types";
 import type { GraphiumPage } from "../../lib/document-types";
 import { blockToPlainText } from "../prov-generator/plain-text";
 import { migrateTableMeta } from "../table-meta/migration";
+import { ownGet, ownSet, ownTable } from "../../lib/own-table";
 
 /** contentDiff の text を 1 ブロックあたりこの字数で切る（表・calc は巨大になり得るため） */
 export const CONTENT_DIFF_MAX_CHARS = 2000;
@@ -20,13 +21,13 @@ function blockTextContent(block: any): string {
 }
 
 /** BlockNote が既定値として持つ props（比較から除く） */
-const DEFAULT_PROPS: Record<string, unknown> = {
+const DEFAULT_PROPS: Record<string, unknown> = ownTable({
   textColor: "default",
   backgroundColor: "default",
   textAlignment: "left",
   colspan: 1,
   rowspan: 1,
-};
+});
 
 /** キー順を揃えた JSON 化（オブジェクトのキー順の違いを吸収する） */
 function stableStringify(value: unknown): string {
@@ -53,7 +54,7 @@ function normalizeProps(props: unknown, dropFalsy = false): Record<string, unkno
     if (v === undefined || v === null) continue;
     if (dropFalsy && (v === "" || v === 0 || v === false)) continue;
     if (k in DEFAULT_PROPS && DEFAULT_PROPS[k] === v) continue;
-    out[k] = v;
+    ownSet(out, k, v);
   }
   return out;
 }
@@ -65,7 +66,7 @@ function normalizeStyles(styles: unknown): Record<string, unknown> {
   for (const [k, v] of Object.entries(styles as Record<string, unknown>)) {
     if (k === "tableRowIdentity") continue;
     if (v === undefined || v === null || v === false || v === "") continue;
-    out[k] = v;
+    ownSet(out, k, v);
   }
   return out;
 }
@@ -180,7 +181,7 @@ function pruneEmpty(value: unknown): unknown {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       const pruned = pruneEmpty(v);
-      if (pruned !== undefined) out[k] = pruned;
+      if (pruned !== undefined) ownSet(out, k, pruned);
     }
     return Object.keys(out).length === 0 ? undefined : out;
   }
@@ -353,7 +354,7 @@ export function computeRevisionSummary(
   const currentMediaLabels = currentPage.mediaInlineLabels ?? {};
   for (const id of new Set([...Object.keys(prevMediaLabels), ...Object.keys(currentMediaLabels)])) {
     if (!prevBlocks.has(id) || !currentBlocks.has(id)) continue;
-    if (mediaLabelKey(prevMediaLabels[id]) !== mediaLabelKey(currentMediaLabels[id])) {
+    if (mediaLabelKey(ownGet(prevMediaLabels, id)!) !== mediaLabelKey(ownGet(currentMediaLabels, id)!)) {
       mediaLabelsChanged.push(id);
     }
   }
@@ -366,7 +367,7 @@ export function computeRevisionSummary(
   for (const id of new Set([...Object.keys(prevTableMeta), ...Object.keys(currentTableMeta)])) {
     if (!prevBlocks.has(id) || !currentBlocks.has(id)) continue;
     const fields = TABLE_META_FIELDS.filter(
-      (f) => tableMetaFieldKey(prevTableMeta[id], f) !== tableMetaFieldKey(currentTableMeta[id], f),
+      (f) => tableMetaFieldKey(ownGet(prevTableMeta, id)!, f) !== tableMetaFieldKey(ownGet(currentTableMeta, id)!, f),
     );
     if (fields.length > 0) tableMetaChanged.push({ blockId: id, fields });
   }

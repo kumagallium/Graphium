@@ -14,6 +14,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import type { StorageProvider } from "../../lib/storage/types";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 export const MEMO_CONNECTIONS_APP_DATA_KEY = "memo-connections";
 /** 履歴の上限。超えたら古いものから落とす */
@@ -82,21 +83,21 @@ export function parseMemoConnectionFile(raw: unknown): MemoConnectionFile {
     for (const [key, v] of Object.entries(raw.connections)) {
       if (!isRecord(v) || typeof v.a !== "string" || typeof v.b !== "string" || typeof v.at !== "string") continue;
       if (v.a === v.b || v.a > v.b || key !== memoConnectionKey(v.a, v.b)) continue;
-      connections[key] = {
+      ownSet(connections, key, {
         a: v.a,
         b: v.b,
         at: v.at,
         ...(typeof v.note === "string" && v.note.trim() !== "" ? { note: v.note } : {}),
         ...(typeof v.via === "string" ? { via: v.via } : {}),
         ...(isOrigin(v.origin) ? { origin: v.origin } : {}),
-      };
+      });
     }
   }
   const dismissed: MemoConnectionFile["dismissed"] = {};
   if (isRecord(raw.dismissed)) {
     for (const [key, v] of Object.entries(raw.dismissed)) {
       if (!isRecord(v) || typeof v.at !== "string") continue;
-      dismissed[key] = { at: v.at };
+      ownSet(dismissed, key, { at: v.at });
     }
   }
   const log: MemoConnectionLogEntry[] = [];
@@ -138,12 +139,12 @@ export function applyKeep(
 ): MemoConnectionFile {
   if (a === b) return file;
   const key = memoConnectionKey(a, b);
-  const current = file.connections[key] !== undefined;
+  const current = ownGet(file.connections, key) !== undefined;
   if (current === on) return file;
   const connections = { ...file.connections };
   if (on) {
     const [lo, hi] = a < b ? [a, b] : [b, a];
-    connections[key] = { a: lo, b: hi, at, ...(via ? { via } : {}), ...(origin ? { origin } : {}) };
+    ownSet(connections, key, { a: lo, b: hi, at, ...(via ? { via } : {}), ...(origin ? { origin } : {}) });
   } else {
     delete connections[key];
   }
@@ -157,7 +158,7 @@ export function applyKeep(
 
 /** 残っている組にだけ効く。空（trim 後）なら note を消す。値が同じなら同じ参照を返す */
 export function applyNote(file: MemoConnectionFile, key: string, note: string, at: string): MemoConnectionFile {
-  const rec = file.connections[key];
+  const rec = ownGet(file.connections, key)!;
   if (!rec) return file;
   const trimmed = note.trim();
   if (trimmed === "") {
@@ -234,10 +235,10 @@ function stabilize<T>(prev: Readonly<Record<string, T>>, next: Record<string, T>
   const out: Record<string, T> = {};
   let changed = Object.keys(prev).length !== Object.keys(next).length;
   for (const [k, v] of Object.entries(next)) {
-    const p = prev[k];
-    if (p !== undefined && same(p, v)) out[k] = p;
+    const p = ownGet(prev, k)!;
+    if (p !== undefined && same(p, v)) ownSet(out, k, p);
     else {
-      out[k] = v;
+      ownSet(out, k, v);
       changed = true;
     }
   }

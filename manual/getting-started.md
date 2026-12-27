@@ -37,6 +37,8 @@ Hunch: the crumb was dense last time because the proof was too short.
 
 That's a complete Graphium note. It's a regular block editor — headings, lists, tables, images, formulas are all one `/` away — and it saves as you type (`⌘S` works too, `Ctrl+S` on Windows/Linux). No labels, no structure, no ceremony required.
 
+Not sure what to write? An empty note shows a few [example notes](/examples#in-the-app) you can open beside it.
+
 ## 3. Catch a thought without opening a note
 
 Two hours later the oven timer rings and you think *"crumb looks better when the ferment runs 45 min"* — but you're in the middle of something else. Press `⌘⇧M` (`Ctrl+Shift+M`), type it, hit `⌘Enter`. Done.

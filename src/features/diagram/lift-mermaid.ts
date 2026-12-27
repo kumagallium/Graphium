@@ -3,21 +3,7 @@
 // Markdown の取り込み・エディタへの貼り付け・AI の回答のノートへの挿入は、どれも
 // parseMarkdownToBlocksWithMath を通る。そこで 1 回だけ読み替えれば全経路に効く。
 // diagram → Markdown（```mermaid）→ diagram で文が変わらないようにする。
+//
+// 本体は lib 側に置く（外から来た貼り付けも同じ読み替えを使い、lib は features に依存しないため）。
 
-/** コードブロックの中身（text の連結） */
-function codeText(block: any): string {
-  const c = block?.content;
-  if (!Array.isArray(c)) return "";
-  return c.map((x: any) => (typeof x?.text === "string" ? x.text : "")).join("");
-}
-
-export function liftMermaidBlocks(blocks: any[]): any[] {
-  return (blocks ?? []).map((b) => {
-    if (!b || typeof b !== "object") return b;
-    const children = Array.isArray(b.children) && b.children.length > 0 ? liftMermaidBlocks(b.children) : b.children;
-    if (b.type === "codeBlock" && String(b.props?.language ?? "").toLowerCase() === "mermaid") {
-      return { id: b.id, type: "diagram", props: { source: codeText(b), kind: "mermaid" }, children: children ?? [] };
-    }
-    return children === b.children ? b : { ...b, children };
-  });
-}
+export { liftMermaidBlocks } from "../../lib/markdown-block-allowlist";

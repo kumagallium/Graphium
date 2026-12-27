@@ -21,6 +21,7 @@
 import type { PassageContext } from "../../lib/document-types";
 import { SOURCE_CITATION_RE, normalizeForPassageMatch, splitPassage, MIN_PASSAGE_MATCH_LENGTH } from "../../lib/source-citations";
 import { parseExternalSource } from "../network-graph/external-source";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 /** 控える前後の文の長さの上限（字）。長い段落は一節に近い側を残す */
 export const PASSAGE_CONTEXT_MAX_CHARS = 240;
@@ -46,7 +47,7 @@ const clipHead = (s: string) => (s.length <= PASSAGE_CONTEXT_MAX_CHARS ? s : s.s
 
 /** 一節の出てくる場所ごとに、前後の文（それぞれ近い順に NEIGHBOR_REACH 文まで。最大 20 か所） */
 function neighborsOf(passage: string, text: string): Array<{ before: string[]; after: string[] }> {
-  const p = normalizeForPassageMatch(passage).replace(/[.,;:!?]+$/, "");
+  const p = normalizeForPassageMatch(passage).replace(/(?<![.,;:!?])[.,;:!?]+$/, "");
   if (p.length < MIN_PASSAGE_MATCH_LENGTH) return [];
   const units = splitSentences(text);
   const norms = units.map((u) => normalizeForPassageMatch(u));
@@ -202,8 +203,8 @@ const numbersOf = (s: string) =>
 
 /** 書き足された文が、一節と同じ数字か同じ語を含むか（一節の訂正・但し書きらしいか） */
 export function sharesNumberOrTerm(passage: string, sentence: string): boolean {
-  const a = passage.normalize("NFKC");
-  const b = sentence.normalize("NFKC");
+  const a = normalizeNfkc(passage);
+  const b = normalizeNfkc(sentence);
   const theirs = numbersOf(b);
   for (const n of numbersOf(a)) if (theirs.has(n)) return true;
   const mine = keyTermsOf(a);

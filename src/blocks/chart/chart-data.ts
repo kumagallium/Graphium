@@ -174,8 +174,31 @@ export function parseDateTime(raw: string): number | null {
   return Number.isNaN(t) ? null : t;
 }
 
+// 前後の空白を除いた見出し → 最初の列。列ごとに見出しを頭から探すと列数の 2 乗になる。
+// 見出しの配列は作り直されるだけで、作ったあとに書き換えられることは無い
+const headerIndexes = new WeakMap<string[], Map<string, number>>();
+
 function columnIndex(headers: string[], name: string): number {
-  return headers.findIndex((h) => h.trim() === name.trim());
+  let index = headerIndexes.get(headers);
+  if (!index) {
+    index = new Map();
+    for (let i = headers.length - 1; i >= 0; i--) index.set(headers[i].trim(), i);
+    headerIndexes.set(headers, index);
+  }
+  return index.get(name.trim()) ?? -1;
+}
+
+// 同じ表を指す系列を何千本も書いた小さなノートで、掛け算の結果が画面を止めないようにする上限。
+// どちらも、ふつうの図では届かない量
+/** 1 つのグラフで読む行の合計（系列の数 × 行の数） */
+const MAX_CHART_ROWS = 20_000_000;
+/** 間引かずに 1 つずつ描く値の合計（カテゴリ軸の系列の数 × 項目の数、長さの違う積み上げ棒の点の数） */
+export const MAX_UNTHINNED_VALUES = 1_000_000;
+
+/** 項目の数を、全系列に並べても上限に収まる数までにする（後ろの項目を外す） */
+function limitCategories(categories: string[], seriesCount: number, maxValues: number): void {
+  const room = Math.max(1, Math.floor(maxValues / seriesCount));
+  if (categories.length > room) categories.length = room;
 }
 
 /** 列の値の過半が日時として読めれば time、数値なら value、それ以外は category */
@@ -294,7 +317,7 @@ export function computeBoxStats(values: number[]): BoxStats | null {
  * 箱ひげ図のデータ。カテゴリ（横に並ぶ箱の名前）は、グループの列を選んだ系列ならその列の値、
  * 選んでいない系列なら系列の名前。カテゴリは出現順。各系列は全カテゴリに並べた箱を持つ
  */
-function buildBoxData(config: MultiChartConfig): ChartDataResult {
+function buildBoxData(config: MultiChartConfig, maxValues: number): ChartDataResult {
   const categories: string[] = [];
   const seen = new Set<string>();
   const addCategory = (label: string) => {
@@ -304,6 +327,8 @@ function buildBoxData(config: MultiChartConfig): ChartDataResult {
   };
   // グループの無い系列の箱の名前。同じ名前の系列が 2 本あると箱が重なるので、2 本目から番号を足す
   const usedOwnLabels = new Set<string>();
+  // 同じ名前が並ぶと毎回 2 から探し直すことになるので、元の名前ごとに次の番号を覚える
+  const nextNumbers = new Map<string, number>();
   const perSeries = config.series.map((s) => {
     const valuesByLabel = new Map<string, number[]>();
     const push = (label: string, v: number) => {
@@ -320,7 +345,9 @@ function buildBoxData(config: MultiChartConfig): ChartDataResult {
     let ownLabel = (s.label ?? "").trim() || s.yColumn;
     if (!group) {
       const base = ownLabel;
-      for (let n = 2; usedOwnLabels.has(ownLabel); n++) ownLabel = `${base} (${n})`;
+      let n = nextNumbers.get(base) ?? 2;
+      for (; usedOwnLabels.has(ownLabel); n++) ownLabel = `${base} (${n})`;
+      nextNumbers.set(base, n);
       usedOwnLabels.add(ownLabel);
     }
     for (const r of s.table.rows) {
@@ -339,6 +366,7 @@ function buildBoxData(config: MultiChartConfig): ChartDataResult {
     return valuesByLabel;
   });
   if (categories.length === 0) return { kind: "empty" };
+  limitCategories(categories, config.series.length, maxValues);
   const series = perSeries.map((valuesByLabel) => {
     const boxes = categories.map((label) => {
       const values = valuesByLabel.get(label);
@@ -354,10 +382,23 @@ function buildBoxData(config: MultiChartConfig): ChartDataResult {
  * ここが「集計層」の境界: 将来 CSV や外部エンジンに差し替えるときは
  * この関数と同じ出力を返す実装を用意すればよい。
  */
-export function buildChartData(config: MultiChartConfig): ChartDataResult {
-  if (config.series.length === 0) return { kind: "no-series" };
+export function buildChartData(
+  input: MultiChartConfig,
+  maxRows = MAX_CHART_ROWS,
+  maxValues = MAX_UNTHINNED_VALUES,
+): ChartDataResult {
+  if (input.series.length === 0) return { kind: "no-series" };
+  // 行の合計が上限を超えたところからの系列は、参照先の無い系列と同じく空にする
+  let rows = 0;
+  const config: MultiChartConfig = {
+    ...input,
+    series: input.series.map((s) => {
+      rows += s.table?.rows.length ?? 0;
+      return s.table && rows > maxRows ? { ...s, table: null } : s;
+    }),
+  };
 
-  if (config.chartType === "box") return buildBoxData(config);
+  if (config.chartType === "box") return buildBoxData(config, maxValues);
 
   if (config.chartType === "histogram") {
     // 全系列で共通のビンを使う（分布の比較ができるように）
@@ -425,6 +466,7 @@ export function buildChartData(config: MultiChartConfig): ChartDataResult {
       return valueByLabel;
     });
     if (categories.length === 0) return { kind: "empty" };
+    limitCategories(categories, config.series.length, maxValues);
     const series = perSeries.map((valueByLabel, si) => {
       const errorByLabel = errorByLabelOf.get(si);
       return {

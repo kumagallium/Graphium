@@ -8,6 +8,7 @@
 // ここでは AI を呼ばない。ナレッジ化は、利用者が申し出を受けたときに別の経路で走る。
 // 読むのは渡された共通の形だけで、会話の記録のファイルには触らない。
 
+import { foldTitleSpaces } from "../../lib/blank-text";
 import {
   createEmptyIndex,
   MEDIA_INDEX_CHANGED_EVENT,
@@ -206,6 +207,8 @@ export function upsertConversationEntries(
     if (sameConversation(existing.conversation, item.meta)) {
       unchanged.push(item.fileId);
       const autoName = existing.conversation?.autoName;
+      // 空白の畳み方だけが違う保存済みの題は、書き換えない
+      if (autoName !== undefined && autoName !== title && foldTitleSpaces(autoName) === title) continue;
       if (existing.conversation && (name !== existing.name || (autoName !== undefined && autoName !== title))) {
         media[at] = { ...existing, name, conversation: { ...existing.conversation, autoName: title } };
         retitled.push(item.fileId);

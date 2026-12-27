@@ -114,6 +114,12 @@ describe("addCrossNoteOriginsToFlowGraph", () => {
     expect(graph.entities[0].externalOrigin).toBeUndefined();
   });
 
+  it("参照元の id に壊れた文字があっても、例外を投げずに出す", () => {
+    const noteId = "note-\uD800";
+    const result = addCrossNoteOriginsToFlowGraph(graph, [{ ...link, targetNoteId: noteId }], null);
+    expect(result.steps.find((step) => step.externalOrigin)?.externalOrigin?.noteId).toBe(noteId);
+  });
+
   it("解決できない旧リンクもスナップショット付きのリンク切れとして表示する", () => {
     const result = addCrossNoteOriginsToFlowGraph(graph, [link], null);
     const external = result.steps.find((step) => step.externalOrigin)?.externalOrigin;

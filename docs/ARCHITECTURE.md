@@ -385,9 +385,13 @@ talks to LLM and embedding backends.
   between 2 and 12), because asking in words alone made a smaller model cut
   an hour into twenty fragments. Points and items whose cited ids are not in
   the input are dropped, and a topic left with no points is dropped. The
-  topics of each part are joined in order and never sent to the merge; the
+  prompt has the model write a short `trail` first (matters changed later or
+  said indirectly, with the value they ended up as); the parser discards it.
+  The topics of each part are joined in order and never sent to the merge; the
   merge receives the per-part overviews and rewrites them into one (an
-  overview it writes when none was sent is discarded). The merge
+  overview it writes when none was sent is discarded). A later item that
+  changes or withdraws an earlier one about the same thing replaces it (a
+  prompt rule, not enforced in code). The merge
   sees only the item texts under short ids (`d1`, `t1`, `i1`); the server
   rebuilds each merged item's sources from the items it cites, and keeps any
   item the model did not cite, so merging can neither invent nor drop
@@ -434,6 +438,9 @@ talks to LLM and embedding backends.
   written on the desktop still renders on the web; only the desktop can
   read the transcript, and Markdown export includes the utterances only
   for a block rendered in the current session (DATA_MODEL.md §2.6).
+  The MCP server reads `summary.json` as well: `get_note` lists the note's
+  recordings with their summaries, and `search_notes` indexes them (§4.4,
+  `src/mcp/voice-notes.ts`). It never returns the clean copy or the transcript.
   A transcribed audio material (a voice-note recording, or audio imported
   from the phone inbox) can also be sorted into the steps of the open note:
   the note menu's "Sort a voice recording into steps" sends the utterances,
@@ -880,8 +887,8 @@ talks to LLM and embedding backends.
   data table does not touch the asset: the declared values are shown as an
   extra *computed column* on the right, marked with a calculator badge, so
   the formula stays visible in the calc block and the note still stores no
-  rows. Charts and other calc blocks read computed columns like any other
-  column. The reverse moves exist too: a note table can be turned into a
+  rows. Charts, other calc blocks and the Word / Markdown export of an open
+  note read computed columns like any other column. The reverse moves exist too: a note table can be turned into a
   data table (its rows leave the note as a CSV asset) and back again while it
   stays under the note-table row cap, and a data table can be written out with
   its computed columns as a new, derived asset. Large bodies (over 2 million
@@ -931,7 +938,9 @@ talks to LLM and embedding backends.
   parsed `rows` array. Only the drawn data is thinned: a series with more
   than `CHART_MAX_DRAWN_POINTS` (4,000) points inside the visible x range
   keeps the first / min / max / last of each run for lines and an even
-  stride for scatter and bars (`blocks/chart/decimate.ts`); histograms
+  stride for scatter and bars (`blocks/chart/decimate.ts`). Above 100
+  series the per-series limit goes down, so that one figure draws at most
+  400,000 points; a figure reads up to 2,000 series. Histograms
   are binned over all points, and box plots summarise all points into
   quartiles (linear interpolation), whiskers at 1.5 × IQR and outliers,
   one box per series or per value of the series' `groupColumn`, drawn as
@@ -1356,7 +1365,17 @@ to which Activity:
 
 - **`step` containers.** A pre-pass walks the block tree and binds every
   descendant of a `step` to that step's Activity. The innermost enclosing
-  step wins, so nested steps behave as expected.
+  step wins, so nested steps behave as expected. Steps are meant to sit at
+  one level: when a command would leave any step with more enclosing steps
+  than before, Tab, Shift+Tab and the indent and outdent buttons do
+  nothing, and the move shortcuts swap the selection with the neighbouring
+  step (or do nothing when the neighbour is not a step).
+  `src/blocks/step/step-nesting-guard.ts` finds out by trying the default
+  command on a discarded transaction and comparing. The slash menu has no
+  nested-step item, and a template that contains steps goes after the step
+  the cursor is in. Drag and drop, paste, inserted AI answers and text
+  edits that join blocks are not restricted, and nested steps in existing
+  notes are kept as they are.
 - **Headings.** A `scopeStack` infers containment from heading structure
   for blocks that are not inside any step.
 
@@ -1699,6 +1718,8 @@ table):
   deleted from the body, so a reference that comes only from `knowledgeLinks`
   carries the target's title only when the body still shows that `@title` or
   the target is attached to a table row; otherwise the stub's label is its id.
+  (The provenance file beside a shared copy leaves out the records whose
+  label is known to be gone: DATA_MODEL.md §7.1.)
   When the index is not available, or the target is missing from it, a note
   and a Knowledge entry cannot be told apart and the link is written as an
   influence; so is a target with another prefix (`url:`, `memo:`, `chat:`,
@@ -2325,12 +2346,14 @@ Three rules keep the emitted labels usable as graph nodes:
   each element, because an attribute span attaches to the nearest entity
   only.
 - **Conditions of the operation bind to the step.** An attribute span
-  attaches to the nearest entity in its paragraph by default, which is
+  with no owner written attaches to the nearest entity in its paragraph, which is
   right for `purity: 99.999%` next to `Cu` and wrong for `rpm: 300` next
   to a ball mill. The prompt asks for `"attachTo": "activity"` on
   process conditions, which the note builder writes as the
   `entityId@activity` form of the inline-attribute binding
-  (`src/features/inline-label/attribute-binding.ts`).
+  (`src/features/inline-label/attribute-binding.ts`). Marks made by hand, and
+  the inline markers of chat answers, get their owner from the wording
+  instead (`src/features/inline-label/value-owner.ts`).
 - **Existing labels are offered before new ones are coined.** The client
   collects the label vocabulary already in use — step names, material /
   tool / output names, and attribute *keys* — from the note index
@@ -2612,7 +2635,7 @@ string-match link from a Topic body to another Topic's title (see
 | **Linter** | `src/server/services/wiki-linter.ts` | Detects orphan Insights, broken citations, redundant Claims, Topics (including Topics whose titles are the same under the topic-title key above, the same rule the router's reroute uses; the page with more sources is kept), and Insights (the same relation about the same Shape; merged only by an explicit click via `mergeAtomsExplicit`, never automatically), Topics with zero member Claims, and (LLM pass only) stale/superseded pages. No day-count or overlap-percentage threshold — stale requires naming a specific superseding page, redundant requires the same specific claim. The LLM pass also asks for `questions` — open research questions the corpus doesn't yet answer, separate from `issues` and never counted in `summary` — each with `why`, `affectedWikiIds` (filtered against real ids to guard against hallucination), and `needs: "internal" \| "external"`. `buildLinterWindowMessages` cuts the LLM's input by structure, not by a numeric cutoff: it drops `kind: "summary"` pages entirely (a discontinued kind kept only for display) and sends Claims as title-only (a Claim's title already is the proposition, so its `bodyPreview` would be a duplicate) while Topics/Answers/Insights keep their preview. On failure (`POST /api/wiki/lint`'s try/catch), the route falls back to the Quick-only report and adds `lintError` (raw upstream error text) so the UI can say AI analysis failed instead of silently showing "no issues" |. On a Full check only, `lintWikis` (`wiki-service.ts`) formats the last 7 days of `wikiLog` via `formatRecentForLLM` and sends it as `recentLog`; the `/lint` route passes it through to `buildLinterWindowMessages(wikis, recentLog, …)`, which appends it as a trailing "## Recent activity" section (cut by time, not by count) used only to prioritize which `questions` to surface. Pages are referred to by a short ordinal (`#1`…`#N`, assigned by `numberWikis` in send order) instead of their UUID, and timestamps are sent as dates only — on a real-sized vault (892 pages) that cut the input from ~124k to ~46k tokens, which is what keeps `questions` from being dropped near the context limit. `parseLinterOutput` resolves whatever the model wrote back (`#N`, a bare number, a real id, or a page title) to the real id via the `numberToId` / title maps the route builds, and drops anything it cannot resolve (a `redundant` issue whose `keepId`/`absorbId` cannot be resolved is dropped whole). The system prompt states the output language (`ja`/`en`) explicitly for every user-facing field; page titles are quoted verbatim. Because a grown vault no longer fits one call (~5,000 pages reached ~360k input tokens, which failed on every 128K-context model), `buildLinterWindowMessages` splits the pages into windows of up to `LINT_INPUT_BUDGET_TOKENS` (72,000 by `estimateTokens`, the same budget as ingest, system prompt included; the route takes the smaller of this and the budget derived from the model's context size via `capInputBudget` in `model-capacity.ts`, floored at 12,000 so windows do not become tiny; the context size is asked of llama.cpp `/props` and LM Studio only, never of known cloud hosts, `KNOWN_CLOUD_HOSTS`) and the route calls the model once per window, in order. Every page is sent exactly once; a Topic and its member Claims go into the same window (a large Topic is split with the Topic first), other pages follow grouped by kind, and the `#N` ordinals stay global so one `numberToId` resolves every window's answer. Each window's header says which part of how many it is and that pages outside it exist. The recent-activity log goes into every window when it is at most a quarter of the budget, otherwise into the first only. Issues are merged across windows (`mergeWindowIssues`: same type with overlapping pages → first one kept) and questions de-duplicated by text. A failed window does not discard the others: the report carries `lintParts: { total, failed }`, and `lintErrorKind: "context"` when the failure was the model's context limit (`isContextOverflowError`), so the UI can explain it and suggest a larger chat model. With one window the message is byte-for-byte the old single call. All windows run inside the one request, so a caller that wants to show progress sends a `progressId` and polls `GET /api/wiki/lint/progress/:id` (`src/server/services/lint-progress.ts`: in memory, `{ done, total }` windows, forgotten after 10 minutes) while the request runs; `lintWikis` does this every 2 s when given an `onProgress` callback, and Tidy up for me shows it as "Checking your Knowledge (n / m)" with the time elapsed (2026-11-05 — on a 2,316-page vault the check is 4 windows of 35–67 s, which used to be a bare spinner). After the windows are merged, if any `gap` issue ("several pages mention this but no page exists") remains and the vault has Topics, the Full check makes one more call that shows the model only the titles of every Topic page and asks whether an existing Topic already has each gap's subject as its main subject; gaps judged covered are removed from the result and recorded in `coveredGaps` (title, covering Topic id and title). A Topic that covers only one aspect of the gap, or a gap narrower than the Topic, is not covered. Answers that cannot be resolved (unknown Topic number, out-of-range gap number) are discarded, so the gap stays. The call is skipped when there are no gaps or no Topics, or when the title list would exceed the same input budget (`lintBudgetForContext`: up to 72,000, reduced to fit the model's context size when known, never below `LINT_MIN_INPUT_BUDGET_TOKENS` = 12,000); if it fails, the gaps are kept and no `lintError` is set |
 | **Topic reviser** | `src/server/services/wiki-topic-writer.ts` | Rewrites a Topic page's body from its **current body** (empty for a brand-new Topic) plus **one new source's text** — an incremental (Karpathy-style) revision, not a from-scratch synthesis of member Claims. For a source that spans multiple windows, this is one revision call per window that touches the Topic, each folding into the body the previous window left — not one call for the whole source. Cites the source by id (`[[source:<id>]]`, resolved to the source's current title before rendering), and the caller always appends a References section listing every source touched so far (the same list as `derivedFromNotes`). Sources the current body still cites come first; a source no sentence cites any more stays listed — it was read, and the provenance record keeps it — but moves to the end with a "read, but not cited in the current text" note. A new source must not remove what a different source says: after each revision `reviseTopicFromSource` (`src/features/wiki/wiki-service.ts`) compares the citations before and after, and when every sentence citing a source it did not re-read is gone, it asks for the revision once more with those sentences passed as `keepSentences` (kept with their citations; a differing statement goes in as a separate sentence and under Disagreements & open questions). If the retry still drops them it keeps whichever attempt dropped fewer sources. The legacy **Topic writer / Topic Namer** (`POST /api/wiki/compose-topic`, `/name-topics`), which built Topic bodies from member Claims, were removed 2026-09-17 together with the Claim→Topic assignment path (`matchTopicsByTitle`, `resolveTopicsForClaim`, `linkClaimAndTopic`, `buildTopicDocument`, `rebuildTopicDocument`) — Topics are now only ever created or revised by the Topic router/reviser above, reading source text directly |
 | **Topic Consolidator** | `src/server/services/wiki-topic-writer.ts` (prompt) / `src/features/wiki/topic-stage.ts` (`consolidateExistingTopics`) | `POST /api/wiki/consolidate-topics`. Given only the titles of every existing Topic page (no bodies), the model proposes a suggested-title → canonical-title mapping; `planExistingTopicMerges` groups Topics by canonical title and picks a merge target, then `applyTopicMerges` executes the merge (see Topic Merger below). Runs once at the start of Upkeep → "Tidy up for me" (it used to back a standalone "Organize topics" action in Settings, now retired) (one call with the title list; each pair it judges the same becomes a Redundant merge recommendation via `topicConsolidationIssues` in `src/features/wiki/auto-tidy.ts`, and is merged by the same `planAutoTidy` step as the Linter's recommendations). The Linter's redundant-Topic one-click Merge button is a separate path. Its granularity guidance is a separate constant, `TOPIC_CONSOLIDATION_GRANULARITY_RULES`, which stays at the conventional material × property level. It is deliberately not the same rule as the router's: in the measurement, the router's rule made the consolidator point 41 of 401 titles at 11 merge targets that do not exist as pages, and the merge keeps the first page of such a group without retitling it (see the manual's evaluations/topic-granularity). |
-| **Topic Merger** | `src/server/services/wiki-topic-writer.ts` (prompt) / `src/features/wiki/wiki-service.ts` (`mergeTopicBodies`) | `POST /api/wiki/merge-topics`. Merges two or more **new-format** Topic bodies into one in a single call, keeping every existing `[[source:<id>]]` citation verbatim and not inventing content beyond what the input bodies already say. Used by `applyTopicMerges` only when the merge target and every absorbed Topic are new-format; if any side is still old-format (Claim-derived), `applyTopicMerges` instead collects the full set of source ids (via member Claims for old-format sides) and rebuilds through `rebuildTopicFromSources`, migrating the result to new-format |
+| **Topic Merger** | `src/server/services/wiki-topic-writer.ts` (prompt) / `src/features/wiki/wiki-service.ts` (`mergeTopicBodies`) | `POST /api/wiki/merge-topics`. Merges two or more **new-format** Topic bodies into one in a single call, keeping every existing `[[source:<id>]]` citation verbatim and not inventing content beyond what the input bodies already say. The same point in other words or another unit becomes one sentence with both citations; values for different conditions or samples stay apart. Used by `applyTopicMerges` only when the merge target and every absorbed Topic are new-format; if any side is still old-format (Claim-derived), `applyTopicMerges` instead collects the full set of source ids (via member Claims for old-format sides) and rebuilds through `rebuildTopicFromSources`, migrating the result to new-format |
 | **Group by thing** (mechanical, no AI to find groups) | `src/features/wiki/thing-groups.ts` (`planThingGroups`, `composeThingBody`) / `src/features/wiki/ThingGroupsSection.tsx` / `src/note-app.tsx` (`mergeThingGroups`) | A pure function over the titles of new-format Topics (no Claim members, at least one source; archived excluded). A title in the Japanese form `X の Y` (NFKC; X is everything before the first `の`, at least 3 code points) joins the group keyed by `topicTitleParts(X).base` from `src/lib/topic-title-key.ts` (spacing, case, hyphens and a trailing parenthetical ignored). A group needs two or more `X の Y` pages, or one plus a page that is itself not in the `X の Y` form and has the same key. The kept page is that X page (most sources, ties by input order), or, when none exists, the `X の Y` page with the most sources, which is retitled to the most common spelling of X (`retitle: true`). English titles (`X of Y`) are out of scope. Groups are sorted by absorbed count, then by title. Nothing runs on its own: the Upkeep tab lists them in a folded section (not counted in the sidebar Upkeep badge or in Tidy up for me), and pressing **Group** confirms, then runs one maintenance run (`group_by_thing`) in which each group is one operation through the same `mergeTopicsFromSelection` → `applyTopicMerges` path, but **no AI is called**: the bodies are concatenated mechanically (`composeThingBody`, injected as `composeBodyByTargetId`; no chunking). The kept page's body comes first as it is (or, when retitled, as a `## Y` section), then each absorbed page becomes a `## Y` section (Y cut from the original `X の Y` title, ordered by title, a repeated Y gets `（2）`), with the headings inside each body lowered one level (code fences untouched) and `[[source:…]]` marks unchanged. The retitle goes through `retitleByTargetId`, which also clears `topicType`. A failing group does not stop the rest, and each merge is undoable from the Upkeep history |
 
 #### User skills in the instructions
@@ -3021,14 +3044,14 @@ Notes:
   its routing and revision to the end. Each `revise-topic` call is also
   bounded on the client: `reviseTopicFromSource` wraps every attempt in its
   own `AbortController` that relays the outer signal and fires after
-  `REVISE_TOPIC_CALL_TIMEOUT_MS` (5 minutes; a revision normally returns in
+  `REVISE_TOPIC_CALL_TIMEOUT_MS` (10 minutes; a revision normally returns in
   20–45 s), retries once (`REVISE_TOPIC_RETRIES`) when only its own timer
   fired, and otherwise reports `AI_CALL_TIMEOUT` and skips that window like
   any other failed revision. This exists because one hung provider request
   was observed to stall a Rebuild for 26 minutes — the outbound HTTP layer
   alone waits 30 minutes before giving up. The per-window `route-topics`
   call and the `survey-source` call that precedes a multi-window source
-  carry the same guard (`TOPIC_ROUTING_CALL_TIMEOUT_MS`, 5 minutes, one
+  carry the same guard (`TOPIC_ROUTING_CALL_TIMEOUT_MS`, 10 minutes, one
   retry via `callWithStallGuard`): a timed-out routing call throws
   `AI_CALL_TIMEOUT`, so that window is counted as failed and skipped, while
   a timed-out survey returns `null` and the source is read without it.
@@ -3086,14 +3109,18 @@ Notes:
   rest is read with `eng` only (and that page is re-read), because
   `jpn+eng` turns italics and formulas in English papers into stray kana and
   kanji. PP-OCR takes no language, so it is not re-read.
+  Pages of a bound PDF that the AI has already read (`readingsOf`,
+  `src/features/booklet/page-reading.ts`) are passed in as `pageReadings`: they
+  replace the page text, are never recognized again and do not count toward
+  the 30-page limit.
   Add to Knowledge then stores the recognized text on the material
   (`MediaIndexEntry.ocrText`, `persistOcrTextPatch`), and the readers that
   re-extract a PDF later without OCR fall back to it when the text layer
   is under the 50-character floor: `resolveSourceText` (source check,
   Topic rebuilds, MCP `get_source_text`; `findMediaOcrText`, origin
   `stored`, no `pageStarts`), the search index (`desiredAssetSources`
-  indexes `ocrText` inline instead of re-reading the PDF) and multi-source
-  regenerate. pdf.js open failures are reworded by `pdfOpenErrorMessage`
+  indexes `ocrText` inline instead of re-reading the PDF), multi-source
+  regenerate, AI chat (`loadPdfFullText`) and the MCP claim tasks. pdf.js open failures are reworded by `pdfOpenErrorMessage`
   (`PasswordException` → password-protected, `InvalidPDFException` /
   `FormatError` → damaged), and `/api/wiki/fetch-url` failures by
   `urlFetchErrorMessage` (by status: 401/403/451, 404/410, other, none)
@@ -5231,7 +5258,26 @@ The same `src/` tree is built four different ways.
   another device still copying into a synced folder
 - `read_media_file` returns Base64 in one JavaScript string, so it refuses a
   file over 380 MB on Windows and 1.5 GB elsewhere, from its metadata and
-  without reading it
+  without reading it. Materials over 64 MB are read with `read_media_chunk`
+  instead: raw bytes, 16 MB per call (the command refuses more than 32 MB),
+  resolved by the same `find_media_data_file` lookup, and joined as Blob
+  parts. Over 1.5 GB the chunked path steps aside and `read_media_file`
+  refuses, so a huge file is never loaded into the web view. If a chunk comes
+  back short, or the size differs after the last one, the read fails rather
+  than returning a truncated or mixed file
+- **Taking photos from a video** (`src/features/video-photos/`) runs entirely
+  in the web view with `<video>` and a canvas; no external tool and no AI. It
+  seeks every 0.2 s, treats frames with little movement and no skin-colored
+  area as one still scene, and compares the ink of neighboring scenes to tell
+  spreads apart (`page-scan.ts`). WebKit can report a finished seek while it
+  keeps drawing an old frame, or never report it, when the computer is busy.
+  So identical frames in a row make `frame-walk.ts` reopen the video and read
+  again from there, every wait has a 10 s limit, and a captured photo is
+  compared with the scanned frame before it is kept. The saved images record
+  the video in `derivedFromAssets`
+  The photos can also be bound into one PDF, or added to the end of a PDF bound
+  earlier (`src/features/booklet/`): JPEGs are embedded as they are, with no PDF
+  library (**Bound PDFs**, DATA_MODEL.md §2.7).
 - Tauri commands (`list_note_files`, etc.) are defined in `lib.rs` and
   matched by TypeScript wrappers. App-data commands: `list_app_data_keys`
   (key names under a prefix, extension stripped) and `delete_app_data`
@@ -5969,7 +6015,9 @@ The same `src/` tree is built four different ways.
       the reading thread, so a stalled read cannot pile up past the limit.
       The initial buffer is at most 8 MiB. On Windows the file is opened
       with `FILE_FLAG_OPEN_REPARSE_POINT` and refused when the opened
-      handle has the reparse-point attribute; on every OS the path is
+      handle is a link (a reparse point that names another file). Files
+      a sync service keeps in the cloud (OneDrive) carry a reparse point
+      too; those are opened again normally. On every OS the path is
       canonicalized again after opening and must still be inside the root,
       have the same final name and an allowed extension. Relative paths with
       a Windows reserved device name (CON, PRN, AUX, NUL, COM1-9, LPT1-9, with
@@ -6349,7 +6397,8 @@ not on Vercel.
 ### 4.3 Self-hosted (Docker)
 
 - Entry: `docker-compose.yml` (or `docker-compose.standalone.yml` for the
-  editor-only flavor)
+  editor-only flavor). An optional Crucible Registry is added with the overlay
+  `docker-compose.registry.yml`; it is not started by default
 - Server: `src/server/index.ts`, a Hono app on `@hono/node-server`
 - Storage: `server-fs` provider; notes live on the host filesystem
 - AI: ships with LLM and embedding endpoints wired up
@@ -6455,8 +6504,8 @@ Tools:
 
 | Tool | What it answers |
 |---|---|
-| `search_notes` | full-text search over titles, bodies, step names and labels; `kind` filters by `note`/`topic`/`answer`/`claim`/`insight`/`wiki`; `folder` keeps only notes in that folder (or its child folders) and the knowledge derived from them (`collectFolderScopeIds`, the same set the standalone chat's folder chip uses, §3.3) |
-| `get_note` | one note as Markdown, plus its steps, labels, links, and — for a wiki doc — its knowledge-layer fields (topic membership, source claims, sources by name, conflicts). Memos attached to the note (`appdata/captures.json`, `sourceNote.fileId` = this note; archived and trashed ones left out) are listed before the body with what each is attached to: a step, a block inside a step, a connection between two steps or two operations (`sourceEdge`), or the note as a whole (`mcp/note-memos.ts`; the newest 100 memos in the order written, 1,000 characters each, never the author's address; malformed entries in `captures.json` are skipped so a broken memo never fails the read). Opening a page (here or with `get_topic`) is recorded as an AI use in `appdata/ai-usage-*` (DATA_MODEL.md §2.4 "AI usage records"). With `blockIds: true` every block that prints anything is preceded by a `<!-- block:<id> -->` line, so `propose_note_revision` can point at blocks |
+| `search_notes` | full-text search over titles, bodies, step names and labels, plus the AI summaries of the note's recordings (a hit found only there is marked in the snippet); `kind` filters by `note`/`topic`/`answer`/`claim`/`insight`/`wiki`; `folder` keeps only notes in that folder (or its child folders) and the knowledge derived from them (`collectFolderScopeIds`, the same set the standalone chat's folder chip uses, §3.3) |
+| `get_note` | one note as Markdown, plus its steps, labels, links, and — for a wiki doc — its knowledge-layer fields (topic membership, source claims, sources by name, conflicts). Memos attached to the note (`appdata/captures.json`, `sourceNote.fileId` = this note; archived and trashed ones left out) are listed before the body with what each is attached to: a step, a block inside a step, a connection between two steps or two operations (`sourceEdge`), or the note as a whole (`mcp/note-memos.ts`; the newest 100 memos in the order written, 1,000 characters each, never the author's address; malformed entries in `captures.json` are skipped so a broken memo never fails the read). Opening a page (here or with `get_topic`) is recorded as an AI use in `appdata/ai-usage-*` (DATA_MODEL.md §2.4 "AI usage records"). With `blockIds: true` every block that prints anything is preceded by a `<!-- block:<id> -->` line, so `propose_note_revision` can point at blocks. Recordings (`meetingTranscript` blocks) are listed before the body with their start time, length and AI summary (`media/<fileId>.summary.json`), labelled as AI-made; the clean copy and transcript are never returned. With `maskSensitive` on, (in any note that points at the recording) only a `masked` summary is returned; a recording that is in the Trash, marked "Don't reference" or no longer on disk is not mentioned; once the summary has been written out (`summaryBlockIds`, or a minutes note) the stored one is not returned, because the note's text may have been corrected since (`mcp/voice-notes.ts`) |
 | `get_note_steps` | the procedure in order, with the materials, tools and conditions of each step. Memos attached to a step (or a block inside it) follow that step, and memos attached to a connection between two steps come after the list as `from → to: text` — endpoint names are the current step titles, falling back to the names saved with the memo when a step is gone (`mcp/note-memos.ts`, shared with `get_note`). Memos outside the steps are only counted here. `format: "mermaid"` returns it as a Mermaid flowchart instead: `provDocToFlowGraph(generateProvDocument(pageToGeneratorInput(page)))` (the same projection StepFlow draws), at most 60 steps, links to other notes as separate nodes |
 | `find_notes_using` | which notes used this material / tool / condition / output, or computed this value in a calc block (kind `calculated`, by variable name or the line's comment; its `entityIds` are the `export_prov` Entity ids) |
 | `list_entities` | what is labelled across the whole vault, and the values computed in calc blocks, most-shared first |
@@ -6479,7 +6528,7 @@ Tools:
 | `archive_page` / `restore_page` | archive / un-archive (or restore from the Trash). `restore_page` is not recorded, like the app's un-archive |
 | `list_operations` | maintenance operations (from `maint-run-*`), including ones done in the app, with undo state |
 | `undo_operation` | undo one operation, with an impact estimate first (`confirm: true` when pages were edited afterwards or checks would revert) |
-| `set_source_date` | the one tool that edits an existing human note (`notes/` only, never `wiki/`): sets, changes or removes `sourceDate` for up to 500 notes in one call (`src/mcp/upkeep/source-date.ts`). Same guard as the tools above (refused while Graphium runs, write lock). Every item is checked first; one unreadable date, unknown kind, unknown id, Knowledge/skill page or note without `pages` writes nothing. Only `sourceDate` / `sourceDateKind` change — body, title, folders, `createdAt` and `modifiedAt` stay, so re-dating many notes does not reorder the list by modified date — and each note gets a `source_date_set` revision with `force` unless its latest activity already is one. The reply carries note titles, so it goes out through `textWithGuard`. Not a maintenance run: the reply lists each note's previous value, and calling again with it (or `null`) puts it back |
+| `set_source_date` | the one tool that edits an existing human note (`notes/` only, never `wiki/`): sets, changes or removes `sourceDate` for up to 500 notes in one call (`src/mcp/upkeep/source-date.ts`). Same guard as the tools above (refused while Graphium runs, write lock). Every item is checked first; one unreadable date, unknown kind, unknown id, Knowledge/skill page or note without `pages` writes nothing. Only `sourceDate` / `sourceDateKind` change — body, title, folders, `createdAt` and `modifiedAt` stay, so re-dating many notes does not reorder the list by modified date — and each note gets a `source_date_set` revision with `force` unless its latest activity already is one. The reply carries note titles, so it goes out through `textWithGuard`. Not a maintenance run: the reply lists each note's previous value, and calling again with it (or `null`) puts it back. The change is also kept in a run record, so `undo_operation` can revert it |
 | `start_claim_task` | hand out a claim-extraction task for one note, memo or material (PDF, .docx, URL): the same system prompt and user message `/ingest` would send (`buildIngestPrompt`, shared with the route), a `taskId` and the expected JSON shape. See "Claims made through MCP" below |
 | `find_claims_for_task` | look up more existing claims for a claim task by a query (bigram relevance over active claims); new ones get the next short ids on the task, which `submit_claims` then accepts as merge targets |
 | `submit_claims` | take the client's answer to a claim task, run it through `parseIngesterOutput` and save the claims; recorded (`mcp_generate`) |
@@ -7262,9 +7311,10 @@ Key pieces:
   the user picks: with two or more folders, the direct share actions
   (note, knowledge page, asset) open `ShareToFolderDialog` and the
   template / media / bulk dialogs embed `SharedFolderPicker`, both
-  starting at the default; `resolveShareTarget(existingId, chosenRoot)`
-  uses the choice only for a first share. With one folder nothing is
-  asked. Before a note, knowledge page or template is shared,
+  starting at the default; `resolveShareTarget(existing, chosenRoot)`
+  uses the choice for a first share, and when the folder your copy went
+  to is gone (unshared, or no longer registered). With one folder nothing
+  is asked. Before a note, knowledge page or template is shared,
   `findCrossFolderCitations` (`src/features/sharing/cross-folder.ts`)
   counts the `sharedCitation` blocks whose entry lives in a different
   folder than the destination, and the user confirms; Graphium cannot
@@ -7283,8 +7333,15 @@ Key pieces:
   `entryRoots` map (entry id → folder), so anything done to an existing
   entry — re-share, unshare, comments, proposals (written next to the
   original note), citations, fork, creating from a template — goes to
-  the folder that holds it. A folder that cannot be reached keeps the
-  entries last read from it. The older single-folder keys
+  the folder that holds it. The folder your own copy went to is
+  remembered per device (`graphium-shared-own-root` in `localStorage`),
+  and so is the hash of the body you shared (`graphium-shared-own-body`).
+  When that cannot be settled — the same id is in more than one folder,
+  or another folder cannot be read — nothing is written and the reason is
+  shown. A copy shared before this was remembered is recognised by its
+  content: the hash computed from the file is compared with the one kept
+  at the last share (`findOwnCopyByContent`). A folder that cannot be
+  reached keeps the entries last read from it. The older single-folder keys
   (`graphium-shared-root`, `-blob-root`, `-root-remote`) are read as the
   first folder when the list does not exist yet, and the first folder
   is written back to them so an older build still finds it
@@ -7333,9 +7390,20 @@ Key pieces:
   takes the place of the block; a still image that cannot be read is simply not shown. On Fork, the HTML is saved again as a `.html` material
   of the receiver's own and the fileId is replaced.
 
+**Comparing notes** (`src/features/compare/`, route `#compare/<id>/<id>…`) is a read-only
+view derived from note bodies on open; nothing is stored. `compareNotes` reads each step
+through `computeStepFields`, the same function the step fields use, and lines values up by
+step name (and its occurrence), the item the value belongs to, and the parameter name (the
+unit when there is none). It never pairs values by position alone: two different quantities
+in one column would be a silent error, while two columns are visible.
+
 The Library mirrors the personal side's left navigation: alongside
 Notes / Knowledge / Assets it has a **Steps** tab that reuses the
-personal `StepsHubView` as-is — the per-note flows (`ProcessGalleryView`)
+personal `StepsHubView` as-is — the flows (`ProcessGalleryView`,
+grouped across notes by `buildStepLineage` in `step-lineage.ts`: a note
+goes under the note it was derived from or, failing that, under the only
+note its steps receive from; `step-lineage-flow.ts` draws the
+selected row and everything under it as one figure with a band per note)
 and, as tabs inside it, the labels by kind (`LabelGalleryView`). Since a shared entry is a manifest, not a body,
 these tabs are backed by a small local-only cache
 (`src/features/sharing/shared-projection.ts`, DATA_MODEL.md §7.6) built
@@ -7496,6 +7564,8 @@ What the diff deliberately does **not** compare:
 | Pages after the first | Reported through `unsupported` instead, so the reader knows something was skipped. |
 | Page-level annotations (`labels`, `provLinks`, `knowledgeLinks`, `tableMeta`) and column widths | Not part of the block comparison in this version; a proposal that only re-labels a step shows up as no change. |
 | Inline link targets and character styling on their own | `blockToReadableText` reads text, not marks. |
+| Values that belong to one copy: a calculation's computed answers, a Python block's record of the tables it wrote to, a meeting block's links to what it wrote out | Adopting never takes them in. A calculation's write-back targets and a Python block's kept result are compared, shown as text and taken in (a Python block that was only run again on the same tables, with the same printed output and no figures, is not a change). While the Python code stays the same, the tables you let it write to stay allowed, and its record follows the values you adopted; if the code changes, Graphium asks again before it writes to a table. |
+| Settings no longer in use: the write-back column of a variable the formulas no longer set, the axes of a chart panel that is gone, a column the chart's type does not use | A shared copy leaves them out (DATA_MODEL.md §7.1), so comparing them would report a change in blocks nobody touched. Adopting a change takes in the proposal's block without them, by the same rule as a shared copy. |
 
 The `" (forked)"` suffix a fork adds to the title is stripped once
 before titles are compared, so the default fork name is not itself a
@@ -7538,9 +7608,10 @@ Applying is a pure function
 it takes `mine`, `theirs`, the diff and the selected ids, and returns a
 new `GraphiumDocument` plus counts of what was applied and skipped
 (`multiple-pages`, `not-found:<id>`, `table-unreadable:<id>`). It never
-mutates `mine`. Labels and `provLinks` for adopted blocks are carried
-over; `knowledgeLinks`, `noteLinks` (proposer-local ids) and
-`highlights` (ranges that no longer line up) are not.
+mutates `mine`. Labels and `provLinks` of adopted blocks are added where
+`mine` has none for the block; the author's own are kept as they are.
+`knowledgeLinks`, `noteLinks` (proposer-local ids) and `highlights`
+(ranges that no longer line up) are not carried over.
 
 The editor-side sequence is fixed, and the order is the point:
 
@@ -7622,7 +7693,8 @@ machine-readable identifier for AI-setup / authentication failures —
 `EMBEDDING_MODEL_NOT_DOWNLOADED` (raised on the client when the chosen
 on-device embedding model is not downloaded yet) — plus a few for
 specific LLM-output-couldn't-be-read failures: `PROV_STRUCTURE_FAILED`
-(the PROV ingester's structured-note output, 502),
+(the PROV ingester's structured-note output, 502; when the reply hit the
+output limit, `AI_OUTPUT_TRUNCATED` instead),
 `ATOMIZER_OUTPUT_UNPARSEABLE` (the Atomizer's JSON output, distinct
 from a genuine "0 candidates" result), and `TOPIC_OUTPUT_UNPARSEABLE`
 (shared by `/route-topics`, `/revise-topic` and `/merge-topics`, 500 —
@@ -7678,7 +7750,8 @@ PROV, MCP over HTTP, URL import) does not import Node.js modules or touch
 (`types.ts`): private files, secrets, hashes, `host.net`, `host.mcpStdio`,
 `host.subscriptions`, and `host.env` (`get` / `delete` / `processId` — every
 environment variable the core reads, including `GRAPHIUM_AUTH_TOKEN`, comes
-from here). `node.ts` is the only implementation shipped today; `memory.ts`
+from here). `host.compute` is optional and only Node.js provides it: it runs a
+synchronous step with a time limit (Reader Mode extraction). `node.ts` is the only implementation shipped today; `memory.ts`
 keeps everything in memory and has no child processes and no environment.
 `pnpm core:check` (CI) bundles the core for a browser target with `memory.ts`
 swapped in, fails on any Node.js import or global, then loads the bundle in a
@@ -7816,7 +7889,7 @@ backend's own origin, and only when the incoming `Origin` is the dev server's ow
 `GET` is not restricted: those routes only read, and CORS keeps the response from
 the page.
 
-User skills add no new trust boundary. A skill is the user's own instruction, it is not in a shared folder, and the `skills` field of a request is accepted only by routes that already sit behind the write-`Origin` check. The server keeps at most 20 skills per request and drops malformed ones (`sanitizeAppliedSkills`). Two places do not leave a guarantee to the order of instructions: a recording summary made with **hide names and contacts** on gets no skills at all (hiding a person's name relies on the model following the masking instruction, and a later user instruction such as "always list the participants" could win; `routes/meeting.ts`), and a shared copy never carries `generatedBy.skills` (skills are local documents and a title can name a lab or a project; `stripAppliedSkillTitles` in `features/sharing/share-note.ts`).
+User skills add no new trust boundary. A skill is the user's own instruction, it is not in a shared folder, and the `skills` field of a request is accepted only by routes that already sit behind the write-`Origin` check. The server keeps at most 20 skills per request and drops malformed ones (`sanitizeAppliedSkills`). Two places do not leave a guarantee to the order of instructions: a recording summary made with **hide names and contacts** on gets no skills at all (hiding a person's name relies on the model following the masking instruction, and a later user instruction such as "always list the participants" could win; `routes/meeting.ts`), and a shared copy never carries `generatedBy.skills` or `wikiMeta.skillsUsed` (skills are local documents and a title can name a lab or a project; `stripLocalRecords` in `features/sharing/shared-scope.ts`).
 
 The server never lets a page run script *as* an allowed origin. `image-proxy` relays outside images and
 `/api/storage/media/:id` returns imported files as stored, so an SVG or HTML
@@ -8003,8 +8076,7 @@ destinations are blocked (`src/server/services/safe-fetch.ts`; the DNS lookup
 itself goes through the host port, `host.net.resolveAddresses`). `/api/url/reader`,
 `/api/wiki/fetch-url` and `/api/prov/ingest-url` apply the same narrower rule,
 including to every redirect target: link-local and cloud-metadata destinations
-are refused. A DNS answer that changes between the check and the connection is
-not covered. In Vercel mode the storage routes answer `404` except the
+are refused. In Vercel mode the storage routes answer `404` except the
 `capabilities` route itself. Ids in storage routes always reject path
 separators, NUL and a leading `.`; on Windows they also reject reserved device
 names and `:` (a drive or an alternate data stream there — elsewhere it stays
@@ -8363,7 +8435,7 @@ DATA_MODEL.md). `features/mcp-apps/McpAppPanel.tsx` draws each one:
   `properties` and `anyOf`/`oneOf`; at most 60 properties and 24,000 characters in all, so a
   huge `default`, `examples`, `pattern` or `x-*` from the server is never sent; no note text,
   no other tools), runs with no tools at all
-  (`maxSteps: 1`, `temperature: 0`, 60 s), and is told that the tool block is
+  (`maxSteps: 1`, `temperature: 0`, 180 s), and is told that the tool block is
   reference data written by an outside server that cannot change its rules; the
   `<tool>` / `<request>` delimiters inside either are neutralized. The reply is a
   proposal only: `checkFilledArgs` (`src/lib/mcp-app-fill.ts`) accepts it only if
@@ -9345,6 +9417,8 @@ while the sign-in listener and the token store (`manager.ts`, `oauth.ts`,
 
 The Python block (`python`, DATA_MODEL.md §2.11) runs user-written Python with Pyodide. What keeps it contained:
 
+- **"Run" is offered only while the code is on screen.** A block with a kept result shows the result alone, without the
+  button, so code received from someone else is not run unread.
 - **Opaque-origin frame plus a Worker.** The frame is `GET /python-sandbox` with `sandbox="allow-scripts"`
   (no `allow-same-origin`), so the page cannot reach the app's DOM, cookies or IndexedDB. The Python runs inside a
   classic Worker created from a blob, so it also has no access to the frame's DOM. The page is fixed: it receives

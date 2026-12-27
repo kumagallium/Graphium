@@ -1,18 +1,22 @@
-# Graphium + Crucible — full setup (editor + AI + MCP tools)
+# Graphium — editor + built-in AI backend
 #
-# Graphium runs with built-in AI backend (Vercel AI SDK).
-# Crucible Registry provides MCP server management with auto-discovery.
+# The AI assistant, the Knowledge Layer and direct MCP connections all run
+# inside this one container. Nothing else is started.
 #
-# For the editor-only setup without AI, use:
+# For the editor-only setup, use:
 #   docker compose -f docker-compose.standalone.yml up -d
 #
 # Usage:
 #   docker compose up -d
 #   http://localhost:5174/Graphium/   — Graphium editor (includes AI setup)
 #
-# Advanced:
-#   http://localhost:8080             — Crucible Registry API
-#   http://localhost:8081             — Crucible Registry UI
+# Optional: add a Crucible Registry (a dashboard that deploys MCP servers as
+# containers) with the overlay file docker-compose.registry.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.registry.yml up -d
+#
+# Earlier versions of this file started the Registry by default. If you ran
+# one, remove its containers once (your data volumes are kept):
+#   docker compose up -d --remove-orphans
 
 services:
   # ============================================================================
@@ -28,7 +32,9 @@ services:
     # コンテナ内でコマンドを実行できる（MCP の接続テストなど）。
     # 他端末から使うなら、この 127.0.0.1 を外したうえで、長いランダムな
     # GRAPHIUM_AUTH_TOKEN（例: openssl rand -hex 32）と GRAPHIUM_ALLOWED_HOSTS の
-    # 両方を設定すること（後者が未設定だとサーバー側がループバック以外の Host を 403 で落とす）。
+    # 両方を設定すること。守りの本体は合言葉。Host の検査は、ブラウザで開いた
+    # ページが別の名前でこのサーバーに届くのを止めるためのもので、ブラウザ以外の
+    # プログラムは Host を好きに付けられる。
       - "127.0.0.1:5174:3001"
     volumes:
       - graphium_data:/app/data
@@ -36,7 +42,9 @@ services:
       - PORT=3001
       - DATA_DIR=/app/data
       - SERVE_STATIC=dist
-      - CRUCIBLE_API_URL=http://crucible-api:8000
+      # Optional: a Crucible Registry to discover MCP servers from. Empty by default;
+      # docker-compose.registry.yml sets it when you add the bundled Registry.
+      - CRUCIBLE_API_URL=${CRUCIBLE_API_URL:-}
       - CRUCIBLE_API_KEY=${CRUCIBLE_API_KEY:-}
       # Server-side note storage (auto-enabled when DATA_DIR is writable).
       # GRAPHIUM_AUTH_TOKEN requires X-Graphium-Token on every /api request (not only storage).
@@ -49,75 +57,7 @@ services:
     # 入口のスクリプトが root から node に落とす。権限の再取得は塞ぐ（su-exec と両立する）
     security_opt:
       - "no-new-privileges:true"
-    depends_on:
-      - crucible-api
-    restart: unless-stopped
-
-  # ============================================================================
-  # Crucible Registry API — MCP server management
-  # ============================================================================
-  crucible-api:
-    image: ghcr.io/kumagallium/crucible-api:latest
-    ports:
-      - "127.0.0.1:${CRUCIBLE_API_PORT:-8080}:8000"
-    environment:
-      - REGISTRY_FILE=/var/lib/crucible-registry/servers.json
-      - DOCKER_HOST=tcp://socket-proxy:2375
-      - MCP_NETWORK=${COMPOSE_PROJECT_NAME:-graphium}_default
-      - REGISTRY_API_KEY=${CRUCIBLE_API_KEY:-}
-      - CRUCIBLE_HOST=127.0.0.1
-      - CRUCIBLE_HEALTH_HOST=host.docker.internal
-      - CRUCIBLE_BASE_URL=http://localhost
-      - CRUCIBLE_CORS_ORIGINS=http://localhost:8081,http://localhost:5174
-      - GITHUB_TOKEN=${GITHUB_TOKEN:-}
-      - TOKEN_ENCRYPTION_KEY=${TOKEN_ENCRYPTION_KEY:-}
-    volumes:
-      - crucible_data:/var/lib/crucible-registry
-    depends_on:
-      - socket-proxy
-    networks:
-      - default
-      - socket_proxy_net
-    restart: unless-stopped
-
-  # ============================================================================
-  # Crucible Registry UI — MCP server dashboard
-  # ============================================================================
-  crucible-ui:
-    image: ghcr.io/kumagallium/crucible-ui:latest
-    ports:
-      - "127.0.0.1:${CRUCIBLE_UI_PORT:-8081}:3000"
-    environment:
-      - API_BASE_URL=http://crucible-api:8000
-      - REGISTRY_API_KEY=${CRUCIBLE_API_KEY:-}
-    depends_on:
-      - crucible-api
-    restart: unless-stopped
-
-  # ============================================================================
-  # Docker socket proxy — raw socket 公開を防ぐセキュリティレイヤー
-  # ============================================================================
-  socket-proxy:
-    image: tecnativa/docker-socket-proxy:latest
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    environment:
-      CONTAINERS: 1
-      IMAGES: 1
-      NETWORKS: 1
-      BUILD: 1
-      POST: 1
-      DELETE: 1
-    networks:
-      - socket_proxy_net
     restart: unless-stopped
 
 volumes:
   graphium_data:
-  crucible_data:
-
-networks:
-  default:
-    driver: bridge
-  socket_proxy_net:
-    internal: true

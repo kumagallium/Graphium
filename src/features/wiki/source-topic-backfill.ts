@@ -11,6 +11,7 @@
 // 知見は作り直さない（AI の呼び出しはトピックの段の分だけ）。
 
 import type { SourceTopicStageProgress, SourceTopicStageResult } from "./topic-stage";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 /** 対象選びに使うナレッジページの要約（ゴミ箱・アーカイブは呼び出し側で外す） */
 export type SourceTopicBackfillEntry = {
@@ -48,7 +49,7 @@ export function parseSourceTopicBackfillCheckpoint(raw: unknown): SourceTopicBac
     const v = value as { claims?: unknown; reason?: unknown } | null;
     if (typeof v?.claims !== "number") continue;
     if (v.reason !== "no-topic" && v.reason !== "unreadable") continue;
-    out.settled[sourceId] = { claims: v.claims, reason: v.reason };
+    ownSet(out.settled, sourceId, { claims: v.claims, reason: v.reason });
   }
   return out;
 }
@@ -94,7 +95,7 @@ export function planSourceTopicBackfill(
   let alreadySettled = 0;
   for (const [sourceId, claims] of claimsBySource) {
     if (covered.has(sourceId) || !isTarget(sourceId)) continue;
-    const settled = checkpoint.settled[sourceId];
+    const settled = ownGet(checkpoint.settled, sourceId)!;
     if (settled && claims <= settled.claims) {
       alreadySettled++;
       continue;

@@ -13,6 +13,7 @@ import { AiAssistantProvider } from "../features/ai-assistant/store";
 import { LabelStoreProvider } from "../features/context-label/store";
 import { LinkStoreProvider } from "../features/block-link/store";
 import { SandboxEditor } from "./editor";
+import { syncTableRowIdentitiesToEditor } from "../lib/table-row-identity";
 
 function Providers({ children }: { children: ReactNode }) {
   return (
@@ -50,6 +51,8 @@ describe("SandboxEditor の initialContent 境界", () => {
     expect(view!.container.querySelector('[role="status"]')?.textContent ?? "").not.toBe("");
     // 修復した内容が本文の編集で保存されないよう、読み取り専用で開く
     expect(editor.isEditable).toBe(false);
+    // 保存に使う本文は修復前のまま
+    expect(syncTableRowIdentitiesToEditor(editor)).toEqual([good, broken]);
     warn.mockRestore();
     error.mockRestore();
   });

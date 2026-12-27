@@ -17,6 +17,9 @@
 import { jsonrepair } from "jsonrepair";
 import type { SourceCheckSourceKind, SourceCheckVerdict } from "../../lib/document-types.js";
 import { generationLanguageName } from "../../lib/language.js";
+import { matchCodeFence } from "../../lib/llm-fence.js";
+import { describeErrorForLog } from "./log-redact.js";
+import { normalizeNfkc } from "../../lib/normalize-text.js";
 
 export type SourceCheckClaimInput = {
   id: string;
@@ -151,7 +154,7 @@ export function parseSourceCheckOutput(
 
   try {
     let jsonText = text.trim();
-    const m = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+    const m = matchCodeFence(jsonText);
     if (m) jsonText = m[1].trim();
     let parsed: unknown;
     try {
@@ -187,7 +190,7 @@ export function parseSourceCheckOutput(
       results.push({ claimId, verdict, rationale, quote });
     }
   } catch (err) {
-    console.warn("Source check 出力のパース失敗（全 claim を unclear 扱い）:", err);
+    console.warn("Source check 出力のパース失敗（全 claim を unclear 扱い）:", describeErrorForLog(err));
   }
 
   // 応答に含まれなかった知見（パース失敗で全滅した場合も含む）は unclear で埋める
@@ -202,7 +205,7 @@ export function parseSourceCheckOutput(
 
 /** NFKC 正規化 + 連続空白の圧縮 + 前後 trim。quote と原文を同じ基準で比較するための正規化 */
 function normalizeForMatch(s: string): string {
-  return s.normalize("NFKC").replace(/\s+/g, " ").trim();
+  return normalizeNfkc(s).replace(/\s+/g, " ").trim();
 }
 
 /** quote が原文に実在するか（正規化した上での部分一致） */

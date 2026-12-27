@@ -1,6 +1,7 @@
 // 複数ブロック選択の統合コンポーネント
 // BlockNoteView の children として配置し、選択検知・ハイライト・ツールバーを管理する
 
+import { cssAttrValue } from "../../lib/css-attr";
 import { useEffect } from "react";
 import { useBlockNoteEditor } from "@blocknote/react";
 import { useBlockSelection } from "./use-block-selection";
@@ -32,7 +33,7 @@ export function buildSelectionHighlightCss(
 ): string {
   if (selectedBlockIds.length < 2) return "";
 
-  const outer = (id: string) => `[data-id="${id}"][data-node-type="blockOuter"]`;
+  const outer = (id: string) => `[data-id=${cssAttrValue(id)}][data-node-type="blockOuter"]`;
   const ownContent = (tail: string) =>
     selectedBlockIds
       .flatMap((id) => [

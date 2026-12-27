@@ -1,6 +1,6 @@
 // テーブル表示名（キャプション + 自動名）の採番
 import { describe, expect, it } from "vitest";
-import { computeTableDisplayNames } from "./auto-name";
+import { computeTableDisplayNames, tableDisplayNamesOf } from "./auto-name";
 import { t } from "../../i18n";
 import { serializeDataTableSource } from "../../blocks/data-table/source";
 import type { TableSource } from "../../lib/document-types";
@@ -62,4 +62,11 @@ describe("computeTableDisplayNames", () => {
     expect(names.get("dt")).toBe(auto(1));
     expect(names.get("a")).toBe(auto(2));
   });
+});
+
+it("tableDisplayNamesOf: 保存した文書から読む。形の崩れたキャプションは、無いものとして読む", () => {
+  const blocks = [table("a"), table("b"), table("c")];
+  const names = tableDisplayNamesOf(blocks, { a: { caption: "秤量表" }, b: { caption: 5 }, c: null } as any);
+  expect([...names]).toEqual([["a", "秤量表"], ["b", auto(1)], ["c", auto(2)]]);
+  expect([...tableDisplayNamesOf(blocks, undefined).values()]).toEqual([auto(1), auto(2), auto(3)]);
 });

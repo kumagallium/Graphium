@@ -680,3 +680,73 @@ describe("looksLikeReplicatedChains", () => {
     expect(looksLikeReplicatedChains(chain(1, Array.from({ length: 14 }, (_, i) => `Step ${i}`)))).toBe(false);
   });
 });
+
+describe("stripParameterFromStepName の入力の大きさと結果の固定", () => {
+  // 比較用の素朴な実装（空白を畳んで長さを切らない形）。正しい手順名の結果が同じことを比べる
+  const UNITS = [
+    "hrs", "hr", "hours", "hour", "h", "minutes", "minute", "mins", "min", "secs", "sec", "s",
+    "時間", "分", "秒", "°C", "℃", "°F", "K", "rpm", "rev/min", "kHz", "MHz", "Hz",
+    "GPa", "MPa", "kPa", "Pa", "bar", "atm", "Torr", "mL", "µL", "uL", "L", "mg", "kg", "g",
+    "mol", "mM", "M", "nm", "µm", "um", "mm", "cm", "Å", "kV", "mV", "V", "mA", "A", "kW", "W",
+    "wt%", "at%", "%",
+  ].join("|");
+  const OLD_TRAILING = new RegExp(
+    String.raw`[\s\-–—_/×x,、]*[(（\[［]?\s*[0-9０-９]+(?:[.．][0-9０-９]+)?\s*(?:${UNITS})\s*[)）\]］]?\s*$`,
+    "u",
+  );
+  const OLD_DANGLING = /(?:\s+(?:at|to|for|in|on|under|with|over|by)|[のでにをへとが]|[\s\-–—_/:：,、(（\[［]+)\s*$/u;
+  const before = (text: string): string => {
+    let out = text.trim();
+    for (let i = 0; i < 3; i++) {
+      const stripped = out.replace(OLD_TRAILING, "").replace(OLD_DANGLING, "").trim();
+      if (stripped === out) break;
+      if (!/[\p{L}]/u.test(stripped)) break;
+      out = stripped;
+    }
+    return out.length > 0 ? out : text.trim();
+  };
+  const names = [
+    "Ball milling", "Hot pressing", "Annealing", "Milling", "Sintering", "Quenching", "Mixing", "Weighing",
+    "Grinding", "Drying", "Calcination", "Sealing", "Melting", "Cutting", "Polishing", "Washing", "Filtering",
+    "Stirring", "Heating", "Cooling", "Spark plasma sintering", "Phase 2", "Max", "Step-1", "X-ray diffraction",
+    "ボールミリング", "ホットプレス", "焼鈍", "焼結", "秤量", "混合", "乾燥", "仮焼", "封入", "溶融", "研磨", "洗浄", "ろ過",
+    "攪拌", "加熱", "冷却", "放電プラズマ焼結", "真空引き", "粉砕", "成形", "切断", "測定", "保持", "昇温", "急冷",
+    "遠心分離", "超音波洗浄",
+  ];
+  const tails = [
+    "", " 1h", " 0 h", " (823 K)", " （48 h）", " at 300 rpm", " to 823 K", " for 2 h", " [10 wt%]", " - 5 min",
+    "、3時間", "を1273K", " x 2 h", " 2.5 GPa", "_100 mL", ": 50 MPa", " (", " at", " の", "12h", " 1x2 h",
+  ];
+
+  it("手順名と末尾の組み合わせで、素朴な実装と同じ結果になる", () => {
+    expect(names.length).toBeGreaterThanOrEqual(50);
+    for (const name of names) {
+      for (const tail of tails) {
+        const input = name + tail;
+        expect(stripParameterFromStepName(input), input).toBe(before(input));
+      }
+    }
+  });
+
+  it("記号をでたらめに並べた短い入力でも、素朴な実装と同じ結果になる", () => {
+    const parts = ["a", "x", "1", "2", ".", " ", "-", "(", ")", "[", "]", "h", "K", "min", "at", "の", "で", ",", "、", "/", "_", ":", "×", "%"];
+    let seed = 7;
+    const rand = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+    for (let i = 0; i < 20000; i++) {
+      const raw = Array.from({ length: 1 + rand(14) }, () => parts[rand(parts.length)]).join("");
+      const input = raw.replace(/\s+/g, " ").trim();
+      expect(stripParameterFromStepName(input), JSON.stringify(input)).toBe(before(input));
+    }
+  });
+
+  it("同じ字が長く並んでも止まらず、300 字で切る", () => {
+    for (const ch of [" ", "\u3000", "\n", "-", "(", "1", ".", "h"]) {
+      for (const n of [2000, 160_000]) {
+        const t = performance.now();
+        const out = stripParameterFromStepName(`a${ch.repeat(n)}b`);
+        expect(performance.now() - t, `${JSON.stringify(ch)} ${n}`).toBeLessThan(3_000);
+        expect(out.length).toBeLessThanOrEqual(300);
+      }
+    }
+  });
+});

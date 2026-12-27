@@ -6,9 +6,8 @@
 //   - 同期 API にしているのは `listModels` 等の既存呼び出し（Hono ルートが多数）が
 //     すべて同期前提で書かれているため。Keychain 呼び出しは数 ms オーダーなので、
 //     既存設計に合わせて sync で実装する。
-//   - argv 経由でキーを渡すことには `ps` で同一ユーザープロセスから一瞬見える
-//     リスクがあるが、平文ファイルが Time Machine / iCloud / Spotlight に乗る方が
-//     はるかに被害が大きい。ここでは Keychain 化を優先する。
+//   - 書き込むキーは引数に載せない（引数は同じ端末の別ユーザーからも見える）。
+//     `security -i` の標準入力に、16 進にしたキーを含むコマンドを 1 行で渡す。
 
 import { execFileSync } from "node:child_process";
 
@@ -22,13 +21,37 @@ export function isKeychainEnabled(): boolean {
   );
 }
 
+// `security -i` に渡せる 1 行の長さの上限。約 4096 字を超えると行が切れ、途中までのキーが保存される
+const MAX_COMMAND_LINE = 4000;
+
+// コマンド行にそのまま書いてよい名前（空白・引用符・改行を含むものは通さない）
+const SAFE_NAME = /^[A-Za-z0-9._:@-]+$/;
+
 /** API キーを Keychain に書き込む（既存があれば上書き）。失敗時は例外。 */
 export function setApiKey(modelId: string, apiKey: string): void {
-  execFileSync(
-    "security",
-    ["add-generic-password", "-U", "-s", SERVICE, "-a", modelId, "-w", apiKey],
-    { stdio: ["ignore", "ignore", "pipe"] },
-  );
+  if (!SAFE_NAME.test(modelId) || !SAFE_NAME.test(SERVICE)) {
+    throw new Error("Cannot save the API key to Keychain: unsupported item name");
+  }
+  // 空のキー（サブスク型）は項目を持たない。読み出し側は無ければ空として扱う
+  if (!apiKey) {
+    deleteApiKey(modelId);
+    return;
+  }
+  const hex = Buffer.from(apiKey, "utf8").toString("hex");
+  const line = `add-generic-password -U -a ${modelId} -s ${SERVICE} -X ${hex}\n`;
+  if (line.length > MAX_COMMAND_LINE) {
+    throw new Error("Cannot save the API key to Keychain: the key is too long");
+  }
+  try {
+    execFileSync("security", ["-i"], { input: line, stdio: ["pipe", "ignore", "ignore"] });
+  } catch {
+    // 元の例外は持ち上げない（security の出力に入力が混じることがある）
+    throw new Error("Cannot save the API key to Keychain: the security command failed");
+  }
+  // 終了コードだけに頼らず読み戻す（書けていないのに平文側を消すことがないように）
+  if (getApiKey(modelId) !== apiKey) {
+    throw new Error("Cannot save the API key to Keychain: the saved value does not match");
+  }
 }
 
 /** Keychain から API キーを取得する。見つからなければ null。 */

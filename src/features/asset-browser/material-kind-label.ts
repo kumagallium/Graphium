@@ -2,6 +2,8 @@
 //
 // MIME 型の名前（application/vnd.openxmlformats-…）は長く、利用者には読めないので出さない。
 
+import { ownGet } from "../../lib/own-table";
+
 const MIME_LABELS: Record<string, string> = {
   "application/pdf": "PDF",
   "application/msword": "DOC",
@@ -24,9 +26,12 @@ const MIME_LABELS: Record<string, string> = {
 
 /** MIME 型の表 → 名前の拡張子 → MIME 型の後ろ側（短いものだけ）の順。分からなければ "" */
 export function materialKindLabel(entry: { name?: string; mimeType?: string }): string {
-  const mime = (entry.mimeType ?? "").toLowerCase().split(";")[0].trim();
-  if (MIME_LABELS[mime]) return MIME_LABELS[mime];
-  const extension = /\.([A-Za-z][A-Za-z0-9]{0,5})$/.exec(entry.name ?? "")?.[1];
+  // mimeType は外から来る値（MCP で足した素材・共有の素材）。文字でなければ無いものとして扱う
+  const mime = (typeof entry.mimeType === "string" ? entry.mimeType : "").toLowerCase().split(";")[0].trim();
+  // 表は自前の項目だけを引く（"__proto__" などで原型の値が返ると、文字でないものを描いて画面が落ちる）
+  const known = ownGet(MIME_LABELS, mime);
+  if (known) return known;
+  const extension = /\.([A-Za-z][A-Za-z0-9]{0,5})$/.exec(typeof entry.name === "string" ? entry.name : "")?.[1];
   if (extension) return extension.toUpperCase();
   const subtype = mime.split("/")[1] ?? "";
   return /^[a-z0-9]{1,5}$/.test(subtype) ? subtype.toUpperCase() : "";

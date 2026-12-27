@@ -62,6 +62,11 @@ import { setAiModelsAvailable } from "../settings/store";
 import { SharedNoteChatPanel, type SharedNoteChatDeps } from "./SharedNoteChatPanel";
 import { sharedChatsKey } from "./shared-chat";
 import type { AgentRunRequest, AgentRunResponse } from "../ai-assistant/api";
+import { __resetAiGateForTest, setAiGateIndexes } from "../source-trust/ai-gate";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
+import { serializeDataTableSource } from "../../blocks/data-table/source";
+import { clearAssetTextCache, primeAssetText } from "../data-import/asset-text";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { SharedEntry } from "../../lib/storage/shared";
 import type { StorageProvider } from "../../lib/storage/types";
@@ -213,6 +218,8 @@ async function send(testId: string) {
 beforeEach(() => {
   vi.useFakeTimers();
   setAiModelsAvailable(true);
+  __resetAiGateForTest();
+  __setTrustFileForTest(emptyTrustFile());
 });
 
 afterEach(() => {
@@ -404,5 +411,85 @@ describe("共有エントリのチャットの断り書き", () => {
 
     expect(h.calls).toHaveLength(0);
     expect(screen.getByTestId("error").textContent).toBe(t("sharedNote.chat.bodyNotReady"));
+  });
+});
+
+describe("元のノートが「参照しない」の写し", () => {
+  const link = () => setAiGateIndexes({ notes: [{ noteId: "n", sharedEntryId: NOTE.id }], media: [], memos: [] });
+
+  it("中身を送らず、手元のノートと同じ文言を出す。印を外すと送れる", async () => {
+    link();
+    __setTrustFileForTest({ ...emptyTrustFile(), notes: { n: "excluded" } });
+    const h = makeDeps(makeProvider().provider);
+    renderPanel(h.deps);
+    await click("send");
+    expect(h.calls).toHaveLength(0);
+    expect(h.retrievals).toHaveLength(0);
+    expect(screen.getByTestId("error").textContent).toBe(t("trust.chatBlocked"));
+    expect(screen.queryByTestId("msg-0")).toBeNull();
+
+    act(() => __setTrustFileForTest(emptyTrustFile()));
+    await send("send");
+    expect(h.calls).toHaveLength(1);
+  });
+
+  it("本文の中の「参照しない」の素材は、データ表の行を渡さない。印を外すと渡す", async () => {
+    primeAssetText("m1", "time,temp\n1,98765");
+    const source = serializeDataTableSource({
+      kind: "delimited-file",
+      fileName: "log.csv",
+      fileId: "m1",
+      importedAt: "2026-12-01T00:00:00.000Z",
+      options: { headerRow: 1, endRow: 9, delimiter: "comma", collapseConsecutive: false },
+    });
+    const body = JSON.stringify({
+      ...DOC,
+      pages: [{ ...DOC.pages[0], blocks: [{ id: "d1", type: "dataTable", props: { source }, children: [] }] }],
+    });
+    setAiGateIndexes({ notes: [], media: [{ fileId: "m1" }], memos: [] });
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { m1: "excluded" } });
+    const h = makeDeps(makeProvider().provider);
+    renderPanel({ ...h.deps, toMarkdown: undefined }, { body });
+    await send("send");
+    expect(h.calls[0].req.message).toContain("log.csv");
+    expect(h.calls[0].req.message).not.toContain("98765");
+
+    // 同じ画面のまま印を外しても、覚えた本文を使い回さない
+    act(() => __setTrustFileForTest(emptyTrustFile()));
+    await send("send");
+    expect(h.calls[1].req.message).toContain("98765");
+    clearAssetTextCache();
+  });
+
+  it("素材の写し（reference）は、素材の文言を出す", async () => {
+    setAiGateIndexes({ notes: [], media: [{ fileId: "m", sharedRef: { id: NOTE.id } }], memos: [] });
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { m: "excluded" } });
+    const h = makeDeps(makeProvider().provider);
+    renderPanel(h.deps, { entry: { ...NOTE, type: "reference" } });
+    await click("send");
+    expect(h.calls).toHaveLength(0);
+    expect(screen.getByTestId("error").textContent).toBe(t("trust.materialBlocked"));
+  });
+
+  it("印の無いノートの写しは今まで通り送る", async () => {
+    link();
+    const h = makeDeps(makeProvider().provider);
+    renderPanel(h.deps);
+    await send("send");
+    expect(h.calls).toHaveLength(1);
+  });
+
+  // 手元のゴミ箱のノートを開いて聞くのと同じ。AI が自分で探す経路（検索・埋め込み）からは外れている
+  it("元のノートがゴミ箱でも、開いて聞いた写しは送る", async () => {
+    setAiGateIndexes({
+      notes: [{ noteId: "n", sharedEntryId: NOTE.id, deletedAt: "2026-12-01T00:00:00Z" }],
+      media: [],
+      memos: [],
+    });
+    const h = makeDeps(makeProvider().provider);
+    renderPanel(h.deps);
+    await send("send");
+    expect(h.calls).toHaveLength(1);
+    expect(screen.queryByTestId("error")?.textContent ?? "").toBe("");
   });
 });

@@ -4,6 +4,7 @@
 // ここは「紐づけが今どういう状態か」「どの紐づけが本文に生きているか」「見た目の CSS」を
 // 決めるだけで、ストアやエディタは触らない。
 
+import { cssAttrValue } from "../../lib/css-attr";
 import type { MemoQuoteRef } from "../../lib/document-types";
 import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store";
 
@@ -117,11 +118,10 @@ export function liveMemoQuoteEntries(
 export function memoQuoteStyleCss(blockIds: readonly string[]): string {
   const safe = blockIds.filter((id) => typeof id === "string" && id.length > 0);
   if (safe.length === 0) return "";
-  const escape = (id: string) => id.replace(/["\\]/g, "\\$&");
   return safe
     .map(
       (id) =>
-        `[data-id="${escape(id)}"][data-node-type="blockOuter"] > [data-node-type="blockContainer"] > [data-content-type="quote"] blockquote { border-left-color: ${MEMO_QUOTE_COLOR}; padding-right: ${MEMO_QUOTE_CHIP_GUTTER}px; }`,
+        `[data-id=${cssAttrValue(id)}][data-node-type="blockOuter"] > [data-node-type="blockContainer"] > [data-content-type="quote"] blockquote { border-left-color: ${MEMO_QUOTE_COLOR}; padding-right: ${MEMO_QUOTE_CHIP_GUTTER}px; }`,
     )
     .join("\n");
 }
@@ -131,11 +131,11 @@ const SOURCE_LINE_SELECTOR = '[data-style-type="textColor"][data-value="gray"]';
 
 /** 出典を開けるブロックの出典行を、リンクらしく見せる CSS（下線は指したときだけ） */
 export function memoQuoteSourceCss(blockIds: readonly string[]): string {
-  const escape = (id: string) => id.replace(/["\\]/g, "\\$&");
   return blockIds
     .filter((id) => typeof id === "string" && id.length > 0)
     .map((id) => {
-      const line = `[data-id="${escape(id)}"][data-node-type="blockOuter"] > [data-node-type="blockContainer"] > [data-content-type="quote"] ${SOURCE_LINE_SELECTOR}`;
+      // id は保存された値。改行などで文字列が切れないよう、属性の値として書ける形にする
+      const line = `[data-id=${cssAttrValue(id)}][data-node-type="blockOuter"] > [data-node-type="blockContainer"] > [data-content-type="quote"] ${SOURCE_LINE_SELECTOR}`;
       return `${line} { cursor: pointer; } ${line}:hover { text-decoration: underline; }`;
     })
     .join("\n");

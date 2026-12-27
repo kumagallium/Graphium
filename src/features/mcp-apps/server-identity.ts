@@ -14,6 +14,7 @@
 //   3. それ以外（手掛かりが無い・一致が 0 か 2 つ以上）→ 利用者が選ぶ。自動では選ばない
 
 import type { McpServerEntry } from "../settings/store";
+import { ownTable } from "../../lib/own-table";
 
 /** 手掛かりの形の版（作り方を変えたら上げる。違う版どうしは一致させない） */
 export const SERVER_HINT_PREFIX = "h1:";
@@ -21,7 +22,7 @@ export const SERVER_HINT_PREFIX = "h1:";
 /** 実行役（最初の位置引数がパッケージ名）。拡張子（.cmd・.exe）は外して比べる */
 const PACKAGE_RUNNERS = new Set(["npx", "pnpx", "bunx", "uvx"]);
 /** 2 語目でパッケージを実行する形（pnpm dlx・pipx run・npm exec・yarn dlx・bun x） */
-const PACKAGE_RUNNER_SUBCOMMANDS: Record<string, string> = { pnpm: "dlx", pipx: "run", npm: "exec", yarn: "dlx", bun: "x" };
+const PACKAGE_RUNNER_SUBCOMMANDS: Record<string, string> = ownTable({ pnpm: "dlx", pipx: "run", npm: "exec", yarn: "dlx", bun: "x" });
 /** パッケージ名の前に来うる、値を取らないフラグ（これ以外のフラグがあれば見分けない） */
 const RUNNER_FLAGS = new Set(["-y", "--yes", "-q", "--quiet"]);
 
@@ -64,7 +65,7 @@ export function serverIdentityKey(entry: McpServerEntry): string | null {
       return null;
     }
     if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-    const path = u.pathname.replace(/\/+$/, "");
+    const path = u.pathname.replace(/(?<!\/)\/+$/, "");
     // URL は既定のポートを外し、ホストを小文字にする。資格情報・クエリ・# は入れない
     return `url:${u.protocol}//${u.host}${path}`;
   }

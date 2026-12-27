@@ -17,6 +17,10 @@
 // 設計詳細: docs/internal/team-shared-storage-design.md §19
 
 import { useSyncExternalStore } from "react";
+import { repairDocumentShape } from "../../lib/document-shape";
+import { nonEmptyStr, objectOf, str, strArray, type Shaper } from "../../lib/shape";
+import { shapeIndexEntry } from "../navigation/index-entry-shape";
+import { shapeProcessEntry } from "../network-graph/process-index-shape";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { SharedEntry } from "../../lib/storage/shared";
 import {
@@ -34,6 +38,7 @@ import {
 } from "../network-graph/process-index";
 import { readAppDataFile, writeAppDataFile } from "../../lib/storage/app-data-file";
 import { isTauri } from "../../lib/platform";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 /**
  * 投影ファイルの形の版。形を変えたら上げる → 読み込み時に捨てて作り直す。
@@ -86,6 +91,49 @@ export type SharedProjectionEntry = {
   templateFromSharedId?: string;
 };
 
+// ── 控えの整え ──
+
+/** 索引と同じ形の欄は、索引の整えをそのまま使う */
+function likeIndex<K extends "headings" | "steps" | "labels" | "inlineLabels">(
+  key: K,
+): Shaper<NonNullable<NoteIndexEntry[K]>> {
+  return (v) =>
+    (Array.isArray(v) ? shapeIndexEntry({ noteId: "_", [key]: v })?.[key] : undefined) as
+      | NonNullable<NoteIndexEntry[K]>
+      | undefined;
+}
+
+const shapeProjectionEntry = objectOf<SharedProjectionEntry>(
+  {
+    hash: str,
+    title: str,
+    updatedAt: str,
+    createdAt: str,
+    author: str,
+    headings: likeIndex("headings"),
+    steps: likeIndex("steps"),
+    labels: likeIndex("labels"),
+    inlineLabels: likeIndex("inlineLabels"),
+    process: (v) => (v === null ? null : (shapeProcessEntry(v) ?? null)),
+    citedSharedIds: strArray,
+    forkedFromSharedId: nonEmptyStr,
+    templateFromSharedId: nonEmptyStr,
+  },
+  {
+    // hash が無いものは差分投影の判定に使えないので採らない
+    hash: null,
+    title: () => "",
+    updatedAt: () => "",
+    createdAt: () => "",
+    author: () => "",
+    headings: () => [],
+    labels: () => [],
+    process: () => null,
+    // 逆引きの配列は無くても読めるようにする（壊れた控えで一覧を落とさない）
+    citedSharedIds: () => [],
+  },
+);
+
 export type SharedProjection = {
   version: number;
   /**
@@ -134,9 +182,9 @@ export function projectSharedNote(
   }
   // 鮮度の基準はノートの modifiedTime に相当するもの ＝ 共有エントリの更新時刻
   const process = buildProcessEntry(entry.id, doc, { modifiedTime: entry.updated_at });
-  return {
+  const projected: SharedProjectionEntry = {
     hash: entry.hash,
-    title: extraTitle(entry) || doc.title || "",
+    title: extraTitle(entry) || (typeof doc.title === "string" ? doc.title : ""),
     updatedAt: entry.updated_at,
     createdAt: entry.created_at,
     author: entry.author?.name ?? "",
@@ -151,13 +199,15 @@ export function projectSharedNote(
     ...(doc.forkedFrom?.sharedId ? { forkedFromSharedId: doc.forkedFrom.sharedId } : {}),
     ...(doc.templateFrom?.sharedId ? { templateFromSharedId: doc.templateFrom.sharedId } : {}),
   };
+  // 封筒と本文は他人が書けるので、控える前に型どおりに整える
+  return shapeProjectionEntry(projected) ?? projected;
 }
 
 /** 本文（JSON テキスト）を GraphiumDocument として読む。壊れていれば null */
 function parseDocument(body: Uint8Array): GraphiumDocument | null {
   try {
     const doc = JSON.parse(new TextDecoder().decode(body)) as GraphiumDocument;
-    return doc && typeof doc === "object" && Array.isArray(doc.pages) ? doc : null;
+    return doc && typeof doc === "object" && Array.isArray(doc.pages) ? repairDocumentShape(doc) : null;
   } catch {
     return null;
   }
@@ -177,15 +227,10 @@ export function parseStoredProjection(raw: unknown): SharedProjection | null {
   if (!candidate.entries || typeof candidate.entries !== "object") return null;
   const entries: Record<string, SharedProjectionEntry> = {};
   for (const [id, value] of Object.entries(candidate.entries)) {
-    // hash が無いものは差分投影の判定に使えないので採らない
-    if (value && typeof value === "object" && typeof (value as SharedProjectionEntry).hash === "string") {
-      const projected = value as SharedProjectionEntry;
-      // 逆引きの配列は無くても読めるようにする（壊れた控えで一覧を落とさない）
-      entries[id] = {
-        ...projected,
-        citedSharedIds: Array.isArray(projected.citedSharedIds) ? projected.citedSharedIds : [],
-      };
-    }
+    // "__proto__" などの名前は、表の土台を書き換えたり別物を引いたりするので採らない
+    if (id in Object.prototype) continue;
+    const projected = shapeProjectionEntry(value);
+    if (projected) ownSet(entries, id, projected);
   }
   return {
     version: SHARED_PROJECTION_VERSION,
@@ -317,7 +362,7 @@ export function recordSharedProjectionFromBody(
   parsed?: GraphiumDocument | null,
 ): void {
   if (entry.type !== "note" || !verified) return;
-  if (current.entries[entry.id]?.hash === entry.hash) return;
+  if (ownGet(current.entries, entry.id)?.hash === entry.hash) return;
   const doc = parsed === undefined ? parseDocument(body) : parsed;
   if (!doc) return;
   commit({
@@ -337,7 +382,7 @@ export function pruneSharedProjection(liveIds: Iterable<string>): void {
   const removed = ids.filter((id) => !keep.has(id));
   if (removed.length === 0) return;
   const entries: Record<string, SharedProjectionEntry> = {};
-  for (const id of ids) if (keep.has(id)) entries[id] = current.entries[id];
+  for (const id of ids) if (keep.has(id)) ownSet(entries, id, ownGet(current.entries, id)!);
   commit({ ...current, updatedAt: new Date().toISOString(), entries });
 }
 
@@ -357,7 +402,7 @@ export function buildSharedPseudoIndex(
   const notes: NoteIndexEntry[] = [];
   for (const entry of entries) {
     if (entry.type !== "note") continue;
-    const projected = projection.entries[entry.id];
+    const projected = ownGet(projection.entries, entry.id)!;
     if (!projected) continue;
     notes.push({
       noteId: entry.id,
@@ -400,7 +445,7 @@ export function countProjectedLabelNotes(
 ): number {
   let count = 0;
   for (const id of ids) {
-    const projected = projection.entries[id];
+    const projected = ownGet(projection.entries, id)!;
     if (!projected) continue;
     if (projected.labels.length > 0 || (projected.inlineLabels?.length ?? 0) > 0) count++;
   }
@@ -414,7 +459,7 @@ export function countProjectedProcessNotes(
 ): number {
   let count = 0;
   for (const id of ids) {
-    if (projection.entries[id]?.process) count++;
+    if (ownGet(projection.entries, id)?.process) count++;
   }
   return count;
 }

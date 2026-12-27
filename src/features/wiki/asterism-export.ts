@@ -7,6 +7,7 @@ import type { FrameReviewState, FrameValue, WikiMeta } from "../../lib/document-
 import type { AsterismSettings } from "../settings/store";
 import { isConversationSourceId } from "../../lib/conversation/types";
 import { classifyVocabTerm } from "./asterism-link";
+import { ownEnsure, ownSet, ownTable } from "../../lib/own-table";
 
 /** 既定の Graphium アプリ URL（mobile-capture/inbox/app-url.ts の GRAPHIUM_PUBLIC_APP_URL と同じ値。DOM 依存を避けるため複製） */
 export const DEFAULT_NOTE_URL_BASE = "https://kumagallium.github.io/Graphium/app/";
@@ -141,12 +142,12 @@ export type AsterismExportOptions = {
 };
 
 /** CURIE の既知 prefix（sv: は設定の vocabBaseIri から作る） */
-const KNOWN_PREFIXES: Record<string, string> = {
+const KNOWN_PREFIXES: Record<string, string> = ownTable({
   sosa: "http://www.w3.org/ns/sosa/",
   prov: "http://www.w3.org/ns/prov#",
   qudt: "http://qudt.org/schema/qudt/",
   quantitykind: "http://qudt.org/vocab/quantitykind/",
-};
+});
 
 /** 語（slug / CURIE / 完全 IRI）を完全 IRI に展開する。展開できなければ null */
 export function expandVocabTerm(term: string, asterism: AsterismSettings): string | null {
@@ -321,7 +322,7 @@ export function buildAsterismBundle(
 
   const files: Record<string, object[]> = {};
   const push = (file: string, row: object) => {
-    (files[file] ??= []).push(row);
+    (ownEnsure(files, file, () => [])).push(row);
   };
   const skipped: AsterismBundle["skipped"] = [];
 
@@ -400,13 +401,13 @@ export function buildAsterismBundle(
   }
 
   const counts: Record<string, number> = {};
-  for (const [name, rows] of Object.entries(files)) counts[name] = rows.length;
+  for (const [name, rows] of Object.entries(files)) ownSet(counts, name, rows.length);
   return { files, counts, skipped };
 }
 
 /** ファイルごとに 2 スペースインデントの JSON にする */
 export function serializeAsterismBundle(files: Record<string, object[]>): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [name, rows] of Object.entries(files)) out[name] = JSON.stringify(rows, null, 2);
+  for (const [name, rows] of Object.entries(files)) ownSet(out, name, JSON.stringify(rows, null, 2));
   return out;
 }

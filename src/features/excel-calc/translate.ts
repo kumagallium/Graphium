@@ -17,6 +17,7 @@
 //   結果の表の見出しは注釈を読むので（calc/table-view.ts）、変数名でなく Excel の列名で出る
 
 import type { PlanSheet } from "./plan";
+import { ownTable } from "../../lib/own-table";
 
 export type TranslatedColumn = { sheet: string; column: string; letter: string; variable: string };
 export type UntranslatedColumn = {
@@ -38,7 +39,7 @@ export type Translation = {
 };
 
 /** Excel の関数 → 計算ブロックの書き方（引数はそのまま並べる） */
-const FUNCTIONS: Record<string, string> = {
+const FUNCTIONS: Record<string, string> = ownTable({
   SQRT: "sqrt",
   ABS: "abs",
   EXP: "exp",
@@ -46,7 +47,7 @@ const FUNCTIONS: Record<string, string> = {
   LOG10: "log10",
   // Excel の LOG は既定で常用対数
   LOG: "log10",
-};
+});
 
 type Token =
   | { kind: "num"; text: string }
@@ -294,7 +295,7 @@ function headingOf(column: PlanSheet["columns"][number]): string {
 function isTextColumn(sheet: PlanSheet, column: PlanSheet["columns"][number]): boolean {
   const index = sheet.columns.indexOf(column);
   const values = sheet.cells.map((row) => (row[index] ?? "").trim()).filter((v) => v !== "" && v !== "0");
-  const numeric = values.filter((v) => /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(v)).length;
+  const numeric = values.filter((v) => /^[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(v)).length;
   return values.length > 0 && numeric < values.length / 2;
 }
 
@@ -303,8 +304,8 @@ function joinParts(parts: string[]): string {
   return parts
     .join(" ")
     .replace(/\(\s+/g, "(")
-    .replace(/\s+\)/g, ")")
-    .replace(/\s*,\s*/g, ", ")
+    .replace(/(?<!\s)\s+\)/g, ")")
+    .replace(/(?:(?<!\s)\s+)?,\s*/g, ", ")
     .replace(/\b(rowmean|rowsum|pow|sqrt|abs|exp|log|log10)\s+\(/g, "$1(")
     .replace(/\s+/g, " ")
     .trim();

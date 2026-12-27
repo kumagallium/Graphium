@@ -9,7 +9,9 @@
 
 import { host, type HostMcpStdioChild } from "../host/index.js";
 import { createMCPClient } from "@ai-sdk/mcp";
+import { clipForLog, maskKeyedValues } from "./log-redact.js";
 import { schemaTakesUrl, stableStringify } from "../../lib/mcp-tool-guard.js";
+import { trimChars } from "../../lib/linear-scan.js";
 import { stringifyJsonProps, stringOnlyProps } from "./tool-input-strings.js";
 
 /** プールのキーになる接続情報。id で同一サーバーを識別する */
@@ -69,12 +71,56 @@ function closeQuietly(p: Promise<MCPClient>): void {
 
 /** ログ用: 文字列中の URL からクエリ文字列を落とす */
 export function redactQuery(text: string): string {
-  return text.replace(/(https?:\/\/[^\s?#]+)\?[^\s#]*/gi, "$1?…");
+  // クエリが無くても URL を読み切る（読み直すと、「http://」が並んだ文で 2 乗になる）
+  return text.replace(/(https?:\/\/[^\s?#]+)(\?[^\s#]*)?/gi, (m, base: string, query?: string) => (query ? `${base}?…` : m));
 }
 
 /** 接続先の説明（ログ用） */
 function describe(s: MCPServerInfo): string {
   return s.type === "stdio" ? `${s.command} ${s.args.join(" ")}`.trim() : s.url;
+}
+
+/** 値の一部だけが理由の文に写る場合に備えて、全体に加えて空白区切りの各語と「=」より後ろも挙げる */
+function secretPieces(value: string): string[] {
+  const words = [value, ...value.split(/\s+/)];
+  const tails = words.filter((w) => w.includes("=")).map((w) => w.slice(w.indexOf("=") + 1));
+  // 端の引用符を落とす（正規表現で書くと、途中に引用符が長く並ぶ語で 2 乗になる）
+  return [...words, ...tails].map((w) => trimChars(w, "\"'", "\"'"));
+}
+
+/**
+ * 接続失敗のログの 1 行。起動引数・環境変数・ヘッダーの値は秘密を含みうるので出さない
+ * （コマンド名と引数の個数、URL はオリジン、環境変数とヘッダーは名前だけ）
+ */
+export function connectionFailureLogLine(s: MCPServerInfo, message: string): string {
+  let target: string;
+  let values: string[];
+  if (s.type === "stdio") {
+    // コマンド欄には引数まで 1 行で書かれることがある。名前に出すのは先頭の語だけ
+    const words = s.command.trim().split(/\s+/);
+    const command = words[0].includes("=") ? "***" : (words[0].split(/[\\/]/).pop() ?? "");
+    const envNames = Object.keys(s.env ?? {});
+    target = `${command}, args: ${s.args.length}${envNames.length ? `, env: ${envNames.join(" ")}` : ""}`;
+    // 先頭の語（実行ファイル）は、理由の文を読めるように残す（「名前=値」の形は伏せる）
+    const fromCommand = words[0].includes("=") ? words : words.slice(1);
+    values = [...fromCommand, ...s.args, ...Object.values(s.env ?? {})];
+  } else {
+    let origin = "invalid URL";
+    try {
+      origin = new URL(s.url).origin;
+    } catch {
+      // 読めない URL は出さない
+    }
+    const headerNames = Object.keys(s.headers ?? {});
+    target = `${origin}${headerNames.length ? `, headers: ${headerNames.join(" ")}` : ""}`;
+    values = [s.url, s.apiKey ?? "", ...Object.values(s.headers ?? {})];
+  }
+  // 理由の文（子プロセスの stderr を含む）に値が写っていれば伏せる。短い値は誤爆するので対象外
+  let reason = message;
+  for (const v of values.flatMap(secretPieces).filter((x) => x.length >= 6).sort((a, b) => b.length - a.length)) {
+    reason = reason.split(v).join("***");
+  }
+  return `MCP 接続失敗: ${s.name} (${target}): ${clipForLog(reason, 300)}`;
 }
 
 /** MCP Apps（io.modelcontextprotocol/ui）に対応していることをサーバーへ伝える */
@@ -104,15 +150,21 @@ export function lastStderrLines(text: string, lines = 3, maxChars = 400): string
 
 /**
  * 画面へ返す文から、秘密らしいものを伏せる（URL のクエリ・Bearer・key=… の形・URL の利用者:合言葉）。
- * stderr の全文はこれまでどおり sidecar のログにだけ残る
+ * sidecar のログに流す stderr も全文ではなく、伏せ字にして 1 行の長さに上限を掛けたもの
+ * （mcp-stdio-node.ts の createStderrRedactor）
  */
 export function redactSecrets(text: string): string {
-  return redactQuery(text)
-    .replace(/\b(Bearer\s+)[^\s"',;]+/gi, "$1…")
-    .replace(/\b((?:api[_-]?key|access[_-]?token|token|secret|password|passwd)\s*[=:]\s*["']?)[^\s"',;&]+/gi, "$1…")
-    .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/gi, "$1…@")
+  const head = redactQuery(text).replace(/\b(Bearer\s+)[^\s"',;]+/gi, "$1…");
+  return maskKeyedValues(head, SECRET_KEY_RE, SECRET_VALUE_RE, "…")
+    .replace(/([a-z0-9+.-]:\/\/)[^\s/@:]+:[^\s/@]+@/gi, "$1…@")
     .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, "sk-…");
 }
+
+/** 「名前=値」「名前: 値」の名前の側（後ろの引用符まで） */
+const SECRET_KEY_RE =
+  /\b(?:api[_-]?key|access[_-]?token|token|secret|password|passwd|passphrase|passcode)\s*[=:]\s*["']?/gi;
+/** 値の側（空白・引用符・区切りの手前まで） */
+const SECRET_VALUE_RE = /[^\s"',;&]+/y;
 
 /** 起動に失敗した理由に、サーバーが stderr に最後に出した言葉を添える（無ければ元の誤りのまま） */
 export function withStderrReason(err: unknown, stderrTail: string): Error {
@@ -424,7 +476,7 @@ export async function getMCPTools(
   );
 
   const errors: MCPConnectionFailure[] = [];
-  for (const result of results) {
+  for (const [index, result] of results.entries()) {
     if (result.status === "fulfilled") {
       for (const [k, v] of Object.entries(result.value.tools)) tools[k] = v;
       for (const [k, v] of Object.entries(result.value.info)) toolInfo[k] = v;
@@ -435,8 +487,8 @@ export async function getMCPTools(
           ? { name: reason.serverName, target: reason.target, message: reason.detail }
           : { name: "", target: "", message: reason instanceof Error ? reason.message : String(reason) };
       errors.push(failure);
-      // URL のクエリに API キーが載る場合があるので、ログには出さない
-      console.warn(`MCP 接続失敗: ${failure.name} (${redactQuery(failure.target)}): ${redactQuery(failure.message)}`);
+      // 画面へは接続先の全文を返すが、ログには秘密になりうる値を出さない
+      console.warn(connectionFailureLogLine(servers[index], failure.message));
     }
   }
 

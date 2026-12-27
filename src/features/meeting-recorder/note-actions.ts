@@ -20,6 +20,8 @@ export type MeetingNoteActions = {
   loadNoteText: (noteId: string) => Promise<string | null>;
   /** メインエディタで開いているノートの ID と題（新規で未保存なら null） */
   currentNote: () => { id: string; title: string } | null;
+  /** メインエディタで開いているノートが「参照しない」か（未保存の新規ノートは、入っているフォルダの印で決める） */
+  isCurrentNoteExcludedFromAi: () => boolean;
   /**
    * ノートの末尾にブロックと、そのノートからほかのノートへの @ リンクの記録を足す。
    * サイドピークで開いていればその画面に、開いていなければファイルに書く。

@@ -10,6 +10,7 @@ import { runAgentLoop } from "../services/agent-loop.js";
 import { resolveModelConfig } from "../services/header-model.js";
 import { prepareChatImages } from "../services/chat-images.js";
 import { modelAcceptsImages } from "../../lib/model-vision.js";
+import { clipText } from "../../lib/normalize-text.js";
 import { filterSkills, buildSkillPromptSection } from "../services/registry.js";
 import { getMCPTools } from "../services/mcp.js";
 import { buildChatMcpServers } from "../services/chat-mcp-servers.js";
@@ -36,6 +37,7 @@ import {
   withToolApproval,
 } from "../services/tool-approval.js";
 import { chatReplyLanguageInstruction, generationLanguageName } from "../../lib/language.js";
+import { describeErrorForLog } from "../services/log-redact.js";
 import { isAgenticSearchRun, runWithMustSearch } from "../services/must-search.js";
 
 const app = new Hono();
@@ -132,6 +134,47 @@ export const HELP_GROUNDING_INSTRUCTION = [
   "- Keep it short. Do not output [#N] citation markers, the excerpt labels ([M1], [M2], ...) or context labels; cite a section only by its markdown link.",
 ].join("\n");
 
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+/** 省略（undefined・null）か文字列 */
+const optionalString = (v: unknown) => v === undefined || v === null || typeof v === "string";
+const optionalStrings = (v: unknown) =>
+  v === undefined || v === null || (Array.isArray(v) && v.every((x) => typeof x === "string"));
+
+// 画面が送るのは user と assistant だけ。system・tool は受け付けない: 保存された会話（他人のノート・共有フォルダの
+// 履歴）が "system" を名乗ると、その文が利用者の指示より強い役割で AI に渡ってしまう。
+// system の指示は、このルートが組む systemPrompt だけにする
+const MESSAGE_ROLES = new Set<unknown>(["user", "assistant"]);
+
+/** 会話の 1 件として読める形か（role は user か assistant。content は文字列かパートの配列。text パートの text は文字列） */
+function isMessage(m: unknown): boolean {
+  if (!isRecord(m) || !MESSAGE_ROLES.has(m.role)) return false;
+  return (
+    typeof m.content === "string" ||
+    (Array.isArray(m.content) &&
+      m.content.every((p) => isRecord(p) && (p.type !== "text" || typeof p.text === "string")))
+  );
+}
+
+/** /run の要求のうち、型が合わない欄の名前（無ければ null） */
+function invalidRunField(body: Record<string, unknown>): string | null {
+  const { messages, options } = body;
+  if (messages !== undefined && messages !== null) {
+    if (!Array.isArray(messages) || messages.length === 0 || !messages.every(isMessage)) return "messages";
+  } else if (typeof body.message !== "string") {
+    return "message";
+  }
+  for (const field of ["session_id", "profile", "custom_instructions", "wiki_context", "language"]) {
+    if (!optionalString(body[field])) return field;
+  }
+  for (const field of ["server_names", "disabled_tools"]) {
+    if (!optionalStrings(body[field])) return field;
+  }
+  if (options === undefined || options === null) return null;
+  if (!isRecord(options) || !optionalString(options.model)) return "options";
+  if (options.max_turns !== undefined && !Number.isFinite(options.max_turns)) return "options";
+  return null;
+}
+
 // Crucible Agent 互換のリクエスト/レスポンス形式
 app.post("/run", async (c) => {
   const body = await c.req.json<{
@@ -167,11 +210,14 @@ app.post("/run", async (c) => {
       max_turns?: number;
       model?: string;
     };
-  }>();
+  }>().catch(() => null);
 
+  if (!isRecord(body)) return c.json({ error: "message is required" }, 400);
   if (!body.message && (!body.messages || body.messages.length === 0)) {
     return c.json({ error: "message is required" }, 400);
   }
+  const wrong = invalidRunField(body);
+  if (wrong) return c.json({ error: `Invalid value: ${wrong}` }, 400);
   const knowledgeSchema = requiredTrimmedString(body.knowledge_schema);
   if (!knowledgeSchema) {
     return c.json({ error: "knowledge_schema is required" }, 400);
@@ -343,7 +389,7 @@ app.post("/run", async (c) => {
     if (err instanceof Error && err.name === "AbortError") {
       return c.json({ error: "aborted" }, 408);
     }
-    console.error("Agent run error:", err);
+    console.error("Agent run error:", describeErrorForLog(err));
     // runAgentLoop 由来の CodedError（認証エラー等）は code を JSON に通す
     return c.json(errorBody(err), 500);
   }
@@ -392,7 +438,7 @@ app.post("/run", async (c) => {
             // 同名のブラウザ実行ツールが勝った名前は MCP の道具ではないので、後回しにしない
             deferrableTools: Object.fromEntries(Object.entries(deferrableTools).filter(([name]) => !Object.prototype.hasOwnProperty.call(bridge.tools, name))),
             ...(builtinTools ? { builtinTools } : {}),
-            maxSteps: Math.max(body.options?.max_turns ?? 10, 8),
+            maxSteps: Math.max(body!.options?.max_turns ?? 10, 8),
             feature: "agent.chat",
             modelConfig: modelConfig!,
             abortSignal: c.req.raw.signal,
@@ -416,7 +462,7 @@ app.post("/run", async (c) => {
         );
         await write({
           type: "result",
-          session_id: body.session_id ?? crypto.randomUUID(),
+          session_id: body!.session_id ?? crypto.randomUUID(),
           message: result.message,
           tool_calls: result.toolCalls,
           web_sources: webSources,
@@ -431,7 +477,7 @@ app.post("/run", async (c) => {
         if (err instanceof Error && err.name === "AbortError") {
           await write({ type: "error", error: "aborted" });
         } else {
-          console.error("Agent run error:", err);
+          console.error("Agent run error:", describeErrorForLog(err));
           await write({ type: "error", ...errorBody(err) });
         }
       } finally {
@@ -475,15 +521,17 @@ app.post("/run/approval", async (c) => {
 
 // セッションタイトル生成
 app.post("/sessions/title", async (c) => {
-  const body = await c.req.json<{ first_message: string; model?: string }>();
-  if (!body.first_message) {
+  const body = await c.req.json<{ first_message: string; model?: string }>().catch(() => null);
+  if (typeof body?.first_message !== "string" || !body.first_message) {
     return c.json({ error: "first_message is required" }, 400);
   }
+
+  if (!optionalString(body.model)) return c.json({ error: "Invalid value: model" }, 400);
 
   const modelConfig = resolveModelConfig(c, { modelName: body.model });
   if (!modelConfig) {
     // フォールバック: 先頭25文字
-    const title = body.first_message.slice(0, 25) +
+    const title = clipText(body.first_message, 25) +
       (body.first_message.length > 25 ? "…" : "");
     return c.json({ title });
   }
@@ -501,7 +549,7 @@ app.post("/sessions/title", async (c) => {
 
     return c.json({ title: result.text.trim() });
   } catch {
-    const title = body.first_message.slice(0, 25) +
+    const title = clipText(body.first_message, 25) +
       (body.first_message.length > 25 ? "…" : "");
     return c.json({ title });
   }
@@ -511,7 +559,10 @@ app.post("/sessions/title", async (c) => {
 // チャットの題（/sessions/title）と違い、ユーザーが明示的に頼んだ操作なので、
 // モデル未登録・失敗を「本文の先頭 25 字」に化けさせず、エラーとして返す。
 app.post("/notes/title", async (c) => {
-  const body = await c.req.json<{ text?: string; model?: string }>();
+  const body = await c.req.json<{ text?: string; model?: string }>().catch(() => null);
+  if (!body || !optionalString(body.text) || !optionalString(body.model)) {
+    return c.json({ error: "text is required" }, 400);
+  }
   const text = (body.text ?? "").trim();
   if (!text) {
     return c.json({ error: "text is required" }, 400);
@@ -533,7 +584,7 @@ app.post("/notes/title", async (c) => {
     });
     return c.json({ title: result.text.trim() });
   } catch (err) {
-    console.error("Note title error:", err);
+    console.error("Note title error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });

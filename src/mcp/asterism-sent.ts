@@ -102,7 +102,13 @@ async function markUnderLock(
       alreadySent++;
       continue;
     }
-    ledger.sent[id] = { datasetId: input.datasetId, sentAt, exportedAt: input.exportedAt ?? null };
+    // "__proto__" のような id でも、自前の項目として記録する
+    Object.defineProperty(ledger.sent, id, {
+      value: { datasetId: input.datasetId, sentAt, exportedAt: input.exportedAt ?? null },
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
     marked++;
   }
   if (marked > 0) await writeSentLedger(ledger, root);

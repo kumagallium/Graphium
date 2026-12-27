@@ -38,6 +38,7 @@ import type {
   StrokeWeight,
   TextBox,
 } from "../../features/image-annotations/types";
+import { ownSet } from "../../lib/own-table";
 
 // ── 型 ──────────────────────────────────────────────────────────
 
@@ -156,7 +157,7 @@ export function parseChartAnnotations(input: unknown): ChartAnnotation[] {
       const kind = own(r, "kind");
       // strokeProps などは r のプロトタイプ経由の値を読まないよう、own の値だけの写しを渡す
       const safe: Record<string, unknown> = {};
-      for (const k of ["weight", "dash", "head", "fill", "box", "size", "text"]) safe[k] = own(r, k);
+      for (const k of ["weight", "dash", "head", "fill", "box", "size", "text"]) ownSet(safe, k, own(r, k));
       if (kind === "text") {
         const at = parsePoint(own(r, "at"));
         const rawText = safe.text;

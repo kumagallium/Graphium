@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   composeThingBody,
   planThingGroups,
+  splitOfTitle,
   type ThingGroupTopic,
 } from "./thing-groups";
 
@@ -213,5 +214,28 @@ describe("composeThingBody - # の見出しが混じる本文", () => {
     expect(out.split("\n").filter((l) => /^## /.test(l))).toEqual(["## 発酵時間"]);
     expect(out).toContain("#### 要点");
     expect(out).toContain("### 食い違い");
+  });
+});
+
+describe("splitOfTitle", () => {
+  const re = /^(.+?)\s*の\s*(.+)$/;
+
+  it("結果は元の正規表現と同じ", () => {
+    const titles = [
+      "", "の", "のの", "aの", "のa", "aのb", "a の b", "a　の　b", "  のx", " の", "a の ", "a の  ",
+      "ののの", "aのbのc", "a\nのb", "a の\nb", "a の \n b", "a のb\n", "a\n の b", "a\u2028のb", "X のY の Z",
+    ];
+    for (const t of titles) {
+      const m = re.exec(t);
+      expect(splitOfTitle(t), JSON.stringify(t)).toEqual(m ? [m[1], m[2]] : null);
+    }
+  });
+
+  it("30 万字の 1 行がすぐ終わる", () => {
+    const start = performance.now();
+    splitOfTitle(`a${" ".repeat(300_000)}b`);
+    splitOfTitle(`${"の".repeat(300_000)}\nx`);
+    splitOfTitle(`aの${" ".repeat(300_000)}\nx`);
+    expect(performance.now() - start).toBeLessThan(3_000);
   });
 });

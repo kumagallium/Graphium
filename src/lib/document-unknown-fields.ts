@@ -33,13 +33,14 @@
 
 import { MAX_DOCUMENT_VERSION } from "./document-version";
 import type { GraphiumDocument, GraphiumPage, SkillMeta, WikiMeta } from "./document-types";
+import { ownGet, ownSet } from "./own-table";
 
 /**
  * このアプリが知っている、ノートの直下の欄。
  * 型に欄を足したら、ここにも足す（足し忘れると型エラーになる）。ここに無い欄が「知らない欄」。
  *
  * ここに足した欄は、共有コピーにも載るようになる（共有コピーは「知っている欄から、決まった
- * ものを外す」方式 — features/sharing/share-note.ts の prepareEntryDoc）。欄を足すときに、
+ * ものを外す」方式 — features/sharing/shared-scope.ts の sharedScopeOf）。欄を足すときに、
  * 共有先へ出してよい中身かを決め、出さないならそこで外す。
  */
 const KNOWN_DOCUMENT_KEYS: Record<keyof GraphiumDocument, true> = {
@@ -191,7 +192,7 @@ function pickUnknown(obj: unknown, known: Record<string, true>): Record<string, 
   for (const key of unknownKeys(obj, known)) {
     // 素のオブジェクトに書けない名前は写さない（table-meta の store と同じ扱い）
     if (key === "__proto__") continue;
-    out[key] = (obj as Record<string, unknown>)[key];
+    ownSet(out, key, ownGet((obj as Record<string, unknown>), key));
   }
   return out;
 }
@@ -220,7 +221,7 @@ export function carryUnknownSkillMetaFields(built: SkillMeta, loaded: SkillMeta 
   const builtRecord = built as unknown as Record<string, unknown>;
   const extra: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(unknownSkillMetaFields(loaded))) {
-    if (!hasOwn(builtRecord, key)) extra[key] = value;
+    if (!hasOwn(builtRecord, key)) ownSet(extra, key, value);
   }
   return Object.keys(extra).length > 0 ? ({ ...built, ...extra } as SkillMeta) : built;
 }
@@ -239,7 +240,7 @@ export function carryUnknownWikiMetaFields(built: WikiMeta, loaded: WikiMeta | n
   const builtRecord = built as unknown as Record<string, unknown>;
   const extra: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(unknownWikiMetaFields(loaded))) {
-    if (!hasOwn(builtRecord, key)) extra[key] = value;
+    if (!hasOwn(builtRecord, key)) ownSet(extra, key, value);
   }
   return Object.keys(extra).length > 0 ? ({ ...built, ...extra } as WikiMeta) : built;
 }
@@ -277,7 +278,7 @@ export function carryUnknownFields(
   const builtRecord = built as unknown as Record<string, unknown>;
   const extraDocFields: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(unknownDocumentFields(loaded))) {
-    if (!hasOwn(builtRecord, key)) extraDocFields[key] = value;
+    if (!hasOwn(builtRecord, key)) ownSet(extraDocFields, key, value);
   }
   const keptVersion = newerVersion((loaded as { version?: unknown }).version, builtRecord.version);
 
@@ -287,7 +288,7 @@ export function carryUnknownFields(
   if (builtFirst) {
     const builtFirstRecord = builtFirst as unknown as Record<string, unknown>;
     for (const [key, value] of Object.entries(unknownPageFields(loadedPages[0]))) {
-      if (!hasOwn(builtFirstRecord, key)) extraPageFields[key] = value;
+      if (!hasOwn(builtFirstRecord, key)) ownSet(extraPageFields, key, value);
     }
   }
   // エディタが組み立てるのは先頭ページだけ。2 ページ目以降は、あればそのまま残す

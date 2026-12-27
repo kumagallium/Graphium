@@ -4,6 +4,7 @@ import { Check, Copy, Loader2 } from "lucide-react";
 import { useT } from "../../../i18n";
 import { installPercent, type Phase } from "./state";
 import { SETTINGS_CARD_CLASS } from "../SettingsGroup";
+import { ownTable } from "../../../lib/own-table";
 
 const primaryBtn =
   "inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-60";
@@ -18,7 +19,7 @@ const subBtn =
 const MB = 1_000_000;
 
 /** エラーコードを文言キーに結びつける。未知のコードはサーバーの文言をそのまま出す */
-const ERROR_KEYS: Record<string, string> = {
+const ERROR_KEYS: Record<string, string> = ownTable({
   COPILOT_NOT_SIGNED_IN: "settings.copilotOneClick.error.notSignedIn",
   COPILOT_NO_ACCESS: "settings.copilotOneClick.error.noAccess",
   COPILOT_CHECK_FAILED: "settings.copilotOneClick.error.checkFailed",
@@ -26,7 +27,7 @@ const ERROR_KEYS: Record<string, string> = {
   COPILOT_CLI_UNSUPPORTED_PLATFORM: "settings.copilotOneClick.error.unsupportedPlatform",
   ALREADY_INSTALLING: "settings.copilotOneClick.error.alreadyInstalling",
   ALREADY_SIGNING_IN: "settings.copilotOneClick.error.alreadySigningIn",
-};
+});
 
 export type CopilotOneClickViewProps = {
   phase: Phase;

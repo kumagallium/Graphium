@@ -170,7 +170,7 @@ let images: Record<string, string> = {};
 
 function renderMedia(block: Extract<PreviewBlock, { kind: "media" }>): HTMLElement {
   const t = TEXT[lang];
-  const src = images[block.blockId];
+  const src = Object.prototype.hasOwnProperty.call(images, block.blockId) ? images[block.blockId] : undefined;
   // data URL 以外は描かない（外へ読みに行かない）
   if (block.mediaType === "image" && src?.startsWith("data:image/")) {
     const fig = el("figure", "image");

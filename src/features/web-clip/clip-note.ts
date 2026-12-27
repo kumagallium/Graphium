@@ -45,7 +45,7 @@ export function normalizeClipUrl(raw: string): string {
     }
   }
   const host = u.host.toLowerCase();
-  const path = u.pathname.length > 1 ? u.pathname.replace(/\/+$/, "") : "";
+  const path = u.pathname.length > 1 ? u.pathname.replace(/(?<!\/)\/+$/, "") : "";
   const query = u.searchParams.toString();
   return `${u.protocol}//${host}${path}${query ? `?${query}` : ""}`;
 }

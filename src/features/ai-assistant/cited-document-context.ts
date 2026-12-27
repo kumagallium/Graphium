@@ -17,7 +17,9 @@
 //   ユーザーが文書から切り出した・咀嚼した理解（メモ・洞察）をプロヴェナンス付きで束ねて
 //   渡せることに価値がある。
 
-import { isTrashedMedia } from "../asset-browser/media-index";
+import { isTrashedMedia, readMediaIndex } from "../asset-browser/media-index";
+import { visibleTextLength } from "../../lib/blank-text";
+import { sanitizeOcrText } from "../../lib/ocr-text";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, type GroundingScope } from "../../lib/grounding-scope";
 import { HTML_BLOCK_MAX_BYTES, isHtmlMaterial } from "../custom-blocks/html-block";
@@ -94,8 +96,8 @@ export function gatherDerivedMemos(
   return captureIndex.captures.filter((c) => {
     const byAsset = mediaFileId != null && c.sourceAsset?.fileId === mediaFileId;
     const byNote = c.sourceNote?.fileId === noteId;
-    // 付け先が「参照しない」のメモは渡さない（素材側から集めても、付け先ノートで外れる）
-    return (byAsset || byNote) && !isMemoExcludedFromAi(c.id);
+    // ゴミ箱のメモ（渡る索引はゴミ箱を含む）と、付け先が「参照しない」のメモは渡さない
+    return (byAsset || byNote) && !c.deletedAt && !isMemoExcludedFromAi(c.id);
   });
 }
 
@@ -266,6 +268,12 @@ async function loadPdfFullText(
     const extract = deps.extractPdfText
       ?? (await import("../wiki/pdf-text-extractor")).extractPdfText;
     const { text } = await extract(blob);
+    // 文字の層が無い PDF は、素材に残した読み（AI の読み・取り込みでの文字認識）を渡す。
+    // 読みはあとから増えるので、覚えておかずに毎回引く
+    if (visibleTextLength(text) < 50) {
+      const read = await readMediaIndex().catch(() => null);
+      return sanitizeOcrText(read?.media.find((m) => m.fileId === mediaFileId)?.ocrText) ?? text;
+    }
     pdfTextCache.set(mediaFileId, text);
     return text;
   } catch {
@@ -403,7 +411,8 @@ export async function assembleCitedDocumentContext(
       try {
         const loader = deps.provider.loadWikiFile ?? deps.provider.loadFile;
         const wikiDoc = await loader.call(deps.provider, entry.noteId);
-        const text = blocksToPlainText(wikiDoc);
+        // 出典が混ざったページに残る「参照しない」の資料の @題 は、AI に送る前に落とす
+        const text = maskKnowledgeText(blocksToPlainText(wikiDoc));
         if (text) knowledge.push({ title: entry.title, text });
       } catch {
         // ロード失敗は無視

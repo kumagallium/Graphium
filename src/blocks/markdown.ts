@@ -34,9 +34,10 @@ import { diagramToMarkdown } from "./diagram/to-markdown";
 import { inkToMarkdown } from "./ink/to-markdown";
 import { htmlPreviewToMarkdown } from "./html-preview/to-markdown";
 import { pythonToMarkdown } from "./python/to-markdown";
+import { ownTable } from "../lib/own-table";
 
 /** ブロック type → Markdown 落とし込み。キーは registry.ts の CUSTOM_BLOCK_TYPES と一致させる */
-export const blockMarkdownConverters: Record<string, BlockToMarkdown> = {
+export const blockMarkdownConverters: Record<string, BlockToMarkdown> = ownTable({
   pdf: pdfViewerToMarkdown,
   bookmark: bookmarkToMarkdown,
   callout: calloutToMarkdown,
@@ -54,6 +55,6 @@ export const blockMarkdownConverters: Record<string, BlockToMarkdown> = {
   ink: inkToMarkdown,
   htmlPreview: htmlPreviewToMarkdown,
   python: pythonToMarkdown,
-};
+});
 
 export type { BlockToMarkdown, MarkdownBlock, MarkdownBlockContext } from "./markdown-block";

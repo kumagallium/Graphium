@@ -26,6 +26,7 @@ import type {
 } from "../source-check/use-source-check";
 import { SourceCheckReviewList, type SourceCheckReviewListProps } from "../source-check/ui/SourceCheckReviewList";
 import { SourceCheckEta } from "../source-check/ui/SourceCheckEta";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 export type SourceCheckLintSectionProps = {
   /** 対象・範囲から計画を組み立てる（対象ドキュメントを実際に読み込むため非同期）。 */
@@ -99,7 +100,7 @@ export function SourceCheckLintSection({
   const verdictSummary = (result: BatchRunResult) => {
     const counts: Partial<Record<SourceCheckProfile["verdict"], number>> = {};
     for (const profile of result.profiles.values()) {
-      counts[profile.verdict] = (counts[profile.verdict] ?? 0) + 1;
+      ownSet(counts, profile.verdict, (ownGet(counts, profile.verdict) ?? 0) + 1);
     }
     return Object.entries(counts)
       .map(([verdict, count]) => `${t(`sourceCheck.verdict.${verdict}` as never)} ${count}`)

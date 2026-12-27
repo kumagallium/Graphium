@@ -8,7 +8,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
+import path, { delimiter, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { isManagedCopilotCliPath, managedCopilotCliPath } from "./copilot-cli-location.js";
 import { getNodeDataDir } from "../host/node-data-dir.js";
@@ -22,6 +22,43 @@ let cachedAutoCopilotAt = 0;
 let cachedAutoGhPath: string | undefined | null = null;
 
 /**
+ * PATH の項目が、どこを指すかが決まる絶対パスか。Windows の `\bin` のようなドライブ指定の無い形は
+ * 今いるドライブで行き先が変わるので含めない。
+ */
+export function isFullyQualifiedDir(dir: string, p: Pick<typeof path, "isAbsolute" | "sep"> = path): boolean {
+  if (!p.isAbsolute(dir)) return false;
+  return !(p.sep === "\\" && /^[\\/](?![\\/])/.test(dir));
+}
+
+/**
+ * Windows の自動検出。シェル経由の検索や Unix の決め打ちの場所は使わない（ドライブ直下の、
+ * 利用者が用意していないフォルダを指してしまうため）。探すのは PATH の絶対パスの項目と %APPDATA%\npm だけ。
+ */
+function detectWindowsCliBinary(binName: string): string | undefined {
+  // Windows の環境変数名は大文字小文字を区別しない（"Path" で入っていることが多い）
+  const envValue = (name: string) =>
+    Object.entries(process.env).find(([k]) => k.toUpperCase() === name)?.[1] ?? "";
+  const dirs = envValue("PATH")
+    .split(";")
+    .map((d) => d.replace(/^"(.*)"$/, "$1"))
+    .filter((d) => isFullyQualifiedDir(d));
+  const appData = envValue("APPDATA");
+  if (appData && isFullyQualifiedDir(appData)) dirs.push(join(appData, "npm"));
+  // そのまま起動できる .exe を先に探す（.cmd は動作確認で落ちることがある）
+  for (const name of [`${binName}.exe`, `${binName}.cmd`]) {
+    for (const dir of dirs) {
+      const full = join(dir, name);
+      try {
+        if (statSync(full).isFile()) return full;
+      } catch {
+        /* 無ければ次へ */
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
  * CLI バイナリの汎用自動検出。Tauri パッケージ版のサイドカーは最小化された PATH で
  * 起動されるため、PATH 依存の `which` だけでは nvm/homebrew 配下を取りこぼす。
  * which → ログインシェルの PATH → 既知のインストール先 → nvm 配下走査の順で探し、
@@ -31,6 +68,7 @@ function detectCliBinary(
   binName: string,
   candidates: string[],
 ): string | undefined {
+  if (process.platform === "win32") return detectWindowsCliBinary(binName);
   // 1. 現在の PATH 上の which（dev 起動などで PATH が揃っている場合）
   try {
     const out = execFileSync("which", [binName], { encoding: "utf-8", timeout: 3000 })
@@ -146,6 +184,7 @@ export async function detectCliBinaryAsync(
   binName: string,
   candidates: string[],
 ): Promise<string | undefined> {
+  if (process.platform === "win32") return detectWindowsCliBinary(binName);
   try {
     const { stdout } = await execFileAsync("which", [binName], { timeout: 3000 });
     const out = stdout.trim().split("\n")[0];

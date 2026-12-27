@@ -13,6 +13,7 @@
 import { chartSourceIds, remapChartSources } from "../chart/remap-sources";
 import { parseCalcTargets, type CalcTargets } from "./writeback";
 import { pythonOutputWriteTableIds, remapPythonOutputWrites } from "../python/tables";
+import { ownSet } from "../../lib/own-table";
 
 /**
  * props.targets（JSON 文字列）の tableBlockId を idMap で貼り替える。
@@ -29,10 +30,10 @@ export function remapCalcTargetsProp(
   for (const [name, target] of Object.entries(targets)) {
     const newId = idMap.get(target.tableBlockId);
     if (newId && newId !== target.tableBlockId) {
-      next[name] = { ...target, tableBlockId: newId };
+      ownSet(next, name, { ...target, tableBlockId: newId });
       changed = true;
     } else {
-      next[name] = target;
+      ownSet(next, name, target);
     }
   }
   return changed ? JSON.stringify(next) : null;

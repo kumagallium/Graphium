@@ -80,24 +80,18 @@ export function setupLabelAutoAssign(
     blocks: any[],
     depth = 0,
     columnId: string | null = null,
+    result: { block: any; depth: number; columnId: string | null }[] = [],
   ): { block: any; depth: number; columnId: string | null }[] {
-    const result: { block: any; depth: number; columnId: string | null }[] = [];
     for (const block of blocks) {
       if (block.type === "columnList" || block.type === "column") {
         if (block.children?.length) {
-          result.push(
-            ...flattenBlocks(
-              block.children,
-              depth,
-              block.type === "column" ? block.id : columnId,
-            ),
-          );
+          flattenBlocks(block.children, depth, block.type === "column" ? block.id : columnId, result);
         }
         continue;
       }
       result.push({ block, depth, columnId });
       if (block.children?.length) {
-        result.push(...flattenBlocks(block.children, depth + 1, columnId));
+        flattenBlocks(block.children, depth + 1, columnId, result);
       }
     }
     return result;

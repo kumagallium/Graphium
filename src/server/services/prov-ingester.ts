@@ -14,7 +14,10 @@
 // NOTE (Phase A): 旧 role "result" は内部キー再編で "output"（Output Entity 意味）に変更。
 //   後方互換のため、ingester は LLM 出力の "result" も受け入れて "output" に正規化する。
 
-import { jsonrepair } from "jsonrepair";
+import { jsonrepair } from "../../lib/bounded-json-repair.js";
+import { matchCodeFence } from "../../lib/llm-fence.js";
+import { foldTitleSpaces } from "../../lib/blank-text.js";
+import { describeErrorForLog } from "./log-redact.js";
 
 export type ProvRole = "material" | "procedure" | "tool" | "attribute" | "output";
 
@@ -820,22 +823,33 @@ const PARAMETER_UNITS = [
   "wt%", "at%", "%",
 ].join("|");
 
-// 末尾の「区切り + 数値 + 単位 + 閉じ括弧」。括弧付き "(48 h)" も剥がす
+// 末尾の「区切り + 数値 + 単位 + 閉じ括弧」。括弧付き "(48 h)" も剥がす。
+// 同じ文字を 2 つの繰り返しが取り合わない形にし、区切り・数字の連なりの途中からは始めない
+// （どちらも、手順名の長さに対して時間が 2 乗・3 乗で伸びないため。結果は変わらない）
+const SEPARATORS = String.raw`[\s\-–—_/×x,、]`;
 const TRAILING_PARAMETER = new RegExp(
-  String.raw`[\s\-–—_/×x,、]*[(（\[［]?\s*[0-9０-９]+(?:[.．][0-9０-９]+)?\s*(?:${PARAMETER_UNITS})\s*[)）\]］]?\s*$`,
+  String.raw`(?<!${SEPARATORS})(?<![0-9０-９](?=[0-9０-９]))${SEPARATORS}*(?:[(（\[［]\s*)?[0-9０-９]+(?:[.．][0-9０-９]+)?\s*(?:${PARAMETER_UNITS})\s*(?:[)）\]］]\s*)?$`,
   "u",
 );
 
 // パラメータを剥がした後に浮く前置詞・助詞（"Heating to" → "Heating"）
 const DANGLING_CONNECTOR =
-  /(?:\s+(?:at|to|for|in|on|under|with|over|by)|[のでにをへとが]|[\s\-–—_/:：,、(（\[［]+)\s*$/u;
+  /(?:(?<!\s)\s+(?:at|to|for|in|on|under|with|over|by)\s*|[のでにをへとが]\s*|(?<![\s\-–—_/:：,、(（\[［])[\s\-–—_/:：,、(（\[［]+)$/u;
+
+/** 手順名の長さの上限（超えた分は捨てる） */
+const MAX_STEP_NAME_CHARS = 300;
 
 /**
  * 手順見出しから末尾のパラメータ値を落とす（純粋な文字列変換）。
  * 例: "Ball milling 1h" → "Ball milling" / "Hot pressing (823 K)" → "Hot pressing"
  */
 export function stripParameterFromStepName(text: string): string {
-  let out = text.trim();
+  // 空白の連なりは 1 つに畳み、長さを切ってから調べる（切れ目で割れた代用対の片割れは落とす）
+  const name = foldTitleSpaces(text)
+    .slice(0, MAX_STEP_NAME_CHARS)
+    .replace(/[\uD800-\uDBFF]$/, "")
+    .trim();
+  let out = name;
   for (let i = 0; i < 3; i++) {
     const stripped = out.replace(TRAILING_PARAMETER, "").replace(DANGLING_CONNECTOR, "").trim();
     if (stripped === out) break;
@@ -843,7 +857,7 @@ export function stripParameterFromStepName(text: string): string {
     if (!/[\p{L}]/u.test(stripped)) break;
     out = stripped;
   }
-  return out.length > 0 ? out : text.trim();
+  return out.length > 0 ? out : name;
 }
 
 /**
@@ -859,7 +873,7 @@ export function stripParameterFromStepName(text: string): string {
  */
 export function parseProvIngesterOutput(raw: string): ProvIngesterOutput {
   let jsonText = raw.trim();
-  const fenced = jsonText.match(/```(?:json)?\s*\n?([\s\S]*?)\n?```/);
+  const fenced = matchCodeFence(jsonText);
   if (fenced) jsonText = fenced[1].trim();
 
   let parsed: any;
@@ -876,7 +890,7 @@ export function parseProvIngesterOutput(raw: string): ProvIngesterOutput {
         "PROV Ingester: LLM 出力の JSON を jsonrepair で修復してパースした",
       );
     } catch {
-      console.error("PROV Ingester 出力のパース失敗:", err);
+      console.error("PROV Ingester 出力のパース失敗:", describeErrorForLog(err));
       return { title: "", blocks: [] };
     }
   }

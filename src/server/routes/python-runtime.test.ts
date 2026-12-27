@@ -438,3 +438,34 @@ describe("/python-sandbox", () => {
     for (const n of ["WebSocket", "EventSource"]) expect(page).toContain(`\\"${n}\\"`);
   });
 });
+
+describe("他のサイトに埋め込まれた要求", () => {
+  async function installed() {
+    const s = setup();
+    s.rt.startInstall();
+    await s.rt.installDone();
+    fetchMock.mockClear();
+    return s;
+  }
+  const get = (app: Awaited<ReturnType<typeof installed>>["app"], name: string, site?: string, dest?: string) =>
+    app.request(`/${V}/${name}`, { headers: { ...(site ? { "Sec-Fetch-Site": site } : {}), ...(dest ? { "Sec-Fetch-Dest": dest } : {}) } });
+
+  it("画像・枠・画面遷移・スクリプトでのパッケージ要求は 403 で、取得しない", async () => {
+    const { app } = await installed();
+    for (const site of ["cross-site", "same-site", "none"]) {
+      for (const dest of ["image", "iframe", "document", "script", "style"]) {
+        expect((await get(app, WHEEL, site, dest)).status, `${site} ${dest}`).toBe(403);
+      }
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("隔離ページの Worker の形・same-origin・ヘッダーなしは通る", async () => {
+    const { app } = await installed();
+    expect((await get(app, "pyodide.js", "cross-site", "script")).status).toBe(200);
+    expect((await get(app, "pyodide.asm.mjs", "cross-site", "script")).status).toBe(200);
+    expect((await get(app, WHEEL, "cross-site", "empty")).status).toBe(200);
+    expect((await get(app, WHEEL, "same-origin", "image")).status).toBe(200);
+    expect((await get(app, WHEEL)).status).toBe(200);
+  });
+});

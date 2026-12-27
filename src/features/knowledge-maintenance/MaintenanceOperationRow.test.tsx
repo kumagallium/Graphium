@@ -138,3 +138,9 @@ describe("MaintenanceOperationRow", () => {
     expect(undoButton()).toBeTruthy();
   });
 });
+
+describe("MaintenanceOperationRow - 表に無い種類", () => {
+  it.each(["future_kind", "constructor"])("kind が %s でも例外にならず描ける", (kind) => {
+    expect(() => setup({ operation: makeOp({ id: "op2", kind: kind as never }) })).not.toThrow();
+  });
+});

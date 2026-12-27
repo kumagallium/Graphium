@@ -11,8 +11,11 @@ import type { GraphiumDocument } from "../../lib/document-types";
 import type { BlobRef } from "../../lib/storage/shared";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { HTML_BLOCK_MAX_BYTES } from "../custom-blocks/html-block";
+import { safeMediaType } from "../../lib/safe-media-type";
 import { parseSharedBlobUrl } from "./auto-blob";
 import { mapPythonOutputImageIds, pythonOutputImageIds } from "../python-block/python";
+import { ownTable } from "../../lib/own-table";
+import { clipText } from "../../lib/normalize-text";
 
 const MEDIA_TYPES = new Set(["image", "video", "audio", "file", "pdf"]);
 
@@ -183,9 +186,8 @@ function htmlMaterialFilename(name: string): string {
   const base = name
     .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, "_")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 80);
-  return `${base || "custom-block"}.html`;
+    .trim();
+  return `${clipText(base, 80) || "custom-block"}.html`;
 }
 
 /**
@@ -237,7 +239,7 @@ export function mimeFromFilename(filename: string): string | null {
   return FILENAME_MIME[ext] ?? null;
 }
 
-const FILENAME_MIME: Record<string, string> = {
+const FILENAME_MIME: Record<string, string> = ownTable({
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -262,7 +264,7 @@ const FILENAME_MIME: Record<string, string> = {
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-};
+});
 
 /** MIME → 拡張子（restored ファイル名生成用、知らないものは "bin"） */
 export function extensionForMime(mime: string): string {
@@ -347,9 +349,11 @@ export async function materializeSharedBlobs(
       const bytes = await opts.fetchBytes(ref);
       // 種類は 宣言された mime > マジックバイト > ファイル名の拡張子 の順で決める
       const sniffed = sniffMimeType(bytes);
-      const mime =
+      // 申告は共有した側が決める値なので、文書・スクリプトとして動く種類は置き換える
+      const mime = safeMediaType(
         ref.mime ||
-        (sniffed !== "application/octet-stream" ? sniffed : ((ref.filename && mimeFromFilename(ref.filename)) || sniffed));
+          (sniffed !== "application/octet-stream" ? sniffed : ((ref.filename && mimeFromFilename(ref.filename)) || sniffed)),
+      );
       const filename = ref.filename || `restored-${hash.replace(/[^a-z0-9]/gi, "").slice(0, 12)}.${extensionForMime(mime)}`;
       const file = new File([bytes as BlobPart], filename, { type: mime });
       const { url } = await opts.uploadMedia(file);
@@ -374,11 +378,12 @@ export async function materializeSharedBlobs(
       let file: File;
       if (ref.prop === "htmlFileId") {
         if (bytes.length > HTML_BLOCK_MAX_BYTES) throw new Error("too large");
+        // 自作 HTML の素材だけは .html（text/html）で持つ。隔離した枠でしか描かないので例外にする
         file = new File([bytes as BlobPart], htmlMaterialFilename(ref.name), { type: "text/html" });
       } else {
         const sniffed = sniffMimeType(bytes);
         const filename = blob.filename || `restored-${ref.hash.replace(/[^a-z0-9]/gi, "").slice(0, 12)}.${extensionForMime(sniffed)}`;
-        file = new File([bytes as BlobPart], filename, { type: blob.mime || sniffed });
+        file = new File([bytes as BlobPart], filename, { type: safeMediaType(blob.mime || sniffed) });
       }
       const { url } = await opts.uploadMedia(file);
       const fileId = extractFileId(url);

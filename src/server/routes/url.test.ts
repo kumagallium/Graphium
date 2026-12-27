@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import urlApp, { isBlockedProxyTarget } from "./url.js";
 import { setHostResolverForTest } from "../services/safe-fetch.js";
+import { host } from "../host/index.js";
+
+// guardedFetch は fetchPinned を持つ端末では標準の fetch を通らない。このファイルの試験は globalThis.fetch の
+// 差し替えで応答を作るので、外しておく（アドレスの固定は safe-fetch.test.ts と pinned-fetch.test.ts で確かめる）
+host.net.fetchPinned = undefined;
 
 // Hono の app.request() でサーバ無しにルートを検証する。
 // 外部 fetch は globalThis.fetch を spy して差し替える。
@@ -303,5 +308,50 @@ describe("宛先検査の穴（リダイレクト・末尾ドット・DNS 解決
     const viaRedirect = await urlApp.request("/pdf-proxy?url=" + encodeURIComponent("https://public.example.com/a.pdf"));
     expect(viaRedirect.status).toBe(403);
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("url routes — 文書としての遷移は、外へ取りに行く前に断る", () => {
+  beforeEach(() => {
+    setHostResolverForTest(async () => ["93.184.216.34"]);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setHostResolverForTest();
+  });
+
+  const target = encodeURIComponent("https://example.com/x");
+  const navigations: Record<string, string>[] = [
+    { "sec-fetch-dest": "iframe", "sec-fetch-mode": "navigate" },
+    { "sec-fetch-dest": "document" },
+    { "sec-fetch-dest": "frame" },
+    { "sec-fetch-dest": "embed" },
+    { "sec-fetch-dest": "object" },
+    { "sec-fetch-mode": "navigate" },
+    { accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
+  ];
+
+  it.each(["/image-proxy", "/pdf-proxy"])("%s: 遷移の形では 403 で、取得は 1 回も起きない", async (path) => {
+    const spy = vi.spyOn(globalThis, "fetch");
+    for (const headers of navigations) {
+      const res = await urlApp.request(`${path}?url=${target}`, { headers });
+      expect(res.status, JSON.stringify(headers)).toBe(403);
+    }
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("<img>・fetch・pdf.js の形は今までどおり通る", async () => {
+    const forms: [string, string, Record<string, string>][] = [
+      ["/image-proxy", "image/png", { "sec-fetch-dest": "image", "sec-fetch-mode": "no-cors" }],
+      ["/image-proxy", "image/png", { accept: "image/webp,*/*" }],
+      ["/pdf-proxy", "application/pdf", { "sec-fetch-dest": "empty", "sec-fetch-mode": "cors", accept: "*/*" }],
+    ];
+    for (const [path, type, headers] of forms) {
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        new Response("x", { status: 200, headers: { "content-type": type } }),
+      );
+      const res = await urlApp.request(`${path}?url=${target}`, { headers });
+      expect(res.status, JSON.stringify(headers)).toBe(200);
+    }
   });
 });

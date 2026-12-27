@@ -16,7 +16,12 @@
 
 import type { CoreLabel } from "../context-label/labels";
 import { CORE_LABELS } from "../context-label/labels";
+import { formatAttributeBinding, PARENT_ACTIVITY_MARKER } from "../inline-label/attribute-binding";
+import { STYLE_TO_LABEL, type InlineLabel } from "../inline-label/style-label-map";
+import { decideValueOwner, isOperationValue, type OwnerSegment } from "../inline-label/value-owner";
 import { convertProcedureHeadingsToSteps } from "../../lib/document-migration";
+import { ownTable } from "../../lib/own-table";
+import { lineLabelStarts, linearRegExp, taggedSpanStarts } from "../../lib/linear-scan";
 
 const CORE_LABEL_SET = new Set<string>(CORE_LABELS);
 
@@ -26,14 +31,23 @@ const LEADING_MARKER_RE = /^\[\[label:([a-z]+)\]\][ 　]?/;
 
 // インライン span マーカー（Phase E）。`[[m]]...[[/m]]` 形式。
 // 短いタグを採用したのは LLM のトークン消費抑制とミスを減らすため。
-const INLINE_SPAN_RE = /\[\[(m|t|a|o)\]\]([\s\S]*?)\[\[\/\1\]\]/g;
+// 閉じの無い開きが並んでも読み直さないよう、閉じが後ろにある開きにだけ当てる（lib/linear-scan.ts）
+const INLINE_SPAN_RE = linearRegExp(/\[\[(m|t|a|o)\]\]([\s\S]*?)\[\[\/\1\]\]/g, taggedSpanStarts("mtao"));
 
-const SHORT_TO_INLINE_LABEL: Record<string, "material" | "tool" | "attribute" | "output"> = {
+// 行頭（空白・空行を挟んでもよい）のブロックマーカーと、続く空白 1 つ
+const LINE_LABEL_MARK_RE = linearRegExp(/^\s*\[\[label:[a-z]+\]\][ 　]?/gm, lineLabelStarts);
+
+/** 行頭のブロックマーカーを全部はがす（マーカーを平文のまま見せたくない追記用） */
+export function stripLineLabelMarks(markdown: string): string {
+  return markdown.replace(LINE_LABEL_MARK_RE, "");
+}
+
+const SHORT_TO_INLINE_LABEL: Record<string, "material" | "tool" | "attribute" | "output"> = ownTable({
   m: "material",
   t: "tool",
   a: "attribute",
   o: "output",
-};
+});
 
 const INLINE_LABEL_TO_STYLE_KEY: Record<"material" | "tool" | "attribute" | "output", string> = {
   material: "inlineMaterial",
@@ -66,7 +80,8 @@ export function extractLabelMarkersFromBlocks(blocks: any[]): {
 } {
   const labels: ExtractedLabel[] = [];
 
-  const walk = (nodes: any[], parentPath: number[]): any[] =>
+  // above: 上の段で最初に出てくる物の種類（近い段が先）
+  const walk = (nodes: any[], parentPath: number[], above?: InlineLabel): any[] =>
     nodes.map((node, idx) => {
       const path = [...parentPath, idx];
       // 1) ブロックレベルマーカー
@@ -75,12 +90,12 @@ export function extractLabelMarkersFromBlocks(blocks: any[]): {
         labels.push({ path, label: next.label });
       }
       // 2) インライン span マーカー（content の書き換え）
-      const blockWithInline = applyInlineSpansToBlock(next.block);
+      const blockWithInline = applyInlineSpansToBlock(next.block, above);
       const children = Array.isArray(blockWithInline?.children)
         ? blockWithInline.children
         : null;
       if (children && children.length > 0) {
-        return { ...blockWithInline, children: walk(children, path) };
+        return { ...blockWithInline, children: walk(children, path, firstThing(blockWithInline.content) ?? above) };
       }
       return blockWithInline;
     });
@@ -139,7 +154,7 @@ function stripMarkerFromBlock(block: any): { block: any; label: CoreLabel | null
  *     入力なら、`inlineMaterial` style 付きの "NaCl" + " の" + `inlineOutput`
  *     style 付きの "溶液" の 3 セグメントに分割される。
  */
-function applyInlineSpansToBlock(block: any): any {
+function applyInlineSpansToBlock(block: any, above?: InlineLabel): any {
   if (!block) return block;
   const content = block.content;
   if (!Array.isArray(content) || content.length === 0) return block;
@@ -160,7 +175,45 @@ function applyInlineSpansToBlock(block: any): any {
     }
   }
   if (!changed) return block;
-  return { ...block, content: newContent };
+  return { ...block, content: writeValueOwners(newContent, above) };
+}
+
+/** リンクの中の文字も、値と物の間の言い回しとして数える */
+const textOf = (item: any): string =>
+  typeof item?.text === "string" ? item.text : Array.isArray(item?.content) ? item.content.map(textOf).join("") : "";
+
+/** content で最初に出てくる物の種類 */
+function firstThing(content: unknown): InlineLabel | undefined {
+  if (!Array.isArray(content)) return undefined;
+  for (const item of content) {
+    for (const key of Object.keys(item?.styles ?? {})) {
+      const label = STYLE_TO_LABEL[key] as InlineLabel | undefined;
+      if (label && label !== "attribute") return label;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 値（条件）の付き先を、手で印を付けたときと同じ決まりで書く。
+ * 同じブロックに物が無いときは、装置の下の温度・時間だけを条件と書き、あとは読み手の「上の段の物 → 条件」に任せる。
+ */
+function writeValueOwners(content: any[], above?: InlineLabel): any[] {
+  const segments: OwnerSegment[] = content.map((item) => {
+    const style = Object.keys(item?.styles ?? {}).find((key) => STYLE_TO_LABEL[key]);
+    return style
+      ? { text: item.text, label: STYLE_TO_LABEL[style] as InlineLabel, entityId: item.styles[style] }
+      : { text: textOf(item) };
+  });
+  const hasThing = firstThing(content) !== undefined;
+  return content.map((item, index) => {
+    const { label, entityId } = segments[index];
+    if (label !== "attribute" || !entityId) return item;
+    if (!hasThing && !(above === "tool" && isOperationValue(item.text))) return item;
+    const parentEntityId = hasThing ? decideValueOwner(segments, index) : PARENT_ACTIVITY_MARKER;
+    const value = formatAttributeBinding({ entityId, parentEntityId });
+    return { ...item, styles: { ...item.styles, inlineAttribute: value } };
+  });
 }
 
 /**
@@ -218,9 +271,9 @@ function makeInlineEntityId(label: "material" | "tool" | "attribute" | "output")
 
 // 旧マーカー名 → 新内部キーのエイリアス（Phase A 後方互換）
 // 旧プロンプトを覚えた AI が `[[label:output]]` を出力した場合、これを Output Entity として扱う。
-const LEGACY_MARKER_ALIASES: Record<string, CoreLabel> = {
+const LEGACY_MARKER_ALIASES: Record<string, CoreLabel> = ownTable({
   result: "output",
-};
+});
 
 function normalizeMarkerLabel(raw: string): CoreLabel | null {
   const lower = raw.toLowerCase();

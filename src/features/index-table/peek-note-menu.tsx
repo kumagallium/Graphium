@@ -17,6 +17,7 @@ import { createPortal } from "react-dom";
 import { Archive, BookPlus, FileText, FileType, MoreHorizontal, Trash2 } from "lucide-react";
 import { useFloatingPlacement } from "@/ui/floating-position";
 import { useT } from "../../i18n";
+import { isReadOnlyPeekId } from "../../lib/peek-ids";
 import { buildKnowledgeLink, buildNoteLink } from "../block-link/graphium-link";
 
 export type PeekNoteMenuProps = {
@@ -155,7 +156,7 @@ export function PeekNoteMenu({ onExportMarkdown, onExportDocx, onAddToKnowledge,
  * - それ以外 → ノート
  */
 export function peekNoteLink(peekId: string, wikiKind: string | undefined): string | null {
-  if (peekId.startsWith("snapshot:") || peekId.startsWith("skill:")) return null;
+  if (isReadOnlyPeekId(peekId) || peekId.startsWith("skill:")) return null;
   if (peekId.startsWith("wiki:")) return buildKnowledgeLink(wikiKind ?? "concept", peekId.slice("wiki:".length));
   return buildNoteLink(peekId);
 }
@@ -166,7 +167,7 @@ export function peekNoteLink(peekId: string, wikiKind: string | undefined): stri
  * すでにアーカイブ・ゴミ箱に入っているものにも出さない（バナーの「復元」を使う）。
  */
 export function canArchiveFromPeek(peekId: string, state: { archived: boolean; trashed: boolean }): boolean {
-  if (/^(wiki|skill|snapshot):/.test(peekId)) return false;
+  if (/^(wiki|skill):/.test(peekId) || isReadOnlyPeekId(peekId)) return false;
   return !state.archived && !state.trashed;
 }
 

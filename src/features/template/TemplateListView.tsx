@@ -37,6 +37,7 @@ import {
   refreshSharedLibrary,
   useSharedLibrary,
 } from "../sharing/shared-library-store";
+import { EXAMPLES, ExampleCards, type ExampleKey } from "../examples";
 import { getAllTemplates } from "./templates";
 import { exportTemplateToFile, importTemplateFromFile, type ExportSource } from "./template-file-io";
 import {
@@ -51,6 +52,7 @@ import {
   useUserTemplates,
   type UserTemplateRecord,
 } from "./user-template-store";
+import { ownGet } from "../../lib/own-table";
 
 /** 索引から使うのは「どのテンプレートから作ったか」と題名だけ */
 export type TemplateListNote = Pick<NoteIndexEntry, "noteId" | "title" | "templateFrom">;
@@ -80,10 +82,14 @@ export type TemplateListViewProps = {
   onPeekTemplate?: (src: ExportSource | null) => void;
   /** いまピークで開いている行の鍵（templateSourceKey と同じ形）。その行を選んだ見た目にする */
   peekKey?: string | null;
+  /** 見本のノートを横に開く。省くと「見本」のタブを出さない */
+  onOpenExample?: (key: ExampleKey) => void;
+  openExampleKey?: ExampleKey | null;
 };
 
 type Kind = "official" | "user" | "shared";
-type KindFilter = "all" | Kind;
+/** 「見本」は表の絞り込みではなく、見本のノートの縮小図に切り替える */
+type KindFilter = "all" | Kind | "examples";
 type SortKey = "title" | "kind" | "usedCount" | "updatedAt";
 
 /** 「元のノート」列の状態 */
@@ -125,6 +131,7 @@ const FILTERS: { key: KindFilter; labelKey: string }[] = [
   { key: "user", labelKey: "template.source.user" },
   { key: "shared", labelKey: "templateList.kind.shared" },
   { key: "official", labelKey: "template.source.official" },
+  { key: "examples", labelKey: "templateList.filter.examples" },
 ];
 
 const KIND_LABEL_KEY: Record<Kind, string> = {
@@ -141,7 +148,7 @@ function formatDate(iso: string): string {
 
 /** 共有エントリの extra から文字列を取り出す */
 function extraString(entry: SharedEntry, key: string): string {
-  const v = (entry.extra as Record<string, unknown> | undefined)?.[key];
+  const v = ownGet((entry.extra as Record<string, unknown> | undefined), key);
   return typeof v === "string" ? v : "";
 }
 
@@ -181,6 +188,8 @@ export function TemplateListView({
   currentEmail,
   onPeekTemplate,
   peekKey = null,
+  onOpenExample,
+  openExampleKey = null,
 }: TemplateListViewProps) {
   const ime = useImeEnterGuard();
   const t = useT();
@@ -260,7 +269,7 @@ export function TemplateListView({
       if (entry.type !== "template") continue;
       const mine = !!email && entry.author?.email === email;
       const sourceNote = extraSourceNote(entry);
-      const root = sharedLibrary.entryRoots[entry.id];
+      const root = ownGet(sharedLibrary.entryRoots, entry.id)!;
       const folder = findSharedFolderByRoot(root);
       out.push({
         key: `shared:${entry.id}`,
@@ -326,6 +335,7 @@ export function TemplateListView({
     [sortKey],
   );
 
+  const showExamples = kindFilter === "examples" && !!onOpenExample;
   const hasOwnOrShared = rows.some((r) => r.kind !== "official");
 
   const commitRename = async (id: string) => {
@@ -505,7 +515,7 @@ export function TemplateListView({
         <ListBackTitle onBack={onBack} title={t("sidebar.templates")} />
         <div className="flex items-center gap-2">
           <LayoutTemplate size={16} className="text-primary" />
-          <span className="text-xs text-muted-foreground">({filtered.length})</span>
+          <span className="text-xs text-muted-foreground">({showExamples ? EXAMPLES.length : filtered.length})</span>
         </div>
         <div className="flex-1" />
         {/* 共有フォルダを読めない相手から受け取ったファイルを、自分のテンプレートにする */}
@@ -537,14 +547,14 @@ export function TemplateListView({
         )}
       </div>
 
-      <NoteListToolbar<SortKey>
+      {!showExamples && <NoteListToolbar<SortKey>
         sortKey={sortKey}
         sortDir={sortDir}
         onSort={handleSort}
         sortOptions={SORT_OPTIONS}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-      />
+      />}
 
       {/* 種類の絞り込み */}
       <div
@@ -552,7 +562,7 @@ export function TemplateListView({
         role="group"
         aria-label={t("templateList.filter.label")}
       >
-        {FILTERS.map((f) => (
+        {FILTERS.filter((f) => f.key !== "examples" || onOpenExample).map((f) => (
           <button
             key={f.key}
             type="button"
@@ -569,6 +579,14 @@ export function TemplateListView({
         ))}
       </div>
 
+      {showExamples && onOpenExample ? (
+        <div className="flex-1 overflow-auto px-6 pb-8">
+          <p className="mb-3 text-[13px] text-muted-foreground">{t("examples.gallery.lead")}</p>
+          <div className="max-w-[920px]">
+            <ExampleCards all onOpen={onOpenExample} openKey={openExampleKey} />
+          </div>
+        </div>
+      ) : (
       <div className="flex-1 overflow-auto">
         {/* 自分・共有が 1 件も無いときの案内（公式は常にあるので表は残す） */}
         {!hasOwnOrShared && (
@@ -725,6 +743,7 @@ export function TemplateListView({
           </table>
         )}
       </div>
+      )}
 
       {/* 行の ⋯ メニュー */}
       {menu && (

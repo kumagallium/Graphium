@@ -10,6 +10,7 @@
 import type { CalcChartTable, TableColumnsIndex, TableRowNamesIndex } from "../../features/table-meta/types";
 import { prettyUnit } from "./calc-table-view";
 import type { CalcView, CalcViewColumn } from "./table-view";
+import { ownGet } from "../../lib/own-table";
 
 type Column = { name: string; header: string; result: boolean; texts: string[] };
 
@@ -40,9 +41,9 @@ export function calcChartTable(
         texts: c.texts(),
       }));
     const table = g.rowLabels && g.tables.length === 1 ? g.tables[0] : undefined;
-    const first = table === undefined ? undefined : Object.keys(tables?.[table] ?? {})[0];
-    if (table === undefined || first === undefined || !rowNames?.[table]) return columns;
-    return [{ name: first, header: first, result: false, texts: rowNames[table] }, ...columns];
+    const first = table === undefined ? undefined : Object.keys(ownGet(tables, table) ?? {})[0];
+    if (table === undefined || first === undefined || !ownGet(rowNames, table)) return columns;
+    return [{ name: first, header: first, result: false, texts: ownGet(rowNames, table)! }, ...columns];
   }).filter((g) => g.length > 0);
   if (groups.length === 0) return null;
 

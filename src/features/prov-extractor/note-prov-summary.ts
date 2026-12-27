@@ -23,6 +23,7 @@ import {
 } from "../prov-generator/generator";
 import { pageToGeneratorInput } from "../prov-generator/page-input";
 import { isStageActivity } from "../network-graph/activity-graph-adapter";
+import { ownSet } from "../../lib/own-table";
 
 /** 単一の手順（Activity）に対応するサマリ */
 export interface ActivitySummary {
@@ -321,7 +322,7 @@ function extractStructuredAttributes(node: ProvJsonLdNode): Record<string, strin
     if (!k.startsWith("graphium:")) continue;
     if (META_KEYS.has(k)) continue;
     if (typeof v === "string") {
-      out[k.replace(/^graphium:/, "")] = v;
+      ownSet(out, k.replace(/^graphium:/, ""), v);
     }
   }
   return out;

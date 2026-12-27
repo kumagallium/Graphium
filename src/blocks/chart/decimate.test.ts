@@ -3,6 +3,7 @@ import {
   CHART_MAX_DRAWN_POINTS,
   clipToRange,
   decimateSeriesPoints,
+  maxDrawnPoints,
   needsDecimation,
   errorBarsOmitted,
   decimateEvenPoints,
@@ -106,6 +107,15 @@ describe("decimateSeriesPoints", () => {
     const da = decimateSeriesPoints(a, "bar");
     const db = decimateSeriesPoints(b, "bar");
     expect(da.map((p) => p[0])).toEqual(db.map((p) => p[0]));
+  });
+});
+
+describe("maxDrawnPoints", () => {
+  it("系列が 100 本までは 1 系列あたりの上限のまま、それより多いと合計が一定になる", () => {
+    expect([0, 1, 100].map(maxDrawnPoints)).toEqual([CHART_MAX_DRAWN_POINTS, CHART_MAX_DRAWN_POINTS, CHART_MAX_DRAWN_POINTS]);
+    expect(maxDrawnPoints(200)).toBe(2_000);
+    expect(maxDrawnPoints(2_000)).toBe(200);
+    expect(maxDrawnPoints(10_000_000)).toBe(2);
   });
 });
 

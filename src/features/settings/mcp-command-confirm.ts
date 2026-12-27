@@ -6,6 +6,7 @@
 // 表示用の文字列は、制御文字・改行・双方向制御文字で見た目をごまかせないよう \uXXXX に置き換える。
 
 import type { McpServerEntry, McpStdioServer } from "./store";
+import { ownGet, ownHas } from "../../lib/own-table";
 
 /** サーバー名に出す最大文字数（見出しなので切る。コマンド行と env 行は切らない） */
 export const MCP_CONFIRM_NAME_MAX_CHARS = 80;
@@ -70,7 +71,7 @@ export function formatEnvLine(entry: McpStdioServer, visibleEnv: readonly string
   if (keys.length === 0) return null;
   const show = new Set(visibleEnv);
   return `env: ${keys
-    .map((k) => (show.has(k) ? `${escapeForDisplay(k)}=${quoteArg((entry.env as Record<string, string>)[k])}` : escapeForDisplay(k)))
+    .map((k) => (show.has(k) ? `${escapeForDisplay(k)}=${quoteArg(ownGet((entry.env as Record<string, string>), k)!)}` : escapeForDisplay(k)))
     .join(", ")}`;
 }
 
@@ -102,7 +103,7 @@ function sameEnv(a?: Record<string, string>, b?: Record<string, string>): boolea
   const ka = Object.keys(a ?? {});
   const kb = Object.keys(b ?? {});
   if (ka.length !== kb.length) return false;
-  return ka.every((k) => b !== undefined && k in b && (a as Record<string, string>)[k] === b[k]);
+  return ka.every((k) => b !== undefined && ownHas(b, k) && ownGet((a as Record<string, string>), k) === ownGet(b, k));
 }
 
 /** 新しく入る stdio か、既存の command・args・env・作業フォルダが変わるなら true（remote は常に false） */

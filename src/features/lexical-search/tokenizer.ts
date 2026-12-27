@@ -14,6 +14,8 @@
 //   ことがある。bigram を併記しておけば、どちらに切れても部分一致で拾える
 // - 索引側とクエリ側で同じ関数を使う（MiniSearch の tokenize / processTerm に渡す）
 
+import { normalizeNfkc } from "../../lib/normalize-text";
+
 /** CJK（漢字・ひらがな・カタカナ・ハングル・全角記号の一部）を含むか */
 const CJK_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]/u;
 /** CJK 文字 1 つ */
@@ -48,7 +50,7 @@ export function __setSegmenterForTest(next: WordSegmenter | null | undefined): v
 
 /** 正規化: NFKC + 小文字。索引側とクエリ側の両方で同じに揃える */
 export function normalizeText(text: string): string {
-  return text.normalize("NFKC").toLowerCase();
+  return normalizeNfkc(text).toLowerCase();
 }
 
 /** CJK 文字列の bigram（"熱電変換" → ["熱電","電変","変換"]）。2 文字未満は空 */

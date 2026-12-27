@@ -41,4 +41,17 @@ describe("POST /api/mcp/registry/terms", () => {
     expect(params.messages).toHaveLength(1);
     expect(params.messages[0].content).toContain("図を書くもの");
   });
+
+  it("出力の上限を付けない（考えるモデルは思考だけで使い切って、語が空になる）", async () => {
+    runAgentLoop.mockResolvedValue({ message: "chart" });
+    await post({ query: "図を書くもの" });
+    expect(runAgentLoop.mock.calls[0][0]).not.toHaveProperty("maxOutputTokens");
+  });
+
+  it("上限で切れたら、語が無い結果にせず AI_OUTPUT_TRUNCATED で断る", async () => {
+    runAgentLoop.mockResolvedValue({ message: "", finishReason: "length" });
+    const res = await post({ query: "図を書くもの" });
+    expect(res.status).toBe(502);
+    expect(((await res.json()) as { code: string }).code).toBe("AI_OUTPUT_TRUNCATED");
+  });
 });

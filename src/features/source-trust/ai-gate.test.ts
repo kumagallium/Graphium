@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   __resetAiGateForTest,
+  directMediaTrust,
   ensureAiGate,
   INDEX_WAIT_TIMEOUT_MS,
   isAiGateReady,
@@ -16,10 +17,17 @@ import {
   mediaTrustForDisplay,
   noteTrustForDisplay,
   setAiGateIndexes,
+  maskKnowledgeText,
   withAiExcluded,
+  withLinkedMediaVersions,
   withoutAiExcludedMedia,
   mediaAiBlockReason,
   isNoteOrDraftExcludedFromAi,
+  isSharedEntryExcludedFromAi,
+  isSharedEntryMarkedExcluded,
+  isTrashedNow,
+  noteAiBlockReason,
+  isSourceExcludedNow,
 } from "./ai-gate";
 import { emptyTrustFile } from "./trust-file-format";
 import { __setTrustFileForTest, clearTrustFileCache } from "./trust-store";
@@ -40,6 +48,43 @@ const media = [
 beforeEach(() => {
   __resetAiGateForTest();
   __setTrustFileForTest(null);
+});
+
+describe("渡す直前の確かめ", () => {
+  it("ノート・ナレッジは、外れているときだけ理由を返す（wiki: つきの id でも聞ける）", async () => {
+    setAiGateIndexes({ notes, media, memos: [] });
+    __setTrustFileForTest({ ...emptyTrustFile(), notes: { old1: "excluded" } });
+    expect(await noteAiBlockReason("old1")).toBe("excluded");
+    expect(await noteAiBlockReason("mine")).toBeNull();
+    expect(await noteAiBlockReason("wiki:claimOld")).toBe("excluded");
+    expect(await noteAiBlockReason("wiki:claimMixed")).toBeNull();
+  });
+
+  it("印が無ければ、索引を待たずに答える", async () => {
+    __setTrustFileForTest(emptyTrustFile());
+    expect(await noteAiBlockReason("old1")).toBeNull();
+    expect(await isSourceExcludedNow("old1")).toBe(false);
+  });
+
+  it("印はあるのに索引が来なければ、渡さない側に倒す（例外は投げない）", async () => {
+    vi.useFakeTimers();
+    try {
+      __setTrustFileForTest({ ...emptyTrustFile(), notes: { old1: "excluded" } });
+      const answers = Promise.all([noteAiBlockReason("mine"), isSourceExcludedNow("mine")]);
+      await vi.advanceTimersByTimeAsync(INDEX_WAIT_TIMEOUT_MS + 1);
+      expect(await answers).toEqual(["load-failed", true]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("派生元の資料は、聞くたびに今の印で答える", async () => {
+    setAiGateIndexes({ notes, media, memos: [] });
+    __setTrustFileForTest(emptyTrustFile());
+    expect(await isSourceExcludedNow("pdf:pdfPaper")).toBe(false);
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { pdfPaper: "excluded" } });
+    expect(await isSourceExcludedNow("pdf:pdfPaper")).toBe(true);
+  });
 });
 
 describe("ai-gate", () => {
@@ -118,6 +163,53 @@ describe("ai-gate", () => {
     expect(noteTrustForDisplay(notes[0])).toEqual({ trust: "excluded", inherited: true });
     expect(mediaTrustForDisplay(media[1])).toEqual({ trust: "excluded", inherited: true });
     expect(mediaTrustForDisplay(media[2])).toEqual({ trust: "trusted", inherited: true });
+  });
+
+  it("素材の版は、AI に渡るか・一覧の印・件数のどれでも 1 つの素材として扱う", () => {
+    const versioned = [
+      { fileId: "v1" },
+      { fileId: "v2", revisionOf: "v1" },
+      { fileId: "alone" },
+    ];
+    setAiGateIndexes({ notes, media: versioned, memos: [] });
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { v1: "excluded" } });
+    expect(isMediaExcludedFromAi("v2")).toBe(true);
+    expect(isMediaExcludedFromAi("alone")).toBe(false);
+    // 一覧には新しい版だけが出るので、その行に印を見せる
+    expect(mediaTrustForDisplay(versioned[1])).toEqual({ trust: "excluded", inherited: false });
+    expect(mediaTrustForDisplay(versioned[2])).toBeNull();
+    expect(getAiExcludedSourceCount()).toBe(1);
+  });
+
+  it("素材に直接付いた印: 「参照しない」はどの版に付いていても答え、「信頼できる」は自分のものだけ", () => {
+    const versioned = [{ fileId: "v1" }, { fileId: "v2", revisionOf: "v1" }];
+    setAiGateIndexes({ notes, media: versioned, memos: [] });
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { v1: "excluded" } });
+    expect(directMediaTrust("v2")).toBe("excluded");
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { v1: "trusted" } });
+    expect(directMediaTrust("v1")).toBe("trusted");
+    expect(directMediaTrust("v2")).toBeNull();
+    expect(directMediaTrust("not-listed")).toBeNull();
+    expect(withLinkedMediaVersions(["v2", "x"]).sort()).toEqual(["v1", "v2", "x"]);
+  });
+
+  it("ほかの版のフォルダから「参照しない」が効いているあいだは、自分の「信頼できる」にチェックを付けない", () => {
+    const versioned = [
+      { fileId: "v1", noteContexts: ["過去の記録"] },
+      { fileId: "v2", revisionOf: "v1" },
+    ];
+    setAiGateIndexes({ notes, media: versioned, memos: [] });
+    __setTrustFileForTest({ ...emptyTrustFile(), folders: { 過去の記録: "excluded" }, media: { v2: "trusted" } });
+    expect(isMediaExcludedFromAi("v2")).toBe(true);
+    expect(directMediaTrust("v2")).toBeNull();
+    // 一覧で「信頼できる」を選ぶと全部の版に付くので、効くようになり、チェックも付く
+    __setTrustFileForTest({
+      ...emptyTrustFile(),
+      folders: { 過去の記録: "excluded" },
+      media: { v1: "trusted", v2: "trusted" },
+    });
+    expect(isMediaExcludedFromAi("v2")).toBe(false);
+    expect(directMediaTrust("v2")).toBe("trusted");
   });
 
   it("回答の出典が「信頼できる」の資料かを、参照の形ごとに見分ける", () => {
@@ -264,5 +356,121 @@ describe("isNoteOrDraftExcludedFromAi（未保存の新規ノート）", () => {
     expect(isNoteOrDraftExcludedFromAi(null, ["文献", "秘密"])).toBe(true);
     expect(isNoteOrDraftExcludedFromAi(null, ["文献"])).toBe(false);
     expect(isNoteOrDraftExcludedFromAi(null, [])).toBe(false);
+  });
+});
+
+describe("maskKnowledgeText", () => {
+  it("外した相手の「@題」と生の引用の形を落とす", () => {
+    setAiGateIndexes({ notes: [{ noteId: "gone", title: "外した*題*" }], media: [], memos: [] });
+    __setTrustFileForTest({ ...emptyTrustFile(), notes: { gone: "excluded" } });
+    expect(maskKnowledgeText("a @外した題 b[[外した*題*]]c[[source:gone|一節]]d[[live]]")).toBe("a  bcd[[live]]");
+  });
+});
+
+describe("共有の写しは、元のノートの印に従う", () => {
+  const shared = [
+    { noteId: "n", noteContexts: ["過去の記録"], sharedEntryId: "s-n" },
+    { noteId: "free", sharedEntryId: "s-free" },
+    { noteId: "k", source: "ai", wikiKind: "concept", derivedFromNotes: ["n"], sharedEntryId: "s-k" },
+  ];
+
+  it("外れたノート（と、そこだけから作ったナレッジ）の写しも外れ、印を外すと戻る。他の写しは残る", () => {
+    setAiGateIndexes({ notes: shared, media, memos: [] });
+    __setTrustFileForTest({ ...emptyTrustFile(), folders: { 過去の記録: "excluded" } });
+    expect(isSharedEntryExcludedFromAi("s-n")).toBe(true);
+    expect(isSharedEntryExcludedFromAi("s-k")).toBe(true);
+    expect(isSharedEntryExcludedFromAi("s-free")).toBe(false);
+    expect(isSharedEntryExcludedFromAi("s-other")).toBe(false);
+    expect(isExcludedFromAi("s-n")).toBe(true);
+    expect(withAiExcluded(undefined)!.has("s-n")).toBe(true);
+    __setTrustFileForTest(emptyTrustFile());
+    expect(isSharedEntryExcludedFromAi("s-n")).toBe(false);
+  });
+
+  it("外した素材の写しも外れ、印を外すと戻る。他の素材の写しは残る", () => {
+    setAiGateIndexes({
+      notes: [],
+      media: [
+        { fileId: "secret", sharedRef: { id: "s-m" } },
+        { fileId: "open", sharedRef: { id: "s-open" } },
+        { fileId: "byFolder", noteContexts: ["過去の記録"], sharedRef: { id: "s-f" } },
+      ],
+      memos: [],
+    });
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { secret: "excluded" }, folders: { 過去の記録: "excluded" } });
+    expect(isSharedEntryExcludedFromAi("s-m")).toBe(true);
+    expect(isSharedEntryExcludedFromAi("s-f")).toBe(true);
+    expect(isSharedEntryExcludedFromAi("s-open")).toBe(false);
+    __setTrustFileForTest(emptyTrustFile());
+    expect(isSharedEntryExcludedFromAi("s-m")).toBe(false);
+  });
+
+  it("印が 1 つも無くても、ゴミ箱のノート・素材の写しは外れる。戻すと元どおり", () => {
+    const at = "2026-12-01T00:00:00Z";
+    setAiGateIndexes({
+      notes: [{ noteId: "t", sharedEntryId: "s-t", deletedAt: at }, { noteId: "free", sharedEntryId: "s-free" }],
+      media: [
+        { fileId: "tm", sharedRef: { id: "s-tm" }, deletedAt: at, archivedAt: at },
+        // deletedAt だけ（古い版で復元した素材）とアーカイブだけは、ゴミ箱ではない
+        { fileId: "old", sharedRef: { id: "s-old" }, deletedAt: at },
+        { fileId: "arc", sharedRef: { id: "s-arc" }, archivedAt: at },
+      ],
+      memos: [],
+    });
+    __setTrustFileForTest(emptyTrustFile());
+    expect(["s-t", "s-tm", "s-old", "s-arc", "s-free"].map(isSharedEntryExcludedFromAi)).toEqual([true, true, false, false, false]);
+    // 利用者が自分で開いた写しの横のチャットは、ゴミ箱では止めない（印だけを見る）
+    expect(["s-t", "s-tm", "s-free"].map(isSharedEntryMarkedExcluded)).toEqual([false, false, false]);
+    expect([...withAiExcluded(undefined)!].sort()).toEqual(["s-t", "s-tm"]);
+    setAiGateIndexes({ notes: [{ noteId: "t", sharedEntryId: "s-t" }], media: [] });
+    expect(isSharedEntryExcludedFromAi("s-t")).toBe(false);
+    expect(withAiExcluded(undefined)).toBeUndefined();
+  });
+
+  it("いまゴミ箱にあるノート・素材・メモを見分ける（順番待ちの送信の直前に聞く）", () => {
+    const at = "2026-12-01T00:00:00Z";
+    setAiGateIndexes({
+      notes: [{ noteId: "n-trash", deletedAt: at }, { noteId: "n" }],
+      media: [
+        { fileId: "m-trash", deletedAt: at, archivedAt: at },
+        // deletedAt だけ（古い版で復元した素材）とアーカイブだけは、ゴミ箱ではない
+        { fileId: "m-old", deletedAt: at },
+        { fileId: "m-arc", archivedAt: at },
+      ],
+      memos: [{ id: "c-trash", deletedAt: at }, { id: "c" }],
+    });
+    expect(["n-trash", "n", "m-trash", "m-old", "m-arc", "memo:c-trash", "memo:c", "unknown", "memo:unknown"].map(isTrashedNow)).toEqual([
+      true, false, true, false, false, true, false, false, false,
+    ]);
+    // 戻したら送れる
+    setAiGateIndexes({ notes: [{ noteId: "n-trash" }], media: [], memos: [] });
+    expect(isTrashedNow("n-trash")).toBe(false);
+  });
+
+  it("同じ写しにつながる、ゴミ箱でないノートが残っていれば外さない", () => {
+    setAiGateIndexes({
+      notes: [{ noteId: "copy", sharedEntryId: "s", deletedAt: "2026-12-01T00:00:00Z" }, { noteId: "orig", sharedEntryId: "s" }],
+      media: [],
+      memos: [],
+    });
+    __setTrustFileForTest(emptyTrustFile());
+    expect(isSharedEntryExcludedFromAi("s")).toBe(false);
+  });
+
+  it("索引が差し込まれる前は、どの写しも外れた扱いにする", () => {
+    __setTrustFileForTest({ ...emptyTrustFile(), notes: { n: "excluded" } });
+    expect(isSharedEntryExcludedFromAi("s-other")).toBe(true);
+    expect(isSharedEntryMarkedExcluded("s-other")).toBe(true);
+  });
+
+  it("印で外れた写しは、ゴミ箱に入れても戻しても、印を外すまで外れたまま", () => {
+    const at = "2026-12-01T00:00:00Z";
+    __setTrustFileForTest({ ...emptyTrustFile(), notes: { n: "excluded" } });
+    setAiGateIndexes({ notes: [{ noteId: "n", sharedEntryId: "s-n", deletedAt: at }], media: [], memos: [] });
+    expect(isSharedEntryMarkedExcluded("s-n")).toBe(true);
+    setAiGateIndexes({ notes: [{ noteId: "n", sharedEntryId: "s-n" }], media: [], memos: [] });
+    expect(isSharedEntryMarkedExcluded("s-n")).toBe(true);
+    __setTrustFileForTest(emptyTrustFile());
+    expect(isSharedEntryMarkedExcluded("s-n")).toBe(false);
   });
 });

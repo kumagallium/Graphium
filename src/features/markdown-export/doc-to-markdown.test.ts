@@ -16,7 +16,7 @@
 // 2 は期待値をベタ書きせず、素の defaultBlockSpecs で組んだエディタの出力と
 // 突き合わせる。BlockNote 側の出力が変わったときも、差分としてここで見える。
 
-import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
 import { BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs, defaultStyleSpecs } from "@blocknote/core";
 
 // 全ノート一括の入口（export-bundle の exportBundle）まで通すため、
@@ -32,7 +32,13 @@ vi.mock("../identity/store", () => ({ loadAuthorIdentity: () => null }));
 
 import { graphiumDocToMarkdown } from "./doc-to-markdown";
 import { exportBundle } from "../export-bundle/download";
+import { downloadBlob } from "../../lib/download-file";
+import { __resetAiGateForTest, setAiGateIndexes } from "../source-trust/ai-gate";
+import { __setTrustFileForTest } from "../source-trust/trust-store";
+import { emptyTrustFile } from "../source-trust/trust-file-format";
 import { sanitizeBlocksForMarkdown } from "./sanitize-blocks";
+import { serializeDataTableSource } from "../../blocks/data-table/source";
+import { clearAssetTextCache, primeAssetText } from "../data-import/asset-text";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { StorageProvider } from "../../lib/storage/types";
 
@@ -92,6 +98,58 @@ async function expectSameAsReference(blocks: AnyBlock[], opts: { allowEmpty?: bo
   if (!opts.allowEmpty) expect(expected).not.toBe("");
   expect(await graphiumDocToMarkdown(makeDoc(blocks))).toBe(expected);
 }
+
+describe("素材の中身を書かない指定（hideMedia）", () => {
+  const dataTable = (fileId: string) =>
+    block("dataTable", {
+      source: serializeDataTableSource({
+        kind: "delimited-file",
+        fileName: `${fileId}.csv`,
+        fileId,
+        importedAt: "2026-12-01T00:00:00.000Z",
+        options: { headerRow: 1, endRow: 9, delimiter: "comma", collapseConsecutive: false },
+      }),
+    });
+  const doc = makeDoc([{ ...paragraph("測定"), children: [dataTable("hidden")] }, dataTable("shown")]);
+
+  beforeEach(() => {
+    primeAssetText("hidden", "time,temp\n1,98765");
+    primeAssetText("shown", "time,temp\n1,12345");
+  });
+  afterEach(() => {
+    clearAssetTextCache();
+    __resetAiGateForTest();
+    __setTrustFileForTest(null);
+  });
+
+  it("まとめて書き出すとき、「参照しない」を含めない選択なら、その素材の行も書かない。含めるなら書く", async () => {
+    setAiGateIndexes({ notes: [{ noteId: "id-1" }], media: [{ fileId: "hidden" }, { fileId: "shown" }], memos: [] });
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { hidden: "excluded" } });
+    const provider = {
+      listFiles: async () => [{ id: "id-1", name: "id-1.json", modifiedTime: "2026-08-04T00:00:00.000Z", createdTime: "2026-08-04T00:00:00.000Z" }],
+      loadFile: async () => doc,
+    } as unknown as StorageProvider;
+    const written = async (excludeAiExcluded: boolean) => {
+      vi.mocked(downloadBlob).mockClear();
+      await exportBundle(provider, "all", { markdown: true, prov: false, knowledge: false, materials: false, excludeAiExcluded });
+      return await vi.mocked(downloadBlob).mock.calls[0][0].text();
+    };
+    const without = await written(true);
+    expect(without).not.toContain("98765");
+    expect(without).toContain("12345");
+    expect(await written(false)).toContain("98765");
+  });
+
+  it("入れ子のデータ表でも、指定した素材の行だけを書かない。指定が無ければ今までどおり書く", async () => {
+    const all = await graphiumDocToMarkdown(doc);
+    expect(all).toContain("98765");
+    expect(all).toContain("12345");
+    const forAi = await graphiumDocToMarkdown(doc, { hideMedia: (id) => id === "hidden" });
+    expect(forAi).not.toContain("98765");
+    expect(forAi).toContain("hidden.csv");
+    expect(forAi).toContain("12345");
+  });
+});
 
 // ── センサー ──
 
@@ -215,9 +273,11 @@ describe("外部 URL への要求", () => {
       loadFile: async (id: string) => docs[id as keyof typeof docs],
     } as unknown as StorageProvider;
 
+    // 書き出しは「参照しない」の印を読んでから始まる。テストには保存先が無いので、空の印を置く
+    __setTrustFileForTest(emptyTrustFile());
     const sensor = installSrcSensor();
     const recorder = recordCreatedTags();
-    cleanups.push(sensor.restore, recorder.restore);
+    cleanups.push(sensor.restore, recorder.restore, () => __setTrustFileForTest(null));
     const result = await exportBundle(provider, "all", { markdown: true, prov: true, knowledge: false, materials: true });
     recorder.restore();
     sensor.restore();

@@ -309,6 +309,32 @@ describe("useRangeSelect / 既存のドラッグ範囲選択", () => {
     expect(selectedInOrder(result.current)).toEqual(["b", "c", "d"]);
   });
 
+  it("チェックボックスを押したまま動かさなければ、行がずれて別の行に入っても 1 件だけ選ばれる", () => {
+    const { result } = setup();
+
+    act(() => result.current.range.onCheckboxMouseDown(mouseDownEvent({ x: 100, y: 100 }), 2));
+    // 一括操作のバーが出て行が下へずれ、止まったポインタの下に 1 つ上の行が来る
+    act(() => result.current.range.onRowMouseEnter(1));
+    // 手ぶれ程度の動きもドラッグにしない
+    move(102, 101);
+    act(() => result.current.range.onRowMouseEnter(1));
+    up();
+    expect(selectedInOrder(result.current)).toEqual(["c"]);
+  });
+
+  it("チェックボックスから動かせば、最初に入った行から範囲が伸びる", () => {
+    const { result } = setup();
+
+    act(() => result.current.range.onCheckboxMouseDown(mouseDownEvent({ x: 100, y: 100 }), 1));
+    // 行の mouseenter の直前に来る mouseover（mousemove はまだ来ていない）
+    act(() => {
+      window.dispatchEvent(new MouseEvent("mouseover", { clientX: 100, clientY: 190 }));
+    });
+    act(() => result.current.range.onRowMouseEnter(3));
+    up();
+    expect(selectedInOrder(result.current)).toEqual(["b", "c", "d"]);
+  });
+
   it("右クリック（button !== 0）では何も起きない", () => {
     const { result } = setup();
 

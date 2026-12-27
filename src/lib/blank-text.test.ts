@@ -3,7 +3,7 @@
 // 文字が 1 つでもあれば「中身がある」と判定することを確認する。
 
 import { describe, it, expect } from "vitest";
-import { isBlankText, visibleTextLength } from "./blank-text";
+import { foldTitleSpaces, isBlankText, visibleTextLength } from "./blank-text";
 
 describe("isBlankText", () => {
   it("空文字は中身が無い", () => {
@@ -46,5 +46,17 @@ describe("visibleTextLength", () => {
 
   it("不可視文字だけで元の長さは 50 以上でも、見える長さは 0", () => {
     expect(visibleTextLength("\u200B".repeat(60))).toBe(0);
+  });
+});
+
+describe("foldTitleSpaces", () => {
+  it("改行・CRLF・CR・タブ・U+0085・U+2028・U+2029 を含む題が 1 行になる", () => {
+    for (const gap of ["\n", "\r\n", "\r", "\t", "\u0085", "\u2028", "\u2029", " \r\n\r\n  "]) {
+      expect(foldTitleSpaces(`前半${gap}後半`)).toBe("前半 後半");
+    }
+  });
+
+  it("空白だけの題は空になる", () => {
+    expect(foldTitleSpaces(" \r\n\t\u2028 ")).toBe("");
   });
 });

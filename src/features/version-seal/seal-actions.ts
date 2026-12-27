@@ -33,6 +33,7 @@ import {
   type ChainProblem,
   type LocalSealCheck,
 } from "./seal-store";
+import { ownSet } from "../../lib/own-table";
 
 /** 素材インデックスから名前と MIME を引く */
 function mediaLookup(): MediaInfoLookup {
@@ -108,11 +109,11 @@ export async function summarizeSeals(
     const problem = text === null || (await sha256HexOfText(text)) !== meta.seal.sealHash;
     // 封印ファイルが合わなければ、受領書の時刻も信じない
     const provenAt = problem ? null : await provenAtOf(provider, meta, text!);
-    out[meta.id] = {
+    ownSet(out, meta.id, {
       ...(provenAt ? { provenAt: provenAt.toISOString() } : {}),
       pending: meta.seal.receipts.filter((r) => r.status !== "confirmed").length,
       ...(problem ? { problem: true } : {}),
-    };
+    });
   }
   return out;
 }

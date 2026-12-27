@@ -44,3 +44,43 @@ describe("readMediaBytes", () => {
     expect(seen.cancelled).toBe(false);
   });
 });
+
+describe("getMediaBlobUrl の種類", () => {
+  async function typeOfBlobFor(id: string, contentType: string) {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("x", { headers: { "content-type": contentType } })));
+    const made: Blob[] = [];
+    const spy = vi.spyOn(URL, "createObjectURL").mockImplementation((b) => {
+      made.push(b as Blob);
+      return `blob:test/${id}`;
+    });
+    await new ServerFilesystemProvider().getMediaBlobUrl(id);
+    spy.mockRestore();
+    return made[0].type;
+  }
+
+  it("文書として動く種類は、動かない種類の Blob にする", async () => {
+    expect(await typeOfBlobFor("t-html", "text/html")).toBe("text/plain");
+    expect(await typeOfBlobFor("t-js", "text/javascript")).toBe("text/plain");
+    expect(await typeOfBlobFor("t-xhtml", "application/xhtml+xml")).toBe("application/octet-stream");
+  });
+
+  it("画像・PDF は種類を変えない", async () => {
+    expect(await typeOfBlobFor("t-png", "image/png")).toBe("image/png");
+    expect(await typeOfBlobFor("t-pdf", "application/pdf")).toBe("application/pdf");
+  });
+});
+
+describe("extractFileId", () => {
+  it("media-server:// の id を取り出す。別の形式は null", () => {
+    const provider = new ServerFilesystemProvider();
+    expect(provider.extractFileId("media-server://m1")).toBe("m1");
+    expect(provider.extractFileId("https://example.com/a.png")).toBeNull();
+  });
+
+  it("文字列でない url（他人の JSON のブロックから来る）は null。投げない", () => {
+    const provider = new ServerFilesystemProvider();
+    for (const bad of [5, 0, true, null, undefined, ["media-server://m1"], { a: 1 }]) {
+      expect(provider.extractFileId(bad as unknown as string)).toBeNull();
+    }
+  });
+});

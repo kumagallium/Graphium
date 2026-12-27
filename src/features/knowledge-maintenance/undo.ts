@@ -27,6 +27,7 @@ import {
   type MaintenanceRun,
   type MaintenanceStorage,
 } from "./types";
+import { ownGet } from "../../lib/own-table";
 
 export type UndoTarget = { runId: string; operationId: string };
 
@@ -202,7 +203,7 @@ function planFlags(
     for (const r of op.related) {
       const flags = host.getIndexFlags(r.wikiId);
       for (const flag of FLAGS) {
-        const v = flags?.[flag];
+        const v = ownGet(flags, flag);
         if (!v || index.has(`${r.wikiId}\u0000${flag}`)) continue;
         if (!(Date.parse(v) >= startedAt)) continue;
         inferred.push({ wikiId: r.wikiId, flag, before: null, expected: v, inferred: true });
@@ -566,7 +567,7 @@ async function runUndo(
           flagResults[i] = { wikiId: f.wikiId, flag: f.flag, ok: false, reason: "not_in_index" };
           continue;
         }
-        const current = flags[f.flag];
+        const current = ownGet(flags, f.flag)!;
         if (current === f.before) {
           // 人がすでに手で戻している。触らない
           flagResults[i] = { wikiId: f.wikiId, flag: f.flag, ok: true, reason: "already_restored" };
@@ -582,7 +583,7 @@ async function runUndo(
           else await op.restoreFromArchive(f.wikiId);
         } else if (f.flag === "deletedAt") await op.trash(f.wikiId);
         else await op.archive(f.wikiId);
-        const after = host.getIndexFlags(f.wikiId)?.[f.flag] ?? null;
+        const after = ownGet(host.getIndexFlags(f.wikiId), f.flag) ?? null;
         const applied = f.before === null ? after === null : after !== null;
         flagResults[i] = applied
           ? { wikiId: f.wikiId, flag: f.flag, ok: true }

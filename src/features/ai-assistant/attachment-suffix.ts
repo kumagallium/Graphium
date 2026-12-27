@@ -42,6 +42,11 @@ export function contentForModel(
   return stripAttachmentSuffix(message.content) + (kept.length > 0 ? buildAttachmentSuffix(kept) : "");
 }
 
+/** 会話をナレッジ化するときの題（最初の発言の先頭）。AI に渡す題は、contentForModel を通した発言から作る */
+export function chatSourceTitle(messages: readonly Pick<ChatMessage, "content">[]): string {
+  return messages[0]?.content.slice(0, 30) ?? "Chat";
+}
+
 /**
  * 回答の保存・派生・計画に渡す質問文。受け取るのは本文だけなので、同じ本文の user メッセージを
  * 探して、「参照しない」になった添付の題を落とす。

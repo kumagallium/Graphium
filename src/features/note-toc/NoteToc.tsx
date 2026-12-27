@@ -34,8 +34,15 @@ export function findActiveHeading(paneEl: HTMLElement, items: readonly NoteTocIt
   const atBottom = paneEl.scrollTop + paneEl.clientHeight >= paneEl.scrollHeight - 2;
   let active: string | null = null;
   let lastVisible: string | null = null;
+  // 見出しの要素は 1 回の走査で引く。見出しごとに探すと「見出しの数 × 画面の要素の数」の時間が掛かり、
+  // 本文を送るたびに走る（同じ id が 2 つあれば先のものを使う。querySelector と同じ）
+  const byId = new Map<string, HTMLElement>();
+  for (const el of Array.from(paneEl.querySelectorAll<HTMLElement>('[data-node-type="blockOuter"][data-id]'))) {
+    const id = el.getAttribute("data-id");
+    if (id !== null && !byId.has(id)) byId.set(id, el);
+  }
   for (const item of items) {
-    const el = headingEl(paneEl, item.id);
+    const el = byId.get(item.id);
     if (!el || el.getClientRects().length === 0) continue;
     lastVisible = item.id;
     if (el.getBoundingClientRect().top - paneTop <= ACTIVE_OFFSET) active = item.id;
@@ -81,7 +88,7 @@ export function NoteToc({ editor, paneEl, enabled: allowed }: NoteTocProps) {
 
   // H2 から始まるノートでも左端から並ぶように、いちばん浅い段を 1 段目として見せる
   const railItems = useMemo(() => {
-    const base = Math.min(...items.map((i) => i.level), 3);
+    const base = items.reduce((min, i) => Math.min(min, i.level), 3);
     return base <= 1 ? items : items.map((i) => ({ ...i, level: (i.level - base + 1) as 1 | 2 | 3 }));
   }, [items]);
 

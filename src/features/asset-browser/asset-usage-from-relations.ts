@@ -13,6 +13,7 @@ import { collectChartAssetFileIds, parseChartBlockConfig } from "../../blocks/ch
 import { parseDataTableSource } from "../../blocks/data-table/source";
 import type { Relation } from "../../lib/prov-types";
 import { parseConversationFileId } from "../../lib/conversation/types";
+import { ownGet } from "../../lib/own-table";
 
 // ──────────────────────────────────────────────
 // 1. URL → blockId の Map（extractMediaFromBlocks の再現）
@@ -398,7 +399,7 @@ function blocksOk(blocks: unknown): boolean {
 export function hasWellFormedAssetUsageFields(doc: unknown): boolean {
   if (!isObj(doc)) return false;
   const d = doc;
-  if (!["sourcePdfFileId", "sourceDocumentFileId", "sourceTextFileId", "sourceUrl"].every((k) => strOrAbsent(d[k]))) return false;
+  if (!["sourcePdfFileId", "sourceDocumentFileId", "sourceTextFileId", "sourceUrl"].every((k) => strOrAbsent(ownGet(d, k)))) return false;
   const str = (v: unknown) => typeof v === "string";
   if (!listOf(d.citedAssetFileIds, str)) return false;
   if (!objOf(d.wikiMeta, (w) => listOf(w.derivedFromNotes, str))) return false;

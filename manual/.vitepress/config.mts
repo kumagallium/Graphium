@@ -120,18 +120,27 @@ const enSidebar = [
         text: 'Choosing a model',
         collapsed: true,
         items: [
-          { text: 'Hosted open models by name', link: '/evaluations/hosted-models-by-name' },
-          { text: 'gemma on a lab workstation', link: '/evaluations/workstation-gemma' },
-          { text: 'Cloud and local models by feature', link: '/evaluations/cloud-and-local-models-by-feature' },
-          { text: 'Open models by feature', link: '/evaluations/open-models-by-feature' },
-          { text: 'Model size by feature', link: '/evaluations/model-tiers-by-feature' },
-          { text: 'A local model as the default', link: '/evaluations/local-models-as-default' },
+          { text: 'Choosing a model (summary)', link: '/evaluations/choosing-a-model' },
+          {
+            text: 'Earlier records',
+            collapsed: true,
+            items: [
+              { text: 'How the open models differ', link: '/evaluations/hosted-models-differences' },
+              { text: 'Hosted open models by name', link: '/evaluations/hosted-models-by-name' },
+              { text: 'gemma on a lab workstation', link: '/evaluations/workstation-gemma' },
+              { text: 'Cloud and local models by feature', link: '/evaluations/cloud-and-local-models-by-feature' },
+              { text: 'Open models by feature', link: '/evaluations/open-models-by-feature' },
+              { text: 'Model size by feature', link: '/evaluations/model-tiers-by-feature' },
+              { text: 'A local model as the default', link: '/evaluations/local-models-as-default' },
+            ],
+          },
         ],
       },
       {
         text: 'Papers and plans',
         collapsed: true,
         items: [
+          { text: 'What an amount or a time belongs to', link: '/evaluations/value-owner-wording' },
           { text: 'Skills in procedure extraction', link: '/evaluations/skills-in-procedure-extraction' },
           { text: 'Checking where a plan comes from', link: '/evaluations/plan-grounding-check' },
           { text: 'Extraction accuracy by meaning', link: '/evaluations/extraction-accuracy-by-meaning' },
@@ -142,6 +151,7 @@ const enSidebar = [
         text: 'Importing images and data',
         collapsed: true,
         items: [
+          { text: 'Pages from a video of a notebook', link: '/evaluations/notebook-video-pages' },
           { text: 'Text recognition of scanned older papers', link: '/evaluations/scanned-paper-ocr' },
           { text: 'Labels inside figures', link: '/evaluations/ocr-figure-labels' },
           { text: 'Finding a transcribed line on the photo', link: '/evaluations/handwriting-line-position' },
@@ -156,6 +166,7 @@ const enSidebar = [
         text: 'Voice input',
         collapsed: true,
         items: [
+          { text: 'Asking for summaries and merges', link: '/evaluations/summary-and-merge-prompts' },
           { text: 'Hearing short reply words when writing by voice', link: '/evaluations/voice-reply-hearing' },
           { text: 'Telling questions to the AI from records when writing by voice', link: '/evaluations/voice-ask-routing' },
           { text: 'Fewer records sent to the chat when writing by voice', link: '/evaluations/voice-ask-mistakes' },
@@ -278,18 +289,27 @@ const jaSidebar = [
         text: 'モデルの選び方',
         collapsed: true,
         items: [
-          { text: '公開モデルをモデル名ごとに', link: '/ja/evaluations/hosted-models-by-name' },
-          { text: '研究室のワークステーションの gemma', link: '/ja/evaluations/workstation-gemma' },
-          { text: 'クラウド・手元のモデルと AI 機能', link: '/ja/evaluations/cloud-and-local-models-by-feature' },
-          { text: '公開モデルと AI 機能', link: '/ja/evaluations/open-models-by-feature' },
-          { text: 'AI 機能とモデルの大きさ', link: '/ja/evaluations/model-tiers-by-feature' },
-          { text: '手元のモデルを既定に', link: '/ja/evaluations/local-models-as-default' },
+          { text: 'AI モデルの選び方（まとめ）', link: '/ja/evaluations/choosing-a-model' },
+          {
+            text: '元の記録',
+            collapsed: true,
+            items: [
+              { text: '公開モデルの差が見える題材で', link: '/ja/evaluations/hosted-models-differences' },
+              { text: '公開モデルをモデル名ごとに', link: '/ja/evaluations/hosted-models-by-name' },
+              { text: '研究室のワークステーションの gemma', link: '/ja/evaluations/workstation-gemma' },
+              { text: 'クラウド・手元のモデルと AI 機能', link: '/ja/evaluations/cloud-and-local-models-by-feature' },
+              { text: '公開モデルと AI 機能', link: '/ja/evaluations/open-models-by-feature' },
+              { text: 'AI 機能とモデルの大きさ', link: '/ja/evaluations/model-tiers-by-feature' },
+              { text: '手元のモデルを既定に', link: '/ja/evaluations/local-models-as-default' },
+            ],
+          },
         ],
       },
       {
         text: '論文と計画',
         collapsed: true,
         items: [
+          { text: '量や時間の付き先', link: '/ja/evaluations/value-owner-wording' },
           { text: '分野のスキルと手順の抽出', link: '/ja/evaluations/skills-in-procedure-extraction' },
           { text: '計画の根拠の照合', link: '/ja/evaluations/plan-grounding-check' },
           { text: '意味で測り直した抽出の精度', link: '/ja/evaluations/extraction-accuracy-by-meaning' },
@@ -300,6 +320,7 @@ const jaSidebar = [
         text: '画像とデータの取り込み',
         collapsed: true,
         items: [
+          { text: 'めくって撮った動画からページを取り出す', link: '/ja/evaluations/notebook-video-pages' },
           { text: 'スキャンした古い論文の文字認識', link: '/ja/evaluations/scanned-paper-ocr' },
           { text: '図の中のラベル', link: '/ja/evaluations/ocr-figure-labels' },
           { text: '書き起こした行を写真の中で示す', link: '/ja/evaluations/handwriting-line-position' },
@@ -314,6 +335,7 @@ const jaSidebar = [
         text: '声の入力',
         collapsed: true,
         items: [
+          { text: 'まとめと統合の頼み方', link: '/ja/evaluations/summary-and-merge-prompts' },
           { text: '声で書くときの短い返事の聞き取り', link: '/ja/evaluations/voice-reply-hearing' },
           { text: '声で書くときの AI への質問と記録の見分け', link: '/ja/evaluations/voice-ask-routing' },
           { text: '声で書くとき、記録がチャットへ渡るのを減らす', link: '/ja/evaluations/voice-ask-mistakes' },

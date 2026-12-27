@@ -21,11 +21,13 @@ import {
   LocalFolderSharedProvider,
   LocalFolderBlobProvider,
   newSharedId,
+  computeBlobHash,
   computeSharedEntryHash,
   type SharedEntry,
   type BlobRef,
 } from "../../lib/storage/shared";
-import { createTemplate, serializeTemplate } from "../template/save";
+import { rememberOwnSharedBody } from "../../lib/storage/shared/own-body";
+import { createTemplate, serializeTemplate, withoutRowNoteLinks } from "../template/save";
 import type { PageTemplate } from "../template/types";
 import type { StepAttributes } from "../context-label/label-attributes";
 import {
@@ -162,7 +164,7 @@ export async function shareTemplate(
       blocks,
       labels,
       attributes,
-      tableMeta: page.tableMeta,
+      tableMeta: withoutRowNoteLinks(page.tableMeta ?? {}),
       mediaInlineLabels: page.mediaInlineLabels,
     });
 
@@ -196,6 +198,7 @@ export async function shareTemplate(
       email: options.author.email,
     });
     await provider.write(baseEntry, body);
+    rememberOwnSharedBody(id, await computeBlobHash(body));
 
     return { ok: true, entry: { ...baseEntry, hash }, template };
   } catch (e) {

@@ -93,10 +93,26 @@ function applyNoReferrer(dom: HTMLElement | DocumentFragment): void {
   }
 }
 
-/** ブロックの url プロップ（無ければ空文字） */
+/**
+ * ブロックの url プロップ（無ければ空文字）。
+ *
+ * 文字列でない値は、DOM に入るときと同じ読み方（文字列にする）で見る。ノートの JSON は
+ * 他人が作れるので、url が `["https://…"]` のような配列で来ることがある。標準 render の
+ * `img.src = 配列` は DOM の側で "https://…" になって取りに行くので、ここで「文字列で
+ * ない＝URL が無い」と読むと、同意を通らずに取得先ができる。
+ */
 function blockUrl(block: AnyBlock): string {
   const url = block?.props?.url;
-  return typeof url === "string" ? url : "";
+  if (typeof url === "string") return url;
+  // 標準 render は偽の値（0・false・null など）を「URL が無い」と読む。同じに読む
+  if (!url) return "";
+  try {
+    return String(url);
+  } catch {
+    // 文字列にできない値は外部扱い（読み込まない）に倒し、外への要求を作らない。読み込みでは
+    // 整えが url ごと落とす
+    return "invalid:";
+  }
 }
 
 /**

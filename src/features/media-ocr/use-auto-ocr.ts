@@ -13,8 +13,8 @@ import { OCR_CAPABLE_BLOCK_TYPES } from "./collect";
 import { takePendingOcrFile } from "./pending-files";
 import { waitForDragIdle } from "./drag-idle";
 import { mirrorOcrToMediaIndex } from "./mirror-to-media-index";
+import { assetIdOf, isSameImage, swapReading, type RemovedReadings } from "./replaced-images";
 import { getLatestMediaIndex } from "../asset-browser/media-index";
-import { getActiveProvider } from "../../lib/storage/registry";
 import { isLocalMediaRef } from "../asset-browser/local-media-ref";
 import type { OcrToastState } from "./OcrToast";
 
@@ -32,16 +32,6 @@ const scannedAssetIds = new Set<string>();
 /** 控えた「読み終えた素材」を捨てる（保存先を切り替えたときとテストの掃除用） */
 export function clearScannedAssets(): void {
   scannedAssetIds.clear();
-}
-
-/** 画像ブロックの url から素材 ID を引く（外部 URL の画像などは素材ではない） */
-function assetIdOf(url: string): string | null {
-  try {
-    return getActiveProvider().extractFileId(url) ?? null;
-  } catch {
-    // プロバイダ未初期化（テスト・Storybook）では素材として扱わない
-    return null;
-  }
 }
 
 /** 素材インデックスのエントリ（無ければ null） */
@@ -64,19 +54,12 @@ function isPreexistingAsset(entry: { uploadedAt?: string } | null): boolean {
   return Number.isFinite(at) && Date.now() - at > EXISTING_ASSET_AGE_MS;
 }
 
-/**
- * ブロックツリーから画像ブロック（ローカル参照の URL 付き）を再帰的に集める。
- *
- * 外部ホストの URL は拾わない。Tesseract は渡された URL を自分で取りに行くので、
- * ここで拾うと本文の描画をゲートで止めている意味が消える。既知集合にも入れないので、
- * 貼られた画像がローカルへ取り込まれた時点で改めて「新しく入った画像」として
- * 拾われ、そこで読み取りが走る。
- */
+/** ブロックツリーから画像ブロック（url のあるもの）を再帰的に集める */
 function collectImageBlocks(blocks: any[], out: ImageTarget[] = []): ImageTarget[] {
   for (const b of blocks ?? []) {
     if (b?.type && OCR_CAPABLE_BLOCK_TYPES.has(b.type)) {
       const url = typeof b.props?.url === "string" ? b.props.url : "";
-      if (url && b.id && isLocalMediaRef(url)) out.push({ id: b.id, url });
+      if (url && b.id) out.push({ id: b.id, url });
     }
     if (b?.children?.length) collectImageBlocks(b.children, out);
   }
@@ -86,24 +69,32 @@ function collectImageBlocks(blocks: any[], out: ImageTarget[] = []): ImageTarget
 export function useAutoImageOcr({
   editorRef,
   noteKey,
+  openedBlocks,
   enabled = true,
 }: {
   editorRef: React.RefObject<any>;
   /** 開いているノートの識別子。変わったら「既知の画像」を取り直す */
   noteKey: string;
+  /** ノートを開いた時点の本文 */
+  openedBlocks?: any[];
   enabled?: boolean;
 }) {
   const store = useMediaOcrStore();
   const [toast, setToast] = useState<OcrToastState>(null);
-  const knownRef = useRef<Set<string> | null>(null);
+  /** 見たことのある画像ブロック（id → そのときの url） */
+  const knownRef = useRef<Map<string, string> | null>(null);
+  const removedRef = useRef<RemovedReadings>(new Map());
   const noteKeyRef = useRef(noteKey);
+  const openedRef = useRef(openedBlocks);
   const runningRef = useRef(0);
 
-  // ノートが切り替わったら既知集合を捨てる。持ち越すと、次のノートの既存画像を
+  // ノートが切り替わったら既知の画像を捨てる。持ち越すと、次のノートの既存画像を
   // 「新しく貼られた」と誤認して一斉に読み始めてしまう。
   if (noteKeyRef.current !== noteKey) {
     noteKeyRef.current = noteKey;
     knownRef.current = null;
+    removedRef.current = new Map();
+    openedRef.current = openedBlocks;
   }
 
   const runAll = useCallback(
@@ -128,7 +119,9 @@ export function useAutoImageOcr({
           const result = await runOcrForImage(source);
           // 手書きだけで PP-OCR が空でも、別の読み（検索用）があればエントリを残す
           if (result.text || result.altText) {
-            store.setEntry(target.id, result);
+            // 読んでいる間に差し替えられていたら、このブロックの文字ではない
+            const now = knownRef.current?.get(target.id);
+            if (now === undefined || isSameImage(now, target.url)) store.setEntry(target.id, result);
             // 素材側にも写して、素材ギャラリー・Cmd+K から同じ文字で引けるようにする
             mirrorOcrToMediaIndex(target.url, result.text, result.altText ?? "");
             chars += result.text.replace(/\s/g, "").length;
@@ -153,7 +146,7 @@ export function useAutoImageOcr({
     [store],
   );
 
-  /** エディタの変更ごとに呼ぶ。新しく入った画像があれば読み取りを始める。 */
+  /** エディタの変更ごとに呼ぶ。新しく入った画像・差し替えた画像があれば読み取りを始める。 */
   const scan = useCallback(() => {
     if (!enabled) return;
     const editor = editorRef.current;
@@ -161,14 +154,32 @@ export function useAutoImageOcr({
 
     const images = collectImageBlocks(editor.document);
     if (knownRef.current === null) {
-      // ノートを開いた直後。今ある画像は「貼られたばかり」ではないので走らせない。
-      knownRef.current = new Set(images.map((i) => i.id));
-      return;
+      // ノートを開いてから最初の変更。今ある画像は「貼られたばかり」ではないので走らせない。
+      // 開いただけでは呼ばれないので、この変更でもう差し替わった画像だけは、開いた時点の url と比べる
+      const opened = new Map(collectImageBlocks(openedRef.current ?? []).map((i) => [i.id, i.url]));
+      knownRef.current = new Map(images.map((i) => [i.id, opened.get(i.id) ?? i.url]));
     }
-
     const known = knownRef.current;
-    const candidates = images.filter((i) => !known.has(i.id) && !store.getEntry(i.id));
-    for (const i of images) known.add(i.id);
+
+    const candidates: ImageTarget[] = [];
+    for (const image of images) {
+      const before = known.get(image.id);
+      known.set(image.id, image.url);
+      if (before !== undefined) {
+        if (isSameImage(before, image.url)) continue;
+        // 差し替えた画像に、前の画像の文字を残さない。取り消しで前の画像に戻ったら、その文字を戻す
+        const reading = store.getEntry(image.id);
+        const swapped = swapReading(removedRef.current, image.id, before, image.url, reading);
+        if (reading || swapped) store.setEntry(image.id, swapped ?? null);
+        if (swapped) continue;
+      } else if (store.getEntry(image.id)) {
+        continue;
+      }
+      // 外部ホストの画像は読まない。Tesseract は渡された URL を自分で取りに行くので、
+      // ここで渡すと本文の描画をゲートで止めている意味が消える。ローカルへ取り込まれたら
+      // url が変わるので、そこで読み取りが走る
+      if (isLocalMediaRef(image.url)) candidates.push(image);
+    }
     // ブロックが作り直されただけ・素材ライブラリから挿しただけの画像は読まない。
     // 素材側に結果が残っていればそれを写し、読んだ実績がある（文字が無かった）もの・
     // 前からライブラリにある素材は黙って飛ばす

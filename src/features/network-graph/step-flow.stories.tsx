@@ -953,6 +953,8 @@ export const PlanFlowGroupsEditable: Story = {
 // （EdgeMemosPlan）。
 // 0 件の線に hover の「＋付箋」は出さない。書き始める入口は、線を押すと直接開くメモの小窓。
 // 小窓の見出しの右に、その線の操作（名前を付ける・削除。2 回押して実行）が並ぶ。付け先の無い線は従来のメニュー。
+// ステップの図では、小窓の上に「間にステップを入れる」「つながりを外す」が並ぶ。作ったステップの無い
+// 材料・道具の線は、押すと「このステップから外す」（表の行が消えるもの＝試料C は 1 回目で確かめる）。
 // 読むだけ（EdgeMemosReadOnly）は操作ボタンが出ない。
 // 実アプリでは ActivityGraphEditor / PlanFlowEditor が useEdgeMemos で同じ口を渡す。
 
@@ -1006,6 +1008,29 @@ function EdgeMemosDemo({
         onRemoveOrderEdge={(p, c) => console.log("onRemoveOrderEdge", p, c)}
         onRemovePlannedEdge={(p, c) => console.log("onRemovePlannedEdge", p, c)}
         onSetEdgeLabel={(p, c, label) => console.log("onSetEdgeLabel", p, c, label)}
+        getStepEdgeActions={
+          graphKind === "steps" && !readOnly
+            ? (from, to) => ({
+                onInsertNew: () => console.log("onInsertNew", from, to),
+                movable: graph.steps.filter((s) => s.id !== from && s.id !== to).map((s) => ({ id: s.id, title: s.name })),
+                onMoveHere: (id) => console.log("onMoveHere", id, from, to),
+                onDetach: () => console.log("onDetach", from, to),
+              })
+            : undefined
+        }
+        getInputEdgeAction={
+          graphKind === "steps" && !readOnly
+            ? (entityId, stepId) => {
+                const entity = graph.entities.find((e) => e.id === entityId);
+                if (!entity || graph.edges.some((e) => e.kind === "generates" && e.target === entityId)) return null;
+                return {
+                  name: entity.label,
+                  inTable: Boolean(entity.tableRef),
+                  onRemove: () => console.log("onRemoveInput", entityId, stepId),
+                };
+              }
+            : undefined
+        }
       />
       {popover}
     </>

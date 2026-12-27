@@ -11,6 +11,9 @@ import { migrateToLatest } from "../../lib/document-migration";
 import { hasUnknownParts, overlayUnknownFields } from "../../lib/document-unknown-fields";
 import { computePageHash } from "../document-provenance/diff";
 import type { SnapshotMeta } from "./types";
+import { object, objects, repairDocumentShape } from "../../lib/document-shape";
+import { isPlainObject, num, str } from "../../lib/shape";
+import { storedRecords, type RecordShape } from "../../lib/stored-shape";
 
 const indexKey = (noteId: string) => `snapshot-index:${noteId}`;
 const docKey = (snapshotId: string) => `snapshot:${snapshotId}`;
@@ -58,14 +61,68 @@ async function snapshotHash(doc: GraphiumDocument): Promise<string> {
   return computePageHash(page);
 }
 
+// 版メタ 1 件の形。画面は version・label・seal.receipts をそのまま使う
+const META_SHAPE: RecordShape = {
+  required: ["id"],
+  fixes: {
+    noteId: str,
+    version: num,
+    label: str,
+    savedAt: str,
+    contentHash: str,
+    origin: str,
+    // 値が壊れていても封印の印は残す（削除・改名できないままにする）
+    seal: (v) =>
+      object({
+        sealedAt: str,
+        sealHash: str,
+        sealIndex: num,
+        receipts: objects({ kind: str, endpoint: str, status: str, receiptKey: str, updatedAt: str, failures: num }),
+      })(isPlainObject(v) ? v : v ? {} : v),
+  },
+  defaults: { version: () => 0, savedAt: () => "", contentHash: () => "" },
+};
+
+/** 整えた版メタの一覧（version 昇順）。raw の中身は書き換えない */
+function readableMetas(raw: unknown[]): SnapshotMeta[] {
+  const metas = storedRecords<SnapshotMeta>(structuredClone(raw), META_SHAPE);
+  for (const meta of metas) if (meta.seal) meta.seal.receipts ??= [];
+  return metas.slice().sort((a, b) => a.version - b.version);
+}
+
+/**
+ * 書き戻しの土台にする生の並び。読めない要素や型違いの欄を、版の操作で消さないために使う。
+ * 並びでない形は、上書きせずに断る
+ */
+async function readRawIndex(provider: StorageProvider, noteId: string): Promise<unknown[]> {
+  const raw = await provider.readAppData?.(indexKey(noteId));
+  if (raw === null || raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new Error("版の一覧を読めない形なので、書き換えません");
+  return raw;
+}
+
+const isMetaOf = (item: unknown, snapshotId: string): item is Record<string, unknown> =>
+  isPlainObject(item) && item.id === snapshotId;
+
 /** ノートの版メタ一覧を version 昇順で返す（未保存なら空配列） */
 export async function listSnapshots(
   provider: StorageProvider,
   noteId: string,
 ): Promise<SnapshotMeta[]> {
   const raw = await provider.readAppData?.(indexKey(noteId));
-  if (!Array.isArray(raw)) return [];
-  return (raw as SnapshotMeta[]).slice().sort((a, b) => a.version - b.version);
+  return Array.isArray(raw) ? readableMetas(raw) : [];
+}
+
+/**
+ * 版のファイルを整えずに読む（ノートの形でなければ null）。封印と照合に使う。
+ * 画面に出す・戻すときは loadSnapshot を使う
+ */
+export async function loadSnapshotFile(
+  provider: StorageProvider,
+  snapshotId: string,
+): Promise<GraphiumDocument | null> {
+  const raw = await provider.readAppData?.(docKey(snapshotId));
+  return isPlainObject(raw) && Array.isArray(raw.pages) ? (raw as unknown as GraphiumDocument) : null;
 }
 
 /** 版の全文ドキュメントを取得（存在しなければ null） */
@@ -73,8 +130,9 @@ export async function loadSnapshot(
   provider: StorageProvider,
   snapshotId: string,
 ): Promise<GraphiumDocument | null> {
-  const raw = await provider.readAppData?.(docKey(snapshotId));
-  return raw ? (raw as GraphiumDocument) : null;
+  // ノートの形（pages の並び）でないものは「無い」と扱い、欄の型違いはノートの読み込みと同じ整えに通す
+  const file = await loadSnapshotFile(provider, snapshotId);
+  return file && (repairDocumentShape(file) as unknown as GraphiumDocument);
 }
 
 export type TakeSnapshotResult =
@@ -115,7 +173,8 @@ async function takeSnapshotLocked(
   force: boolean,
 ): Promise<TakeSnapshotResult> {
   const writeAppData = provider.writeAppData!;
-  const metas = await listSnapshots(provider, noteId);
+  const raw = await readRawIndex(provider, noteId);
+  const metas = readableMetas(raw);
   const contentHash = await snapshotHash(doc);
   const last = metas[metas.length - 1];
   if (!force && last && last.contentHash === contentHash) {
@@ -131,7 +190,7 @@ async function takeSnapshotLocked(
     origin,
   };
   await writeAppData(docKey(meta.id), doc);
-  await writeAppData(indexKey(noteId), [...metas, meta]);
+  await writeAppData(indexKey(noteId), [...raw, meta]);
   return { status: "created", meta };
 }
 
@@ -209,10 +268,10 @@ export async function renameSnapshot(
   const writeAppData = provider.writeAppData;
   if (!writeAppData) return;
   await withIndexLock(noteId, async () => {
-    const metas = await listSnapshots(provider, noteId);
-    if (metas.find((m) => m.id === snapshotId)?.seal) throw new SealedSnapshotError();
-    const next = metas.map((m) =>
-      m.id === snapshotId ? { ...m, label: label.trim() || undefined } : m,
+    const raw = await readRawIndex(provider, noteId);
+    if (readableMetas(raw).find((m) => m.id === snapshotId)?.seal) throw new SealedSnapshotError();
+    const next = raw.map((m) =>
+      isMetaOf(m, snapshotId) ? { ...m, label: label.trim() || undefined } : m,
     );
     await writeAppData(indexKey(noteId), next);
   });
@@ -233,15 +292,24 @@ export async function updateSnapshotMeta(
   const writeAppData = provider.writeAppData;
   if (!writeAppData) throw new Error("この保存先は版の記録に対応していません");
   return withIndexLock(noteId, async () => {
-    const metas = await listSnapshots(provider, noteId);
+    const raw = await readRawIndex(provider, noteId);
+    const metas = readableMetas(raw);
     const current = metas.find((m) => m.id === snapshotId);
     if (!current) return null;
+    const before = structuredClone(current) as unknown as Record<string, unknown>;
     const next = updater(current, metas);
     if (!next) return current;
     if (beforeWrite) await beforeWrite(next);
+    // 変えた欄だけを生の要素に重ねる
+    const after = next as unknown as Record<string, unknown>;
+    const changed = Object.keys({ ...before, ...after }).filter(
+      (key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]),
+    );
     await writeAppData(
       indexKey(noteId),
-      metas.map((m) => (m.id === snapshotId ? next : m)),
+      raw.map((m) =>
+        isMetaOf(m, snapshotId) ? { ...m, ...Object.fromEntries(changed.map((key) => [key, after[key]])) } : m,
+      ),
     );
     return next;
   });
@@ -260,9 +328,9 @@ export async function deleteSnapshot(
   const writeAppData = provider.writeAppData;
   if (!writeAppData) return;
   await withIndexLock(noteId, async () => {
-    const metas = await listSnapshots(provider, noteId);
-    if (metas.find((m) => m.id === snapshotId)?.seal) throw new SealedSnapshotError();
-    await writeAppData(indexKey(noteId), metas.filter((m) => m.id !== snapshotId));
+    const raw = await readRawIndex(provider, noteId);
+    if (readableMetas(raw).find((m) => m.id === snapshotId)?.seal) throw new SealedSnapshotError();
+    await writeAppData(indexKey(noteId), raw.filter((m) => !isMetaOf(m, snapshotId)));
     await writeAppData(docKey(snapshotId), null);
   });
 }

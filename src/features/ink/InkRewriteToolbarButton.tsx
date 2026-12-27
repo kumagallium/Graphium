@@ -9,6 +9,7 @@ import { useT } from "../../i18n";
 import { serializeStrokes } from "./ink-model";
 import { readInkFromPng, type InkPayload } from "./png-ink";
 import { getActiveProvider } from "../../lib/storage/registry";
+import { isLocalMediaRef } from "../asset-browser/local-media-ref";
 
 type Props = { editor: any; blockId: string; url: string };
 
@@ -35,6 +36,9 @@ async function readImageBytes(editor: any, url: string): Promise<Uint8Array | nu
   }
   try {
     const resolved: string = (await editor.resolveFileUrl?.(url)) ?? url;
+    // 外部の URL のままのものは読まない（画像を選んだだけで宛先へ要求が出るのを防ぐ）。
+    // 保存先の URL は resolveFileUrl で別の URL になる
+    if (resolved === url && !isLocalMediaRef(url)) return null;
     const response = await fetch(resolved);
     if (response.ok) return new Uint8Array(await response.arrayBuffer());
   } catch {

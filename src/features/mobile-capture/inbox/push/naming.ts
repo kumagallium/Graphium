@@ -14,6 +14,7 @@ import {
   captureKindFromName,
   isGraphiumCaptureName,
 } from "../capture-file";
+import { ownTable } from "../../../../lib/own-table";
 
 /**
  * 送信名にフォルダを埋め込むときの区切り。正規化後の名前は
@@ -56,7 +57,7 @@ export function parseInboxFolder(name: string): { folder?: string; name: string 
 
 // MIME → 正規拡張子。inbox/mime.ts の EXT_TO_MIME と対で保守する
 //（iPhone カメラ/ボイスメモ由来の heic / mov / m4a / caf を含む）。
-const MIME_TO_EXT: Record<string, string> = {
+const MIME_TO_EXT: Record<string, string> = ownTable({
   // 画像
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -80,7 +81,7 @@ const MIME_TO_EXT: Record<string, string> = {
   "audio/ogg": "oga",
   // その他
   "application/pdf": "pdf",
-};
+});
 
 /** 元ファイル名から拡張子を取り出す（小文字化・英数のみ・8 文字以下）。無効なら null。 */
 function extensionFromName(name: string): string | null {

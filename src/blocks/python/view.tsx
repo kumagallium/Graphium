@@ -1,12 +1,15 @@
 // Python ブロック（コードを書き、押したときだけ隔離した枠で Pyodide で動かして出力を見る）
 //
-// 表示: コード入力欄（等幅の textarea）＋「実行」「止める」＋出力欄。開いただけでは動かさない
+// 表示: コード入力欄（等幅の textarea）＋「実行」「止める」＋出力欄。結果が残っているブロックは、ふだんは結果と
+// キャプションだけを出し、「コードを開く」でコードを出す（result-first.tsx）。開いただけでは動かさない
 // （共有ノートを受け取っただけでも動かない）。出力は props.output（JSON・検証つき）に残す。実行が終わったとき（成功・例外とも）だけ。止める・時間切れ・枠に届かないときは残さない。
 // 枠は隔離ページ /python-sandbox（features/python-block/）。初回は「Python を使えるようにする」で
 // 実行環境（約 13 MB）を取る。出力は React のテキストと <img>（検証済みの base64 だけ）で描く。
 // 配色は design.md のトークン（--color-*）のみを使う。
 
 import { createReactBlockSpec } from "@blocknote/react";
+import { pythonExportTexts } from "./to-markdown";
+import { EXTERNAL_BLOCK_BREAK, ExternalCodeBlock } from "../external-code";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Library, Play, Sparkles, Square, Terminal, X } from "lucide-react";
 import { PythonRunFrame, type PythonFrameProblem } from "../../features/python-block/PythonRunFrame";
@@ -74,6 +77,8 @@ import { PythonDraftView } from "./draft-view";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import { pythonBlockFor } from "./keep";
 import type { SavedPythonCode } from "./saved-code";
+import { canFoldPythonCode, PythonCaption, usePythonCodeOpen } from "./result-first";
+import { pythonCaptionOf } from "./caption";
 import { SavedCodePanel } from "./saved-code-panel";
 import { savedCodeStore, savePythonCode } from "./saved-code-store";
 
@@ -97,10 +102,28 @@ export const PythonBlock = createReactBlockSpec(
       code: { default: "" },
       // 最後の実行結果（JSON 文字列。形・上限は features/python-block/python.ts の parsePythonOutput。図は素材の fileId で指す）
       output: { default: "" },
+      // 結果の下に出すキャプション（なければ ""）
+      caption: { default: "" },
     },
     content: "none" as const,
   },
   {
+    // ほかのアプリへ貼る形（text/html・text/plain）。Markdown の書き出しと同じに、コードと残した実行結果の
+    // テキストをコードとして出す（to-markdown.ts。図は出さない）。画面の部品（ボタン・入力欄）は出さない
+    toExternalHTML: (props) => {
+      const parts = pythonExportTexts(props.block.props);
+      const caption = pythonCaptionOf(props.block.props as { caption?: unknown }).trim();
+      return (
+        <div>
+          {EXTERNAL_BLOCK_BREAK}
+          <ExternalCodeBlock language="python" text={parts?.code ?? ""} />
+          {(parts?.outputs ?? []).map((text, i) => (
+            <ExternalCodeBlock key={i} language="text" text={text} />
+          ))}
+          {caption && <p>{caption}</p>}
+        </div>
+      );
+    },
     render: (props) => {
       // 言語切替でラベルを引き直す（BlockNote の render は Context を辿れないため購読する）
       useLocaleSubscription();
@@ -129,6 +152,33 @@ export const PythonBlock = createReactBlockSpec(
       // 残した結果（他人のノートから来うるので、検証に通ったものだけ）
       const rawOutput = (props.block.props as { output?: unknown }).output;
       const savedOutput = useMemo(() => parsePythonOutput(rawOutput), [rawOutput]);
+      // ふだんは結果だけを出し、コードは「コードを開く」で出す
+      const canFold = canFoldPythonCode(code, savedOutput);
+      const [codeOpen, setCodeOpen] = usePythonCodeOpen(props.editor, props.block.id, canFold);
+      // 動かしている間・終わった直後・問題が出たとき・前回の実行で画面が落ちたとき・AI の下書きがあるときは、閉じる指定でも開いて見せる
+      const [crashed, setCrashed] = useState(false);
+      const closable = canFold && run.kind === "idle" && !crashed && !(editable && aiDraft);
+      const folded = !codeOpen && closable;
+      const caption = pythonCaptionOf(props.block.props as { caption?: unknown });
+      const [captionEditing, setCaptionEditing] = useState(false);
+      const shellRef = useRef<HTMLDivElement>(null);
+      const openCodeRef = useRef<HTMLButtonElement>(null);
+      // 開閉を押したあと: 押したボタンが消えるのでフォーカスを移し、伸び縮みしたブロックの頭を見える所に置く
+      const toggledRef = useRef(false);
+      useEffect(() => {
+        if (!toggledRef.current) return;
+        toggledRef.current = false;
+        const shell = shellRef.current;
+        const target = folded ? openCodeRef.current : (shell?.querySelector<HTMLElement>("textarea") ?? shell?.querySelector<HTMLElement>("[data-python-close]"));
+        target?.focus({ preventScroll: true });
+        // 頭が画面の上へ隠れたときだけ送る（見えているのに動かすと、読んでいた場所を失う）
+        if (shell && shell.getBoundingClientRect().top < 0) shell.scrollIntoView({ block: "start" });
+      }, [folded]);
+      const toggleCode = (open: boolean) => {
+        toggledRef.current = true;
+        setSavedOpen(false);
+        setCodeOpen(open);
+      };
       // 今のコードのハッシュ（残した結果が古いかの判定に使う。数え終わるまでは判定しない）
       const [codeHash, setCodeHash] = useState<string | null>(null);
       useEffect(() => {
@@ -450,6 +500,8 @@ export const PythonBlock = createReactBlockSpec(
         commit(next);
         activeRunRef.current = 0;
         setRun({ kind: "idle" });
+        // 採ったコードを読んでから「実行」できるように、開いたままにする
+        setCodeOpen(true);
         clearPythonDraft(ed, props.block.id, aiDraft);
         // 来歴に「AI の下書きを確定」を 1 つ残す（書いたチャットのモデル名・会話は下書きが持ち回っている）
         reportAiDraftAdopt(ed, { blockId: props.block.id, kind: "python", model: aiDraft.model, chatId: aiDraft.chatId });
@@ -463,7 +515,6 @@ export const PythonBlock = createReactBlockSpec(
 
       // 同梱の端末: 実行の間だけ印を置く。前回の実行中に画面が落ちていたら、残った印で分かる
       const bundled = isPythonBundled();
-      const [crashed, setCrashed] = useState(false);
       useEffect(() => {
         if (bundled && takePythonCrash(props.block.id)) setCrashed(true);
       }, [bundled, props.block.id]);
@@ -485,6 +536,8 @@ export const PythonBlock = createReactBlockSpec(
         runIdRef.current += 1;
         const runId = runIdRef.current;
         activeRunRef.current = runId;
+        // 終わったあとも、直してすぐ試せるように開いておく
+        setCodeOpen(true);
         setCrashed(false);
         // 画面ごと落ちても編集が残るように、書き終えてから動かす。保存が遅い・失敗したときは待たずに動かす
         const saveFirst = bundled ? getPythonSaveFirstCallback(props.editor) : undefined;
@@ -653,18 +706,31 @@ export const PythonBlock = createReactBlockSpec(
         () => pythonWriteChips(savedOutput?.writes ?? [], savedOutput?.tableWrites ?? []),
         [savedOutput],
       );
+      const chipState = (chip: PythonWriteChip) => {
+        const hit = (y: PythonOutputWrite) => y.tableBlockId === chip.tableBlockId && chip.columns.includes(y.column);
+        return { paused: declared.paused.some(hit), yielded: declared.yielded.some(hit) };
+      };
+      // 閉じているときの書き込み先は、書けていないもの（知らせが要る）と、ほかに見せる結果が無いときだけ出す
+      const onlyWrites = !!savedOutput && !savedOutput.stdout.trim() && !savedOutput.repr && savedOutput.images.length === 0;
+      const shownChips = folded && !onlyWrites ? writeChips.filter((c) => chipState(c).paused || chipState(c).yielded) : writeChips;
       const installed = runtime.state?.installed === true;
       const running = run.kind === "running";
       const rt = runtime.state;
 
       return (
-        <div data-test="python-block" contentEditable={false} style={styles.shell}>
-          <div style={styles.header}>
+        <div
+          ref={shellRef}
+          data-test="python-block"
+          data-folded={folded ? "true" : undefined}
+          contentEditable={false}
+          style={folded ? styles.foldedShell : styles.shell}
+        >
+          {!folded && <div style={styles.header}>
             <span style={styles.title}>
               <Terminal size={14} strokeWidth={2} />
               Python
             </span>
-            <span style={styles.buttons}>
+            <span style={styles.buttons} data-python-ui="true">
               {editable && askAi && aiAvailable && (
                 <button
                   type="button"
@@ -737,8 +803,19 @@ export const PythonBlock = createReactBlockSpec(
                   <Play size={11} strokeWidth={2} /> {t("python.run")}
                 </button>
               )}
+              {closable && (
+                <button
+                  type="button"
+                  onClick={() => toggleCode(false)}
+                  style={styles.smallButton}
+                  data-python-close
+                  data-test="python-close-code"
+                >
+                  {t("python.closeCode")}
+                </button>
+              )}
             </span>
-          </div>
+          </div>}
 
           {editable && aiDraft && (
             <PythonDraftView
@@ -749,13 +826,15 @@ export const PythonBlock = createReactBlockSpec(
             />
           )}
 
-          {editable ? (
+          {folded ? null : editable ? (
             <HighlightedCodeEditor
               value={draft}
               ariaLabel={t("python.codeLabel")}
               placeholder={t("python.codePlaceholder")}
               maxLength={PYTHON_MAX_CODE_CHARS}
               onChange={(value) => {
+                // 書いている途中で閉じない（AI の下書きで一時的に開いていたときも）
+                setCodeOpen(true);
                 setDraft(value);
                 // 入力のたびに永続化する（保存漏れを作らない）
                 commit(value);
@@ -765,7 +844,7 @@ export const PythonBlock = createReactBlockSpec(
             <HighlightedCodeView code={code} style={styles.code} />
           )}
 
-          {!supported ? (
+          {folded ? null : !supported ? (
             <div style={styles.note} role="note">{t("python.unsupportedPlatform")}</div>
           ) : !runtime.loaded ? null : rt === null ? (
             <div style={styles.note} role="note">{t("python.unreachable")}</div>
@@ -859,7 +938,17 @@ export const PythonBlock = createReactBlockSpec(
               output={savedOutput}
               stale={codeHash !== null && isOutputStale(savedOutput, codeHash)}
               tablesStale={tablesStale}
-              code={code}
+              folded={folded}
+            />
+          )}
+
+          {run.kind !== "running" && savedOutput && (
+            <PythonCaption
+              caption={caption}
+              editable={editable}
+              editing={captionEditing}
+              onEditing={setCaptionEditing}
+              onChange={(value) => (props.editor as any).updateBlock(props.block.id, { props: { caption: value } })}
             />
           )}
 
@@ -911,14 +1000,12 @@ export const PythonBlock = createReactBlockSpec(
                   : t(`python.write.${p.reason}`, { table: p.table, column: "column" in p ? p.column : "" })}
             </div>
           ))}
-          {run.kind !== "running" && writeChips.length > 0 && (
+          {run.kind !== "running" && shownChips.length > 0 && (
             <div style={styles.writeRow} data-test="python-write-targets">
-              {writeChips.map((chip) => {
+              {shownChips.map((chip) => {
                 const name = tableNameOfId(chip.tableBlockId) ?? t("python.write.missingTable");
                 const label = chip.kind === "column" ? `${name}.${chip.columns[0]}` : name;
-                const hit = (y: PythonOutputWrite) => y.tableBlockId === chip.tableBlockId && chip.columns.includes(y.column);
-                const paused = declared.paused.some(hit);
-                const yielded = declared.yielded.some(hit);
+                const { paused, yielded } = chipState(chip);
                 return (
                   <span key={chip.key} style={styles.writeChip} data-test="python-write-target">
                     {paused
@@ -948,6 +1035,41 @@ export const PythonBlock = createReactBlockSpec(
               })}
             </div>
           )}
+
+          {/* 閉じているときの下の 1 行: 何で作った結果か・コードを開く */}
+          {folded && savedOutput && (
+            <div style={styles.foot} data-test="python-foot">
+              <span style={styles.title} title={pythonEnvLabel(savedOutput)}>
+                <Terminal size={12} strokeWidth={2} />
+                {t("python.ranAt", { when: pythonRanAtLabel(savedOutput) })}
+                {savedOutput.stderr.trim() !== "" && <span data-test="python-has-warnings"> · {t("python.hasWarnings")}</span>}
+              </span>
+              {/* 押し始めでキャプションの欄を閉じない（欄が消えて行がずれ、1 回目の押しが外れる） */}
+              <span style={styles.buttons} data-python-ui="true" onMouseDown={(e) => e.preventDefault()}>
+                {editable && !caption.trim() && !captionEditing && (
+                  <button
+                    type="button"
+                    onClick={() => setCaptionEditing(true)}
+                    className="gph-python-add-caption"
+                    style={styles.smallButton}
+                    data-test="python-add-caption"
+                  >
+                    {t("chart.quickAddCaption")}
+                  </button>
+                )}
+                <button
+                  ref={openCodeRef}
+                  type="button"
+                  onClick={() => toggleCode(true)}
+                  aria-expanded={false}
+                  style={styles.smallButton}
+                  data-test="python-open-code"
+                >
+                  {t("python.openCode")}
+                </button>
+              </span>
+            </div>
+          )}
         </div>
       );
     },
@@ -971,32 +1093,46 @@ function PythonOutput({ result }: { result: PythonResult }) {
   );
 }
 
-/** 残した結果。上に「最後の実行 …」の 1 行、コードが変わっていれば注意を添える。テキストは React のテキストとして、図は素材の fileId から既存の画像の解決経路で出す */
+const pythonRanAtLabel = (output: SavedPythonOutput): string =>
+  new Date(output.ranAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** 動かした環境（Pyodide の版と、コードが import したライブラリ） */
+const pythonEnvLabel = (output: SavedPythonOutput): string =>
+  [output.runtime.replace(/^pyodide/, "Pyodide"), ...importedPackageLabels(output)].join(" · ");
+
+/** 残した結果。folded のときは結果だけを見せる（日時は下の 1 行へ・標準エラーは「警告あり」に縮める）。上に「最後の実行 …」の 1 行、コードが変わっていれば注意を添える。テキストは React のテキストとして、図は素材の fileId から既存の画像の解決経路で出す */
 function SavedOutputView({
   output,
   stale,
   tablesStale,
+  folded,
 }: {
   output: SavedPythonOutput;
   stale: boolean;
   tablesStale: boolean;
-  code: string;
+  folded: boolean;
 }) {
   const empty = !output.stdout && !output.stderr && !output.error && !output.repr && output.images.length === 0;
-  const when = new Date(output.ranAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-  const runtime = output.runtime.replace(/^pyodide/, "Pyodide");
-  const env = [runtime, ...importedPackageLabels(output)].join(" · ");
+  const pre = folded ? { ...styles.pre, ...styles.foldedPre } : styles.pre;
+  // 標準エラーしか無い結果は、閉じていても中身を出す（空に見えるため）
+  const showStderr = !folded || !(output.stdout.trim() || output.repr || output.images.length > 0);
   return (
     <div style={styles.output} data-test="python-saved-output">
-      <div style={styles.note} data-test="python-last-run">{t("python.output.lastRun", { when, env })}</div>
+      {!folded && (
+        <div style={styles.note} data-test="python-last-run">
+          {t("python.output.lastRun", { when: pythonRanAtLabel(output), env: pythonEnvLabel(output) })}
+        </div>
+      )}
       {stale && <div style={styles.note} role="note" data-test="python-output-stale">{t("python.output.stale")}</div>}
       {tablesStale && <div style={styles.note} role="note" data-test="python-tables-stale">{t("python.output.tablesStale")}</div>}
-      {output.stdout && <pre style={styles.pre} data-test="python-stdout">{output.stdout}</pre>}
-      {output.repr && <pre style={styles.pre} data-test="python-repr">{`→ ${output.repr}`}</pre>}
+      {output.stdout && <pre style={pre} data-test="python-stdout">{output.stdout}</pre>}
+      {output.repr && <pre style={pre} data-test="python-repr">{`→ ${output.repr}`}</pre>}
       {output.images.map((im, i) => (
-        <McpAppSnapshot key={`${im.fileId}-${i}`} fileId={im.fileId} alt={`${t("python.figure")} ${i + 1}`} />
+        <div key={`${im.fileId}-${i}`} style={folded ? styles.foldedFigure : undefined}>
+          <McpAppSnapshot fileId={im.fileId} alt={`${t("python.figure")} ${i + 1}`} />
+        </div>
       ))}
-      {output.stderr && <pre style={{ ...styles.pre, ...styles.errorText }} data-test="python-stderr">{output.stderr}</pre>}
+      {output.stderr && showStderr && <pre style={{ ...styles.pre, ...styles.errorText }} data-test="python-stderr">{output.stderr}</pre>}
       {output.error && <pre style={{ ...styles.pre, ...styles.errorText }} data-test="python-error">{output.error}</pre>}
       {empty && <div style={styles.note}>{t("python.noOutput")}</div>}
     </div>
@@ -1016,6 +1152,19 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: 8,
     background: "var(--color-muted)",
     border: "1px solid var(--color-border)",
+  },
+  // 結果だけのとき: 本文の図と同じに、枠も塗りも付けない
+  foldedShell: { display: "flex", flexDirection: "column", gap: 6, position: "relative", width: "100%", padding: "4px 0" },
+  foldedFigure: { display: "flex", justifyContent: "center" },
+  foldedPre: { padding: 0, background: "transparent" },
+  foot: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
+    fontSize: 11,
+    color: "var(--color-muted-foreground)",
   },
   header: {
     display: "flex",

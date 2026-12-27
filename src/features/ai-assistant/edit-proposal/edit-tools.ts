@@ -34,6 +34,8 @@ import {
 } from "./calc-proposal";
 import { formatBlocksForAi, listBlocksForEdit, markdownToNewBlocks, type BlockForEdit } from "./edit-ops";
 import { PYTHON_BLOCK_TYPE, checkPythonCode, normalizePythonCode, pythonReadTableIds, pythonTableNamesInCode } from "./python-proposal";
+import { withoutExcludedTables } from "../../source-trust/excluded-tables";
+import { ownGet } from "../../../lib/own-table";
 
 export const READ_FOR_EDIT_TOOL = "read_for_edit";
 export const PROPOSE_EDIT_TOOL = "propose_edit";
@@ -69,6 +71,15 @@ type ReadState = { target: EditTarget; blocks: Map<string, BlockForEdit> };
 
 const keyOf = (t: EditTarget) => `${t.kind}:${t.id}`;
 
+/**
+ * AI に見せる・AI の案を試すときの本文。「参照しない」の素材を開くデータ表は、素材をまだ読めていないときと同じ形にする
+ *（列名も、計算の試しの結果に出る値も渡さない）。案を反映するときの照合と書き込みは、元の本文で行う（controller.ts）
+ */
+async function readBlocksForAi(target: EditTarget): Promise<any[] | null> {
+  const blocks = await readTargetBlocks(target);
+  return blocks && withoutExcludedTables(blocks);
+}
+
 export function createEditToolSession(opts: {
   currentNoteId?: string | null;
   /** フォルダで範囲を絞った会話では、読める・直せるノートも同じ範囲に閉じる（検索の道具と同じ柵） */
@@ -90,7 +101,7 @@ export function createEditToolSession(opts: {
   const readForEdit = async (input: Record<string, unknown>): Promise<string> => {
     const target = resolve(input.target);
     if (typeof target === "string") return target;
-    const blocks = await readTargetBlocks(target);
+    const blocks = await readBlocksForAi(target);
     if (!blocks) return `Error: could not read "${target.title}".`;
     // スキルの先頭の区切りの見出し（Prompt Template）は本文ではないので出さない
     const skip = new Set<string>();
@@ -178,7 +189,7 @@ export function createEditToolSession(opts: {
     if (!info) return `Error: unknown block "${handle}".`;
     if (info.chartConfig === undefined) return `Error: ${handle} is not a chart.`;
     // 今のチャートを読み直し、読んだ後に変わっていれば読み直させる（古い設定に重ねて人の変更を消さない）
-    const blocks = await readTargetBlocks(target);
+    const blocks = await readBlocksForAi(target);
     const block = blocks ? findBlockById(blocks, info.id) : null;
     if (!blocks || !block || block.type !== "chart") return `Error: ${handle} is gone. Call ${READ_FOR_EDIT_TOOL} again.`;
     if (!sameChartConfig(chartRawConfig(block), info.chartConfig)) {
@@ -234,7 +245,7 @@ export function createEditToolSession(opts: {
     }
     const prevCount = (proposals.get(keyOf(target))?.changes ?? []).length;
     if (prevCount >= MAX_CHANGES) return `Error: at most ${MAX_CHANGES} changes per answer.`;
-    const blocks = await readTargetBlocks(target);
+    const blocks = await readBlocksForAi(target);
     if (!blocks || !findBlockById(blocks, anchor.id)) return `Error: the note changed after you read it. Call ${READ_FOR_EDIT_TOOL} again.`;
     const built = buildNewChart({ blocks, series, figureType: input.figureType, annotations: input.annotations });
     if (!built.ok) return `Error: ${built.error}`;
@@ -283,7 +294,7 @@ export function createEditToolSession(opts: {
     if (blockHandle && !existing) return `Error: unknown block "${safeHandle(blockHandle)}".`;
     if (existing && existing.calcSource === undefined) return `Error: ${safeHandle(blockHandle)} is not a calc block.`;
 
-    const blocks = await readTargetBlocks(target);
+    const blocks = await readBlocksForAi(target);
     if (!blocks) return `Error: could not read "${target.title}".`;
     const captions = await readTargetCaptions(target);
     if (existing) {
@@ -462,7 +473,7 @@ export function createEditToolSession(opts: {
     const bad = checkPythonCode(code);
     if (bad) return `Error: ${bad}`;
 
-    const blocks = await readTargetBlocks(target);
+    const blocks = await readBlocksForAi(target);
     if (!blocks) return `Error: could not read "${target.title}".`;
     const captions = await readTargetCaptions(target);
     const names = calcTableNames(blocks, captions);
@@ -548,7 +559,7 @@ export function createEditToolSession(opts: {
 /** 表（計算ブロックが引く名前）の列名の一覧 */
 function trialColumnNames(blocks: any[], captions: Record<string, string>, table: string): string[] {
   const index = buildTableIndex(collectTableColumns(blocks, calcTableNames(blocks, captions)));
-  return Object.keys(index[table] ?? {});
+  return Object.keys(ownGet(index, table) ?? {});
 }
 
 /** 複数の道具のまとまりを 1 つにする（名前で振り分ける） */

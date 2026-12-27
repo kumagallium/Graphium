@@ -13,8 +13,28 @@
 // lib/document-types.ts に置いている。
 
 import type { ColumnType, TableMeta, TableSource } from "../../lib/document-types";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 export type { ColumnType, TableMeta, TableSource };
+
+// 列名は利用者や他人が決める文字列なので、自前のキーだけを引く。
+// 値が配列でない列（外から来た注釈）は、ふるまいの無い列として扱う
+
+/** 列のふるまい。無ければ [] */
+export function columnTypesOf(
+  columns: Record<string, ColumnType[]> | undefined,
+  columnName: string
+): ColumnType[] {
+  const types = ownGet(columns, columnName);
+  return Array.isArray(types) ? types : [];
+}
+
+/** [列名, ふるまい] の並び。配列でない値の列は除く */
+export function columnTypeEntries(
+  columns: Record<string, ColumnType[]> | undefined
+): [string, ColumnType[]][] {
+  return Object.entries(columns ?? {}).filter(([, types]) => Array.isArray(types));
+}
 
 /** その型のふるまいを持つ列があるか */
 export function hasColumnType(
@@ -22,7 +42,7 @@ export function hasColumnType(
   type: ColumnType
 ): boolean {
   if (!meta?.columns) return false;
-  return Object.values(meta.columns).some((types) => types.includes(type));
+  return columnTypeEntries(meta.columns).some(([, types]) => types.includes(type));
 }
 
 /** その型のふるまいが付いている列名（複数あれば最初の 1 つ）。無ければ undefined */
@@ -31,7 +51,7 @@ export function findColumnNameByType(
   type: ColumnType
 ): string | undefined {
   if (!meta?.columns) return undefined;
-  for (const [name, types] of Object.entries(meta.columns)) {
+  for (const [name, types] of columnTypeEntries(meta.columns)) {
     if (types.includes(type)) return name;
   }
   return undefined;
@@ -43,7 +63,7 @@ export function withColumnType(
   columnName: string,
   type: ColumnType
 ): Record<string, ColumnType[]> {
-  const current = columns?.[columnName] ?? [];
+  const current = columnTypesOf(columns, columnName);
   if (current.includes(type)) return { ...columns };
   return { ...columns, [columnName]: [...current, type] };
 }
@@ -54,9 +74,9 @@ export function withoutColumnType(
   type: ColumnType
 ): Record<string, ColumnType[]> {
   const next: Record<string, ColumnType[]> = {};
-  for (const [name, types] of Object.entries(columns ?? {})) {
+  for (const [name, types] of columnTypeEntries(columns)) {
     const kept = types.filter((t) => t !== type);
-    if (kept.length > 0) next[name] = kept;
+    if (kept.length > 0) ownSet(next, name, kept);
   }
   return next;
 }

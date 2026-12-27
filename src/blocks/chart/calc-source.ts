@@ -7,6 +7,7 @@
 
 import type { CalcChartSource } from "../../features/table-meta/types";
 import type { ChartBlockConfig, ChartSeriesConfig } from "./chart-config";
+import { ownGet } from "../../lib/own-table";
 
 type CalcSources = Record<string, CalcChartSource> | null | undefined;
 
@@ -15,7 +16,7 @@ const COLUMN_KEYS = ["xColumn", "yColumn", "errorColumn", "groupColumn"] as cons
 function translate(config: ChartBlockConfig, sources: CalcSources, from: "names" | "headers", to: "names" | "headers"): ChartBlockConfig {
   let changed = false;
   const series = config.series.map((s): ChartSeriesConfig => {
-    const table = Object.prototype.hasOwnProperty.call(sources ?? {}, s.sourceBlockId) ? sources![s.sourceBlockId].read() : null;
+    const table = Object.prototype.hasOwnProperty.call(sources ?? {}, s.sourceBlockId) ? ownGet(sources!, s.sourceBlockId)!.read() : null;
     if (!table) return s;
     const out = { ...s };
     for (const key of COLUMN_KEYS) {

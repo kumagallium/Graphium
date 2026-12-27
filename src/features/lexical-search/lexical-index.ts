@@ -11,6 +11,8 @@
 import MiniSearch, { type SearchResult as MiniSearchResult } from "minisearch";
 import { tokenize } from "./tokenizer";
 import { fromCompact, termDocumentFrequencies, toCompact, type CompactIndex } from "./compact-snapshot";
+import { ownSet } from "../../lib/own-table";
+import { clipText } from "../../lib/normalize-text";
 
 /**
  * 索引ソースの種類。
@@ -35,6 +37,9 @@ export type LexicalDoc = {
   /** チャンクの見出し文脈（表示用・任意） */
   heading?: string;
 };
+
+/** 2 つ目以降の断片に入れる題の長さの上限。題を断片の数だけ索引に入れるので、長い題 × 多い断片で止まらないように */
+const LATER_CHUNK_TITLE_MAX = 500;
 
 /** ソース 1 件分の投入指示 */
 export type LexicalSourceInput = {
@@ -260,6 +265,8 @@ export class LexicalIndex {
     const chunkIds: string[] = [];
     const docs: LexicalDoc[] = [];
     const seen = new Set<string>();
+    const title = input.title ?? "";
+    const shortTitle = clipText(title, LATER_CHUNK_TITLE_MAX);
     for (const c of input.chunks) {
       const text = (c.text ?? "").trim();
       if (!text) continue;
@@ -273,7 +280,8 @@ export class LexicalIndex {
         kind: input.kind,
         sourceId: input.sourceId,
         chunkId,
-        title: input.title ?? "",
+        // 題の全文は最初の断片だけが持つ
+        title: docs.length === 0 ? title : shortTitle,
         text,
         heading: c.heading,
       });
@@ -374,7 +382,7 @@ export class LexicalIndex {
   /** 永続化用スナップショット */
   toSnapshot(): LexicalIndexSnapshot {
     const sources: LexicalIndexSnapshot["sources"] = {};
-    for (const [id, meta] of this.sources) sources[id] = { ...meta, chunkIds: [...meta.chunkIds] };
+    for (const [id, meta] of this.sources) ownSet(sources, id, { ...meta, chunkIds: [...meta.chunkIds] });
     return { formatVersion: LEXICAL_FORMAT_VERSION, compact: toCompact(this.ms), sources };
   }
 

@@ -10,6 +10,7 @@ import type { BlockLink } from "../../lib/block-link-types";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import { MENTIONABLE_ASSET_TYPES } from "../block-link/mention-menu";
 import { mentionLabelsInBlock } from "../block-link/mention-paste";
+import { normalizeNfc } from "../../lib/normalize-text";
 
 /** 引用 1 件の行き先と、本文に入る名前 */
 export type SourceMentionTarget = {
@@ -194,7 +195,7 @@ export function pruneAnswerLinks(
   labelsOf: LabelsOfTarget = () => [],
 ): BlockLink[] {
   if (session.added.length === 0) return links;
-  const clean = (label: string | null | undefined) => label?.normalize("NFC").trim() ?? "";
+  const clean = (label: string | null | undefined) => (label ? normalizeNfc(label).trim() : "");
   const labelSets = new Map<string, Set<string>>();
   const labelsFor = (target: string): Set<string> => {
     let set = labelSets.get(target);

@@ -10,7 +10,7 @@ import { isTauri } from "../../lib/platform";
 import { loadAuthorIdentity } from "../identity";
 import { getSharedRoot, getBlobRoot, getSharedFolders } from "../../lib/storage/shared";
 import { isPlaceUrl } from "../linked-files/link-url";
-import { notifySharedLibraryChanged, resolveShareTarget, shareMedia, shareReference, SharedFolderPicker } from "../sharing";
+import { notifySharedLibraryChanged, resolveShareTarget, shareMedia, shareReference, SharedFolderPicker, shareTargetFailureMessage, isOwnCopyUnplaced, isOwnCopyFolderUnregistered } from "../sharing";
 import type { MediaIndexEntry, MediaSharedRef } from "./media-index";
 import { assetFolderValues, type NoteFolderLookup } from "./asset-folders";
 
@@ -47,8 +47,10 @@ export function ShareMediaDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sharedRefState, setSharedRefState] = useState(entry.sharedRef);
-  // 置き場（初回共有だけ選べる。2 件以上のときだけ選択欄が出る）。初期値は既定の共有先
+  // 置き場（初回共有と、置き場を選び直すときに選べる。2 件以上のときだけ選択欄が出る）。初期値は既定の共有先
   const [folderRoot, setFolderRoot] = useState<string>(() => getSharedRoot() ?? "");
+  // 共有コピーがどこにも無い再共有（共有をやめた後など）。初回と同じく置き場を選んでもらう
+  const [unplaced, setUnplaced] = useState(false);
 
   useEffect(() => {
     setSharedRefState(entry.sharedRef);
@@ -77,18 +79,25 @@ export function ShareMediaDialog({
     setDescription("");
     setError(null);
     setFolderRoot(getSharedRoot() ?? "");
+    setUnplaced(false);
+    void isOwnCopyUnplaced(sharedRefState?.id).then(setUnplaced);
     setOpen(true);
-  }, [entry.name]);
+  }, [entry.name, sharedRefState]);
 
   const handleShare = useCallback(async () => {
     if (!sharedRoot || !sharedAuthor) return;
     setBusy(true);
     setError(null);
     try {
+      // 選択欄を見せる前に押されたときは、ここでは書かずに選択欄を出す
+      if (!unplaced && (await isOwnCopyUnplaced(sharedRefState?.id))) {
+        setUnplaced(true);
+        return;
+      }
       // 初回は選んだ共有フォルダへ。再共有は自分の共有コピーがあるフォルダへ（届かないときは書かない）
-      const target = await resolveShareTarget(sharedRefState?.id, folderRoot);
+      const target = await resolveShareTarget(sharedRefState, folderRoot);
       if (!target) {
-        setError(t("share.failed.folderUnreachable"));
+        setError(shareTargetFailureMessage(sharedRefState?.id));
         return;
       }
       // 置き場は共有フォルダごと。このフォルダに無ければ、黙らずに理由を出す
@@ -131,7 +140,10 @@ export function ShareMediaDialog({
     } finally {
       setBusy(false);
     }
-  }, [sharedRoot, sharedAuthor, isUrlEntry, entry, noteFolderLookup, sharedRefState, title, description, onSharedRefUpdated, t, folderRoot]);
+  }, [sharedRoot, sharedAuthor, isUrlEntry, entry, noteFolderLookup, sharedRefState, title, description, onSharedRefUpdated, t, folderRoot, unplaced]);
+
+  // 出した先が登録から外れたときは、残りが 1 件でも示して、押して確定してもらう
+  const unregistered = open && unplaced && isOwnCopyFolderUnregistered(sharedRefState?.id);
 
   if (isLinked) return null;
 
@@ -190,9 +202,15 @@ export function ShareMediaDialog({
                 className="w-full px-3 py-2 text-sm rounded-md border border-border bg-background text-foreground focus:border-primary focus:outline-none resize-none"
               />
             </div>
-            {!isShared && (
-              <SharedFolderPicker value={folderRoot} onChange={setFolderRoot} disabled={busy} />
+            {(!isShared || unplaced) && (
+              <SharedFolderPicker
+                value={folderRoot}
+                onChange={setFolderRoot}
+                disabled={busy}
+                alwaysShow={unregistered}
+              />
             )}
+            {unregistered && <p className="text-xs text-foreground">{t("share.folder.unregisteredNotice")}</p>}
             {error && (
               <p className="text-xs text-red-500 flex items-start gap-1">
                 <AlertCircle size={12} className="mt-0.5 shrink-0" />

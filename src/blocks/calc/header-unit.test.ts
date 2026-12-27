@@ -220,3 +220,26 @@ describe("結果の表", () => {
     expect(heads(await buildCalcView('x = col("P","rho (mΩ cm)") * 2', tables))[0]).toEqual(["rho (mΩ cm)", ""]);
   });
 });
+
+describe("単位の所に書かれた文字が、オブジェクトが元から持つ名前のとき", () => {
+  // 見出しは利用者（共有ノートなら他人）の文字。表を素の添字で引くと、継承した関数が返って .test が無く落ちる
+  const NAMES = ["constructor", "__proto__", "toString", "valueOf", "hasOwnProperty"];
+  it.each(NAMES)("%s は単位として読まず、投げない", (name) => {
+    for (const header of [`x (${name})`, `x [${name}]`, `x / ${name}`]) {
+      expect(() => writtenUnit(math, header), header).not.toThrow();
+      expect(writtenUnit(math, header), header).toBeNull();
+    }
+  });
+  it("同じ表のほかの列の単位は、今までどおり読める", () => {
+    expect([...headerUnitsOf(math, ["x (constructor)", "T (K)", "y (__proto__)"]).entries()]).toEqual([["T (K)", "K"]]);
+  });
+  it("そういう見出しの表を読む計算も、止まらずに答えを返す", async () => {
+    const t = { P: { "x (constructor)": c([1, 2]), "T (K)": c([300, 310]), "y (__proto__)": c([3, 4]) } };
+    const source = 't = col("P","T (K)") * 2\nx = col("P","x (constructor)") * 2';
+    const out = await evaluateSource(source, t, [], undefined, undefined, undefined, false, own);
+    expect(out.lines.map((l) => [l.kind, l.text])).toEqual([
+      ["value", "[600 K, 620 K]"],
+      ["value", "[2, 4]"],
+    ]);
+  });
+});

@@ -26,6 +26,7 @@ import type {
   SourceTopicBackfillSummary,
   UpkeepWikiSummary,
 } from "./upkeep-job-types";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 /** トーストへの書き込み口（note-app の取り込みトーストに 1 行で出す） */
 export type UpkeepToastSink = {
@@ -116,10 +117,10 @@ export function useUpkeepJobs(opts: UseUpkeepJobsOptions): UpkeepJobsView {
   // トーストの行は実行ごとに分ける（同じ id を使い回すと、所要時間が前回の開始・終了時刻を引き継ぐ）
   const toastRunRef = useRef<Record<string, string>>({});
   const beginToastRun = useCallback((jobId: string) => {
-    toastRunRef.current[jobId] = `upkeep:${jobId}:${Date.now().toString(36)}`;
+    ownSet(toastRunRef.current, jobId, `upkeep:${jobId}:${Date.now().toString(36)}`);
   }, []);
   const pushToast = useCallback((jobId: string, title: string, status: UpkeepJobStatus, aborted = false) => {
-    const item = toToastItem(toastRunRef.current[jobId] ?? `upkeep:${jobId}`, title, status, aborted);
+    const item = toToastItem(ownGet(toastRunRef.current, jobId) ?? `upkeep:${jobId}`, title, status, aborted);
     if (item) toastRef.current.upsert(item);
   }, []);
 

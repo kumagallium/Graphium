@@ -59,19 +59,35 @@ export function buildTableNames(
  * ブロックの外（ページのサイドストア）にあるため、ブロック配列だけでは解決
  * できない。渡さない場合はチャートが列名で代替する。
  *
+ * calcWritebacks を渡すと、データ表に計算で足した列も表に入る。値は開いている画面の
+ * 計算が宣言するもので、保存したブロックだけからは作れない。
+ *
  * ページの一部だけを変換するとき（ブロックのコピー・AI への引用）は
  * documentBlocks にページ全体を渡す。「表 N」の自動名は文書順で決まるので、
  * 選択範囲だけで数えると画面と違う番号になる。
+ *
+ * AI に渡す本文を作るときは hideMedia に「参照しない」の素材かの判定を渡す
+ * （データ表の行・録音の発言は、ノートではなく素材の中身なので）。
+ * 共有フォルダに置く写しを作るときは forShare を true にする（blocks/markdown-block.ts）。
  */
 export async function blocksToMarkdown(
   editor: Pick<MarkdownCapableEditor, "blocksToMarkdownLossy">,
   blocks: unknown,
-  options?: { tableMeta?: Record<string, TableMeta>; documentBlocks?: unknown },
+  options?: {
+    tableMeta?: Record<string, TableMeta>;
+    documentBlocks?: unknown;
+    hideMedia?: (fileId: string) => boolean;
+    calcWritebacks?: Record<string, unknown[]>;
+    forShare?: boolean;
+  },
 ): Promise<string> {
   const sanitized = sanitizeBlocksForMarkdown(
     blocks,
     DEFAULT_SCHEMA_INFO,
     buildTableNames(options?.documentBlocks ?? blocks, options?.tableMeta),
+    options?.hideMedia,
+    options?.calcWritebacks,
+    options?.forShare,
   );
   if (sanitized.length === 0) return "";
   // 変換の中で HTML を読み直すとき、画面の document に <img> を作らせない（inert-media-elements.ts）

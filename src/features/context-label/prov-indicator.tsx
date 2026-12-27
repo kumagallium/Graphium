@@ -9,6 +9,7 @@
 // クリックで統合パネル（ラベル変更 + リンク一覧 + リンク追加）を開く。
 // ──────────────────────────────────────────────
 
+import { cssAttrValue } from "../../lib/css-attr";
 import { labelInk } from "../../lib/label-ink";
 import { revealStepTable } from "../../blocks/step/reveal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -36,11 +37,12 @@ import {
   RelationshipPicker,
   type PickerCandidate,
 } from "../inline-label/relationship-picker";
+import { ownTable } from "../../lib/own-table";
 
 // ──────────────────────────────────
 // 色定義
 // ──────────────────────────────────
-const LABEL_COLORS: Record<string, string> = {
+const LABEL_COLORS: Record<string, string> = ownTable({
   procedure: "#5b8fb9",
   material: "#4B7A52",
   tool: "#c08b3e",
@@ -49,7 +51,7 @@ const LABEL_COLORS: Record<string, string> = {
   // 新しいキーが無いとフォールバックのグレーになり、ラベルだけ色を失う（実バグ）
   output: "#c26356",
   result: "#c26356",
-};
+});
 
 function getLabelColor(label: string): string {
   return LABEL_COLORS[label] ?? "#6b7280";
@@ -60,7 +62,7 @@ function getLabelColor(label: string): string {
 // ──────────────────────────────────
 function getBlockText(blockId: string): string {
   const el = document.querySelector(
-    `[data-id="${blockId}"][data-node-type="blockOuter"]`
+    `[data-id=${cssAttrValue(blockId)}][data-node-type="blockOuter"]`
   );
   if (!el) return blockId.slice(0, 8);
   const heading = el.querySelector("h1, h2, h3");
@@ -177,7 +179,7 @@ export function ProvIndicatorLayer({
     } else {
       for (const blockId of blockIds) {
         const outer = document.querySelector(
-          `[data-id="${blockId}"][data-node-type="blockOuter"]`
+          `[data-id=${cssAttrValue(blockId)}][data-node-type="blockOuter"]`
         );
         if (outer) {
           wrapper = outer.closest("[data-label-wrapper]");
@@ -213,7 +215,7 @@ export function ProvIndicatorLayer({
     const spacedTables = new Set<string>();
     blockIds.forEach((blockId) => {
       const outer = queryRoot.querySelector(
-        `[data-id="${blockId}"][data-node-type="blockOuter"]`
+        `[data-id=${cssAttrValue(blockId)}][data-node-type="blockOuter"]`
       ) as HTMLElement | null;
       if (!outer) return;
 
@@ -260,7 +262,7 @@ export function ProvIndicatorLayer({
       // 名前の行の実幅が取れたときだけ、チップを名前の行の右隣まで押し出す
       // （表が十分広ければ従来どおり表の右端。取れなければ今の位置のまま）
       const captionRowEl = isTable
-        ? wrapper.querySelector<HTMLElement>(`[${CAPTION_ROW_ATTR}="${blockId}"]`)
+        ? wrapper.querySelector<HTMLElement>(`[${CAPTION_ROW_ATTR}=${cssAttrValue(blockId)}]`)
         : null;
       // 右隣へ押し出した先がステップのカード（などの入れ物）の右端を超えるときは、名前の行の上へ積む
       const chipPlacement = isTable
@@ -295,7 +297,7 @@ export function ProvIndicatorLayer({
     spacedTablesRef.current.forEach((blockId) => {
       if (spacedTables.has(blockId)) return;
       const el = queryRoot.querySelector(
-        `[data-id="${blockId}"] .bn-block-content[data-content-type="table"]`
+        `[data-id=${cssAttrValue(blockId)}] .bn-block-content[data-content-type="table"]`
       );
       el?.removeAttribute("data-block-label-space");
     });
@@ -319,7 +321,7 @@ export function ProvIndicatorLayer({
       if (ind.placement !== "table" || !ind.label) continue;
       seen.add(ind.blockId);
       const chip = portalHost.querySelector<HTMLElement>(
-        `[data-prov-label-anchor="${ind.blockId}"]`
+        `[data-prov-label-anchor=${cssAttrValue(ind.blockId)}]`
       );
       const width = chip ? chip.offsetWidth : 0;
       if (width <= 0) continue;
@@ -512,7 +514,7 @@ function ProvPanel({
 
   const scrollToBlock = (targetId: string) => {
     const el = document.querySelector(
-      `[data-id="${targetId}"][data-node-type="blockOuter"]`
+      `[data-id=${cssAttrValue(targetId)}][data-node-type="blockOuter"]`
     );
     if (el) {
       revealStepTable(el);
@@ -729,7 +731,8 @@ function ProvPanel({
 // ──────────────────────────────────
 // LinkRow（リンク行）
 // ──────────────────────────────────
-function LinkRow({
+/** 試験から直接描くために公開している */
+export function LinkRow({
   link,
   direction,
   label,
@@ -743,7 +746,8 @@ function LinkRow({
   onRemove: () => void;
 }) {
   const t = useT();
-  const conf = LINK_TYPE_CONFIG[link.type];
+  // link.type はノートに保存された値。表に無い種類は、いちばん地味な「参照」の見た目で描く
+  const conf = LINK_TYPE_CONFIG[link.type] ?? LINK_TYPE_CONFIG.reference;
   // informed_by の incoming は "次手順" 表示（source が自分を informed_by している）
   const linkLabel =
     link.type === "informed_by" && direction === "incoming"

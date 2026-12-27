@@ -3,6 +3,8 @@
 import { apiBase } from "../../lib/platform";
 import { serverAuthHeaders } from "../../lib/storage/providers/server-fs";
 import type { WebClip } from "./clip-note";
+import { str } from "../../lib/shape";
+import { storedRecords } from "../../lib/stored-shape";
 
 /**
  * 受け取り待ちのクリップ。sidecar が無い環境（Pages 版・Vercel）では null —
@@ -19,8 +21,12 @@ export async function fetchClipInbox(): Promise<WebClip[] | null> {
   const ct = res.headers.get("content-type") ?? "";
   // 静的配信の SPA フォールバックが index.html を返す環境を弾く
   if (!ct.includes("application/json")) return null;
-  const body = (await res.json()) as { clips?: WebClip[] };
-  return Array.isArray(body.clips) ? body.clips : [];
+  const body = (await res.json()) as { clips?: unknown } | null;
+  return storedRecords<WebClip>(body?.clips, {
+    required: ["id"],
+    fixes: { url: str, title: str, text: str, doi: str, clippedAt: str, receivedAt: str },
+    defaults: { url: () => "", title: () => "", clippedAt: () => "", receivedAt: () => "" },
+  });
 }
 
 /** 受け取り済みにする（sidecar の受け取り待ちから消す） */

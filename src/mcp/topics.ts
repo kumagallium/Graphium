@@ -13,8 +13,9 @@ import { collectFolderScopeIds } from "../features/note-context/folder-scope";
 import { extractOneLiner, noteToMarkdown } from "./note-text";
 import { allEntries } from "./search";
 import { describeSource, type SourceRef } from "./sources";
+import { hiddenRefs, readNoteForOutput } from "./trashed-links";
 import { maskKnowledgeDocText } from "./trust";
-import { readNote, resolveGraphiumRoot } from "./vault";
+import { resolveGraphiumRoot } from "./vault";
 
 export type TopicListItem = {
   topicId: string;
@@ -47,8 +48,10 @@ export function listTopics(
   // 総数は本体が読めたものだけで数える（索引にあってもファイルが無いものを含めると、
   // 「3 件中 2 件」と出て limit を上げても増えない）
   let total = 0;
+  const hidden = hiddenRefs(root);
   for (const entry of topicEntries) {
-    const doc = readNote(entry.noteId, root);
+    // 件数も本文も、知らせない相手を外した写しから数える
+    const doc = readNoteForOutput(entry.noteId, root, hidden);
     if (!doc) continue;
     total += 1;
     if (items.length >= limit) continue;
@@ -102,11 +105,12 @@ export type TopicDetail = {
 export function getTopicDetail(idOrTitle: string, root = resolveGraphiumRoot()): TopicDetail | null {
   const entry = resolveTopicEntry(idOrTitle, root);
   if (!entry) return null;
-  const doc = readNote(entry.noteId, root);
+  const doc = readNoteForOutput(entry.noteId, root);
   if (!doc) return null;
 
   const entries = allEntries(root);
   const entryById = new Map(entries.map((e) => [e.noteId, e]));
+  // ゴミ箱と「参照しない」の知見・出どころは写し（索引の行も）から外してある
   const claimIds = doc.wikiMeta?.derivedFromClaims ?? [];
 
   const titles = new Map(entries.map((e) => [e.noteId, e.title]));
@@ -123,9 +127,8 @@ export function getTopicDetail(idOrTitle: string, root = resolveGraphiumRoot()):
   // 「知見」という間接層を持たず、資料を直接引く。資料 id は pdf:/document:/url: を含むので、
   // 素材インデックスから名前を引いて返す（生の id だけでは出典を示せない）。
   // 旧形式でも再生成で derivedFromNotes を持つものがあり、trace_lineage と揃えるため常に返す
-  const sources: SourceRef[] = (doc.wikiMeta?.derivedFromNotes ?? []).map((id) =>
-    describeSource(id, root, titles),
-  );
+  const sources: SourceRef[] = (doc.wikiMeta?.derivedFromNotes ?? [])
+    .map((id) => describeSource(id, root, titles));
 
   return {
     topicId: entry.noteId,

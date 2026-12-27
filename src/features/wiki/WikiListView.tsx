@@ -19,7 +19,8 @@ import type {
   WikiKind,
   WikiMetaSummary,
 } from "../../lib/document-types";
-import { sourceCheckVerdictPalette } from "../source-check/ui/SourceCheckBadge";
+import { sourceCheckPaletteOf } from "../source-check/ui/SourceCheckBadge";
+import { ownGet } from "../../lib/own-table";
 import { isNeedsReviewVerdict } from "../source-check/needs-review";
 import { FileSearch } from "lucide-react";
 import { TOPIC_TYPES, type GraphiumFile, type TopicType } from "../../lib/document-types";
@@ -46,6 +47,7 @@ import { formatDateTime } from "../../lib/format-datetime";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
 import { ReactionButtons } from "../reactions/ReactionButtons";
 import { NO_REACTIONS, filterByReactions, reactionsAvailable, reactionTargetForWiki, useReaction, useReactions } from "../reactions/reaction-store";
+import { ownTable } from "../../lib/own-table";
 
 type SortKey =
   | "title"
@@ -63,12 +65,12 @@ type SortDirection = "asc" | "desc";
 
 // 世界モデル照合 verdict のソート順。値が小さいほど "established" 寄りで先頭に。
 // undefined（KB マッチなし / 未照合）は最後に並べる。
-const VERDICT_ORDER: Record<string, number> = {
+const VERDICT_ORDER: Record<string, number> = ownTable({
   established: 0,
   supported: 1,
   weak: 2,
   contested: 3,
-};
+});
 function verdictRank(verdict?: string): number {
   if (!verdict) return 99;
   return VERDICT_ORDER[verdict] ?? 50;
@@ -1166,7 +1168,9 @@ function WorldVerdictCell({
       weak: { fg: "text-amber-700 dark:text-amber-400", bg: "bg-amber-500/10" },
       contested: { fg: "text-rose-700 dark:text-rose-400", bg: "bg-rose-500/10" },
     };
-    const p = palette[verdict];
+    const p = ownGet(palette, verdict);
+    // 定義に無い verdict（ファイルを直接書いた値など）は出さない
+    if (!p) return <span className="text-muted-foreground/40">—</span>;
     return (
       <span
         className="inline-flex flex-col items-start gap-0.5"
@@ -1212,7 +1216,8 @@ function SourceVerdictCell({
   const t = useT();
   if (!sourceCheck) return <span className="text-muted-foreground/40">—</span>;
   const { verdict, dismissed } = sourceCheck;
-  const p = sourceCheckVerdictPalette[verdict];
+  const p = sourceCheckPaletteOf(verdict);
+  if (!p) return <span className="text-muted-foreground/40">—</span>;
   return (
     <span
       className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium"

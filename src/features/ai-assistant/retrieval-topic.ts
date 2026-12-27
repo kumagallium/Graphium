@@ -37,7 +37,8 @@ const MAX_HEADER_CELLS = 12;
 const FENCE_RE = /^\s{0,3}(```|~~~)/;
 const MATH_FENCE_RE = /^\s*\$\$\s*$/;
 const TABLE_ROW_RE = /^\s*\|.*\|\s*$/;
-const TABLE_SEPARATOR_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+// 「|」が無くても同じ空白を 2 つの繰り返しが取り合わない形（長い空白で 2 乗になる）
+const TABLE_SEPARATOR_RE = /^\s*(?:\|\s*)?:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*(?:\|\s*)?$/;
 const IMAGE_RE = /^\s*!\[[^\]]*\]\([^)]*\)\s*$/;
 const LIST_MARKER_RE = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const BLOCKQUOTE_MARKER_RE = /^\s*>\s?/;

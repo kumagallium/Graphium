@@ -7,9 +7,10 @@
 
 import type { SourceCheckSourceKind, SourceQuoteLocation } from "../../lib/document-types";
 import type { SourceTextBlock } from "./resolve-source-text";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 function normalizeForMatch(s: string): string {
-  return s.normalize("NFKC").replace(/\s+/g, " ").trim();
+  return normalizeNfkc(s).replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -104,7 +105,7 @@ function buildNormalizedMap(text: string): NormalizedMap {
   const mappedChars: string[] = [];
   const mappedRanges: Array<{ start: number; end: number }> = [];
   for (const c of clusters) {
-    const normChars = Array.from(c.text.normalize("NFKC"));
+    const normChars = Array.from(normalizeNfkc(c.text));
     // 各コードポイントを個別に NFKC したものを連結した結果が、クラスタ全体を一度に
     // NFKC した結果と一致するかどうかで場合分けする。一致するなら、各コードポイントは
     // 互いに影響し合わずに（分解を含めて）そのまま出力されているということなので、

@@ -18,6 +18,7 @@ import {
   useState,
 } from "react";
 import type { MediaOcrEntry } from "../../lib/document-types";
+import { ownSet } from "../../lib/own-table";
 
 export type MediaOcrStore = {
   /** blockId → OCR 結果 */
@@ -54,7 +55,7 @@ export function MediaOcrProvider({ children }: { children: ReactNode }) {
 
   const getSnapshot = useCallback((): Record<string, MediaOcrEntry> => {
     const obj: Record<string, MediaOcrEntry> = {};
-    for (const [k, v] of entries) obj[k] = v;
+    for (const [k, v] of entries) ownSet(obj, k, v);
     return obj;
   }, [entries]);
 

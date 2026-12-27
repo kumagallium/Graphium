@@ -14,6 +14,8 @@
 
 import type { ProvIngesterBlock } from "./prov-note-builder";
 import type { ProvVocabulary, VocabularyKind } from "./label-vocabulary";
+import { ownGet, ownSet } from "../../lib/own-table";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 /** 種類ごとの「元の名前 → 寄せ先の名前」 */
 export type LabelMapping = Partial<Record<VocabularyKind, Record<string, string>>>;
@@ -47,8 +49,7 @@ function singularize(word: string): string {
  * 大小は畳む。グラフ側（prov-graph の normalizeEntityText）も大小を畳んで数えている。
  */
 export function canonicalLabelKey(text: string): string {
-  const s = text
-    .normalize("NFKC")
+  const s = normalizeNfkc(text)
     .toLowerCase()
     .replace(/[‐-―−\-_/・･]+/g, " ")
     .replace(/[()（）[\]「」"'`.,;:、。]+/g, " ")
@@ -139,7 +140,7 @@ export function alignBySpelling(
       const k = canonicalLabelKey(name);
       const target = (k && (known.get(k) ?? local.get(k))) || null;
       if (target && target !== name) {
-        (mapping[kind] ??= {})[name] = target;
+        ownSet((mapping[kind] ??= {}), name, target);
         changes.push({ kind, from: name, to: target, via: "spelling" });
         continue;
       }
@@ -155,15 +156,15 @@ export function mergeMappings(a: LabelMapping, b: LabelMapping): LabelMapping {
   const out: LabelMapping = {};
   for (const kind of KINDS) {
     const m: Record<string, string> = { ...(a[kind] ?? {}) };
-    for (const [from, to] of Object.entries(b[kind] ?? {})) m[from] = to;
+    for (const [from, to] of Object.entries(b[kind] ?? {})) ownSet(m, from, to);
     for (const from of Object.keys(m)) {
       let to = m[from];
       const guard = new Set<string>([from]);
-      while (m[to] && !guard.has(to)) {
+      while (ownGet(m, to) && !guard.has(to)) {
         guard.add(to);
-        to = m[to];
+        to = ownGet(m, to)!;
       }
-      m[from] = to;
+      ownSet(m, from, to);
     }
     if (Object.keys(m).length > 0) out[kind] = m;
   }
@@ -182,10 +183,10 @@ export function unifyHandoffNames(labels: ProvVocabulary, mapping: LabelMapping)
   const material = { ...(mapping.material ?? {}) };
   const output = { ...(mapping.output ?? {}) };
   for (const n of both) {
-    const to = output[n] ?? material[n];
+    const to = ownGet(output, n) ?? ownGet(material, n)!;
     if (!to) continue;
-    output[n] = to;
-    material[n] = to;
+    ownSet(output, n, to);
+    ownSet(material, n, to);
   }
   return { ...mapping, material, output };
 }
@@ -200,7 +201,7 @@ export function applyLabelMapping(blocks: ProvIngesterBlock[], rawMapping: Label
   const norm = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
   const mapping = unifyHandoffNames(collectBlockLabels(blocks), rawMapping);
   const map = (kind: VocabularyKind, s: string | undefined): string | null => {
-    const hit = mapping[kind]?.[norm(s)];
+    const hit = ownGet(mapping[kind], norm(s));
     return hit && hit !== norm(s) ? hit : null;
   };
   const walk = (list: ProvIngesterBlock[]): ProvIngesterBlock[] =>

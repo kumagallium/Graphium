@@ -17,6 +17,8 @@
 import type { BlockLink } from "../block-link/link-types";
 import type { StepAttributes } from "../context-label/label-attributes";
 import { bytesToBase64 } from "@/lib/base64";
+import { ownGet, ownSet } from "../../lib/own-table";
+import { readTrustedClip } from "../../lib/clipboard-trust";
 
 export const GRAPHIUM_CLIPBOARD_MIME = "application/x-graphium-clipboard";
 export const GRAPHIUM_CLIPBOARD_VERSION = 1;
@@ -62,6 +64,22 @@ export function extractPayloadFromHtml(html: string | null | undefined): Graphiu
 }
 
 /**
+ * 貼り付けの中身から、ラベル・リンクの束を読む。このアプリがコピーした中身（印が合う blocknote/html）と
+ * 一緒に来たときだけ読む。
+ *
+ * 束の種類の名前も text/html のコメントも、外のページが置ける。印の無い貼り付けの束を読むと、外のページが
+ * 貼ったブロックにラベル・連動属性・ブロック間リンク・@リンクを付けられる（記録の出どころを偽れる）。
+ * 印の無い中身は、ブロックも外から来たものとして入るので、束も使わない。
+ */
+export function readClipboardPayload(data: DataTransfer | null | undefined): GraphiumClipboardPayload | null {
+  if (!data) return null;
+  const payload =
+    parseClipboardPayload(data.getData(GRAPHIUM_CLIPBOARD_MIME)) ?? extractPayloadFromHtml(data.getData("text/html"));
+  // 印の照合は中身の長さに比例して掛かるので、束があるときだけ行う
+  return payload && readTrustedClip(data) ? payload : null;
+}
+
+/**
  * @リンク（行き先がノート・素材の reference リンク）1 件分。行き先はブロックではないので
  * links（両端がコピー範囲の中にあるものだけ）とは別に運ぶ。
  */
@@ -99,6 +117,82 @@ export type GraphiumClipboardPayload = {
   /** blockIds と同じ並びのブロックの種類。id の対応のずれを直すのに使う（旧いペイロードには無い） */
   blockTypes?: string[];
 };
+
+// ── ペイロードの形を整える ──
+// クリップボードの中身は、外のページやほかのアプリも書ける（text/html のコメントに同じ形を置ける）。
+// ノートを読むときと同じく、型の合う項目だけを残す（文字でないラベルは描画で落ち、形の違うリンクは復元の途中で止まる）。
+
+// 束の大きさの上限。貼ったあとの復元は、リンク 1 本ごとにリンクの置き場を写し直し、@リンク 1 本ごとに貼った先の
+// ブロックを読み直すので、読む時点で切る。実際のノートは、リンクが多くて数百本・ブロックが数百個
+export const MAX_PAYLOAD_LINKS = 5_000;
+export const MAX_PAYLOAD_BLOCKS = 20_000;
+
+const EXECUTORS: ReadonlySet<string> = new Set(["human", "machine", "ai"]);
+const LINK_LAYERS: ReadonlySet<string> = new Set(["prov", "knowledge"]);
+const STEP_STATUSES: ReadonlySet<string> = new Set(["planned", "in-progress", "done", "skipped"]);
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+const isOptionalString = (v: unknown): boolean => v === undefined || typeof v === "string";
+
+/** blockId → ラベル。文字の値だけを残す */
+function shapeLabels(raw: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [id, label] of Object.entries(raw)) {
+    if (typeof label === "string" && !(id in Object.prototype)) out[id] = label;
+  }
+  return out;
+}
+
+/** blockId → 連動属性。知っている欄の、決まった値だけを残す */
+function shapeAttributes(raw: unknown): Record<string, StepAttributes> | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: Record<string, StepAttributes> = {};
+  for (const [id, value] of Object.entries(raw)) {
+    if (!isRecord(value) || id in Object.prototype) continue;
+    const attrs: Partial<StepAttributes> = {};
+    if (typeof value.checked === "boolean") attrs.checked = value.checked;
+    if (typeof value.executor === "string" && EXECUTORS.has(value.executor)) {
+      attrs.executor = value.executor as StepAttributes["executor"];
+    }
+    if (typeof value.status === "string" && STEP_STATUSES.has(value.status)) {
+      attrs.status = value.status as StepAttributes["status"];
+    }
+    // 受け取る側（labelStore.setAttributes）は、ある欄だけを上書きする
+    if (Object.keys(attrs).length > 0) out[id] = attrs as StepAttributes;
+  }
+  return out;
+}
+
+/**
+ * 復元に使う欄（両端・種類・作り手・行き先・層）の型が合うリンクだけを残す。
+ * 種類と作り手は、ノートを読むときと同じく文字であることだけを見る（知らない値も残す）。
+ * 層は決まった 2 つだけ。ほかの値のリンクは保存のときにどちらの欄にも入らず消えるので、
+ * 層の欄を外して、受け取る側（addLink）に種類から決めさせる
+ */
+function shapeLinks(raw: readonly unknown[]): BlockLink[] {
+  const out: BlockLink[] = [];
+  for (const link of raw) {
+    if (
+      !isRecord(link) ||
+      typeof link.sourceBlockId !== "string" ||
+      typeof link.targetBlockId !== "string" ||
+      typeof link.type !== "string" ||
+      !isOptionalString(link.createdBy) ||
+      !isOptionalString(link.targetPageId) ||
+      !isOptionalString(link.targetNoteId) ||
+      !isOptionalString(link.layer)
+    ) {
+      continue;
+    }
+    if (link.layer !== undefined && !LINK_LAYERS.has(link.layer as string)) {
+      const { layer: _layer, ...rest } = link;
+      out.push(rest as unknown as BlockLink);
+    } else {
+      out.push(link as unknown as BlockLink);
+    }
+  }
+  return out;
+}
 
 /**
  * BlockNote の document ツリーを深さ優先で平坦化してブロック ID 配列を返す。
@@ -202,9 +296,9 @@ export function buildClipboardPayload(input: SerializeInput): GraphiumClipboardP
 
   for (const id of input.blockIds) {
     const label = input.getLabel(id);
-    if (label) labels[id] = label;
+    if (label) ownSet(labels, id, label);
     const attrs = input.getAttributes(id);
-    if (attrs) attributes[id] = attrs;
+    if (attrs) ownSet(attributes, id, attrs);
   }
 
   // 両端が選択範囲に含まれるリンクだけ運ぶ（意味論が曖昧な片端リンクは捨てる）
@@ -279,11 +373,13 @@ export function parseClipboardPayload(raw: string | null | undefined): GraphiumC
   if (!parsed || typeof parsed !== "object") return null;
   if (parsed.version !== GRAPHIUM_CLIPBOARD_VERSION) return null;
   if (!Array.isArray(parsed.blockIds)) return null;
-  if (!parsed.labels || typeof parsed.labels !== "object") return null;
+  // ブロックの並びは位置で対応を取るので、途中で切らずに束ごと使わない
+  if (parsed.blockIds.length > MAX_PAYLOAD_BLOCKS) return null;
+  if (!isRecord(parsed.labels)) return null;
   if (!Array.isArray(parsed.links)) return null;
   // @リンクは後から足した欄。無い（旧いペイロード）・形が崩れているものは落とす
   const mentionLinks = Array.isArray(parsed.mentionLinks)
-    ? parsed.mentionLinks.filter(
+    ? parsed.mentionLinks.slice(0, MAX_PAYLOAD_LINKS).filter(
         (m: any): m is MentionLinkRecord =>
           !!m &&
           typeof m.sourceBlockId === "string" &&
@@ -295,9 +391,9 @@ export function parseClipboardPayload(raw: string | null | undefined): GraphiumC
   return {
     version: parsed.version,
     blockIds: parsed.blockIds.filter((id: unknown): id is string => typeof id === "string"),
-    labels: parsed.labels,
-    attributes: parsed.attributes && typeof parsed.attributes === "object" ? parsed.attributes : undefined,
-    links: parsed.links,
+    labels: shapeLabels(parsed.labels),
+    attributes: shapeAttributes(parsed.attributes),
+    links: shapeLinks(parsed.links.slice(0, MAX_PAYLOAD_LINKS)),
     ...(mentionLinks && mentionLinks.length > 0 ? { mentionLinks } : {}),
     ...(parsed.carriesIds === true ? { carriesIds: true as const } : {}),
     ...(Array.isArray(parsed.blockTypes) && parsed.blockTypes.every((t: unknown) => typeof t === "string")
@@ -333,7 +429,7 @@ export function applyClipboardPayload(
     const newId = idMap.get(oldId);
     if (!newId) continue;
     target.setLabel(newId, label);
-    const attrs = payload.attributes?.[oldId];
+    const attrs = payload.attributes ? ownGet(payload.attributes, oldId) : undefined;
     if (attrs) target.setAttributes(newId, attrs);
   }
   for (const link of payload.links) {

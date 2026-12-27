@@ -244,7 +244,9 @@ export function NoteToolsDockView({ tools, open, keyboardUp, compact = false, on
   const round = "flex shrink-0 items-center justify-center rounded-full";
   return (
     <div
-      className="flex items-center gap-1 rounded-full border border-border bg-background p-1 shadow-md"
+      // 道具が画面の幅に入りきらないとき（iPhone）は、はみ出さずに上の段へ折り返す。丸はいつも右下。
+      // 幅を max-content にするのは、右端から置く都合で、指定しないと 1 列に縮むため
+      className="flex w-max max-w-[calc(100vw-24px)] flex-wrap items-center justify-end gap-1 rounded-[27px] border border-border bg-background p-1 shadow-md"
       data-test="noteToolsDock"
       // 開いている間の Esc は、まずここを畳む（後ろの横パネルは閉じない: hooks/use-escape-close）
       data-esc-layer={open ? "" : undefined}

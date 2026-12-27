@@ -178,3 +178,18 @@ describe("insertCalcFunction", () => {
     expect(insertCalcFunction("x = a", 5, "sum")).toEqual({ text: "x = a sum(", caret: 10 });
   });
 });
+
+describe("computeCalcSuggestion: 長い行", () => {
+  it("手前 2,000 字を見て、置き換え位置は行全体の中の位置のまま", () => {
+    const text = "a + ".repeat(1000) + 'table["';
+    const s = computeCalcSuggestion(text, text.length, { t: {} } as TableColumnsIndex);
+    expect(s).toMatchObject({ kind: "table", replaceFrom: text.length - 1, items: ["t"] });
+  });
+
+  it("開きが大量に並ぶ行でもすぐ終わる", () => {
+    const text = "col(".repeat(40_000) + ",";
+    const t = performance.now();
+    expect(computeCalcSuggestion(text, text.length, { t: {} } as TableColumnsIndex)).toBeNull();
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+});

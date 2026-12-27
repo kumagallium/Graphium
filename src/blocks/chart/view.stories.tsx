@@ -132,6 +132,8 @@ function xrdTable(id: string, peaks: Array<[number, number]>, background: number
 }
 
 type DemoOptions = {
+  /** false = 読むだけの画面 */
+  editable?: boolean;
   extraTables?: any[];
   /** 既定の頭痛ダイアリーの代わりに置くテーブル群 */
   baseTables?: any[];
@@ -178,7 +180,7 @@ function ChartDemo({ config, ...opts }: { config: Record<string, unknown> } & De
           padding: 8,
         }}
       >
-        <SandboxEditor blocks={[chartBlock]} initialContent={chartContent(config, opts)} />
+        <SandboxEditor blocks={[chartBlock]} initialContent={chartContent(config, opts)} editable={opts.editable ?? true} />
       </div>
     </EditorProviders>
   );
@@ -1986,6 +1988,32 @@ export const AnnotationsOnCategoryAxis: StoryObj = {
           ],
         }}
       />
+    </ErrorBoundary>
+  ),
+};
+
+const QUICK_EDIT_CONFIG = {
+  chartType: "scatter",
+  xAxisName: "Proof time (min)",
+  yAxisName: "Dough height (cm)",
+  caption: "Dough height while proofing",
+  series: series([{ sourceBlockId: "proof-table", xColumn: "time_min", yColumn: "height_cm" }]),
+};
+
+export const QuickEdit: StoryObj = {
+  name: "図の上で押して直す（軸名・目盛り・点・凡例・キャプション）",
+  render: () => (
+    <ErrorBoundary>
+      <ChartDemo baseTables={[proofTable("proof-table")]} config={QUICK_EDIT_CONFIG} />
+    </ErrorBoundary>
+  ),
+};
+
+export const QuickEditReadOnly: StoryObj = {
+  name: "図の上で押して直す: 読むだけの画面では何も開かない",
+  render: () => (
+    <ErrorBoundary>
+      <ChartDemo baseTables={[proofTable("proof-table")]} config={QUICK_EDIT_CONFIG} editable={false} />
     </ErrorBoundary>
   ),
 };

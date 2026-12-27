@@ -543,3 +543,73 @@ describe("parseNumeric: 数の直後に小数点＋数字が続くセル", () =>
     expect(parseNumeric("3.")).toBe(3);
   });
 });
+
+describe("buildChartData: 箱ひげの同じ名前の系列", () => {
+  const table: TableData = { headers: ["y"], rows: [["1"]] };
+  const box = (labels: string[]) =>
+    buildChartData({ chartType: "box", series: labels.map((label) => ({ table, xColumn: "y", yColumn: "y", label })) });
+
+  it("番号は空いている中のいちばん小さいもの（手で付けた番号は飛ばす）", () => {
+    const result = box(["a", "a (3)", "a", "a", "a"]);
+    expect(result.kind === "ok" && result.categories).toEqual(["a", "a (3)", "a (2)", "a (4)", "a (5)"]);
+  });
+
+  it("同じ名前が大量に並んでもすぐ返る", () => {
+    // 数の無い系列は箱を作らないが、名前の番号は使う
+    const noValue: TableData = { headers: ["y"], rows: [["x"]] };
+    const series = Array.from({ length: 25_000 }, (_, i) => ({ table: i === 24_999 ? table : noValue, xColumn: "y", yColumn: "y", label: "a" }));
+    const t = performance.now();
+    const result = buildChartData({ chartType: "box", series });
+    expect(performance.now() - t).toBeLessThan(3_000);
+    expect(result.kind === "ok" && result.categories).toEqual(["a (25000)"]);
+  });
+});
+
+describe("buildChartData: 値の数の上限", () => {
+  const table = (rows: number, word = false): TableData => ({
+    headers: ["x", "y"],
+    rows: Array.from({ length: rows }, (_, i) => [word ? `c${i}` : String(i), String(i + 1)]),
+  });
+  const series = (n: number, t: TableData) => Array.from({ length: n }, () => ({ table: t, xColumn: "x", yColumn: "y" }));
+
+  it("上限ちょうどまでは全部、行の合計が超えたところからの系列は空になる", () => {
+    const config = { chartType: "line" as const, series: series(3, table(4)) };
+    expect(buildChartData(config, 12)).toEqual(buildChartData(config));
+    const over = buildChartData(config, 11);
+    expect(over.kind === "ok" && over.series.map((s) => s.points.length)).toEqual([4, 4, 0]);
+  });
+
+  it("項目の数は、全系列に並べても上限に収まる数までにする", () => {
+    const config = { chartType: "bar" as const, series: series(3, table(4, true)) };
+    expect(buildChartData(config, 100, 12)).toEqual(buildChartData(config));
+    const over = buildChartData(config, 100, 11);
+    expect(over.kind === "ok" && over.categories).toEqual(["c0", "c1", "c2"]);
+    expect(over.kind === "ok" && over.series.map((s) => s.points)).toEqual([[1, 2, 3], [1, 2, 3], [1, 2, 3]]);
+  });
+
+  it("箱ひげも同じ上限で、系列ごとに名前が違う図が 2 乗に膨らまない", () => {
+    const one = table(1);
+    const config = {
+      chartType: "box" as const,
+      series: Array.from({ length: 2_000 }, (_, i) => ({ table: one, xColumn: "x", yColumn: "y", label: `s${i}` })),
+    };
+    const result = buildChartData(config);
+    expect(result.kind === "ok" && result.categories.length).toBe(500);
+    expect(result.kind === "ok" && result.series.every((s) => s.points.length === 500)).toBe(true);
+  });
+
+  it("列が多い表でも、列の判定が列数の 2 乗にならない", () => {
+    const n = 32_000;
+    const wide: TableData = { headers: Array.from({ length: n }, (_, i) => `c${i}`), rows: [Array.from({ length: n }, () => "1")] };
+    const t = performance.now();
+    expect(wide.headers.filter((h) => isNumericColumn(wide, h)).length).toBe(n);
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+
+  it("同じ見出しが 2 つあれば最初の列を読む（前後の空白は無視する）", () => {
+    const twice: TableData = { headers: [" a", "a", ""], rows: [["x", "1", "2"]] };
+    expect(isNumericColumn(twice, "a")).toBe(false);
+    expect(isNumericColumn(twice, "")).toBe(true);
+    expect(isNumericColumn(twice, "b")).toBe(false);
+  });
+});

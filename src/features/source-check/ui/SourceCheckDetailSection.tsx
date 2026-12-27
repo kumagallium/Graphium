@@ -29,8 +29,9 @@ import type {
 import { useT } from "../../../i18n";
 import type { SourceCheckOpenAt } from "../../asset-browser/pdf-quote-anchor";
 import { ExperimentalMark } from "../../../ui/experimental-mark";
-import { sourceCheckVerdictPalette } from "./SourceCheckBadge";
+import { sourceCheckPaletteOf } from "./SourceCheckBadge";
 import { ScriptText } from "./ScriptText";
+import { ownGet } from "../../../lib/own-table";
 
 // quoteLocation → 表示文言。位置が解けていない（undefined）ときは何も返さない。
 // quote が無いのに位置だけある状態は起きない想定だが、呼び出し側は quote の有無を見ずに
@@ -94,7 +95,8 @@ function SourceKindGlyph({ kind, size }: { kind: SourceCheckSourceKind; size: nu
 // 出典ごとの小さな verdict バッジ（詳細行のインライン表示用。SourceCheckBadge より簡素）。
 function EntryVerdictChip({ verdict }: { verdict: SourceCheckEntry["verdict"] }) {
   const t = useT();
-  const p = sourceCheckVerdictPalette[verdict];
+  const p = sourceCheckPaletteOf(verdict);
+  if (!p) return null;
   const dashed = verdict === "source-missing";
   return (
     <span
@@ -142,7 +144,7 @@ function EntryRow({
   onOpenSource?: (sourceId: string, blockId?: string, at?: SourceCheckOpenAt) => void;
 }) {
   const t = useT();
-  const sourceLabel = sourceTitles?.[entry.sourceId] ?? entry.sourceId;
+  const sourceLabel = ownGet(sourceTitles, entry.sourceId) ?? entry.sourceId;
   const locationText = formatQuoteLocation(t, entry.quoteLocation);
   // source-missing は保存済み rationale（照合当時の言語のまま焼き付いている可能性がある）より、
   // 現在の UI 言語で出せる missingReason ラベルを優先する。

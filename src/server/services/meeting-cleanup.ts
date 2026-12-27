@@ -12,6 +12,7 @@ import {
 } from "./meeting-summary.js";
 import { buildMeetingMaskSection } from "../../lib/meeting-mask.js";
 import type { GenerationLanguage } from "../../lib/language.js";
+import { matchWholeCodeFence } from "../../lib/llm-fence.js";
 
 export { sanitizeMeetingNotes, MAX_MEETING_NOTES_CHARS } from "./meeting-summary.js";
 
@@ -201,8 +202,9 @@ export function parseMeetingCleanupOutput(
   const idMap = new Map(originalIds.map((id, i) => [shortId(i), id] as const));
   const order = new Map(originalIds.map((id, i) => [id, i] as const));
 
+  // 分かれて返った JSON をつないでから、全体を囲むコードの囲みを外す
   let text = joinSplitObjects(raw).trim();
-  const fenced = text.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/);
+  const fenced = matchWholeCodeFence(text);
   if (fenced) text = fenced[1].trim();
   // 出力の上限で途中で切れた JSON（最後が } で終わらない）は jsonrepair で閉じない。
   // 閉じると最後の段落が切れたまま、残りの発言が黙って落ちる

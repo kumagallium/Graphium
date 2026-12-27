@@ -4,7 +4,8 @@
 import { labelInk } from "../../lib/label-ink";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookOpen, Filter, Archive, Image as ImageIcon, FileText, Share2, Plus, FolderInput, Download, Folder, Bot } from "lucide-react";
+import { MAX_COMPARE_NOTES } from "../compare";
+import { BookOpen, Filter, Archive, Image as ImageIcon, FileText, Share2, Plus, FolderInput, Download, Folder, Bot, Table2 } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
 import {
@@ -49,10 +50,11 @@ import {
   replaceNoteContext,
   noteContextHue,
 } from "../note-context/context-tags";
+import { ownTable } from "../../lib/own-table";
 
 // ラベル色マッピング（design.md PROV-DM ラベル色準拠）
 // ノート内の SideMenu バッジと同じゴーストスタイル: 薄い背景 + ラベル色テキスト + 薄いボーダー
-const LABEL_HEX: Record<string, string> = {
+const LABEL_HEX: Record<string, string> = ownTable({
   procedure: "#5b8fb9",
   material: "#4B7A52",
   tool: "#c08b3e",
@@ -60,7 +62,7 @@ const LABEL_HEX: Record<string, string> = {
   // Output Entity は v3→v4 で "result" から改名。新キーが無いと色を失う
   output: "#c26356",
   result: "#c26356",
-};
+});
 
 // FilterPopup の左側に置く小さな色チップ
 function LabelDot({ color }: { color: string }) {
@@ -88,6 +90,7 @@ export function NoteListView({
   onIngestNotes,
   onSetNoteContexts,
   onShareSelected,
+  onCompareNotes,
   renderFolderShare,
   contextFilter: controlledContextFilter,
   onContextFilterChange,
@@ -176,6 +179,8 @@ export function NoteListView({
    * デスクトップ + shared root + identity が揃っている場合にのみ渡される。
    */
   onShareSelected?: (noteIds: string[]) => void;
+  /** 選んだノートを並べて比べる画面を開く */
+  onCompareNotes?: (noteIds: string[]) => void;
   /** 開いているフォルダの「共有」ボタン（共有先を設定しているときだけ渡される）。見出しの右側に置く */
   renderFolderShare?: (folderPath: string) => ReactNode;
   /** 投入口（既存資料の一括持ち込み）を開く。ヘッダのアイコンボタンは渡されたときだけ表示。 */
@@ -624,6 +629,25 @@ export function NoteListView({
   }, [onDeleteNotes]);
 
 
+
+  // 「並べて比べる」は、ステップのあるノートを 2 件以上選んだときだけ表に出す。
+  // 表に並べるのは 3 つまでなので、そのあいだ「ナレッジ化」は「その他」へ回す
+  const canCompare =
+    !!onCompareNotes &&
+    selectedIds.size >= 2 &&
+    (noteIndex?.notes ?? []).filter((n) => selectedIds.has(n.noteId) && n.steps?.length).length >= 2;
+  const knowledgeAction: BulkAction[] = onIngestNotes ? [{
+    id: "knowledge",
+    label: t("bulk.knowledge"),
+    icon: <Bot size={12} />,
+    tooltip: t("noteList.ingestTooltip"),
+    onClick: async () => {
+      const ids = [...selectedIds];
+      await onIngestNotes(ids);
+      setSelectedIds(new Set());
+    },
+  }] : [];
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-background">
       {/* ヘッダー */}
@@ -679,6 +703,14 @@ export function NoteListView({
           count={selectedIds.size}
           onClear={() => setSelectedIds(new Set())}
           primary={[
+            ...(canCompare ? [{
+              id: "compare",
+              label: t("compare.title"),
+              icon: <Table2 size={12} />,
+              tooltip: t("compare.tooltip", { max: String(MAX_COMPARE_NOTES) }),
+              disabled: selectedIds.size > MAX_COMPARE_NOTES,
+              onClick: () => onCompareNotes?.([...selectedIds]),
+            } satisfies BulkAction] : []),
             ...(onShareSelected ? [{
               id: "share",
               label: t("bulk.share"),
@@ -705,19 +737,10 @@ export function NoteListView({
                 });
               },
             } satisfies BulkAction] : []),
-            ...(onIngestNotes ? [{
-              id: "knowledge",
-              label: t("bulk.knowledge"),
-              icon: <Bot size={12} />,
-              tooltip: t("noteList.ingestTooltip"),
-              onClick: async () => {
-                const ids = [...selectedIds];
-                await onIngestNotes(ids);
-                setSelectedIds(new Set());
-              },
-            } satisfies BulkAction] : []),
+            ...(canCompare ? [] : knowledgeAction),
           ]}
           more={[
+            ...(canCompare ? knowledgeAction : []),
             ...(onExportNotes ? [{
               id: "export",
               label: t("bulk.export"),

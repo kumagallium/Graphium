@@ -5,6 +5,8 @@
 // どちらか一方にしか無い候補も自然に残る（片方が使えないときはそのリストが空に
 // なるだけで、もう片方の順位がそのまま出る）。k=60 は原論文の慣用値。
 
+import { ownGet, ownSet } from "../../lib/own-table";
+
 export type RankedItem = { id: string; score: number };
 
 export type FusedItem = {
@@ -28,7 +30,7 @@ export function reciprocalRankFusion(
 ): FusedItem[] {
   const acc = new Map<string, FusedItem>();
   for (const { name, items } of lists) {
-    const w = weights[name] ?? 1;
+    const w = ownGet(weights, name) ?? 1;
     const seen = new Set<string>();
     items.forEach((item, rank) => {
       // 同一リスト内の重複 id は最初の順位だけ数える
@@ -36,7 +38,7 @@ export function reciprocalRankFusion(
       seen.add(item.id);
       const cur = acc.get(item.id) ?? { id: item.id, score: 0, ranks: {} };
       cur.score += w / (k + rank + 1);
-      cur.ranks[name] = rank;
+      ownSet(cur.ranks, name, rank);
       acc.set(item.id, cur);
     });
   }

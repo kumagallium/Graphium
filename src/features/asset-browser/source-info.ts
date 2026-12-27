@@ -7,6 +7,7 @@
 // （PDF の CreationDate は出版年ではないため）。
 
 import type { SourceInfo } from "./media-index";
+import { ownTable } from "../../lib/own-table";
 
 export { sourceInfoSearchText, matchesAllTokens, formatSourceLine } from "./source-info-text";
 
@@ -19,7 +20,7 @@ const DOI_IN_TEXT_RE = /(?:doi\.org\/|doi:\s*)?(10\.\d{4,9}\/[^\s"<>]+)/i;
 export function normalizeDoi(raw: string): string | undefined {
   let s = raw.trim();
   s = s.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "").replace(/^doi:\s*/i, "");
-  s = s.replace(/[.,;)\]]+$/, "");
+  s = s.replace(/(?<![.,;)\]])[.,;)\]]+$/, "");
   return DOI_RE.test(s) ? s : undefined;
 }
 
@@ -42,14 +43,17 @@ const AUTHOR_NOT_PERSON_RE =
 /** 敬称（`Mr Mutuku` の `Mr`）。名前の前から外す */
 const AUTHOR_HONORIFIC_RE = /^(mr|mrs|ms|dr|prof)\.?\s+/i;
 /** 共著の省略（`T Ishikawa et al`）。名前の後ろから外す */
-const AUTHOR_ET_AL_RE = /\s+et\.?\s*al\.?$/i;
+const AUTHOR_ET_AL_RE = /(?<!\s)\s+et\.?\s*al\.?$/i;
 
 /** 前後の引用符（"…" や “…”）と、末尾に残った区切りの , を落とす */
-const AUTHOR_TRIM_RE = /^["'“”‘’]+|["'“”‘’,]+$/g;
+// 両端を分ける（末尾側は連なりの頭からだけ始め、長い連なりで 2 乗にならないようにする）
+const AUTHOR_LEAD_RE = /^["'“”‘’]+/;
+const AUTHOR_TAIL_RE = /(?<!["'“”‘’,])["'“”‘’,]+$/;
+const trimAuthorMarks = (s: string) => s.replace(AUTHOR_LEAD_RE, "").replace(AUTHOR_TAIL_RE, "");
 const CJK_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
 /** よく出る HTML の文字参照（`F. Lalibert&eacute`）。; が欠けていても直す */
-const NAMED_ENTITIES: Record<string, string> = {
+const NAMED_ENTITIES: Record<string, string> = ownTable({
   amp: "&", apos: "'", quot: '"', nbsp: " ",
   aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", yacute: "ý",
   agrave: "à", egrave: "è", igrave: "ì", ograve: "ò", ugrave: "ù",
@@ -57,7 +61,7 @@ const NAMED_ENTITIES: Record<string, string> = {
   auml: "ä", euml: "ë", iuml: "ï", ouml: "ö", uuml: "ü",
   atilde: "ã", otilde: "õ", ntilde: "ñ", ccedil: "ç", aring: "å", oslash: "ø", szlig: "ß",
   Aacute: "Á", Eacute: "É", Oacute: "Ó", Uacute: "Ú", Auml: "Ä", Ouml: "Ö", Uuml: "Ü", Ccedil: "Ç",
-};
+});
 
 function decodeEntities(s: string): string {
   const fromCode = (m: string, code: number) =>
@@ -88,13 +92,15 @@ function fixMojibake(s: string): string {
  * `Sanaz Abdolmohammadi 1`）。論文の組版で著者名の肩に付く印がそのまま入ったもの。
  */
 function stripAffiliationMarks(s: string): string {
-  return s
-    .replace(/\S+@\S+/g, " ")
+  const collapsed = s
+    .replace(/(?<!\S)\S+@\S+/g, " ")
     .replace(/[*†‡§¶]/g, " ")
     .replace(/\s+/g, " ")
-    .trim()
-    .replace(/(\s+([a-z]|\d+))+$/, "")
     .trim();
+  // 末尾の「1 字の英小文字・数字だけの語」を後ろから落とす（正規表現だと語が並んだ名前で 2 乗になる）
+  const words = collapsed.split(" ");
+  while (words.length > 1 && /^(?:[a-z]|\d+)$/.test(words[words.length - 1])) words.pop();
+  return words.join(" ").trim();
 }
 
 /**
@@ -140,7 +146,8 @@ function splitSpaceJoinedNames(s: string): string[] {
 
 /** 1 人分の名前を整える。人名として使えなければ undefined */
 function cleanAuthorName(raw: string): string | undefined {
-  let s = fixMojibake(decodeEntities(raw)).replace(/\s+/g, " ").trim().replace(AUTHOR_TRIM_RE, "").trim();
+  let s = fixMojibake(decodeEntities(raw)).replace(/\s+/g, " ").trim();
+  s = trimAuthorMarks(s).trim();
   s = stripAffiliationMarks(s).replace(AUTHOR_HONORIFIC_RE, "").replace(AUTHOR_ET_AL_RE, "").trim();
   if (!s) return undefined;
   if (AUTHOR_JUNK_RE.test(s) || AUTHOR_FILE_EXT_RE.test(s) || AUTHOR_NOT_PERSON_RE.test(s)) return undefined;
@@ -157,7 +164,7 @@ function cleanAuthorName(raw: string): string | undefined {
 export function cleanAuthorNames(names: string[]): string[] {
   const out: string[] = [];
   for (const name of names) {
-    for (const piece of splitCommaList(name.replace(/\s+/g, " ").trim().replace(AUTHOR_TRIM_RE, ""))) {
+    for (const piece of splitCommaList(trimAuthorMarks(name.replace(/\s+/g, " ").trim()))) {
       const cleaned = cleanAuthorName(piece);
       if (!cleaned) continue;
       for (const person of splitSpaceJoinedNames(cleaned)) {
@@ -173,7 +180,7 @@ export function cleanAuthorNames(names: string[]): string[] {
  * 文字参照（`&#246;` の ; ）で名前が切れないよう、分ける前に戻しておく。
  */
 export function parseAuthorsField(raw: string): string[] {
-  return cleanAuthorNames(decodeEntities(raw).split(/;|\s+and\s+/i));
+  return cleanAuthorNames(decodeEntities(raw).split(/;|(?<!\s)\s+and\s+/i));
 }
 
 // ---------- PDF（ファイル内メタデータ） ----------

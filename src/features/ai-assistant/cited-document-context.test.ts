@@ -21,6 +21,12 @@ import {
   __clearPdfTextCacheForTest,
 } from "./cited-document-context";
 import type { GraphiumDocument } from "../../lib/document-types";
+
+const readIndex = vi.hoisted(() => vi.fn(async (): Promise<unknown> => null));
+vi.mock("../asset-browser/media-index", async (orig) => ({
+  ...(await orig<typeof import("../asset-browser/media-index")>()),
+  readMediaIndex: readIndex,
+}));
 import type { GraphiumIndex } from "../navigation/index-file";
 import type { CaptureIndex } from "../mobile-capture/capture-store";
 
@@ -157,6 +163,16 @@ describe("blocksToPlainText", () => {
     });
     expect(blocksToPlainText(doc)).toBe("左カラムの本文\n### 右見出し\n右カラムの本文");
   });
+
+  it("見出しの level が負の数・巨大な数・数でない値でも投げず、# は 6 個まで", () => {
+    // そのまま回数に使うと、負の数で repeat が投げ、大きな数で何億文字もの行ができる
+    for (const level of [-1, 0, 1.5, 7, 500_000_000, 1e21, Infinity, "x", null, true, { toString: 1 }]) {
+      const doc = makeDoc({
+        pages: [makePage([{ type: "heading", props: { level }, content: [{ text: "見出し" }] }], "t")],
+      });
+      expect(blocksToPlainText(doc), String(JSON.stringify(level))).toMatch(/^#{1,6} 見出し$/);
+    }
+  });
 });
 
 describe("gatherDerivedMemos", () => {
@@ -178,6 +194,19 @@ describe("gatherDerivedMemos", () => {
 
   it("captureIndex が null なら空", () => {
     expect(gatherDerivedMemos(null, "pdf-1", "note-1")).toEqual([]);
+  });
+});
+
+describe("gatherDerivedMemos — ゴミ箱", () => {
+  it("ゴミ箱のメモは、素材側・ノート側のどちらからも集めない", () => {
+    const at = "2026-12-01T00:00:00Z";
+    const captures = [
+      { id: "a", text: "A", sourceAsset: { fileId: "pdf-1" }, deletedAt: at },
+      { id: "b", text: "B", sourceNote: { fileId: "note-1" }, deletedAt: at },
+      { id: "c", text: "C", sourceNote: { fileId: "note-1" } },
+    ];
+    const got = gatherDerivedMemos({ version: 1, updatedAt: "", captures } as unknown as CaptureIndex, "pdf-1", "note-1");
+    expect(got.map((m) => m.id)).toEqual(["c"]);
   });
 });
 
@@ -570,6 +599,20 @@ describe("assembleCitedAssetContext", () => {
     expect(md).toContain("文字が見つからなかったため");
   });
 
+  it("文字の無い PDF でも、素材に残した読みがあれば渡す", async () => {
+    readIndex.mockResolvedValueOnce({ media: [{ fileId: "pdf-read", ocrText: "[p. 1]\n焼成 900 ℃" }] });
+    const md = await assembleCitedAssetContext(
+      { fileId: "pdf-read", name: "book.pdf", type: "pdf" },
+      {
+        captureIndex: null,
+        provider: { getMediaBlobUrl: async () => "" },
+        loadBlob: async () => new Blob(),
+        extractPdfText: async () => ({ text: "" }),
+      },
+    );
+    expect(md).toContain("焼成 900 ℃");
+  });
+
   it("URL 素材は loadUrlText の本文を組み立てる", async () => {
     const md = await assembleCitedAssetContext(
       { fileId: "url-1", name: "記事タイトル", type: "url", sourceUrl: "https://example.com/a" },
@@ -952,6 +995,30 @@ describe("付け先が「参照しない」のメモ", () => {
     __setTrustFileForTest({ ...emptyTrustFile(), notes: { secret: "excluded" } });
     const out = gatherDerivedMemos({ version: 1, updatedAt: "", captures }, "pdf-1", "");
     expect(out.map((c) => c.id)).toEqual(["shown"]);
+  });
+});
+
+describe("派生ナレッジの「参照しない」の @題", () => {
+  afterEach(() => {
+    __resetAiGateForTest();
+    __setTrustFileForTest(null);
+  });
+
+  it("引用文書ノートに添える知見から落とす", async () => {
+    __resetAiGateForTest();
+    setAiGateIndexes({ memos: [], notes: [], media: [{ fileId: "x-1", name: "秘密の資料" }] as never });
+    __setTrustFileForTest({ ...emptyTrustFile(), media: { "x-1": "excluded" } });
+    const wiki = makeDoc({
+      pages: [makePage([{ id: "b", type: "paragraph", props: {}, content: [{ type: "text", text: "結論。@秘密の資料 参照", styles: {} }], children: [] }])],
+    });
+    const md = await assembleCitedDocumentContext("note-1", makeDoc({ sourceDocumentFileId: "doc-1" }), {
+      noteIndex: { notes: [{ noteId: "k1", title: "知見", source: "ai", derivedFromNotes: ["note-1"] }] } as unknown as GraphiumIndex,
+      captureIndex: null,
+      provider: { loadFile: async () => wiki, loadWikiFile: async () => wiki, getMediaBlobUrl: async () => "" },
+      scope: "internal",
+    });
+    expect(md).toContain("結論");
+    expect(md).not.toContain("秘密の資料");
   });
 });
 

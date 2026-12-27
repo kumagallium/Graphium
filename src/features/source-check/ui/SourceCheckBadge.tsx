@@ -14,6 +14,7 @@
 
 import { FileSearch, Check } from "lucide-react";
 import type { SourceCheckProfile, SourceCheckVerdict } from "../../../lib/document-types";
+import { ownGet } from "../../../lib/own-table";
 import { useT } from "../../../i18n";
 
 export type SourceCheckPalette = { color: string; bg: string; border: string };
@@ -64,6 +65,11 @@ const VERDICT_ORDER: SourceCheckVerdict[] = [
   "source-missing",
 ];
 
+/** verdict の色。定義に無い値（ファイルを直接書いた値など）は undefined で、呼び手は何も出さない */
+export function sourceCheckPaletteOf(verdict: string): SourceCheckPalette | undefined {
+  return ownGet(sourceCheckVerdictPalette, verdict);
+}
+
 export function SourceCheckBadge({
   profile,
   stale = false,
@@ -76,7 +82,9 @@ export function SourceCheckBadge({
   const dismissed = Boolean(profile.dismissed);
   const verdict = profile.verdict;
   const label = t(`sourceCheck.verdict.${verdict}` as never);
-  const p = dismissed ? DISMISSED_PALETTE : sourceCheckVerdictPalette[verdict];
+  const palette = sourceCheckPaletteOf(verdict);
+  if (!palette) return null;
+  const p = dismissed ? DISMISSED_PALETTE : palette;
   const dashed = verdict === "source-missing";
 
   const checkedAt = profile.checkedAt ? new Date(profile.checkedAt).toLocaleString() : "";

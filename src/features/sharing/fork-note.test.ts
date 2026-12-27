@@ -90,6 +90,58 @@ describe("forkSharedNote", () => {
     expect(r.doc.pages[0].memoQuotes).toBeUndefined();
     expect(r.doc.pages[0].blocks).toHaveLength(1);
   });
+
+  it("送り手が含めた会話（chats）は残る。役は利用者と AI だけになり、MCP の画面は外れる", async () => {
+    // 設定の「共有に AI チャットと編集来歴を含める」をオンにして共有すると、本文に会話が入る
+    await installEntry({
+      ...sharedDoc,
+      chats: [
+        {
+          id: "c1",
+          scopeBlockId: "",
+          scopeType: "page",
+          messages: [
+            { role: "user", content: "焼き時間の目安は？", timestamp: "t1" },
+            {
+              role: "assistant",
+              content: "35 分です",
+              timestamp: "t2",
+              appPanels: [{ server: "s", tool: "t", resourceUri: "ui://s/t", input: {} }],
+            },
+            { role: "system", content: "名乗れない役", timestamp: "t3" },
+          ],
+          createdAt: "t",
+          modifiedAt: "t",
+        },
+      ],
+    } as unknown as GraphiumDocument);
+    const r = await forkSharedNote(SHARED_ID, { root: ROOT });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.doc.chats).toHaveLength(1);
+    expect(r.doc.chats![0].messages.map((m) => [m.role, m.content])).toEqual([
+      ["user", "焼き時間の目安は？"],
+      ["assistant", "35 分です"],
+      ["assistant", "名乗れない役"],
+    ]);
+    expect(JSON.stringify(r.doc.chats)).not.toContain("ui://");
+  });
+});
+
+describe("forkSharedNote — 他人が決めた画面", () => {
+  it("入れ子も含めて mcpApp に「開くまで読み込まない」印が付く", async () => {
+    const panel = { id: "m", type: "mcpApp", props: { server: "s", tool: "t" }, children: [] };
+    await installEntry({
+      ...sharedDoc,
+      pages: [{ ...sharedDoc.pages[0], blocks: [{ id: "p", type: "paragraph", props: {}, children: [panel] }, panel] }],
+    } as unknown as GraphiumDocument);
+    const r = await forkSharedNote(SHARED_ID, { root: ROOT });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const blocks = r.doc.pages[0].blocks as any[];
+    expect(blocks[0].children[0].props.openGate).toBe("ai");
+    expect(blocks[1].props.openGate).toBe("ai");
+  });
 });
 
 describe("forkSharedNote — 表の行のつながり", () => {
@@ -143,10 +195,22 @@ describe("forkSharedNote — 表の行のつながり", () => {
     expect(result.doc.forkedFrom?.sharedId).toBe(SHARED_ID);
   });
 
-  it("isLocalNote を渡さなければ、行のつながりはそのまま", async () => {
+  it("この端末にあるノートへのつながりは、自分のノートに同じつながりがあるときだけ残る", async () => {
     await installEntry(planDoc);
-    const result = await forkSharedNote(SHARED_ID, { root: ROOT });
-    if (!result.ok) throw new Error(result.error);
-    expect((result.doc.pages[0] as any).tableMeta["tbl-1"].noteLinks).toEqual({ "@こね": "teacher-note" });
+    const fork = async (own: GraphiumDocument[]) => {
+      const result = await forkSharedNote(SHARED_ID, {
+        root: ROOT,
+        isLocalNote: () => true,
+        localRefs: async () => ({ isLocalId: () => true, own }),
+      });
+      if (!result.ok) throw new Error(result.error);
+      return result.doc.pages[0] as any;
+    };
+    const kept = await fork([planDoc]);
+    expect(kept.tableMeta["tbl-1"].noteLinks).toEqual({ "@こね": "teacher-note" });
+    expect(kept.blocks).toEqual(planDoc.pages[0].blocks);
+    const cut = await fork([]);
+    expect(cut.tableMeta["tbl-1"].noteLinks).toBeUndefined();
+    expect(cut.blocks[0].content.rows[1].cells[0].content[0].text).toBe("こね");
   });
 });

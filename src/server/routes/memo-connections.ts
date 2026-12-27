@@ -13,6 +13,8 @@ import {
 } from "../services/memo-connections.js";
 import { noModelRegisteredBody, errorBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
 import { GENERATION_LANGUAGES, isGenerationLanguage } from "../../lib/language.js";
+import { describeErrorForLog } from "../services/log-redact.js";
+import { askWithCutOffRetryAddingUsage } from "../services/short-thinking.js";
 
 const app = new Hono();
 
@@ -32,7 +34,7 @@ app.post("/pick", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const result = await runAgentLoop({
+    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt: buildMemoConnectionsSystemPrompt(language, items),
@@ -40,15 +42,16 @@ app.post("/pick", async (c) => {
       maxSteps: 1,
       feature: "memoConnections.pick",
       modelConfig,
+      ...(reasoningEffort ? { reasoningEffort } : {}),
       abortSignal: c.req.raw.signal,
       temperature: 0,
-    });
+    }));
     if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
     const picks = parseMemoConnectionsOutput(result.message ?? "", items);
     if (!picks) return c.json({ error: "The AI's reply could not be read." }, 502);
     return c.json({ picks, model: result.model, tokenUsage: result.tokenUsage });
   } catch (err) {
-    console.error("memo-connections pick error:", err);
+    console.error("memo-connections pick error:", describeErrorForLog(err));
     return c.json(errorBody(err), 500);
   }
 });

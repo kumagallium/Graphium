@@ -168,7 +168,11 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
 
   // CORS 設定
   // 空文字（compose の ${CORS_ORIGINS:-} が未設定のとき）は未指定と同じ扱いで既定に戻す
-  const allowedOrigins = (process.env.CORS_ORIGINS || "http://localhost:5174")
+  // http://localhost:5174 は開発（vite）用の既定。デスクトップの sidecar と公式コンテナでは入れない
+  // （どちらもそのオリジンから画面を配らない。コンテナを 5174 で公開する形は Host と同じオリジンとして通る）
+  const devOrigin =
+    process.env.GRAPHIUM_DESKTOP === "1" || process.env.GRAPHIUM_CONTAINER === "1" ? "" : "http://localhost:5174";
+  const allowedOrigins = (process.env.CORS_ORIGINS || devOrigin)
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean);
@@ -227,7 +231,8 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
       await next();
       const type = (c.res.headers.get("content-type") ?? "").toLowerCase();
       const extra: Record<string, string> = {};
-      if (!type.startsWith("application/pdf")) {
+      // 前方一致にすると、PDF でない種類が sandbox を外せるので、種類の名前で比べる
+      if (type.split(";")[0].trim() !== "application/pdf") {
         extra["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
       }
       if (!c.res.headers.has("X-Content-Type-Options")) extra["X-Content-Type-Options"] = "nosniff";
@@ -248,6 +253,7 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
   //   - GET / HEAD /api/storage/capabilities（画面が「合言葉が要るか」を知るため）
   //   - GET / HEAD /api/health（生死確認。合言葉が要るときは内部の値を返さない。health.ts）
   //   - 拡張機能の口（/api/clip の POST・/ping・/pair・/pair/:id）。X-Graphium-Clip-Token と Origin で守る
+  //     GET /api/clip/proof も同じ並び。送る前の相手の確認で、返すのは HMAC だけなので認証なし（routes/clip.ts）
   //   - 装置の口（POST /api/instrument/runs・GET /api/instrument/ping）。装置ごとの合言葉
   //     （X-Graphium-Instrument-Token）で守る。デスクトップ版の起動ごとの合言葉は装置に渡せないため。
   //     Web ページからの書き込みは上の isAllowedWriteOrigin が止める（装置は Origin を付けない）
@@ -264,12 +270,13 @@ export function createApp(options: CreateAppOptions = { mode: "node" }): Hono {
       const authToken = getAuthToken();
       if (!authToken) return next();
       const method = c.req.method;
-      const path = c.req.path.replace(/\/+$/, "");
+      const path = c.req.path.replace(/(?<!\/)\/+$/, "");
       if (method === "OPTIONS") return next();
       if ((method === "GET" || method === "HEAD") && path === "/api/storage/capabilities") return next();
       if ((method === "GET" || method === "HEAD") && path === "/api/health") return next();
       if (method === "POST" && /^\/api\/clip(\/pair(\/[^/]+)?)?$/.test(path)) return next();
       if (method === "GET" && path === "/api/clip/ping") return next();
+      if (method === "GET" && path === "/api/clip/proof") return next();
       if (method === "POST" && path === "/api/instrument/runs") return next();
       if (method === "GET" && path === "/api/instrument/ping") return next();
       if (

@@ -10,6 +10,7 @@ import type { GraphiumDocument } from "../../lib/document-types";
 import { findSharedFolderByRoot, sharedFolderLabel } from "../../lib/storage/shared";
 import { getSharedLibrarySnapshot } from "./shared-library-store";
 import { confirmAction } from "../../ui/confirm-dialog";
+import { ownGet } from "../../lib/own-table";
 
 export type CrossFolderCitation = {
   /** 引用しているエントリがある共有フォルダのパス */
@@ -37,7 +38,7 @@ export function findCrossFolderCitations(
   }
   const counts = new Map<string, number>();
   for (const id of ids) {
-    const root = entryRoots[id];
+    const root = ownGet(entryRoots, id)!;
     if (!root || root === targetRoot) continue;
     counts.set(root, (counts.get(root) ?? 0) + 1);
   }

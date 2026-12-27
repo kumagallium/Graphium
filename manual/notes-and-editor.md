@@ -72,7 +72,7 @@ With two displays, press **Open in a separate window** in the side peek's header
   - **Steps** is the same panel as in the main window's right panel. Adding, renaming, or connecting steps there writes to the note. Memos on connections are shown in the main window only.
   - **Graph** shows the notes and Knowledge pages around this note (**Neighbors**) and where it came from (**Lineage**). Click a note to open it in the same window. The **Genealogy** view, and opening materials or memos from the graph, are in the main window.
   - **Memos** lists the memos on this note. You can write a new one, rewrite one, or delete one there.
-- The separate window holds one note: it has no sidebar and no chat, and the other right-panel tabs (history, comments, proposals) stay in the main window. Inserting images and other files from the slash menu is done in the main window.
+- The separate window holds one note: it has no sidebar and no chat, and the other right-panel tabs (history, comments, proposals) stay in the main window. Inserting images and other files from the slash menu, and recording audio, are done in the main window.
 - The desktop app remembers the separate window's position and size. Closing the main window closes it too.
 - Pressing the button saves and closes the side peek. The button appears at widths where windows can sit side by side (not at phone width).
 
@@ -164,7 +164,7 @@ Steps are listed one level below the heading before them, with their number in a
 small round mark. The number is the same as the step number in the note. A note
 written only with steps, without headings, gets a table of contents too.
 
-![The list of headings opened from the lines at the top right of a note. "Bulk ferment", the section being read, is marked.](/screenshots/note-toc.png)
+![The list of headings and steps opened from the lines at the top right of a note. The four steps sit under "Procedure" with their numbers in round marks, and step 2, "Bulk ferment", the one being read, is marked.](/screenshots/note-toc.png)
 
 There is nothing to turn on. The lines appear by themselves when you use a mouse or
 trackpad, the note has enough headings or steps and the text column is wide enough; they are
@@ -505,6 +505,8 @@ Two things deliberately do not come along:
 - **The note-per-row setting.** Its rows belong to notes, and two tables pointing at the same notes would leave you unsure which one you edited. The copy is a plain table.
 - **OCR text on an image.** The same image can be read again in place; derived data is not kept in two places.
 
+Copying and pasting within the same Graphium on the same device keeps a block as a block, too. Between two devices, or between the browser version and the desktop app, a step becomes a heading with its contents, calculation, Python and HTML blocks become code, and labels and links are not carried over.
+
 ## Columns <Badge type="tip" text="Added in v0.27.0 (2026-08-03)" />
 
 **Columns** places blocks side by side — observations next to their discussion, a table next to the photo it describes. Insert one from the slash menu (`/columns`) and you get two columns, each holding any blocks you like: paragraphs, headings, tables, images, even steps.
@@ -737,27 +739,49 @@ A Python block keeps a piece of Python in the note and runs it when you press **
 
 When a run ends, its result is kept in the note: the text, the figures and the date. Open the note later and the last result is still there, without running anything.
 
-![The kept result under a Python block: the line "Last run" with the date, Pyodide's version and the libraries the code imports, then "The code has changed (this result is from the previous code)", the printed text and the figure](/screenshots/note-python-kept-result.png)
+#### The result comes first, the code opens when you need it <Badge type="tip" text="Added in v0.234.11 (2026-12-27)" /> {#python-result-first}
 
-- A line above the result says when it ran, which version of Pyodide ran it and which libraries the code imported
+When you open a note, a Python block with a result shows only the result, like a figure in a paper. The code is one click away.
+
+![A Python block in a note, showing only the printed line, the matplotlib figure and its caption. The line below says when it was run and has the button Show code](/screenshots/note-python-kept-result.png)
+
+- **Show code** opens the code and the **Run** button, and **Close** goes back to the result. **Run** is there only while the code is open, so you never run someone else's code without seeing it
+- After you press **Run**, the code stays open so you can fix it and try again. It is closed the next time you open the note
+- The code also stays open when there is no result yet, when the run ended in an error, and when nothing was printed or drawn
+- **Add caption** appears when you point at the block (on a touch screen, when you tap it). The caption goes under the result. Press it to edit it
+- If the code wrote warnings, the line says "has warnings". Open the code to read them
+- Printing and PDF follow the screen: the code is printed only if it is open. Markdown and Word always include the code; they do not include the figures
+
+#### What is kept {#python-what-is-kept}
+
+- With the code open, a line above the result says when it ran, which version of Pyodide ran it and which libraries the code imported
 - **If you change the code, the result stays** and a line says "The code has changed (this result is from the previous code)". Change it back and the line goes away. Press **Run** again to replace the result
 - A run that ends in a Python error is kept too, with the error. A run you **Stop**, one that times out, and one that could not start do not replace the earlier result
 - **People you share the note with can read the result without Python.** Opening a shared note never runs the code; they see the kept result, and can run it themselves if their app can run Python (that result is not kept in their note)
 - In a note opened read-only (one received by sharing, or one saved by a newer version), the code can be run but the result is not kept; it is only shown on the spot
 - If a figure cannot be saved, the block says "Could not keep the result in the note". The result is shown, but it is not kept
 - The figures are saved as materials, like pasted images, so they appear in the materials list. When a re-run replaces the result, the figures of the earlier result that nothing else uses any more are hidden from the materials list (archived, not deleted). A figure used in another note or elsewhere in this one stays where it is. If you undo (⌘Z, Ctrl+Z on Windows) back to the earlier result, its figures still show
-- In an older version of the app, a note with a kept result opens read-only with the "saved by a newer version" banner (versions v0.195.0 to v0.218.x; see [Data structure](/data-structure)). Update to edit it. Versions before v0.195.0 do not have that guard, and remove the Python block if you edit and save the note there
+- In an older version of the app, a note with a kept result opens read-only with the "saved by a newer version" banner (versions v0.195.0 to v0.218.x; see [Data structure](/data-structure)). Update to edit it. Versions before v0.195.0 do not have that guard, and remove the Python block if you edit and save the note there. A note with a caption on a Python block opens read-only in v0.234.10 and earlier
 
-### Asking AI to write the code
+### Asking AI to write the code {#python-ask-ai}
 
-If you have set up an AI model ([AI setup](/ai-setup)), a **Ask AI** button appears in the block's header.
+If you have set up an AI model ([AI setup](/ai-setup)), an **Ask AI** button appears at the top of the block while its code is open.
 
-1. Press **Ask AI**. The chat beside the note opens with a request already started: the conditions Python runs under, the block's current code, and the names of the note's tables and their columns (not the values), so the AI can write `tables["…"]["…"]` with the right names. Nothing is sent until you press Send
+1. Press **Ask AI**. The chat beside the note opens with a tag above the input box, **Change this Python block** (or **Write this Python block** when there is no code yet). <Badge type="tip" text="Added in v0.234.12 (2026-12-27)" /> In the box, write only what you want, such as "Color the lines by temperature", and send it
 2. When the answer comes back, the code goes **into that block as a draft** with a small **AI draft** label. It shows the lines that differ from your current code
 3. Press **Use this** to take it, or **Discard** to throw it away. Until you choose, the note does not change, and a draft is not saved
 4. **Using a draft does not run it.** Press **Run** yourself when you have read it
 
 Taking a draft is recorded in the note's history as **Adopted AI draft**, with the name of the model that wrote it (from v0.219.0).
+
+![The chat input after pressing Ask AI: the tag "Change this Python block" is open and lists what is sent along (the number of lines of code, the names of tables and columns, and the conditions the code runs under), above an empty box that says "What should change?"](/screenshots/note-python-ask-ai.png)
+
+- The tag holds what goes to the AI with your request: the conditions Python runs under, the block's current code, and the names of the note's tables and their columns. Press it to see them, and **Show the full text** to read the text exactly as it is sent
+- This is the chat beside the note, so the note's text (including the values in its tables) is normally sent too
+- The code is read when you send, so you can keep editing it after the tag appears
+- Press × on the tag to go back to a plain question
+- The tag comes off after you send once. To have the same block changed again, press **Ask AI** again
+- After sending, the tag under your message shows what was sent that time
 
 You can also ask in the chat directly. A ```` ```python ```` block in an answer has a button, **Add to the note as a Python block** (in a chat with no note open, **Make a note with a Python block**). It is not run either.
 
@@ -940,7 +964,7 @@ Select a finished handwriting image and the toolbar shows **Turn into text (AI r
 
 **Tools in the circle at the bottom right**
 
-While a note is open, the writing tools gather in a circle at the bottom right of the screen, in the same place on a computer and on an iPad. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice** and **Insert a block**. **Insert a block** opens the same list as `/`. On a computer with only a mouse, **Handwriting** is not listed. Once you have written with a pen from the slash menu, it is listed from then on. On a touch device, while the keyboard is up, the tools sit just above it, already open. On a narrow screen they stay folded into the circle while the keyboard is up; press it to list them. **Import handwriting** and **Write by voice** appear only when they are available. **Write a memo** also sits at the left end, behind a divider. On screens with no note open, the same circle is the [entry for adding memos and materials](/materials-and-citations#add-from-any-screen).
+While a note is open, the writing tools gather in a circle at the bottom right of the screen, in the same place on a computer and on an iPad. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice**, **Add from a recording…** and **Insert a block**. **Insert a block** opens the same list as `/`. On a computer with only a mouse, **Handwriting** is not listed. Once you have written with a pen from the slash menu, it is listed from then on. On a touch device, while the keyboard is up, the tools sit just above it, already open. On a narrow screen they stay folded into the circle while the keyboard is up; press it to list them. **Import handwriting**, **Write by voice** and **Add from a recording…** appear only when they are available. **Write a memo** also sits at the left end, behind a divider. On screens with no note open, the same circle is the [entry for adding memos and materials](/materials-and-citations#add-from-any-screen).
 
 ## Templates
 
@@ -1122,6 +1146,23 @@ One table can have both a note per row and a date/time column — for example, o
 <Badge type="tip" text="Added in v0.87.6 (2026-10-08)" /> To make a chart smaller, hover it and drag the handle on its left or right edge, as you would with an image. The height follows, keeping the aspect ratio, and the caption narrows with it. The width is kept as a share of the text column, so the chart stays the same proportion on an A4 sheet and in the flowing layout, and it prints at that size. Double-click a handle to return to the full width.
 
 ![Two tables with date/time columns overlaid in one chart: pain on the left axis, pressure on the right](/screenshots/chart-dual-axis.png)
+
+#### Editing on the chart itself <Badge type="tip" text="Added in v0.234.10 (2026-12-26)" /> {#editing-on-the-chart}
+
+The things you change most often can be edited right on the chart, without opening Settings. Click what you want to change and a small window opens beside it. Changes show in the chart as you make them. Press **Enter** or **Esc**, or click outside the window, to close it.
+
+| Click | What you can change |
+|---|---|
+| An axis label | Its text, including LaTeX markup |
+| The numbers along an axis | The range (minimum and maximum) and the log scale. If the axis shows no label, you can write one here too |
+| A point, line, bar or box, or a name in the legend | The display label, color, marker shape and fitted line. What appears depends on the chart type |
+| The caption | Its text. If there is none yet, hover the chart (on a touch device, tap it) and click **Add caption** at the bottom right |
+
+![A point of a scatter chart has been clicked. The Series settings window beside it offers the display label, color, marker shape and fitted line, and the fitted line is drawn in the chart](/screenshots/chart-quick-edit.png)
+
+- **More settings** in the window opens the Settings panel on the tab for what you clicked.
+- **Hide for now**, in the window opened from a legend name, takes that series out of the chart so you can compare the rest. It is not saved, and the series comes back when the chart is redrawn.
+- An axis of category names, and the X axis of a histogram or box plot, has no range to set.
 
 Insert it, pick a table, and open **Settings** in the top-right corner. The panel has three tabs:
 
@@ -1397,7 +1438,7 @@ The immediate timestamp comes from [FreeTSA](https://freetsa.org/), and the one 
 
 | File | Content |
 |---|---|
-| `seal-manifest.json` | The sealed content itself (the full note and the media hashes). Seals made from the release after v0.199.1 on also record the Graphium version under `generator` |
+| `seal-manifest.json` | The sealed content itself (the full note and the media hashes). It includes the AI chats inside the note and its edit history (the editors' names and email addresses), so choose who you hand it to. Seals made from the release after v0.199.1 on also record the Graphium version under `generator` |
 | `media/` | The media, named by hash |
 | `rfc3161/<n>.tsr`, `rfc3161/<n>-ca.pem` | The immediate timestamp and that authority's root certificate |
 | `ots/<n>.ots` | The timestamp that confirms in a few hours (OpenTimestamps) |

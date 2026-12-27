@@ -178,6 +178,16 @@ describe("propose_note_revision", () => {
     expect(offerFiles()).toHaveLength(0);
   });
 
+  it("題の改行・タブは空白に畳む。畳むと今の題と同じなら変更にしない", async () => {
+    const note = (title: string) => writeFileSync(join(root, "notes", "n1.json"), JSON.stringify({ ...sampleNote(), title }));
+    note("Hello\nWorld");
+    await expect(proposeNoteRevision({ noteId: "n1", title: "Hello\nWorld" }, { root })).rejects.toThrow(/直しがありません/);
+    note("Hello World");
+    await expect(proposeNoteRevision({ noteId: "n1", title: "Hello\nWorld" }, { root })).rejects.toThrow(/直しがありません/);
+    const r = await proposeNoteRevision({ noteId: "n1", title: "前\r\n中\t後\u2028末\u0085尾 \u200b 全" }, { root });
+    expect(readOffer(r.id).proposed.title).toBe("前 中 後 末 尾 全");
+  });
+
   it("直しも題の変更も無ければ断る。題だけの変更は通す", async () => {
     await expect(proposeNoteRevision({ noteId: "n1" }, { root })).rejects.toThrow(/直しがありません/);
     await expect(proposeNoteRevision({ noteId: "n1", title: "企画書" }, { root })).rejects.toThrow(/直しがありません/);

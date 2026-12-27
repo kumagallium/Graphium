@@ -55,6 +55,55 @@ describe("computeStepFields: 表", () => {
     }
   });
 
+  it("他のノートから受け取った行は、名前がリンクの色でも欄に出す", () => {
+    const received = (name: string, id: string, color: string) => cell(name, { textColor: color, tableRowIdentity: id });
+    const block = table("m", [
+      ["名前", "質量"],
+      [received("焼成粉末", "row_a", "blue"), "4.8 g"],
+      [received("混合粉", "row_b", "red"), "2 g"],
+      [cell("エタノール", { tableRowIdentity: "row_c" }), "10 mL"],
+    ]);
+    const f = run([block], [["m", "material"]], { receivedRows: new Set(["row_a", "row_b"]) });
+    expect(f.hiddenTableIds).toEqual(["m"]);
+    expect(f.below.used).toEqual([]);
+    expect(f.used.map((r) => [r.name, r.received ?? null, r.extras.map((e) => `${e.name}=${e.value}`)])).toEqual([
+      ["焼成粉末", { rowIdentity: "row_a", broken: false }, ["質量=4.8 g"]],
+      // 赤はリンク切れ（元が見つからない）
+      ["混合粉", { rowIdentity: "row_b", broken: true }, ["質量=2 g"]],
+      ["エタノール", null, ["質量=10 mL"]],
+    ]);
+    // 足す・直すの判定も、欄に出ている表として扱う
+    expect(f.canAdd.material).toBe(true);
+  });
+
+  it("受け取りの一覧に無いリンクの色・名前以外のリンクの色は、表のまま残す", () => {
+    const linked = (name: string, id: string) => cell(name, { textColor: "blue", tableRowIdentity: id });
+    const cases: [string, any, Set<string> | undefined][] = [
+      // 一覧を渡さない（今までどおり）
+      ["一覧なし", table("m", [["名前"], [linked("焼成粉末", "row_a")]]), undefined],
+      // 別の行の ID
+      ["別の行", table("m", [["名前"], [linked("焼成粉末", "row_a")]]), new Set(["row_z"])],
+      // 受け取った行でも、名前以外のセルがリンクの色
+      ["2 列目が青", table("m", [["名前", "出どころ"], [linked("焼成粉末", "row_a"), cell("@別のノート", { textColor: "blue" })]]), new Set(["row_a"])],
+      // 受け取った行でも、太字などの飾りがある
+      ["太字", table("m", [["名前"], [cell("焼成粉末", { textColor: "blue", tableRowIdentity: "row_a", bold: true as any })]]), new Set(["row_a"])],
+      // 見出しの行は受け取りにしない
+      ["見出し", table("m", [[linked("名前", "row_a")], ["A"]]), new Set(["row_a"])],
+    ];
+    for (const [name, block, receivedRows] of cases) {
+      const f = run([block], [["m", "material"]], { receivedRows });
+      expect(f.hiddenTableIds, name).toEqual([]);
+      expect(f.used, name).toEqual([]);
+      expect(f.below.used, name).toEqual(["m"]);
+    }
+    // 条件の表では認めない
+    const cond = run([table("a", [["温度"], [linked("900 ℃", "row_a")]])], [["a", "attribute"]], {
+      receivedRows: new Set(["row_a"]),
+    });
+    expect(cond.hiddenTableIds).toEqual([]);
+    expect(cond.conditions).toEqual([]);
+  });
+
   it("字下げでメモを付けた表は、メモごと隠れないように表のまま残す", () => {
     const withMemo = { ...table("m", [["名前"], ["A"]]), children: [para("memo", [text("湿気に注意")])] };
     const f = run([withMemo], [["m", "material"]]);
@@ -218,5 +267,92 @@ describe("needsStageNumbers", () => {
       expect(needsStageNumbers(stages([head, "温度"], [["a", "600"], ["b", "900"]]))).toBe(false);
     }
     expect(needsStageNumbers(stages(["順", "温度"], [["1", "600"], ["２", "900"]]))).toBe(false);
+  });
+});
+
+describe("computeStepFields: 画像の url・name が読めない値でも止めない", () => {
+  // 本文は共有ノート・テンプレートなど他人の JSON からも来る。ここで投げると、そのステップの欄がまるごと出ない
+  const made = (props: unknown) =>
+    run([{ id: "img12345678", type: "image", props, children: [] }], [], {
+      mediaLabels: new Map([["img12345678", { label: "output", entityId: "e" }]]),
+    }).made.map((r) => r.name);
+
+  it("復号できない % を含む url（名前なし）は、そのままの文字を名前にする", () => {
+    expect(made({ url: "https://example.com/img/50%off.png" })).toEqual(["50%off.png"]);
+    expect(made({ url: "https://example.com/a%E0%A4%A" })).toEqual(["a%E0%A4%A"]);
+  });
+
+  it("ふつうの url は今までどおり復号した名前になる", () => {
+    expect(made({ url: "https://example.com/img/%E5%86%99%E7%9C%9F.png?x=1" })).toEqual(["写真.png"]);
+    expect(made({ url: "media-server://x", name: "sem.png" })).toEqual(["sem.png"]);
+  });
+
+  it.each([{ url: 5 }, { url: { a: 1 } }, { url: "https://example.com/a.png", name: 5 }, { url: "https://example.com/a.png", name: { toString: 1 } }, { name: true }])(
+    "文字列でない url・name（%j）でも投げない",
+    (props) => {
+      expect(() => made(props)).not.toThrow();
+    },
+  );
+});
+
+describe("関所を通らない壊れた本文", () => {
+  it("computeStepFields は投げない", async () => {
+    const { computeStepFields } = await import("./step-fields");
+    const style = { inlineMaterial: "e1" };
+    for (const content of [
+      [null, { type: "text", text: -1, styles: style }],
+      [{ type: "text", text: { toString: 1 }, styles: style }],
+      [{ type: "link", content: "(" }],
+      [{ type: "link", content: 5 }],
+    ]) {
+      const tableOf = (rows: unknown) => ({ id: "t", type: "table", content: { type: "tableContent", rows } });
+      for (const rows of ["x", [null, null], [{ cells: 5 }, { cells: null }], [{ cells: [{ type: "tableCell", content: 5, props: { colspan: { toString: 1 } } }] }, { cells: [] }]]) {
+        const doc = [{ id: "s", type: "step", children: [{ id: "p", type: "paragraph", content }, tableOf(rows)] }];
+        expect(() => computeStepFields({ doc, labels: new Map([["t", "material"]]), stepId: "s" })).not.toThrow();
+      }
+    }
+  });
+});
+
+describe("壊れた段落のラベル・来歴づくり", () => {
+  const contents = [
+    [null],
+    [{ type: "link", content: "(" }],
+    [{ type: "text", text: { toString: 1 } }],
+    "x",
+  ];
+  const rowsList = [5, "xx", [null, null], [{ cells: 5 }, null], [{ cells: [] }, {}], [{ cells: [] }, { cells: [{ type: "tableCell", content: 5 }] }]];
+  const docOf = (content: unknown, rows: unknown) => [
+    {
+      id: "s",
+      type: "step",
+      content,
+      children: [
+        { id: "p", type: "paragraph", content, children: [] },
+        { id: "t", type: "table", content: { type: "tableContent", rows }, children: [] },
+      ],
+    },
+  ];
+  const labels = () => new Map([["p", "output"], ["t", "material"]]);
+
+  it("ブロックに付けたラベルを読んでも投げない", async () => {
+    const { computeStepFields } = await import("./step-fields");
+    for (const content of contents) {
+      expect(() => computeStepFields({ doc: docOf(content, []), labels: labels(), stepId: "s" })).not.toThrow();
+    }
+  });
+
+  it("generateProvDocument と moveMarksToStepTables も投げない", async () => {
+    const { generateProvDocument } = await import("../../features/prov-generator/generator");
+    const { moveMarksToStepTables } = await import("../../features/url-to-prov/marks-to-tables");
+    for (const content of contents) {
+      for (const rows of rowsList) {
+        for (const label of ["material", "output", "attribute"]) {
+          const tableLabel = new Map([["p", "output"], ["t", label]]);
+          expect(() => generateProvDocument({ blocks: docOf(content, rows) as any, labels: tableLabel, links: [] })).not.toThrow();
+        }
+        expect(() => moveMarksToStepTables(structuredClone(docOf(content, rows)), {}, "名前")).not.toThrow();
+      }
+    }
   });
 });

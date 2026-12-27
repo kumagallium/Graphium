@@ -19,6 +19,7 @@ import { buildCorpus, docsOf, fileOf, type Route } from "../../test-support/rela
 import { useFixedClock } from "../../test-support/relation-corpus/golden/golden-helpers";
 import { extractNoteRelations } from "../relations/extract-note-relations";
 import { buildIndexEntry, buildIndexEntryWith, legacyOutgoingLinks, type NoteIndexEntry } from "./index-file";
+import { shapeIndexEntry } from "./index-entry-shape";
 import { hasWellFormedIndexLinkFields, INDEX_LINK_SITES, outgoingLinksFromRelations } from "./index-links-from-relations";
 
 useFixedClock();
@@ -94,7 +95,9 @@ function checkDoc(noteId: string, doc: GraphiumDocument, label: string, base?: O
     if (wellFormed) totals.diffsWhileWellFormed++;
   }
   if (base && !same(base, legacy)) totals.outputChanged++;
-  const ok = same(legacy, entry);
+  // 入口は、組んだ結果を型どおりに整えて返す。比べる相手（前の読み方）にも同じ整えをかける
+  const shapedLegacy: Outcome = "value" in legacy ? { value: shapeIndexEntry(legacy.value)! } : legacy;
+  const ok = same(shapedLegacy, entry);
   if (!ok) totals.entryDiffs++;
   return { diff: ok ? null : { label, legacy, entry }, wellFormed };
 }

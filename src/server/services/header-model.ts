@@ -4,6 +4,36 @@
 import type { Context } from "hono";
 import type { ModelConfig } from "../config/models.js";
 import { getDefaultModel, listModels, getServerMode } from "../config/models.js";
+import { normalizeApiKey } from "./api-key.js";
+
+type HeaderModel = {
+  provider: string;
+  modelId: string;
+  apiKey?: unknown;
+  apiBase?: string | null;
+  name?: string | null;
+  /** 利用者が決めた「画像を読める」。真偽値のときだけ使う */
+  vision?: unknown;
+  rate?: {
+    input?: unknown;
+    output?: unknown;
+    cacheRead?: number | null;
+    cacheWrite?: number | null;
+    currency?: unknown;
+  } | null;
+};
+
+/** ヘッダーの中身の型を確かめる（合わなければ undefined。型の違う値が使用量の記録などに残らないように） */
+function readHeaderModel(value: unknown): HeaderModel | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const v = value as HeaderModel;
+  const text = (x: unknown) => typeof x === "string" && x !== "";
+  const optionalText = (x: unknown) => x === undefined || x === null || typeof x === "string";
+  const optionalNumber = (x: unknown) => x === undefined || x === null || Number.isFinite(x);
+  if (!text(v.provider) || !text(v.modelId) || !optionalText(v.name) || !optionalText(v.apiBase)) return undefined;
+  if (!optionalNumber(v.rate?.cacheRead) || !optionalNumber(v.rate?.cacheWrite)) return undefined;
+  return v;
+}
 
 /**
  * リクエストからモデル設定を解決する。
@@ -19,31 +49,22 @@ export function resolveModelConfig(
   const llmHeader = c.req.header("X-LLM-API-Key");
   if (llmHeader) {
     try {
-      const parsed = JSON.parse(llmHeader) as {
-        provider: string;
-        modelId: string;
-        apiKey: string;
-        apiBase?: string | null;
-        name?: string;
-        /** 利用者が決めた「画像を読める」。真偽値のときだけ使う */
-        vision?: unknown;
-        rate?: {
-          input?: number;
-          output?: number;
-          cacheRead?: number;
-          cacheWrite?: number;
-          currency?: "usd" | "jpy";
-        };
-      };
+      const parsed = readHeaderModel(JSON.parse(llmHeader));
+      if (!parsed) return undefined;
+      // 文字列でないキーは空にする（SDK がサーバーの環境変数のキーを読んで、指定の宛先へ送るのを防ぐ）
+      const apiKey = typeof parsed.apiKey === "string" ? normalizeApiKey(parsed.apiKey) : "";
+      if (apiKey === null) return undefined;
       const rate =
         parsed.rate &&
         typeof parsed.rate.input === "number" &&
-        typeof parsed.rate.output === "number"
+        Number.isFinite(parsed.rate.input) &&
+        typeof parsed.rate.output === "number" &&
+        Number.isFinite(parsed.rate.output)
           ? {
               input: parsed.rate.input,
               output: parsed.rate.output,
-              cacheRead: parsed.rate.cacheRead,
-              cacheWrite: parsed.rate.cacheWrite,
+              cacheRead: parsed.rate.cacheRead ?? undefined,
+              cacheWrite: parsed.rate.cacheWrite ?? undefined,
               currency:
                 parsed.rate.currency === "jpy" ? ("jpy" as const) : ("usd" as const),
             }
@@ -53,7 +74,7 @@ export function resolveModelConfig(
         name: parsed.name || parsed.modelId,
         provider: parsed.provider,
         modelId: parsed.modelId,
-        apiKey: parsed.apiKey,
+        apiKey,
         apiBase: parsed.apiBase ?? null,
         rate,
         ...(typeof parsed.vision === "boolean" ? { vision: parsed.vision } : {}),

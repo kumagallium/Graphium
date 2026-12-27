@@ -15,6 +15,9 @@
 
 import type { MediaIndexEntry } from "./media-index";
 
+/** つながりをたどるのに要る欄だけ */
+export type VersionLink = Pick<MediaIndexEntry, "fileId" | "revisionOf">;
+
 /** まとめるのに要る欄だけ */
 export type VersionLike = Pick<MediaIndexEntry, "fileId" | "uploadedAt" | "revisionOf" | "archivedAt"> & {
   /** 素材の種類。あれば、畳むのは同じ種類のより新しい版があるときだけにする */
@@ -38,6 +41,7 @@ export type VersionGroups<M extends VersionLike> = {
 // 一覧・件数・小窓・詳細が同じ索引で何度も呼ぶので、索引の配列ごとに結果を覚える
 // （索引は更新のたびに新しい配列になる。配列を書き換える呼び出し側は無い）
 const groupsCache = new WeakMap<object, VersionGroups<VersionLike>>();
+const linkedCache = new WeakMap<object, ReadonlyMap<string, readonly VersionLink[]>>();
 
 function timeOf(iso: string): number {
   const t = new Date(iso).getTime();
@@ -57,11 +61,28 @@ export function buildVersionGroups<M extends VersionLike>(media: readonly M[]): 
   return built;
 }
 
-function computeVersionGroups<M extends VersionLike>(media: readonly M[]): VersionGroups<M> {
+/**
+ * fileId → つながっている版すべて（自分を含む。順は決めていない）。つながりの無い素材は載らない。
+ * 一覧に見せる版（buildVersionGroups）と違い、アーカイブ・ゴミ箱の版も入る。
+ * 「参照しない」を、一覧に出ない版にも同じように効かせるために使う（source-trust/trust-resolve.ts）
+ */
+export function linkedVersionsOf<M extends VersionLink>(media: readonly M[]): ReadonlyMap<string, readonly M[]> {
+  const cached = linkedCache.get(media);
+  if (cached) return cached as ReadonlyMap<string, readonly M[]>;
+  const linked = new Map<string, readonly M[]>();
+  for (const group of connectVersions(media).groups) {
+    for (const m of group) linked.set(m.fileId, group);
+  }
+  linkedCache.set(media, linked);
+  return linked;
+}
+
+/** revisionOf をたどった連結成分（2 つ以上つながったものだけ）。アーカイブ・ゴミ箱の版も入る */
+function connectVersions<M extends VersionLink>(media: readonly M[]): { byId: Map<string, M>; groups: M[][] } {
   const byId = new Map<string, M>();
   for (const m of media) byId.set(m.fileId, m);
 
-  // 連結成分（union-find）
+  // union-find
   const parent = new Map<string, string>();
   const find = (id: string): string => {
     let root = id;
@@ -75,20 +96,31 @@ function computeVersionGroups<M extends VersionLike>(media: readonly M[]): Versi
     }
     return root;
   };
-  let linked = false;
   for (const m of media) {
     const prev = m.revisionOf;
     if (typeof prev !== "string" || prev === m.fileId || !byId.has(prev)) continue;
-    linked = true;
     if (!parent.has(m.fileId)) parent.set(m.fileId, m.fileId);
     if (!parent.has(prev)) parent.set(prev, prev);
     const a = find(m.fileId);
     const b = find(prev);
     if (a !== b) parent.set(a, b);
   }
+  const members = new Map<string, M[]>();
+  for (const id of parent.keys()) {
+    const m = byId.get(id)!;
+    const root = find(id);
+    const list = members.get(root);
+    if (list) list.push(m);
+    else members.set(root, [m]);
+  }
+  return { byId, groups: [...members.values()] };
+}
+
+function computeVersionGroups<M extends VersionLike>(media: readonly M[]): VersionGroups<M> {
+  const { byId, groups } = connectVersions(media);
   const versionsOf = new Map<string, M[]>();
   const olderIds = new Set<string>();
-  if (!linked) return { versionsOf, olderIds };
+  if (groups.length === 0) return { versionsOf, olderIds };
 
   // 前の版をたどった段数（同じ時刻の版の並びを決めるのに使う）。
   // 求めた段数は覚えて使い回す（長い連なりでも素材 1 つにつき 1 回しかたどらない）。
@@ -115,16 +147,8 @@ function computeVersionGroups<M extends VersionLike>(media: readonly M[]): Versi
     return depths.get(start.fileId)!;
   };
 
-  const members = new Map<string, M[]>();
-  for (const id of parent.keys()) {
-    const m = byId.get(id)!;
-    if (m.archivedAt) continue;
-    const root = find(id);
-    const list = members.get(root);
-    if (list) list.push(m);
-    else members.set(root, [m]);
-  }
-  for (const list of members.values()) {
+  for (const group of groups) {
+    const list = group.filter((m) => !m.archivedAt);
     if (list.length < 2) continue;
     const depth = new Map(list.map((m) => [m.fileId, depthOf(m)]));
     list.sort(

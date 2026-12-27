@@ -54,6 +54,23 @@ describe("dataTableToMarkdown", () => {
     expect(out[1].content[0].styles.italic).toBe(true);
   });
 
+  it("hideMedia の素材は、読めていても表を書かない（まだ読めていないときと同じ形）", () => {
+    const unread = dataTableToMarkdown(block() as any, ctx);
+    primeAssetText("asset-1", csvWithRows(10));
+    expect(dataTableToMarkdown(block() as any, { ...ctx, hideMedia: (id) => id === "asset-1" })).toEqual(unread);
+    expect(dataTableToMarkdown(block() as any, { ...ctx, hideMedia: (id) => id === "other" })[1].type).toBe("table");
+  });
+
+  it("hideMedia の素材には、計算で足した列も書かない", () => {
+    const b = { ...block(), id: "dt" } as any;
+    const unread = dataTableToMarkdown(b, ctx);
+    primeAssetText("asset-1", csvWithRows(2));
+    const calcWritebacks = { c1: [{ tableBlockId: "dt", column: "double", texts: ["360", "362"] }] };
+    const write = (hidden: string) => dataTableToMarkdown(b, { ...ctx, calcWritebacks, hideMedia: (id) => id === hidden });
+    expect(write("asset-1")).toEqual(unread);
+    expect(write("other")[1].content.rows[0].cells).toHaveLength(3);
+  });
+
   it("読めている（10 行）場合は見出し + table（全行）で、続き行の注記は出ない", () => {
     primeAssetText("asset-1", csvWithRows(10));
     const out = dataTableToMarkdown(block() as any, ctx);
@@ -103,6 +120,25 @@ describe("dataTableToMarkdown", () => {
     expect(out[1].content[0].styles.italic).toBe(true);
     expect(out[1].content[0].text).toBe("絞り込み: 120 行のうち 10 行: temp_c ≥ 185");
     expect(out[2].type).toBe("table");
+  });
+
+  it("計算で足した列は、素材の列の右に並ぶ。ほかの表宛ての列は入らない", () => {
+    primeAssetText("asset-1", csvWithRows(80));
+    const texts = Array.from({ length: 80 }, (_, i) => String((180 + i) * 2));
+    const out = dataTableToMarkdown({ ...block(), id: "dt" } as any, {
+      ...ctx,
+      calcWritebacks: {
+        c1: [
+          { tableBlockId: "dt", column: "double", texts },
+          { tableBlockId: "other", column: "x", texts },
+        ],
+      },
+    });
+    const text = (r: number) => out[1].content.rows[r].cells.map((c: any) => c[0]?.text ?? "");
+    expect(text(0)).toEqual(["time", "temp_c", "double"]);
+    expect(text(1)).toEqual(["08:00", "180", "360"]);
+    expect(text(50)).toEqual(["08:49", "229", "458"]);
+    expect(out[1].content.rows).toHaveLength(1 + DATA_TABLE_EXPORT_ROW_LIMIT);
   });
 
   it("derivation が無ければ条件の行は出ない", () => {

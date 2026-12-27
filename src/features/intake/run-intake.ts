@@ -10,6 +10,7 @@ import type { IntakeFile, IntakeSelectionExtra } from "./types";
 import type { BulkOcrTarget } from "../media-ocr";
 import { ocrTargetOfUploaded } from "../media-ocr/upload-ocr-target";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
+import { ownGet, ownSet } from "../../lib/own-table";
 import { MAX_HASH_BYTES } from "../asset-browser/dedupe";
 
 /**
@@ -189,7 +190,7 @@ export type IntakeOutcome = {
 export function mergeOutcome(a: IntakeOutcome, b: IntakeOutcome): IntakeOutcome {
   const skippedByExt: Record<string, number> = { ...a.skippedByExt };
   for (const [ext, count] of Object.entries(b.skippedByExt)) {
-    skippedByExt[ext] = (skippedByExt[ext] ?? 0) + count;
+    ownSet(skippedByExt, ext, (ownGet(skippedByExt, ext) ?? 0) + count);
   }
   return {
     notes: a.notes + b.notes,
@@ -460,7 +461,7 @@ async function runIntakeBody(
   for (const count of Object.values(extra?.preSkippedByExt ?? {})) preSkipped += count;
   for (const s of skipped) {
     const ext = extOf(s.path);
-    skippedByExt[ext] = (skippedByExt[ext] ?? 0) + 1;
+    ownSet(skippedByExt, ext, (ownGet(skippedByExt, ext) ?? 0) + 1);
   }
 
   // 後処理（一覧の再読込など）が失敗しても、入ったものは入っているので結果は返す

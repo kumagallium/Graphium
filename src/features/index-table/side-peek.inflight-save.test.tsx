@@ -9,6 +9,7 @@
 // - 文脈ラベルを変えたときに一覧へ知らせる doc は、その保存で書いた doc。保存を待つ間に
 //   打ったまだ保存していないタイトルを混ぜない（混ぜると、そのタイトルを保存したときの
 //   onSaved が旧タイトルを取り違えて @メンションの改名伝播を飛ばす）
+// - ピークで差し替えた画像に、前の画像から読み取った文字を残さない（ピークは読み直さない）
 
 import { StrictMode, type ReactNode } from "react";
 import { describe, it, expect, afterEach, vi } from "vitest";
@@ -196,14 +197,16 @@ async function renderPeek(
   return titleBox;
 }
 
-afterEach(() => {
+afterEach(async () => {
+  // 閉じたときの書き出しを、次の試験に持ち越さない
+  storage.hold = false;
   cleanup();
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
   editors.list = [];
   editors.props = null;
   editors.inserted = [];
   storage.files.clear();
   storage.saves = [];
-  storage.hold = false;
   storage.pending = [];
 });
 
@@ -325,5 +328,44 @@ describe("SidePeek: 保存を待つ間の書き換え", () => {
     expect(storage.saves).toHaveLength(0);
     expect(onNoteContextsChange).not.toHaveBeenCalled();
     consoleError.mockRestore();
+  });
+});
+
+describe("SidePeek: 画像から読み取った文字", () => {
+  const image = (id: string, url: string) => ({ id, type: "image", props: { url }, content: undefined, children: [] });
+  const reading = (text: string) => ({ text, confidence: 90, lang: "jpn", extractedAt: "2026-09-25T00:00:00.000Z" });
+
+  it("差し替えた画像の分だけを外して保存し、戻したら戻す。差し替えていなければ変えない", async () => {
+    const mediaOcr = { a: reading("前の画像の文字"), b: reading("そのままの画像の文字") };
+    const doc = makeDoc();
+    doc.pages[0] = { ...doc.pages[0], blocks: [image("a", "file-media://1"), image("b", "file-media://2")], mediaOcr } as any;
+    const titleBox = await renderPeek(doc);
+
+    editBody();
+    pressSave(titleBox);
+    await waitFor(() => expect(storage.saves).toHaveLength(1));
+    expect(storage.saves[0].pages[0].mediaOcr).toEqual(mediaOcr);
+
+    const replace = async (url: string, saves: number) => {
+      act(() => {
+        const editor = editors.list[editors.list.length - 1];
+        editor.document = editor.document.map((b) => (b.id === "a" ? image("a", url) : b));
+        editors.props?.onChange?.();
+      });
+      pressSave(titleBox);
+      await waitFor(() => expect(storage.saves).toHaveLength(saves));
+      return storage.saves[saves - 1].pages[0].mediaOcr;
+    };
+    expect(await replace("file-media://3", 2)).toEqual({ b: mediaOcr.b });
+    // 取り消しで前の画像に戻ったら、文字も戻る
+    expect(await replace("file-media://1", 3)).toEqual(mediaOcr);
+  });
+
+  it("読み取った文字の無いノートに、空の欄を足さない", async () => {
+    const titleBox = await renderPeek(makeDoc());
+    editBody();
+    pressSave(titleBox);
+    await waitFor(() => expect(storage.saves).toHaveLength(1));
+    expect("mediaOcr" in storage.saves[0].pages[0]).toBe(false);
   });
 });

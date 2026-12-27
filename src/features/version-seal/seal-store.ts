@@ -5,12 +5,15 @@
 //   seal-receipt-<snapshotId>-<n>     → 時刻証明の受領書（base64）
 // 版のメタ（snapshot-index:<noteId>）には要約（SnapshotSeal）だけを足す。
 
+import type { GraphiumDocument } from "../../lib/document-types";
 import type { StorageProvider } from "../../lib/storage/types";
 import {
   listSnapshots,
   loadSnapshot,
+  loadSnapshotFile,
   updateSnapshotMeta,
 } from "../version-snapshots/snapshot-store";
+import { repairDocumentShape } from "../../lib/document-shape";
 import type { SnapshotMeta } from "../version-snapshots/types";
 import {
   buildSealManifest,
@@ -109,7 +112,8 @@ export async function sealSnapshot(
   if (!meta) throw new NotSealableError("not_found");
   if (meta.seal) return { status: "already_sealed", meta };
   if (!isSealable(meta)) throw new NotSealableError("auto_snapshot");
-  const doc = await loadSnapshot(provider, meta.id);
+  // 固定するのは版のファイルそのまま（整えた写しを証拠にしない）
+  const doc = await loadSnapshotFile(provider, meta.id);
   if (!doc) throw new NotSealableError("no_document");
 
   const extract = (url: string) => provider.extractFileId(url);
@@ -189,6 +193,74 @@ export type MediaCheck = {
   status: "same" | "changed" | "missing" | "skipped";
 };
 
+/**
+ * 版のファイルの本文と、封印に入っている固定時の文書の照合結果。
+ * same: 同じ / changed: 違う・版のファイルが読めない / unverifiable: 封印に文書が無く比べられない
+ */
+export type BodyCheck = "same" | "changed" | "unverifiable";
+
+/** 封印に入っている固定時の文書（無い・形が違うときは null） */
+function sealedDocumentOf(manifest: SealManifest | null): GraphiumDocument | null {
+  const doc = manifest?.document as GraphiumDocument | null | undefined;
+  return doc && typeof doc === "object" && Array.isArray(doc.pages) ? doc : null;
+}
+
+/**
+ * 画面に出す版・戻す版が固定した中身のままかを見る。版のファイルだけが書き換わると
+ * 封印ファイルのハッシュは合ったままになるため。比べ方は封印ファイルを作るときと同じ
+ * （JSON.stringify した文字列の SHA-256）
+ */
+async function checkSealedBody(
+  provider: StorageProvider,
+  snapshotId: string,
+  manifest: SealManifest | null,
+): Promise<BodyCheck> {
+  const sealed = sealedDocumentOf(manifest);
+  if (!sealed) return "unverifiable";
+  let current: GraphiumDocument | null;
+  try {
+    current = await loadSnapshotFile(provider, snapshotId);
+  } catch {
+    current = null;
+  }
+  if (!current) return "changed";
+  const [a, b] = await Promise.all([
+    sha256HexOfText(JSON.stringify(current)),
+    sha256HexOfText(JSON.stringify(sealed)),
+  ]);
+  return a === b ? "same" : "changed";
+}
+
+/**
+ * 版の全文を読む。封印した版は、封印に入っている固定時の文書を正本にする
+ * （版のファイルが書き換わっていても固定した中身が出る）。
+ * 封印側を使うのは、版のメタの sealHash と封印ファイルが合うときだけ
+ * （封印ファイルだけが書き換わった場合に、その中身を出さないため）。
+ * それ以外（封印が無い・読めない・合わない・文書が無い）は版のファイルを使う
+ */
+export async function loadSnapshotPreferringSeal(
+  provider: StorageProvider,
+  snapshotId: string,
+): Promise<GraphiumDocument | null> {
+  let sealed: GraphiumDocument | null = null;
+  try {
+    const text = await loadSealText(provider, snapshotId);
+    const manifest = text === null ? null : parseSealManifest(text);
+    if (text !== null && manifest?.snapshotId === snapshotId) {
+      const meta = (await listSnapshots(provider, manifest.noteId)).find((m) => m.id === snapshotId);
+      if (meta?.seal && (await sha256HexOfText(text)) === meta.seal.sealHash) {
+        sealed = sealedDocumentOf(manifest);
+      }
+    }
+  } catch {
+    sealed = null;
+  }
+  // 固定した文書も整えない生の形なので、画面に出す写しはノートの読み込みと同じ整えに通す
+  return sealed
+    ? (repairDocumentShape(structuredClone(sealed) as any) as unknown as GraphiumDocument)
+    : loadSnapshot(provider, snapshotId);
+}
+
 export interface LocalSealCheck {
   /** 封印ファイルが見つかったか */
   found: boolean;
@@ -196,6 +268,8 @@ export interface LocalSealCheck {
   manifestIntact: boolean;
   /** 封印ファイルの中身（形式が正しいときだけ） */
   manifest: SealManifest | null;
+  /** 版のファイルの本文が固定時の文書と同じか */
+  body: BodyCheck;
   media: MediaCheck[];
 }
 
@@ -205,9 +279,9 @@ export async function checkSealLocally(
   meta: SnapshotMeta,
   readMedia: ReadMediaForSeal = makeMediaReader(provider),
 ): Promise<LocalSealCheck> {
-  if (!meta.seal) return { found: false, manifestIntact: false, manifest: null, media: [] };
+  if (!meta.seal) return { found: false, manifestIntact: false, manifest: null, body: "unverifiable", media: [] };
   const text = await loadSealText(provider, meta.id);
-  if (text === null) return { found: false, manifestIntact: false, manifest: null, media: [] };
+  if (text === null) return { found: false, manifestIntact: false, manifest: null, body: "unverifiable", media: [] };
   const manifestIntact = (await sha256HexOfText(text)) === meta.seal.sealHash;
   const manifest = parseSealManifest(text);
   const media: MediaCheck[] = [];
@@ -229,7 +303,8 @@ export async function checkSealLocally(
     const now = `sha256:${await sha256HexOfBytes(res.bytes)}`;
     media.push({ fileId: m.fileId, name: m.name, status: now === m.sha256 ? "same" : "changed" });
   }
-  return { found: true, manifestIntact, manifest, media };
+  const body = await checkSealedBody(provider, meta.id, manifest);
+  return { found: true, manifestIntact, manifest, body, media };
 }
 
 export type ChainProblem =

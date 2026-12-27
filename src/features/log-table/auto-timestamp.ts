@@ -18,6 +18,7 @@ import { formatDateTime } from "../../lib/format-datetime";
 import { findColumnIndexByName, readCellText } from "../table-meta/table-cells";
 import { withProtectionBypass } from "../table-meta/column-protection";
 import { findColumnNameByType, type TableMeta } from "../table-meta/types";
+import { ownGet } from "../../lib/own-table";
 
 /** 表ごとの日時列の解決と、改名・削除への追従（省略時は従来どおり先頭列固定） */
 export type LogTableColumnOptions = {
@@ -36,7 +37,7 @@ export function logTableColumnOptions(store: {
   removeColumnType: (blockId: string, type: "datetime-auto") => void;
 }): LogTableColumnOptions {
   return {
-    columnNameOf: (blockId) => findColumnNameByType(store.getSnapshot()[blockId], "datetime-auto"),
+    columnNameOf: (blockId) => findColumnNameByType(ownGet(store.getSnapshot(), blockId)!, "datetime-auto"),
     onRenameColumn: (blockId, from, to) => store.renameColumn(blockId, from, to),
     onRemoveColumn: (blockId) => store.removeColumnType(blockId, "datetime-auto"),
   };

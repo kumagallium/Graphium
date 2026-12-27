@@ -193,8 +193,9 @@ export function createFitFunctions(adapter: UnitAdapter = plainUnitAdapter): Fit
       );
     }
 
-    const xMin = Math.min(...x);
-    const xMax = Math.max(...x);
+    // 引数に広げて渡すと、大きな列でスタックがあふれる
+    const xMin = x.reduce((a, b) => Math.min(a, b), Infinity);
+    const xMax = x.reduce((a, b) => Math.max(a, b), -Infinity);
     const center = (xMin + xMax) / 2;
     // u を [-1, 1] に収める。全点同じ x のときは 1 に逃がす（solve 側で特異として弾かれる）
     const scale = (xMax - xMin) / 2 || 1;
@@ -310,7 +311,10 @@ export function createFitFunctions(adapter: UnitAdapter = plainUnitAdapter): Fit
    * 単位は付けない（次数ごとに次元が変わるため、値だけを出す）。
    */
   function coeffs(fitRaw: unknown): number[] {
-    if (!isPolyFit(fitRaw)) throw new Error("coeffs: argument must be a polyfit result");
+    // 式は近似の形をまねた値も作れる。係数の数を見ないと、好きな長さの配列を作らせられる（次数は 10 まで）
+    if (!isPolyFit(fitRaw) || !Array.isArray(fitRaw.normCoeffs) || fitRaw.normCoeffs.length > 11) {
+      throw new Error("coeffs: argument must be a polyfit result");
+    }
     const { normCoeffs, center, scale } = fitRaw;
     const asc = new Array<number>(normCoeffs.length).fill(0);
     for (let k = 0; k < normCoeffs.length; k++) {

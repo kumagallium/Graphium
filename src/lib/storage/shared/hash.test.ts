@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeSharedEntryHash, computeBlobHash, __internal } from "./hash";
+import { computeSharedEntryHash, computeBlobHash, withoutBrokenChars, __internal } from "./hash";
 import type { SharedEntry } from "./types";
 
 const author = { name: "Ada", email: "a@b.co" };
@@ -128,6 +128,32 @@ describe("computeSharedEntryHash", () => {
     const h1 = await computeSharedEntryHash(e1, new TextEncoder().encode("hello"));
     const h2 = await computeSharedEntryHash(e1, new TextEncoder().encode("hell"));
     expect(h1).not.toBe(h2);
+  });
+});
+
+describe("絵文字などの 2 つ組が、片方だけ残っているとき", () => {
+  // 🍞 の前半・後半。殻（Rust の serde_json）は、これが入った JSON を丸ごと読めない
+  const FRONT = "\uD83C";
+  const BACK = "\uDF5E";
+
+  it("片方だけのものを U+FFFD に替え、ほかの文字は変えない", () => {
+    const value = {
+      cut: `焼き色${FRONT}`,
+      cutHead: `${BACK}の焼き色`,
+      whole: `${FRONT}${BACK}`,
+      escapes: 'He said "ok"\n\t\u0001',
+      // 本文に「\ud83c」と書いた字面（バックスラッシュが 1 つ・2 つ）
+      literal: ["\\ud83c", "\\\\ud83c"],
+    };
+    const json = withoutBrokenChars(JSON.stringify(value));
+    expect(JSON.parse(json)).toEqual({ ...value, cut: "焼き色\uFFFD", cutHead: "\uFFFDの焼き色" });
+  });
+
+  it("書いたものの指紋と、書く前に計算した指紋が一致する", async () => {
+    const entry: SharedEntry = { ...baseEntry(), extra: { title: `焼き色${FRONT}` } };
+    const written = JSON.parse(withoutBrokenChars(JSON.stringify(entry))) as SharedEntry;
+    expect(written.extra).toEqual({ title: "焼き色\uFFFD" });
+    expect(await computeSharedEntryHash(entry, body)).toBe(await computeSharedEntryHash(written, body));
   });
 });
 

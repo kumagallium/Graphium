@@ -1,6 +1,8 @@
 // 引用照合（「AI が理由を作らない」ためのガード）
 // LLM が返した引用が原文に実在するかを、正規化した部分一致で確かめる純関数群
 
+import { normalizeNfkc } from "../../lib/normalize-text";
+
 /**
  * 照合用の正規化。
  * - NFKC（全角半角・㎏→kg などを統一）
@@ -11,8 +13,7 @@
  * - 小文字化
  */
 export function normalizeForQuoteMatch(s: string): string {
-  return s
-    .normalize("NFKC")
+  return normalizeNfkc(s)
     .replace(/[、，,]/g, "")
     .replace(/[。．]/g, ".")
     .replace(/\s+/g, "")
@@ -40,7 +41,7 @@ export function quoteAppearsInAny(quote: string, sources: string[], minLength = 
  * NFKC（㎏ → kg）と空白除去だけを吸収し、小文字化はしない。
  */
 export function containsWithinCaseSensitive(needle: string, haystack: string): boolean {
-  const norm = (x: string) => x.normalize("NFKC").replace(/\s+/g, "");
+  const norm = (x: string) => normalizeNfkc(x).replace(/\s+/g, "");
   const n = norm(needle);
   if (n.length === 0) return false;
   return norm(haystack).includes(n);

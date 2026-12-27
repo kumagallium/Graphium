@@ -31,13 +31,20 @@ export type FieldsContext = {
   setLabel: (blockId: string, label: string) => void;
   /** 列の名前（i18n 済み） */
   nameColumn: string;
+  /** 他のノートから受け取った行（表の行 ID）。欄の表示と同じ一覧を渡す */
+  receivedRows?: () => ReadonlySet<string>;
 };
 
 /** 足せた・直せたか。"exists" は同じ名前がもうあって、何も変えなかった */
 export type WriteResult = "done" | "exists";
 
 function currentFields(ctx: FieldsContext) {
-  return computeStepFields({ doc: ctx.editor.document ?? [], labels: ctx.labels(), stepId: ctx.stepId });
+  return computeStepFields({
+    doc: ctx.editor.document ?? [],
+    labels: ctx.labels(),
+    stepId: ctx.stepId,
+    receivedRows: ctx.receivedRows?.(),
+  });
 }
 
 export function renameEntityRow(ctx: FieldsContext, row: EntityRow, name: string): WriteResult {
@@ -90,7 +97,7 @@ export function setConditionValue(ctx: FieldsContext, row: CondRow, value: strin
  * 表を新しく作ると、ステップの唯一の空段落が表に置き換わる。表は隠れるので、
  * そのままだとステップに文章を書く行が無くなる。空段落を 1 つ戻す
  */
-function keepWritingLine(ctx: FieldsContext): void {
+export function keepWritingLine(ctx: FieldsContext): void {
   const children: any[] = findBlock(ctx.editor.document ?? [], ctx.stepId)?.children ?? [];
   if (children.length === 0 || children.some((c) => c.type !== "table")) return;
   try {

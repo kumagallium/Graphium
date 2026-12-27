@@ -11,6 +11,7 @@ import {
   type SharedEntry,
   type SharedEntryType,
 } from "../../lib/storage/shared";
+import { findUnreadableIds } from "./unreadable-ids";
 
 const ALL_TYPES: SharedEntryType[] = [
   "note",
@@ -28,6 +29,14 @@ export type SharedLibraryLoadResult = {
   entries: Record<SharedEntryType, SharedEntry[]>;
   /** type 単位のエラーメッセージ */
   errors: Partial<Record<SharedEntryType, string>>;
+  /** 形が読めず一覧から外したファイルの数 */
+  unreadable?: number;
+  /** ファイルとして読めなかったものの id（このフォルダの全 type ぶん。分かる経路だけ） */
+  skippedIds?: string[];
+  /** id の一覧に入りきらない読み落としがある */
+  truncated?: boolean;
+  /** 形が読めず外したもの（unreadable に数えた分）のうち、id の分かるもの。1 ファイルにつき 1 要素 */
+  unreadableIds?: string[];
 };
 
 export async function loadAllSharedEntries(
@@ -46,10 +55,33 @@ export async function loadAllSharedEntries(
   };
   const errors: Partial<Record<SharedEntryType, string>> = {};
 
+  let unreadable = 0;
+
+  const skippedIds = new Set<string>();
+  let truncated = false;
+  const unreadableIds: string[] = [];
+
   await Promise.all(
     ALL_TYPES.map(async (type) => {
       try {
-        const list = await provider.list(type);
+        let count = 0;
+        const named: string[] = [];
+        const list = await provider.list(
+          type,
+          (id?: string) => {
+            count += 1;
+            if (id) named.push(id);
+          },
+          (skips) => {
+            for (const id of skips.skippedIds) skippedIds.add(id);
+            if (skips.truncated) truncated = true;
+          },
+        );
+        unreadable += count;
+        // どの共有物の話かを特定する（分からない分は、呼び出し側がフォルダ単位で扱う）
+        unreadableIds.push(
+          ...(count > named.length ? (await findUnreadableIds(root, type)).slice(0, count) : named),
+        );
         // updated_at 降順
         list.sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""));
         entries[type] = list;
@@ -59,5 +91,12 @@ export async function loadAllSharedEntries(
     }),
   );
 
-  return { entries, errors };
+  return {
+    entries,
+    errors,
+    unreadable,
+    ...(skippedIds.size > 0 ? { skippedIds: [...skippedIds] } : {}),
+    ...(truncated ? { truncated } : {}),
+    ...(unreadableIds.length > 0 ? { unreadableIds } : {}),
+  };
 }

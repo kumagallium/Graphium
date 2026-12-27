@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WikiKind } from "../lib/document-types";
 import type { MediaType } from "../features/asset-browser";
+import { encodeUriPart } from "../lib/encode-uri";
 
 // ─── ルート定義 ───
 
@@ -21,6 +22,8 @@ export type ViewRoute =
   | { view: "memos" }
   // 記録の画面（ノート・素材・メモ・AI のページを残した順に並べる）
   | { view: "records" }
+  // 選んだノートを並べて比べる画面（ids はノートの id）
+  | { view: "compare"; ids: string[] }
   | { view: "mobile" }
   | { view: "shared-library" }
   // 共有エントリの全画面表示。引用カードの `#shared/<id>`（router に登録しない
@@ -48,16 +51,17 @@ function viewToHash(route: ViewRoute): string {
     case "wiki-lint": return "#knowledge-lint";
     case "assets":
       return route.fileId
-        ? `#assets/${route.mediaType}/${encodeURIComponent(route.fileId)}`
+        ? `#assets/${route.mediaType}/${encodeUriPart(route.fileId)}`
         : `#assets/${route.mediaType}`;
-    case "labels": return `#labels/${encodeURIComponent(route.label)}`;
+    case "labels": return `#labels/${encodeUriPart(route.label)}`;
     case "memos": return "#memos";
     case "records": return "#records";
+    case "compare": return `#compare/${route.ids.map(encodeUriPart).join("/")}`;
     case "mobile": return "#mobile";
     case "shared-library": return "#shared-library";
     case "shared-entry": return `#shared-entry/${route.id}`;
     case "chats": return "#chats";
-    case "chat": return `#chats/${encodeURIComponent(route.chatId)}`;
+    case "chat": return `#chats/${encodeUriPart(route.chatId)}`;
     case "home": return "";
   }
 }
@@ -65,9 +69,22 @@ function viewToHash(route: ViewRoute): string {
 function routeToHash(route: AppRoute): string {
   const base = viewToHash(route);
   if (!route.peek) return base;
-  const query = `peek=${encodeURIComponent(route.peek)}`;
+  const query = `peek=${encodeUriPart(route.peek)}`;
   // home（base 空）にピークだけ乗る形も表現できるようにしておく
   return base ? `${base}?${query}` : `#?${query}`;
+}
+
+/**
+ * # の中の 1 区切りを復号する。% の並びが壊れた URL（手で書いたリンク・他人のノートの中のリンク）でも
+ * 投げない — 投げると、その URL で開いたときに起動の途中で落ちる。復号できなければそのまま返す
+ * （その id のノートは無いので、何も開かないだけになる）
+ */
+function decodePart(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
 }
 
 function parseHash(hash: string): AppRoute {
@@ -86,7 +103,7 @@ function parseHash(hash: string): AppRoute {
 
   switch (parts[0]) {
     case "note":
-      if (parts[1]) return withPeek({ view: "editor", fileId: decodeURIComponent(parts.slice(1).join("/")) });
+      if (parts[1]) return withPeek({ view: "editor", fileId: decodePart(parts.slice(1).join("/")) });
       break;
     case "notes":
       return withPeek({ view: "notes" });
@@ -96,7 +113,7 @@ function parseHash(hash: string): AppRoute {
     case "wiki":
       if (parts.length >= 3) {
         const kind = parts[1] as WikiKind;
-        const wikiId = decodeURIComponent(parts.slice(2).join("/"));
+        const wikiId = decodePart(parts.slice(2).join("/"));
         return withPeek({ view: "wiki-editor", kind, wikiId });
       }
       if (parts[1]) {
@@ -114,18 +131,23 @@ function parseHash(hash: string): AppRoute {
         return withPeek({
           view: "assets",
           mediaType: parts[1] as MediaType,
-          fileId: decodeURIComponent(parts.slice(2).join("/")),
+          fileId: decodePart(parts.slice(2).join("/")),
         });
       }
       if (parts[1]) return withPeek({ view: "assets", mediaType: parts[1] as MediaType });
       break;
     case "labels":
-      if (parts[1]) return withPeek({ view: "labels", label: decodeURIComponent(parts[1]) });
+      if (parts[1]) return withPeek({ view: "labels", label: decodePart(parts[1]) });
       break;
     case "memos":
       return withPeek({ view: "memos" });
     case "records":
       return withPeek({ view: "records" });
+    case "compare": {
+      const ids = parts.slice(1).map(decodePart).filter(Boolean);
+      if (ids.length > 0) return withPeek({ view: "compare", ids });
+      break;
+    }
     case "mobile":
       return withPeek({ view: "mobile" });
     case "shared-library":
@@ -135,14 +157,14 @@ function parseHash(hash: string): AppRoute {
       if (parts[1]) {
         return withPeek({
           view: "shared-entry",
-          id: decodeURIComponent(parts.slice(1).join("/")),
+          id: decodePart(parts.slice(1).join("/")),
         });
       }
       break;
     case "chats":
       // #chats/<id> は個別の会話を全画面で。#chats（+?peek=<id>）は一覧（+ピーク）
       if (parts[1]) {
-        return withPeek({ view: "chat", chatId: decodeURIComponent(parts.slice(1).join("/")) });
+        return withPeek({ view: "chat", chatId: decodePart(parts.slice(1).join("/")) });
       }
       return withPeek({ view: "chats" });
   }
@@ -177,6 +199,8 @@ export type RouteActions = {
   setShowMemos: (show: boolean) => void;
   /** 記録の画面を開閉する（未指定なら #records は何も開かない） */
   setShowRecords?: (show: boolean) => void;
+  /** ノートを並べて比べる画面を開く（未指定なら何も開かない） */
+  openCompare?: (ids: string[]) => void;
   setShowMobile: (show: boolean) => void;
   setShowSharedLibrary?: (show: boolean) => void;
   /** 共有エントリの全画面表示を開く（未指定なら Library にフォールバックする） */
@@ -262,6 +286,10 @@ export function useHashRouter(actions: RouteActions, ready: boolean = true) {
       case "records":
         actions.clearViews();
         actions.setShowRecords?.(true);
+        break;
+      case "compare":
+        actions.clearViews();
+        actions.openCompare?.(route.ids);
         break;
       case "mobile":
         actions.clearViews();

@@ -5,7 +5,10 @@
 // Web / Tauri のどちらでも同じ本文文字列をサーバー側 LRU に載せられるようにするため。
 // クライアント側の役目は 2 つだけ:
 //
-//   1. 描画前に apiBase() 基準へ解決する（Tauri では http://127.0.0.1:3001/api/...）
+//   1. 描画前に apiBase() 基準へ解決する（Tauri では http://127.0.0.1:3001/api/...）。
+//      本文を清めて差し込むとき（reader-dom.ts の buildReaderFragment）に行う。
+//      バックエンドが画面と同じプロセスにあるときは読み込まずに控えの属性へ移し、
+//      描画したあとにここの loadDeferredImages が中身を取って入れる
 //   2. 「Graphium に保存」へ渡すときは元のリモート URL に戻す
 //
 // UrlReaderView.tsx から切り出しているのは、あちらが PdfViewer 経由で pdfjs を
@@ -19,41 +22,8 @@ const IMAGE_PROXY_MARK = "/url/image-proxy?url=";
  */
 const PROXIED_ATTRS = ["src", "href"] as const;
 
-/**
- * 本文 HTML 中のルート相対な image-proxy パスを、base（apiBase() の戻り値）基準に解決する。
- *
- * マッチを `属性="` 込みに絞ってあるので、本文の散文に同じ文字列が出てきても書き換わらない。
- * `href` も対象なので `<a href="/api/url/image-proxy?url=...">` があれば一緒に絶対化されるが、
- * 行き先は自分の sidecar のままで、Readability は本文のリンクを絶対 URL に直すため
- * このルート相対な形が本文リンクとして現れることはない。
- * base が "/api" の Web 版では結果が同じ文字列になり実質 no-op。
- */
-export function resolveProxiedImageSrc(html: string, base: string): string {
-  let out = html;
-  for (const attr of PROXIED_ATTRS) {
-    // split/join = 正規表現を挟まない全置換（tsconfig の lib が replaceAll に届かない）
-    out = out
-      .split(`${attr}="/api${IMAGE_PROXY_MARK}`)
-      .join(`${attr}="${base}${IMAGE_PROXY_MARK}`);
-  }
-  return out;
-}
-
 /** 読み込みを後回しにした画像の、元の属性名ごとの控え（data-graphium-src / data-graphium-href） */
 const DEFERRED_PREFIX = "data-graphium-";
-
-/**
- * 画像の URL をブラウザに読ませず、控えの属性に移す。
- * バックエンドが画面と同じプロセスにあるときは image-proxy の URL をブラウザが読めないので、
- * 描画したあとに loadDeferredImages で中身を取って入れる。
- */
-export function deferProxiedImageSrc(html: string): string {
-  let out = html;
-  for (const attr of PROXIED_ATTRS) {
-    out = out.split(` ${attr}="/api${IMAGE_PROXY_MARK}`).join(` ${DEFERRED_PREFIX}${attr}="/api${IMAGE_PROXY_MARK}`);
-  }
-  return out;
-}
 
 /**
  * 控えた URL（無ければ undefined）。表示中の blob: から元の画像をたどるのにも使う。

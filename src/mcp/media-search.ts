@@ -19,7 +19,8 @@ import { buildSnippet } from "../features/lexical-search/snippet";
 import { tokenize } from "../features/lexical-search/tokenizer";
 import { sourceInfoSearchText } from "../features/asset-browser/source-info-text";
 import { allEntries } from "./search";
-import { excludedSets, trustStateKey } from "./trust";
+import { hiddenRefs } from "./trashed-links";
+import { trustStateKey } from "./trust";
 import { conversationTextFile } from "./source-text";
 import { readMediaIndex } from "./sources";
 import { appDataDir, resolveGraphiumRoot } from "./vault";
@@ -181,7 +182,7 @@ export function searchMedia(
   const limit = options.limit ?? 20;
   const { mini, byId, chunks } = getIndex(root);
   const titles = new Map(allEntries(root).map((e) => [e.noteId, e.title]));
-  const excludedNotes = excludedSets(root).noteIds;
+  const hidden = hiddenRefs(root);
   const results = mini.search(query);
   const words = query.trim().split(/\s+/).filter(Boolean);
 
@@ -210,8 +211,9 @@ export function searchMedia(
     for (const u of m.usedIn ?? []) {
       if (seen.has(u.noteId)) continue;
       seen.add(u.noteId);
-      // 「参照しない」のノートが使っている、という事実も題も出さない
-      if (excludedNotes.has(u.noteId)) continue;
+      // 「参照しない」とゴミ箱のノートが使っている、という事実も控えの題も出さない
+      //（索引に無いノートや ID の表記違いも同じに扱う）
+      if (hidden.ref(u.noteId)) continue;
       usedIn.push({ noteId: u.noteId, title: titles.get(u.noteId) ?? u.noteTitle ?? u.noteId });
     }
     const snippet = snippets.get(sourceId);

@@ -39,6 +39,11 @@
 // 2026-12-24 に、設定の 3 段（軽い・標準・高度）をやめ、基本のモデル＋機能ごとの上書きにした。
 // 2 回の測定（2026-11-14・2026-12-23）で、モデルの差は段ごとではなく作業ごとに出たため。
 // 段ごとの目安（default・standard・precise のマス）は、選ぶ欄が無くなったので外した。上の経緯は記録として残す。
+//
+// 2026-12-24〜26 に、公開モデル 7 つを難しさの 3 段・34 作業で測り直した（manual/evaluations/hosted-models-differences.md）。
+// 差は大きさでなく作業ごとに出たので、基本のモデル＋機能ごとの上書きの形は変えない。合格線を置かない測定なので、下のマスも変えない。
+// 長い会議は、上限切れのやり直しが入ってほぼ返るようになった。難しい段は要約の点が .02〜.45 と低いので、注の文を
+// 「返らない」から「誤りと抜けが増える」に直した。
 
 /** 目安を出す欄。いまは音声ノートの欄だけ */
 export type ModelSlot = "meeting";
@@ -60,5 +65,5 @@ export const MODEL_FIT: Record<ModelSlot, Record<ModelClass, FitLevel>> = {
 
 /** 検証の記録のページ（設定画面から開く） */
 export function modelFitEvaluationUrl(locale: string): string {
-  return `https://kumagallium.github.io/Graphium/manual/${locale === "ja" ? "ja/" : ""}evaluations/hosted-models-by-name`;
+  return `https://kumagallium.github.io/Graphium/manual/${locale === "ja" ? "ja/" : ""}evaluations/hosted-models-differences`;
 }

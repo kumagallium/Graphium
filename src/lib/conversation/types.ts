@@ -11,13 +11,15 @@
 //
 // このフォルダは lib 層なので、features / server には依存しない（サーバーと MCP からも読む）。
 
+import { ownTable } from "../own-table";
+
 /** 会話の出どころ。入口を足すたびに増える */
 export type ConversationProvider = "claude-code";
 
 /** 画面や本文に出す、出どころの呼び名 */
-export const CONVERSATION_PROVIDER_LABEL: Record<ConversationProvider, string> = {
+export const CONVERSATION_PROVIDER_LABEL: Record<ConversationProvider, string> = ownTable({
   "claude-code": "Claude Code",
-};
+});
 
 export type ConversationTurn = {
   speaker: "user" | "assistant";

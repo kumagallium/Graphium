@@ -3,6 +3,7 @@
 
 import { describe, it, expect, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/react";
+import { LinkStoreProvider } from "../../features/block-link/store";
 import { LabelStoreProvider, ProvLabelsEnabledProvider } from "../../features/context-label/store";
 import { StepFieldsView } from "./step-fields-view";
 
@@ -15,7 +16,10 @@ const view = (enabled: boolean) =>
   render(
     <ProvLabelsEnabledProvider enabled={enabled}>
       <LabelStoreProvider>
-        <StepFieldsView editor={editor} stepId="s" />
+        {/* 欄は、ステップのブロックと同じくリンクの入れ物の内側で描かれる */}
+        <LinkStoreProvider noteId="note">
+          <StepFieldsView editor={editor} stepId="s" />
+        </LinkStoreProvider>
       </LabelStoreProvider>
     </ProvLabelsEnabledProvider>,
   );

@@ -4,6 +4,7 @@
 // 文書全体をブロックに直すと長いノートで重いので、ProseMirror の文書を歩いて
 // 見出しだけ拾い、題の文字だけ BlockNote のブロックから取る。
 
+import { nodeToBlock } from "@blocknote/core";
 import { collapsibleHeadingKey } from "../collapsible-heading/collapse-plugin";
 import { hidingHeadingAt } from "../collapsible-heading/collapse-range";
 import { isDefaultStepTitle } from "../../blocks/step/default-title";
@@ -24,11 +25,13 @@ export function collectTocItems(editor: any): NoteTocItem[] {
   const doc = editor?._tiptapEditor?.state?.doc;
   if (!doc) return [];
   const items: NoteTocItem[] = [];
-  const titleOf = (id: string, fallback: string): string => {
+  const titleOf = (node: any, fallback: string): string => {
     let text = "";
     try {
-      // 題の中のリンク・数式・@ も文字にする（検索や一覧と同じ直し方）
-      text = inlineContentToText(editor.getBlock(id)?.content ?? []);
+      // 題の中のリンク・数式・@ も文字にする（検索や一覧と同じ直し方）。
+      // ブロックは、いま見ているノードから直に作る。id で引き直す editor.getBlock は 1 回ごとに文書を先頭から歩くので、
+      // 見出しの多いノートで「見出しの数 × ノートの長さ」の時間が掛かる（結果は同じ）
+      text = inlineContentToText(((nodeToBlock(node, doc) as any)?.content ?? []) as any);
     } catch {
       text = fallback;
     }
@@ -54,7 +57,7 @@ export function collectTocItems(editor: any): NoteTocItem[] {
       // 直前の見出しの 1 段下。見出しが無ければ 1 段目
       const level = Math.min(headingLevel + 1, MAX_LEVEL) as 1 | 2 | 3;
       step = { end: pos + node.nodeSize, level };
-      const text = titleOf(id, first.textContent ?? "");
+      const text = titleOf(node, first.textContent ?? "");
       items.push({
         id,
         text,
@@ -72,11 +75,11 @@ export function collectTocItems(editor: any): NoteTocItem[] {
     if (step) {
       // ステップの中の見出しは、ステップの 1 段下にそろえる。3 段を超える分は載せない
       if (step.level >= MAX_LEVEL) return true;
-      items.push({ id, text: titleOf(id, first.textContent ?? ""), level: (step.level + 1) as 2 | 3 });
+      items.push({ id, text: titleOf(node, first.textContent ?? ""), level: (step.level + 1) as 2 | 3 });
       return true;
     }
     headingLevel = raw;
-    items.push({ id, text: titleOf(id, first.textContent ?? ""), level: raw as 1 | 2 | 3 });
+    items.push({ id, text: titleOf(node, first.textContent ?? ""), level: raw as 1 | 2 | 3 });
     return true;
   });
   return items;

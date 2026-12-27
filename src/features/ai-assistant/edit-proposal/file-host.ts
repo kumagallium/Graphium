@@ -10,6 +10,7 @@
 import type { GraphiumDocument } from "../../../lib/document-types";
 import { recordRevision } from "../../document-provenance/tracker";
 import type { EditFileHost, EditTarget } from "./controller";
+import { ownSet } from "../../../lib/own-table";
 
 export type EditFileHostDeps = {
   /** 自分のノートの索引（ゴミ箱を除く） */
@@ -132,7 +133,7 @@ export function createEditFileHost(deps: EditFileHostDeps): EditFileHost {
       const meta = doc?.pages?.[0]?.tableMeta ?? {};
       const out: Record<string, string> = {};
       for (const [id, m] of Object.entries(meta)) {
-        if (typeof m?.caption === "string" && m.caption.trim() !== "") out[id] = m.caption;
+        if (typeof m?.caption === "string" && m.caption.trim() !== "") ownSet(out, id, m.caption);
       }
       return out;
     },

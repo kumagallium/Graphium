@@ -8,6 +8,7 @@
 //
 // path: ルートからのインデックス配列（例: [3, 0, 1] = blocks[3].children[0].children[1]）
 
+import { formatAttributeBinding, PARENT_ACTIVITY_MARKER } from "../inline-label/attribute-binding";
 import type { CoreLabel } from "../context-label/labels";
 import type { StepAttributes } from "../context-label/label-attributes";
 import type { ColumnType } from "../../lib/document-types";
@@ -187,7 +188,11 @@ const planTemplate: TemplateDef = {
 function makeStepEntityId(role: "material" | "tool" | "attribute" | "output", step: number): string {
   // step ごとに異なる id を返すため step インデックスを seed に含める
   const rand = Math.random().toString(36).slice(2, 8);
-  return `ent_${role}_step${step}_${rand}`;
+  const id = `ent_${role}_step${step}_${rand}`;
+  // 「条件」はステップの条件。付き先を書かないと、隣の道具の値として読まれる
+  return role === "attribute"
+    ? formatAttributeBinding({ entityId: id, parentEntityId: PARENT_ACTIVITY_MARKER })
+    : id;
 }
 const experimentTemplate: TemplateDef = {
   id: "experiment",

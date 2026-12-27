@@ -16,6 +16,7 @@ import type { MediaIndex, MediaIndexEntry } from "./media-index";
 import { readEntryBytes } from "./read-entry-bytes";
 import { canCountPages, countDocumentPages } from "./document-info";
 import { forgetPptxCover } from "./pptx-cover";
+import { carryMediaTrust } from "../source-trust/copy-mark";
 import {
   adoptOpenedCopy,
   resolveAdoptionMode,
@@ -36,7 +37,7 @@ export type OpenedCopyNoticeProps = {
   /** 新しい版の登録（重複判定つきの素材登録） */
   uploadAsset: (
     file: File,
-    options?: { derivedFromAssets?: string[] },
+    options?: { derivedFromAssets?: string[]; revisionOf?: string },
   ) => Promise<{ fileId: string; duplicate: boolean }>;
   patchMediaEntry: (fileId: string, patch: Partial<MediaIndexEntry>) => Promise<void>;
   /** usedIn 以外の引用（版スナップショット・テンプレート）を数える */
@@ -127,8 +128,14 @@ export function OpenedCopyNotice({ mediaIndex, uploadAsset, patchMediaEntry, cou
       } else {
         const bytes = await readOpenedCopy(entry.fileId);
         const file = new File([bytes as BlobPart], entry.name, { type: entry.mimeType });
-        const { fileId: newId, duplicate } = await uploadAsset(file, { derivedFromAssets: [entry.fileId] });
-        if (!duplicate) await patchMediaEntry(newId, revisionPatch(entry));
+        const { fileId: newId, duplicate } = await uploadAsset(file, {
+          derivedFromAssets: [entry.fileId],
+          revisionOf: entry.fileId,
+        });
+        if (!duplicate) {
+          await carryMediaTrust(entry.fileId, newId);
+          await patchMediaEntry(newId, revisionPatch(entry));
+        }
         // 以後の編集は新しい版（同じ中身の素材が既にあればそれ）への変更として扱う
         await rebaseOpenedCopy(entry.fileId, newId);
         setResult({ kind: duplicate ? "duplicate" : "new-version", name: entry.name });

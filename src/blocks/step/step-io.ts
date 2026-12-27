@@ -299,7 +299,7 @@ export function stepHasInputText(doc: any[], stepBlockId: string, text: string):
     for (const c of content ?? []) {
       if (c?.type === "text") {
         for (const key of ["inlineMaterial", "inlineTool"]) {
-          const v = c.styles?.[key];
+          const v = ownGet<any>(c.styles, key);
           if (typeof v === "string" && v) byId.set(v, (byId.get(v) ?? "") + (c.text ?? ""));
         }
       } else if (c?.type === "link" && Array.isArray(c.content)) {
@@ -338,6 +338,7 @@ import {
   extractTableCellText,
   syncTableRowIdentitiesToEditor,
 } from "../../lib/table-row-identity";
+import { ownGet } from "../../lib/own-table";
 
 function rowIdentityOfCell(cell: any): string | null {
   const content = Array.isArray(cell) ? cell : cell?.content;

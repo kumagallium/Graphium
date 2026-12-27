@@ -6,6 +6,8 @@
 // 必須の項目が欠けているのは許す（欄に空で出し、利用者が埋めるまで「描く」は押せない）。
 // ブロックに残す記録（どの一言から・どのモデルが・どの引数を埋めたか）の形の検査もここに置く。
 
+import { ownGet } from "./own-table";
+
 /** 一言の長さの上限 */
 export const FILL_REQUEST_MAX_CHARS = 500;
 
@@ -64,7 +66,7 @@ function valueFits(prop: unknown, value: unknown, depth = 0): boolean {
       if (!isObject(prop.properties)) return true;
       if (depth >= 3) return false;
       const inner = prop.properties;
-      return Object.entries(value).every(([k, v]) => has(inner, k) && (v === null || valueFits(inner[k], v, depth + 1)));
+      return Object.entries(value).every(([k, v]) => has(inner, k) && (v === null || valueFits(ownGet(inner, k), v, depth + 1)));
     }
     case "null":
       return value === null;
@@ -88,7 +90,7 @@ export function checkFilledArgs(args: unknown, schema: unknown): FillArgsCheck {
   for (const [key, value] of Object.entries(args)) {
     if (!has(props, key)) return { ok: false, reason: "unknown_key", key };
     if (value === null || value === undefined) continue;
-    if (!valueFits(props[key], value)) return { ok: false, reason: "type", key };
+    if (!valueFits(ownGet(props, key), value)) return { ok: false, reason: "type", key };
     out[key] = value;
   }
   let size = Infinity;

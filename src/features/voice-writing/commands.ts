@@ -1,5 +1,7 @@
 // 声で書く: 発話を「合図」と「書く文」に分ける純関数（AI は使わない）
 
+import { ownTable } from "../../lib/own-table";
+
 export type VoiceAction =
   | { kind: "next" }
   | { kind: "goto"; step: number; text?: string }
@@ -32,7 +34,7 @@ const ASK_RES = [
   new RegExp(`^${AI_NAME}[\\s　]*[にへ][\\s　]*[、,，:：][\\s　]*(.+)$`, "is"),
   // 「AI にお願い、…」「AI に質問です。…」「AI に相談。…」
   new RegExp(
-    `^${AI_NAME}[\\s　]*[にへ]?[\\s　]*(?:お願い|おねがい|質問|相談|頼み)(?:です|します|があります|がある)?[\\s　]*[、,，:：。.][\\s　]*(.+)$`,
+    `^${AI_NAME}[\\s　]*(?:[にへ][\\s　]*)?(?:お願い|おねがい|質問|相談|頼み)(?:です|します|があります|がある)?[\\s　]*[、,，:：。.][\\s　]*(.+)$`,
     "is",
   ),
   // "Hey AI, …" / "OK AI: …"
@@ -99,14 +101,14 @@ export function loose(s: string): string {
 }
 
 const PUNCT_ONLY = /^[。、.,!！?？，\s　]*$/;
-const KANJI: Record<string, number> = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+const KANJI: Record<string, number> = ownTable({ 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 });
 
 /** 合図の照合用: NFKC・前後の空白・末尾の句読点を除き、小文字にする */
 function normalizeCue(s: string): string {
   return s
     .normalize("NFKC")
     .trim()
-    .replace(/[。、.,!！?？，\s]+$/u, "")
+    .replace(/(?<![。、.,!！?？，\s])[。、.,!！?？，\s]+$/u, "")
     .trim()
     .toLowerCase();
 }
@@ -142,14 +144,15 @@ const GOTO_RES = [
 // 「ステップ 2 に温度が 300 度と入力」「ステップ 2 に、塩 5 グラムと書いて」: 移って、引用の中身を書く
 // （2026-12-03、実機でこの言い方が文として入った）。言い終わりが「と入力／と書いて」の命令の形のときだけ。
 // 「ステップ 2 に温度計を入れたと記録した」のような報告は、言い終わりが合わないので文のまま
-const STEP_HEAD = `(?:ステップ|step)[\\s　]*(${NUM})(?:番目?)?(?:のところ)?[\\s　]*[にへ][\\s　]*[、,，]?[\\s　]*`;
+// 同じ空白を 2 つの繰り返しが取り合わない形にする（長い空白で 2 乗になる）
+const STEP_HEAD = `(?:ステップ|step)[\\s　]*(${NUM})(?:番目?)?(?:のところ)?[\\s　]*[にへ][\\s　]*(?:[、,，][\\s　]*)?`;
 const WRITE_AT_RE = new RegExp(
-  `^${STEP_HEAD}(.+?)[\\s　]*(?:と|って)[\\s　]*(?:入力|記入|記録|書いて|書き込んで|書く|メモ)(?:して|する|しておいて)?(?:ください|下さい|ほしい|ほしいです|お願い|お願いします)?[。.！!]*$`,
+  `^${STEP_HEAD}(.+?)(?:(?<![\\s　])[\\s　]+)?(?:と|って)[\\s　]*(?:入力|記入|記録|書いて|書き込んで|書く|メモ)(?:して|する|しておいて)?(?:ください|下さい|ほしい|ほしいです|お願い|お願いします)?[。.！!]*$`,
   "is",
 );
 /** 「〜と入力して」「〜と書いて」の言い終わりを除いて、書く中身だけにする。除いて空になるなら元のまま */
 const WRITE_TAIL_RE =
-  /[\s　]*(?:と|って)[\s　]*(?:入力|記入|記録|書いて|書き込んで|書く|メモ)(?:して|する|しておいて)?(?:ください|下さい|ほしい|ほしいです|お願い|お願いします)?[。.！!]*$/;
+  /(?<![\s　])[\s　]*(?:と|って)[\s　]*(?:入力|記入|記録|書いて|書き込んで|書く|メモ)(?:して|する|しておいて)?(?:ください|下さい|ほしい|ほしいです|お願い|お願いします)?[。.！!]*$/;
 function stripWriteTail(s: string): string {
   const r = s.replace(WRITE_TAIL_RE, "").trim();
   return r && !PUNCT_ONLY.test(r) ? r : s;
@@ -216,7 +219,7 @@ export function parseVoiceUtterance(text: string, steps: { title: string }[]): V
       const i = find(withText[1]);
       if (i >= 0) return { kind: "goto", step: i + 1, text: stripWriteTail(stripMemo(withText[2].trim())) };
     }
-    const bare = raw.replace(/[。、.,!！?？，\s　]+$/u, "");
+    const bare = raw.replace(/(?<![。、.,!！?？，\s　])[。、.,!！?？，\s　]+$/u, "");
     const move = /^(.+?)(?:に移ります|に移る|へ)$/s.exec(bare);
     if (move) {
       const i = find(move[1]);

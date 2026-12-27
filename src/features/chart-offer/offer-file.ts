@@ -6,6 +6,8 @@
 // アプリは prefix "chart-offer-" で一覧を取り、利用者が「反映」したときだけノートにチャートを足す
 // （チャットのチャートの案と同じ検証を通す）。MCP はノートを書き換えない。
 
+import { ownGet } from "../../lib/own-table";
+
 export const CHART_OFFER_PREFIX = "chart-offer-";
 /** 選ばないまま、この日数が過ぎた案は消す（素材の申し出と同じ） */
 export const CHART_OFFER_EXPIRE_DAYS = 14;
@@ -46,7 +48,7 @@ export function chartOfferIdsFromKeys(keys: string[]): string[] {
 export function parseChartOffer(raw: unknown): ChartOffer | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
-  const str = (k: string, max = 500) => (typeof o[k] === "string" && (o[k] as string).length <= max ? (o[k] as string) : null);
+  const str = (k: string, max = 500) => (typeof ownGet(o, k) === "string" && (ownGet(o, k)! as string).length <= max ? (ownGet(o, k)! as string) : null);
   const id = str("id", 100);
   const noteId = str("noteId");
   const tableBlockId = str("tableBlockId");

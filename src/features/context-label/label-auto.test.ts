@@ -161,4 +161,11 @@ describe("setupLabelAutoAssign", () => {
 
     expect(store.labels.has("p")).toBe(false);
   });
+
+  it("1 つのブロックの中に子が 13 万個あっても落ちない", () => {
+    const store = makeLabelStore();
+    const parent = { ...bullet("a", "親"), children: Array.from({ length: 130_000 }, (_, i) => bullet(`c${i}`, "子")) };
+    const onChange = setupLabelAutoAssign(makeEditor([parent]), store);
+    expect(() => onChange()).not.toThrow();
+  });
 });

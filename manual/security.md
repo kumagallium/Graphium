@@ -223,6 +223,7 @@ The versions that have included a security fix so far, newest first:
 
 | Version | Date | Applies to | What changed |
 |---|---|---|---|
+| v0.234.2 | 2026-12-25 | All | Fixes from a security review (content that is pasted or dropped in, shared notes, imports, Calculation blocks, desktop features) |
 | v0.217.3 | 2026-12-10 | All | Updated the bundled runtime (Node.js) to 22.24.0, which fixes vulnerabilities in secure connections (TLS) and HTTP/2 |
 | v0.211.0 | 2026-12-08 | All | Formulas in Calculation blocks can no longer change the unit definitions or settings that all Calculation blocks share, or build arrays large enough to crash the app |
 | v0.200.0 | 2026-12-07 | All | When the chat AI uses an external tool (MCP), tools that send to a URL and tools that changed since last time are now confirmed before they run, even when declared read-only |

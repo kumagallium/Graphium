@@ -155,4 +155,55 @@ describe("editMediaEntriesContexts", () => {
     expect(r2.changed).toBe(0);
     expect(r2.index).toBe(before);
   });
+
+  describe("版でつながった素材（一覧では 1 行）", () => {
+    const versions = () =>
+      index([
+        entry("v1", { noteContexts: ["過去の記録", "実験A"] }),
+        entry("v2", { noteContexts: ["過去の記録", "材料X"], revisionOf: "v1" }),
+        entry("v3", { noteContexts: ["過去の記録 "], revisionOf: "v2" }),
+        entry("other", { noteContexts: ["過去の記録"] }),
+      ]);
+    const foldersOf = (i: MediaIndex) =>
+      Object.fromEntries(i.media.map((m) => [m.fileId, m.noteContexts]));
+
+    it("外したフォルダは、ほかの版からも外す。ほかの版だけのフォルダと、ほかの素材は変えない", () => {
+      const { index: next, changed } = editMediaEntriesContexts(versions(), ["v2"], (prev) =>
+        prev?.filter((c) => c !== "過去の記録"),
+      );
+      expect(foldersOf(next)).toEqual({
+        v1: ["実験A"],
+        v2: ["材料X"],
+        v3: undefined,
+        other: ["過去の記録"],
+      });
+      expect(changed).toBe(3);
+    });
+
+    it("付けるのは選んだ版だけ", () => {
+      const { index: next } = editMediaEntriesContexts(versions(), ["v2"], (prev) => [...(prev ?? []), "写真"]);
+      expect(foldersOf(next)).toEqual({
+        v1: ["過去の記録", "実験A"],
+        v2: ["過去の記録", "材料X", "写真"],
+        v3: ["過去の記録 "],
+        other: ["過去の記録"],
+      });
+    });
+
+    it("一緒に選んだ版には、それぞれの編集だけを当てる", () => {
+      const { index: next } = editMediaEntriesContexts(versions(), ["v1", "v2"], (prev) =>
+        prev?.includes("材料X") ? ["材料X"] : prev?.slice(),
+      );
+      expect(foldersOf(next)).toMatchObject({ v1: ["過去の記録", "実験A"], v2: ["材料X"], v3: undefined });
+    });
+
+    it("種類の違う版は一覧で別の行になるので、変えない", () => {
+      const before = index([
+        entry("table", { type: "data", noteContexts: ["過去の記録"] }),
+        entry("chart", { noteContexts: ["過去の記録"], revisionOf: "table" }),
+      ]);
+      const { index: next } = editMediaEntriesContexts(before, ["chart"], () => undefined);
+      expect(foldersOf(next)).toEqual({ table: ["過去の記録"], chart: undefined });
+    });
+  });
 });

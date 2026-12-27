@@ -11,7 +11,8 @@ import {
 import { allEntries } from "./search";
 import { readMediaIndex } from "./sources";
 import { readIndexStrict } from "./upkeep/index-store";
-import { readNote, resolveGraphiumRoot, wikiDir } from "./vault";
+import { hiddenRefs, readNoteForOutput } from "./trashed-links";
+import { resolveGraphiumRoot, wikiDir, withoutTrashedSources } from "./vault";
 
 export type ExportAsterismKnowledgeInput = {
   claimBaseIri?: string;
@@ -77,13 +78,15 @@ export function exportAsterismKnowledge(
   const hidden = new Set(indexRows.filter((n) => n.deletedAt || n.archivedAt).map((n) => n.noteId));
 
   const items: { id: string; meta: WikiMeta; title?: string }[] = [];
+  const shown = hiddenRefs(root);
   for (const id of fileIds) {
     if (hidden.has(id)) continue;
-    const doc = readNote(id, root);
+    // ゴミ箱と「参照しない」を指す欄を落とした写しから書き出す
+    const doc = readNoteForOutput(id, root, shown);
     const kind = doc?.wikiMeta?.kind;
     // 知見とトピックだけ（summary / atom / answer は出さない）
     if (!doc?.wikiMeta || (kind !== "claim" && kind !== "topic")) continue;
-    items.push({ id, meta: doc.wikiMeta, title: doc.title });
+    items.push({ id, meta: withoutTrashedSources(doc.wikiMeta, root), title: doc.title });
   }
 
   const bundle = buildKnowledgeBundle(items, {

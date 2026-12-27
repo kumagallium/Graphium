@@ -173,7 +173,7 @@
         "@id": "graphium:note/note-a",
         "label": [
           {
-            "@value": "note-a"
+            "@value": "ノートA"
           }
         ],
         "graphium:external": true

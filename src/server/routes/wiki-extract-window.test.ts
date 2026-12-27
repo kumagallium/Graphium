@@ -225,11 +225,11 @@ describe("POST /api/wiki/extract-window", () => {
       expect(efforts()).toEqual([undefined, "none"]);
     });
 
-    it("クラウドでは聞き直さず、失敗として返す", async () => {
+    it("クラウドでは少なめに考える指定で聞き直し、また切れたら失敗として返す", async () => {
       apiBase = CLOUD;
       runAgentLoop.mockResolvedValue(cut(all));
       expect((await post(long)).status).toBe(500);
-      expect(efforts()).toEqual([undefined]);
+      expect(efforts()).toEqual([undefined, "low"]);
     });
 
     it("一度切れたら読ませ直しも考えない指定で送り、読ませ直しが切れたら最後の行を除いて足す", async () => {

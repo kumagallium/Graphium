@@ -28,6 +28,7 @@ import {
   resourceContentsSize,
 } from "../../lib/mcp-app-resource-read.js";
 import { errorBody, noModelRegisteredBody, outputTruncatedBody } from "../../lib/ai-error-codes.js";
+import { askWithCutOffRetryAddingUsage } from "../services/short-thinking.js";
 
 const app = new Hono();
 
@@ -286,7 +287,8 @@ app.post("/tools", async (c) => {
 // 一言から引数を埋める（ノートの「道具の画面」の「一言で頼む」）。
 // 道具は利用者が選んだもの 1 つだけ。AI には道具を持たせず、返すのは「欄に入れる値」の提案。
 // 呼ぶのは利用者が値を見て「描く」を押したとき（/call-tool）で、ここでは呼ばない。
-const FILL_TIMEOUT_MS = 60_000;
+// 考えてから答えるモデルは、欄の多い道具で 1 分を超えることがある（2026-12-26 測定で 2 件）
+const FILL_TIMEOUT_MS = 180_000;
 
 app.post("/fill-args", async (c) => {
   const body = await readBody(c);
@@ -315,19 +317,26 @@ app.post("/fill-args", async (c) => {
     const timer = setTimeout(() => ctrl.abort(), FILL_TIMEOUT_MS);
     const onClientAbort = () => ctrl.abort();
     c.req.raw.signal?.addEventListener("abort", onClientAbort);
+    let cutOff = false;
     try {
       const model = await createModel(modelConfig);
-      const result = await runAgentLoop({
-        model,
-        modelId: modelConfig.modelId,
-        systemPrompt: FILL_ARGS_SYSTEM_PROMPT,
-        messages: [{ role: "user" as const, content: buildFillArgsUserMessage(tool, request) }],
-        // 道具は渡さない（AI はここで何も呼べない）
-        maxSteps: 1,
-        feature: "mcpApp.fillArgs",
-        modelConfig,
-        abortSignal: ctrl.signal,
-        temperature: 0,
+      // やり直しも同じ打ち切り（FILL_TIMEOUT_MS）の内側
+      const { result } = await askWithCutOffRetryAddingUsage(modelConfig, async (reasoningEffort) => {
+        const answer = await runAgentLoop({
+          model,
+          modelId: modelConfig.modelId,
+          systemPrompt: FILL_ARGS_SYSTEM_PROMPT,
+          messages: [{ role: "user" as const, content: buildFillArgsUserMessage(tool, request) }],
+          // 道具は渡さない（AI はここで何も呼べない）
+          maxSteps: 1,
+          feature: "mcpApp.fillArgs",
+          modelConfig,
+          ...(reasoningEffort ? { reasoningEffort } : {}),
+          abortSignal: ctrl.signal,
+          temperature: 0,
+        });
+        cutOff ||= answer.finishReason === "length";
+        return answer;
       });
       if (result.finishReason === "length") return c.json(outputTruncatedBody(), 502);
       const raw = parseFillArgsOutput(result.message ?? "");
@@ -341,6 +350,10 @@ app.post("/fill-args", async (c) => {
         );
       }
       return c.json({ args: checked.args, missing: checked.missing, model: result.model ?? modelConfig.name });
+    } catch (err) {
+      // やり直しの途中で打ち切ったときは、もとの理由（上限で切れた）を伝える
+      if (cutOff && ctrl.signal.aborted) return c.json(outputTruncatedBody(), 502);
+      throw err;
     } finally {
       clearTimeout(timer);
       c.req.raw.signal?.removeEventListener("abort", onClientAbort);

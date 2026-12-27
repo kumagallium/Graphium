@@ -372,6 +372,17 @@ describe("題（記録の custom-title）と取り込み直し", () => {
     expect(store.state.index.media[0].name).toBe("自分で付けた名前");
   });
 
+  it("空白の畳み方だけが違う保存済みの題は、取り込み直しで書き換えない", async () => {
+    const store = makeStore();
+    await importConversations([material({ customTitle: "全粒粉 の配合" })], OPTIONS, store.deps);
+    const entry = store.state.index.media[0];
+    entry.name = entry.conversation!.autoName = "全粒粉\u3000の配合";
+    const result = await importConversations([material({ customTitle: "全粒粉\u3000の配合" })], OPTIONS, store.deps);
+    expect(result).toMatchObject({ unchanged: [FILE_A] });
+    expect(store.state.index.media[0].name).toBe("全粒粉\u3000の配合");
+    expect(store.state.index.media[0].conversation?.autoName).toBe("全粒粉\u3000の配合");
+  });
+
   it("題も中身も同じなら一覧を書き直さない", async () => {
     const store = makeStore();
     await importConversations([material({ customTitle: "全粒粉の配合" })], OPTIONS, store.deps);

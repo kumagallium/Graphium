@@ -66,8 +66,9 @@ import { SharedBadge } from "./share-media-dialog";
 import { MaterialActionsMenu } from "./material-actions-menu";
 import { MEMO_QUOTE_COLOR } from "../memo-quote/memo-quote";
 import type { ExcelToCalcResult } from "../excel-calc/types";
+import { ownTable } from "../../lib/own-table";
 
-const TYPE_HEX: Record<MediaType, string> = {
+const TYPE_HEX: Record<MediaType, string> = ownTable({
   image: "#5b8fb9",
   video: "#5b8fb9",
   audio: "#c08b3e",
@@ -79,7 +80,7 @@ const TYPE_HEX: Record<MediaType, string> = {
   // AI との会話。色は取り込みの画面を作るときに決める（それまでは other と同じ）
   conversation: "#7a7a7a",
   other: "#7a7a7a",
-};
+});
 
 function TypeIcon({ type, size = 14 }: { type: MediaType; size?: number }) {
   switch (type) {
@@ -134,6 +135,8 @@ export type MaterialDetailHeaderProps = {
   /** PowerPoint (.pptx) / Excel (.xlsx) 素材を展開する（未展開のときだけメニューに出す） */
   /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
   onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
+  /** 動画から写真を取り出すダイアログを開く（動画の素材だけ） */
+  onTakeVideoPhotos?: (entry: MediaIndexEntry) => void;
   onExpandOffice?: (
     entry: MediaIndexEntry,
     onProgress?: (done: number, total: number) => void,
@@ -175,6 +178,7 @@ export function MaterialDetailHeader({
   onExtractDocxImages,
   onExpandOffice,
   onExcelToCalcNote,
+  onTakeVideoPhotos,
   mediaIndex,
   onSharedRefUpdated,
   onNavigateNote,
@@ -407,6 +411,7 @@ export function MaterialDetailHeader({
       onExtractDocxImages={onExtractDocxImages}
       onExpandOffice={onExpandOffice}
       onExcelToCalcNote={onExcelToCalcNote}
+      onTakeVideoPhotos={onTakeVideoPhotos}
       mediaIndex={mediaIndex}
       onSharedRefUpdated={onSharedRefUpdated}
       onNavigateNote={onNavigateNote}

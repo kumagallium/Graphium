@@ -224,13 +224,18 @@ export default defineConfig({
   },
   // 別ファイルの bundle（?worker&url / new Worker）の出力。mermaid の枠の専用 bundle
   // （lib/mermaid-frame-entry.ts）は、図の種類ごとの chunk に分かれる（動的 import を持つので ES 形式が要る）。
-  // assets/mermaid-frame/ にまとめ、PWA の precache から外す（下。最初に図を描くときだけ読まれる）
+  // assets/mermaid-frame/ にまとめ、PWA の precache から外す（下。最初に図を描くときだけ読まれる）。
+  // 計算の worker と、それが読む mathjs の chunk は assets/ に出して precache に入れる（オフラインでも計算できるように）
   worker: {
     format: "es",
     rollupOptions: {
       output: {
-        entryFileNames: "assets/mermaid-frame/[name]-[hash].js",
-        chunkFileNames: "assets/mermaid-frame/[name]-[hash].js",
+        entryFileNames: (chunk) =>
+          /^calc-.*\.worker$/.test(chunk.name) ? "assets/[name]-[hash].js" : "assets/mermaid-frame/[name]-[hash].js",
+        chunkFileNames: (chunk) =>
+          chunk.moduleIds.some((id) => id.includes("/node_modules/mathjs/"))
+            ? "assets/[name]-[hash].js"
+            : "assets/mermaid-frame/[name]-[hash].js",
         assetFileNames: "assets/mermaid-frame/[name]-[hash][extname]",
       },
     },

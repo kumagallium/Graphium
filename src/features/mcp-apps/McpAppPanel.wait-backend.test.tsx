@@ -33,6 +33,12 @@ vi.mock("../settings/store", () => ({ getEnabledMcpServers: () => [], isPanelOri
 vi.mock("../../lib/shortcut-label", () => ({ isMacLike: () => true }));
 vi.mock("../../lib/external-link", () => ({ openExternalUrl: vi.fn() }));
 // デスクトップ版として動かす
+// デスクトップ版の 3001 の相手の確認（backend-proof.ts）。null は「確かめられない」
+const backendAuth = vi.hoisted(() => ({ token: "tok-test" as string | null }));
+vi.mock("../../lib/api-auth-fetch", async (orig) => ({
+  ...(await orig<typeof import("../../lib/api-auth-fetch")>()),
+  getVerifiedTauriApiToken: async () => backendAuth.token,
+}));
 vi.mock("../../lib/platform", async (orig) => ({
   ...(await orig<typeof import("../../lib/platform")>()),
   isTauri: () => true,
@@ -54,6 +60,7 @@ function setSidecar(next: string) {
 
 import { LocaleProvider } from "../../i18n";
 import { McpAppPanel } from "./McpAppPanel";
+import { BACKEND_PROOF_RETRY_DELAYS_MS } from "./backend-proof";
 
 const PANEL: any = { server: "srv", tool: "t", resourceUri: "ui://x", input: {} };
 const view = (props: Partial<Parameters<typeof McpAppPanel>[0]>) =>
@@ -67,8 +74,12 @@ beforeEach(() => {
   status = "starting";
   listeners.clear();
   fetchResource.mockReset();
+  backendAuth.token = "tok-test";
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("McpAppPanel: sidecar の起動待ち", () => {
   it("MCP の画面: starting の間は取りに行かず、ready になったら取って枠を出す", async () => {
@@ -118,6 +129,7 @@ describe("McpAppPanel: sidecar の起動待ち", () => {
   });
 
   it("自作の HTML: 失敗扱いで出した枠が空のまま止まっていたら、ready の通知で枠を作り直す", async () => {
+    // 合言葉の確認は通っているが、sidecar の状態は failed（起動の待ちが時間切れになったなど）
     status = "failed";
     const r = view({ htmlSource: { html: "<p>x</p>" } });
     await act(async () => {});
@@ -128,6 +140,24 @@ describe("McpAppPanel: sidecar の起動待ち", () => {
     const second = r.container.querySelector("iframe");
     expect(second).toBeTruthy();
     expect(second).not.toBe(first);
+  });
+});
+
+describe("McpAppPanel: 3001 の相手を確かめられない間", () => {
+  it("自作の HTML: 枠を出さず、ready の通知で確かめ直して通れば出す", async () => {
+    status = "failed";
+    backendAuth.token = null;
+    vi.useFakeTimers();
+    const r = view({ htmlSource: { html: "<p>x</p>" } });
+    await act(async () => {});
+    // 確かめ直しの回数を使い切るまで進める
+    for (const ms of BACKEND_PROOF_RETRY_DELAYS_MS) await act(() => vi.advanceTimersByTimeAsync(ms));
+    expect(r.container.querySelector("iframe")).toBeNull();
+    expect(r.container.textContent).toContain("Couldn't reach");
+    backendAuth.token = "tok-test";
+    setSidecar("ready");
+    await act(async () => {});
+    expect(r.container.querySelector("iframe")).toBeTruthy();
   });
 });
 

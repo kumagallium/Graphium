@@ -9,8 +9,10 @@ import { STYLE_TO_LABEL, type InlineLabel } from "../../features/inline-label/st
 import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
 import { isTableMetaEmpty } from "../../features/table-meta/types";
 import type { TableMeta } from "../../lib/document-types";
-import { TABLE_ROW_IDENTITY_STYLE } from "../../lib/table-row-identity";
+import { mediaBlockName, mediaBlockUrl } from "../../lib/media-block-name";
+import { TABLE_ROW_IDENTITY_STYLE, tableRowIdentityOfCell } from "../../lib/table-row-identity";
 import { findLabeledTableInStep } from "./step-table";
+import { normalizeNfkc } from "../../lib/normalize-text";
 
 export type EntityKind = "material" | "tool" | "output";
 
@@ -42,7 +44,14 @@ export type EntityRow = {
   attrs: MarkRef[];
   /** 段落全体・画像に付けたラベル由来。欄は出すだけ */
   readonly?: boolean;
+  /**
+   * 他のノートのステップから受け取った物。名前は元に従うので欄では直さない。
+   * broken は元が見つからない（リンク切れ）
+   */
+  received?: ReceivedRow;
 };
+
+export type ReceivedRow = { rowIdentity: string; broken: boolean };
 
 export type CondRow = {
   key: string;
@@ -84,6 +93,11 @@ export type StepFieldsInput = {
   metas?: Map<string, TableMeta>;
   /** 計算ブロックが書き込む表。欄で直すと上書き・保護と衝突するので表のまま残す */
   calcTableIds?: Set<string>;
+  /**
+   * 他のノートから受け取った行（表の行 ID）。名前が青・赤（リンクの表現）でも欄に出す。
+   * 渡さなければ、今までどおり表のまま残す
+   */
+  receivedRows?: ReadonlySet<string>;
 };
 
 export function findBlock(blocks: any[], id: string): any | null {
@@ -119,14 +133,19 @@ const PLAIN_STYLE_KEYS = new Set(["textColor", "backgroundColor", TABLE_ROW_IDEN
 
 function cellContent(cell: any): any[] | null {
   if (Array.isArray(cell)) return cell;
-  if (cell?.type === "tableCell") return cell.content ?? [];
+  if (cell?.type === "tableCell") return Array.isArray(cell.content) ? cell.content : [];
   return null;
+}
+
+/** ほかの行・列とつないだセルか。関所を通らない本文も来るので、文字にできない値は数と比べない */
+function isMergedCell(cell: any): boolean {
+  return [cell?.props?.colspan, cell?.props?.rowspan].some((v) => typeof v !== "object" && v > 1);
 }
 
 /** 素の文字だけのセルか（画像・リンク・数式・装飾・メンションが無い） */
 function isPlainCell(cell: any): boolean {
   if (typeof cell === "string") return true;
-  if ((cell?.props?.colspan ?? 1) > 1 || (cell?.props?.rowspan ?? 1) > 1) return false;
+  if (isMergedCell(cell)) return false;
   const content = cellContent(cell);
   if (!content) return false;
   return content.every((c: any) => {
@@ -139,14 +158,41 @@ function isPlainCell(cell: any): boolean {
   });
 }
 
+/**
+ * 他のノートから受け取った行の、名前のセルか。行 ID が受け取りの一覧にあり、
+ * 中身が文字だけ（色はリンクの青か、リンク切れの赤）のときだけ認める
+ */
+function receivedCell(cell: any, received: ReadonlySet<string> | undefined): ReceivedRow | null {
+  if (!received?.size) return null;
+  const rowIdentity = tableRowIdentityOfCell(cell);
+  if (!rowIdentity || !received.has(rowIdentity)) return null;
+  if (isMergedCell(cell)) return null;
+  const content = cellContent(cell);
+  if (!content?.length) return null;
+  let broken = false;
+  for (const c of content) {
+    if (c?.type !== "text") return null;
+    const styles = c.styles ?? {};
+    if (Object.keys(styles).some((k) => !PLAIN_STYLE_KEYS.has(k))) return null;
+    if (styles.textColor === "red") broken = true;
+  }
+  return { rowIdentity, broken };
+}
+
 function cellText(cell: any): string {
   return (cellContent(cell) ?? [])
-    .map((c: any) => (c?.type === "text" ? c.text : ""))
+    .map((c: any) => (c?.type === "text" && typeof c.text === "string" ? c.text : ""))
     .join("")
     .trim();
 }
 
-type ParsedTable = { id: string; headers: string[]; rows: string[][] };
+type ParsedTable = {
+  id: string;
+  headers: string[];
+  rows: string[][];
+  /** rows と同じ並び。他のノートから受け取った行だけ入る */
+  received: (ReceivedRow | null)[];
+};
 
 /** 欄で扱う表の、名前を除いた列数の上限。超える表は表のまま残す */
 export const MAX_PARAM_COLUMNS = 5;
@@ -162,7 +208,7 @@ export type Stages = { tableId: string; headers: string[]; rows: string[][]; mar
  * 作っているとき（1 列目の見出しがそれらしい語か、値が 1 からの連番）は二重になるので足さない
  */
 export function needsStageNumbers(stages: Stages): boolean {
-  const norm = (v: string | undefined) => (v ?? "").normalize("NFKC").trim().toLowerCase();
+  const norm = (v: string | undefined) => normalizeNfkc(v ?? "").trim().toLowerCase();
   if (["段階", "stage", "단계", "no", "no.", "#"].includes(norm(stages.headers[0]))) return false;
   return !stages.rows.every((row, i) => norm(row[0]) === String(i + 1));
 }
@@ -178,20 +224,34 @@ function readFieldTable(
   const id = findLabeledTableInStep(input.doc, input.labels, input.stepId, label);
   if (!id) return "none";
   const block = findBlock(input.doc, id);
-  const rows: any[] = block?.content?.rows ?? [];
+  const rows: any[] = Array.isArray(block?.content?.rows) ? block.content.rows : [];
   if (rows.length < 2) return null;
   // 表に字下げで付けたメモや図は、表を隠すと一緒に見えなくなる
   if (block.children?.length > 0) return null;
   const meta = input.metas?.get(id);
   if (meta && !isTableMetaEmpty(meta)) return null;
   if (input.calcTableIds?.has(id)) return null;
-  if (!rows.every((r) => (r.cells ?? []).every(isPlainCell))) return null;
+  // 受け取った行の名前（1 列目）だけは、リンクの色でも欄に出す。条件の表には無い
+  const received = rows.map((r, rowIndex) =>
+    rowIndex > 0 && label !== "attribute" ? receivedCell(r?.cells?.[0], input.receivedRows) : null,
+  );
+  const plain = rows.every(
+    (r, rowIndex) =>
+      Array.isArray(r?.cells) &&
+      r.cells.every((cell: any, colIndex: number) => (colIndex === 0 && !!received[rowIndex]) || isPlainCell(cell)),
+  );
+  if (!plain) return null;
   const headers = (rows[0].cells ?? []).map(cellText);
   if (label === "attribute") {
     // 段階（データ行が 2 行以上）は、小さな表に収まる大きさだけ
     if (rows.length > 2 && (headers.length > MAX_STAGE_COLUMNS || rows.length - 1 > MAX_STAGES)) return null;
   } else if (headers.length < 1 || headers.length > MAX_PARAM_COLUMNS + 1) return null;
-  return { id, headers, rows: rows.slice(1).map((r) => (r.cells ?? []).map(cellText)) };
+  return {
+    id,
+    headers,
+    rows: rows.slice(1).map((r) => (r.cells ?? []).map(cellText)),
+    received: received.slice(1),
+  };
 }
 
 type ProseMark = {
@@ -216,7 +276,7 @@ function collectProse(step: any): ProseBlock[] {
         const marks = new Map<string, ProseMark>();
         let offset = 0;
         const visit = (content: any[]) => {
-          for (const c of content ?? []) {
+          for (const c of Array.isArray(content) ? content : []) {
             if (c?.type === "link") {
               visit(c.content);
               continue;
@@ -232,13 +292,13 @@ function collectProse(step: any): ProseBlock[] {
               const key = `${label}:${binding.entityId}`;
               const prev = marks.get(key);
               if (prev) {
-                prev.text += c.text;
+                prev.text += typeof c.text === "string" ? c.text : "";
                 prev.end = offset + length;
               } else {
                 marks.set(key, {
                   entityId: binding.entityId,
                   label,
-                  text: c.text,
+                  text: typeof c.text === "string" ? c.text : "",
                   blockId: b.id,
                   parent: binding.parentEntityId,
                   start: offset,
@@ -262,7 +322,7 @@ function collectProse(step: any): ProseBlock[] {
 /** 文書全体に、この entityId の物の印があるか（明示の親が他の場所にある場合の判定） */
 function hasEntityMark(blocks: any[], entityId: string): boolean {
   const inContent = (content: any[]): boolean =>
-    content.some((c: any) =>
+    (Array.isArray(content) ? content : []).some((c: any) =>
       c?.type === "link"
         ? inContent(c.content ?? [])
         : ["inlineMaterial", "inlineTool", "inlineOutput"].some((k) => c?.styles?.[k] === entityId),
@@ -336,6 +396,7 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
         table: { tableId: table.id, rowIndex },
         markIds: [],
         attrs: [],
+        ...(table.received[rowIndex] ? { received: table.received[rowIndex]! } : {}),
       });
     });
     if (shown === 0) continue;
@@ -462,13 +523,14 @@ export function computeStepFields(input: StepFieldsInput): StepFields {
 const MEDIA_TYPES = new Set(["image", "video", "audio", "file", "pdf"]);
 
 function blockText(block: any): string {
-  if (MEDIA_TYPES.has(block.type) && block.props?.url) {
-    const url: string = block.props.url;
-    return block.props.name || decodeURIComponent(url.split("/").pop()?.split("?")[0] ?? "") || block.id.slice(0, 8);
-  }
-  const read = (content: any[]): string =>
-    content.map((c: any) => (c?.type === "link" ? read(c.content ?? []) : (c?.text ?? ""))).join("");
-  return Array.isArray(block.content) ? read(block.content).trim() : "";
+  // url・name は文字列のときだけ読む（文字列でない値・復号できない % で、ステップの欄ごと止めない。lib/media-block-name）
+  if (MEDIA_TYPES.has(block.type) && mediaBlockUrl(block)) return mediaBlockName(block);
+  // 関所を通らない本文も来る。並びでない content と文字列でない text は空として読む
+  const read = (content: any): string =>
+    Array.isArray(content)
+      ? content.map((c: any) => (c?.type === "link" ? read(c.content) : typeof c?.text === "string" ? c.text : "")).join("")
+      : "";
+  return read(block.content).trim();
 }
 
 /**

@@ -8,7 +8,7 @@
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { StepsHubView } from "./StepsHubView";
-import { NOTE_INDEX, PROCESS_INDEX } from "./StepsHubView.fixtures";
+import { LINEAGE_NOTE_INDEX, LINEAGE_PROCESS_INDEX, NOTE_INDEX, PROCESS_INDEX } from "./StepsHubView.fixtures";
 import { LocaleProvider } from "../../i18n";
 import "../../app.css";
 
@@ -40,6 +40,14 @@ const base = {
 
 /** 左ナビの「ステップ」から開いた最初の姿（流れ） */
 export const Flows: Story = { args: base };
+
+/**
+ * 流れが複数のノートにまたがるとき。見るところ: どこから来てどこへ続くかが一覧だけで読めるか・
+ * 深い段でも題が読めるか・つながりの無いノートが今までどおりに見えるか
+ */
+export const Lineage: Story = {
+  args: { ...base, processIndex: LINEAGE_PROCESS_INDEX, noteIndex: LINEAGE_NOTE_INDEX },
+};
 
 /** インプットに切り替えた姿（旧: 左ナビのラベル › インプット） */
 export const Inputs: Story = { args: { ...base, initialKind: "material" } };

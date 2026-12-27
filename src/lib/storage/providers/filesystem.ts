@@ -6,11 +6,13 @@ import { invoke } from "@tauri-apps/api/core";
 import type { StorageProvider, AuthState, MediaUploadResult } from "../types";
 import type { GraphiumDocument, GraphiumFile } from "../../document-types";
 import { migrateToLatest } from "../../document-migration";
+import { assertNotePages } from "../../document-shape";
 import { assertWritableDocumentVersion } from "../../document-version-gate";
 import { stampDocumentVersion } from "../../document-version";
 import { bytesToBase64 } from "@/lib/base64";
 import { assertValidAppDataKey } from "../app-data-key";
 import { isSafeStorageId } from "../safe-id";
+import { isPrototypeKey } from "../../own-table";
 
 /** Rust 側 FileInfo の型 */
 type RustFileInfo = {
@@ -81,11 +83,42 @@ async function saveMediaBytes(fileId: string, file: File): Promise<void> {
   });
 }
 
+/** これより大きい素材は分けて読む */
+const LARGE_MEDIA_BYTES = 64 * 1024 * 1024;
+const MEDIA_CHUNK_BYTES = 16 * 1024 * 1024;
+/** 分けて読む上限。これを超える素材は、全部を画面のメモリへ載せない（まとめて読む側が断る） */
+const MAX_CHUNKED_MEDIA_BYTES = 1_500_000_000;
+
+/**
+ * 大きい素材を生バイトで分けて読む。Base64 の 1 本の文字列だと、元の何倍ものメモリを使い、
+ * Windows では 380 MB を超えると受け取れないため。
+ * 小さい素材・大きすぎる素材・大きさが分からないときは null（呼び出し側がまとめて読むか、断られる）
+ */
+async function readLargeMedia(fileId: string): Promise<BlobPart[] | null> {
+  const sizeOf = () => invoke<number | null>("meeting_media_file_size", { fileId }).catch(() => null);
+  const size = await sizeOf();
+  if (typeof size !== "number" || size <= LARGE_MEDIA_BYTES || size > MAX_CHUNKED_MEDIA_BYTES) return null;
+  const parts: BlobPart[] = [];
+  for (let offset = 0; offset < size; offset += MEDIA_CHUNK_BYTES) {
+    const length = Math.min(MEDIA_CHUNK_BYTES, size - offset);
+    // 生バイトの通り道が使えない環境では、Tauri は数の配列で返す
+    const raw = await invoke<ArrayBuffer | number[]>("read_media_chunk", { fileId, offset, length });
+    const chunk = Array.isArray(raw) ? new Uint8Array(raw) : raw;
+    if (chunk.byteLength !== length) throw new Error("メディア読み取り失敗: 途中で大きさが変わりました");
+    // 読んだそばから Blob に移し、JavaScript 側に全体を溜めない
+    parts.push(new Blob([chunk]));
+  }
+  if ((await sizeOf()) !== size) throw new Error("メディア読み取り失敗: 途中で大きさが変わりました");
+  return parts;
+}
+
 // 認証状態リスナー
 let authListeners: Array<(state: AuthState) => void> = [];
 let signedIn = false;
 // Blob URL キャッシュ（file-media:// → blob: の変換結果を再利用）
 const mediaBlobCache = new Map<string, string>();
+/** 読んでいる途中の素材。同じ素材を同時に開いても、読むのは 1 回にする */
+const mediaBlobLoading = new Map<string, Promise<string>>();
 // サムネイル（fileId@edge → blob URL）。原寸とは別に持つ
 const thumbBlobCache = new Map<string, string>();
 // list_media_files_cmd は .meta.json を全件読むので、MIME を引くためだけに毎回呼ばない。
@@ -157,7 +190,7 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async listFiles(): Promise<GraphiumFile[]> {
     const files = await invoke<RustFileInfo[]>("list_note_files");
-    return files.map((f) => ({
+    return files.filter((f) => !isPrototypeKey(f.id)).map((f) => ({
       id: f.id,
       name: f.name,
       modifiedTime: f.modified_time,
@@ -167,7 +200,7 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async loadFile(fileId: string): Promise<GraphiumDocument> {
     const json = await invoke<string>("read_note_file", { fileId });
-    return migrateToLatest(JSON.parse(json) as GraphiumDocument, fileId);
+    return assertNotePages(migrateToLatest(JSON.parse(json) as GraphiumDocument, fileId));
   }
 
   async loadFileRaw(fileId: string): Promise<GraphiumDocument> {
@@ -215,15 +248,24 @@ export class LocalFilesystemProvider implements StorageProvider {
     // キャッシュ確認
     const cached = mediaBlobCache.get(fileId);
     if (cached) return cached;
+    const loading = mediaBlobLoading.get(fileId);
+    if (loading) return loading;
+    const load = this.loadMediaBlobUrl(fileId, mimeTypeHint).finally(() => mediaBlobLoading.delete(fileId));
+    mediaBlobLoading.set(fileId, load);
+    return load;
+  }
 
-    // Rust から Base64 エンコードされたデータを取得
-    const base64Data = await invoke<string>("read_media_file", { fileId });
-
-    // Base64 → Blob → URL
-    const binary = atob(base64Data);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
+  private async loadMediaBlobUrl(fileId: string, mimeTypeHint?: string): Promise<string> {
+    // 大きい素材（スマホの 4K の動画など）は分けて読む。それ以外は Base64 でまとめて受け取る
+    let parts: BlobPart[] | null = await readLargeMedia(fileId);
+    if (!parts) {
+      const base64Data = await invoke<string>("read_media_file", { fileId });
+      const binary = atob(base64Data);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      parts = [bytes];
     }
 
     // MIME は索引のヒントがあればそれを、無ければ一覧（短時間キャッシュ）から引く
@@ -233,7 +275,7 @@ export class LocalFilesystemProvider implements StorageProvider {
       mimeType = allMedia.find((m) => m.id === fileId)?.mime_type ?? "application/octet-stream";
     }
 
-    const blob = new Blob([bytes], { type: mimeType });
+    const blob = new Blob(parts, { type: mimeType });
     const blobUrl = URL.createObjectURL(blob);
     mediaBlobCache.set(fileId, blobUrl);
     return blobUrl;
@@ -275,6 +317,8 @@ export class LocalFilesystemProvider implements StorageProvider {
   }
 
   extractFileId(url: string): string | null {
+    // url は他人の JSON のブロックからも来る（文字列とは限らない）。文字列でなければ、手元の素材を指していない
+    if (typeof url !== "string") return null;
     // file-media://{fileId} 形式から ID を抽出
     const match = url.match(/^file-media:\/\/(.+)$/);
     if (!match) return null;
@@ -345,7 +389,7 @@ export class LocalFilesystemProvider implements StorageProvider {
     { id: string; name: string; mimeType: string; createdTime: string }[]
   > {
     const files = await invoke<RustMediaFileInfo[]>("list_media_files_cmd");
-    return files.map((f) => ({
+    return files.filter((f) => !isPrototypeKey(f.id)).map((f) => ({
       id: f.id,
       name: f.name,
       mimeType: f.mime_type,
@@ -393,7 +437,7 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async listWikiFiles(): Promise<GraphiumFile[]> {
     const files = await invoke<RustFileInfo[]>("list_wiki_files");
-    return files.map((f) => ({
+    return files.filter((f) => !isPrototypeKey(f.id)).map((f) => ({
       id: f.id,
       name: f.name,
       modifiedTime: f.modified_time,
@@ -403,7 +447,7 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async loadWikiFile(fileId: string): Promise<GraphiumDocument> {
     const json = await invoke<string>("read_wiki_file", { fileId });
-    return migrateToLatest(JSON.parse(json) as GraphiumDocument, fileId);
+    return assertNotePages(migrateToLatest(JSON.parse(json) as GraphiumDocument, fileId));
   }
 
   async createWikiFile(title: string, content: GraphiumDocument): Promise<string> {
@@ -431,7 +475,7 @@ export class LocalFilesystemProvider implements StorageProvider {
 
   async listSkillFiles(): Promise<GraphiumFile[]> {
     const files = await invoke<RustFileInfo[]>("list_skill_files");
-    return files.map((f) => ({
+    return files.filter((f) => !isPrototypeKey(f.id)).map((f) => ({
       id: f.id,
       name: f.name,
       modifiedTime: f.modified_time,

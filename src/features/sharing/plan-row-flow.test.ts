@@ -140,7 +140,7 @@ function linkRow(plan: GraphiumDocument, rowName: string, noteId: string): Graph
 describe("計画の行の記録の流れ（先生が共有 → 学生が複製して記録を共有 → 先生の計画に並ぶ）", () => {
   it("学生が共有した記録が、先生の計画の同じ行に並ぶ。再共有しても対応は残る", async () => {
     // ── 先生: 計画を共有 ──
-    const sharedPlan = await shareNote(teacherPlan(), { root: ROOT, author: teacher });
+    const sharedPlan = await shareNote(teacherPlan(), { root: ROOT, author: teacher, hideSourceIds: "keep" as const });
     if (!sharedPlan.ok) throw new Error(sharedPlan.error);
     const teacherPlanDoc = sharedPlan.doc;
     const planSharedId = teacherPlanDoc.sharedRef!.id;
@@ -179,7 +179,7 @@ describe("計画の行の記録の流れ（先生が共有 → 学生が複製�
     const first = await shareNote(studentNotes.get("student-ferment")!, {
       root: ROOT,
       author: student,
-      planRow: found!.ref,
+      planRow: found!.ref, hideSourceIds: "keep" as const,
     });
     if (!first.ok) throw new Error(first.error);
     studentNotes.set("student-ferment", first.doc);
@@ -203,7 +203,7 @@ describe("計画の行の記録の流れ（先生が共有 → 学生が複製�
     expect(again).toBeNull();
     const second = await shareNote(
       { ...studentNotes.get("student-ferment")!, title: "一次発酵（28 ℃）" },
-      { root: ROOT, author: student },
+      { root: ROOT, author: student, hideSourceIds: "keep" as const },
     );
     if (!second.ok) throw new Error(second.error);
     expect(second.isUpdate).toBe(true);
@@ -218,7 +218,7 @@ describe("計画の行の記録の流れ（先生が共有 → 学生が複製�
   });
 
   it("先生が自分の行のノートを共有したときも、同じ行に並ぶ", async () => {
-    const sharedPlan = await shareNote(teacherPlan(), { root: ROOT, author: teacher });
+    const sharedPlan = await shareNote(teacherPlan(), { root: ROOT, author: teacher, hideSourceIds: "keep" as const });
     if (!sharedPlan.ok) throw new Error(sharedPlan.error);
     const notes = new Map<string, GraphiumDocument>([
       ["teacher-plan", sharedPlan.doc],
@@ -228,7 +228,7 @@ describe("計画の行の記録の流れ（先生が共有 → 学生が複製�
       index: null,
       loadNote: async (id) => notes.get(id) ?? null,
     });
-    const shared1 = await shareNote(notes.get("teacher-knead")!, { root: ROOT, author: teacher, planRow: found?.ref });
+    const shared1 = await shareNote(notes.get("teacher-knead")!, { root: ROOT, author: teacher, planRow: found?.ref, hideSourceIds: "keep" as const });
     if (!shared1.ok) throw new Error(shared1.error);
 
     const rows = collectOperationRows(sharedPlan.doc);
@@ -237,13 +237,13 @@ describe("計画の行の記録の流れ（先生が共有 → 学生が複製�
   });
 
   it("先生が計画の行名を変えても、行の id で同じ行に並ぶ", async () => {
-    const sharedPlan = await shareNote(teacherPlan(), { root: ROOT, author: teacher });
+    const sharedPlan = await shareNote(teacherPlan(), { root: ROOT, author: teacher, hideSourceIds: "keep" as const });
     if (!sharedPlan.ok) throw new Error(sharedPlan.error);
     const planSharedId = sharedPlan.doc.sharedRef!.id;
     await shareNote(rowNote("焼成", "x"), {
       root: ROOT,
       author: student,
-      planRow: { planIds: [planSharedId], tableBlockId: "tbl-1", rowId: "row_bake", rowName: "焼成" },
+      planRow: { planIds: [planSharedId], tableBlockId: "tbl-1", rowId: "row_bake", rowName: "焼成" }, hideSourceIds: "keep" as const,
     });
     // 先生の側で行名を変える
     const renamed = JSON.parse(JSON.stringify(sharedPlan.doc)) as GraphiumDocument;

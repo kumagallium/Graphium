@@ -6,8 +6,12 @@
 // このテストが唯一の自動検知点になる。
 
 import { describe, it, expect, afterEach } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { authCookieValue, desktopSidecarProof } from "./auth-token.js";
 import { createApp, isAllowedWriteOrigin } from "./app.js";
+import { setServerMode } from "./config/models.js";
 
 // apiHeaders（と認証系）が付けうるカスタムヘッダーの一覧。
 // features/ai-assistant/api.ts にヘッダーを追加したらここにも追加すること。
@@ -414,6 +418,44 @@ describe("デスクトップ版（GRAPHIUM_DESKTOP=1）の合言葉", () => {
   });
 });
 
+describe("Web クリップの送り先の確認（GET /api/clip/proof）は合言葉の関所を通す", () => {
+  const keys = ["GRAPHIUM_AUTH_TOKEN", "GRAPHIUM_DESKTOP", "DATA_DIR"] as const;
+  const prev = keys.map((k) => process.env[k]);
+  let dir = "";
+  afterEach(() => {
+    keys.forEach((k, i) => {
+      if (prev[i] === undefined) delete process.env[k];
+      else process.env[k] = prev[i];
+    });
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it.each([["デスクトップ版", "1"], ["セルフホスト", undefined]])("%s", async (_label, desktop) => {
+    dir = mkdtempSync(join(tmpdir(), "graphium-proof-"));
+    process.env.DATA_DIR = dir;
+    process.env.GRAPHIUM_AUTH_TOKEN = "proof-test-token";
+    if (desktop) process.env.GRAPHIUM_DESKTOP = desktop;
+    else delete process.env.GRAPHIUM_DESKTOP;
+    setServerMode("node"); // 前の vercel モードのテストの指定が残るので戻す
+    const app = createApp({ mode: "node" });
+    const get = (path: string) =>
+      app.request(`http://127.0.0.1:3001${path}`, { headers: { Host: "127.0.0.1:3001" } });
+    const proofPath = `/api/clip/proof?nonce=${"a".repeat(64)}`;
+    // クリップの合言葉をまだ作っていなければ 403（401 にはならない）
+    expect((await get(proofPath)).status).toBe(403);
+    // 作ってあれば HMAC だけを返す
+    mkdirSync(join(dir, "clip"), { recursive: true });
+    writeFileSync(join(dir, "clip", "token"), "t".repeat(43));
+    const ok = await get(proofPath);
+    expect(ok.status).toBe(200);
+    expect(Object.keys((await ok.json()) as object)).toEqual(["proof"]);
+    // ほかの API は合言葉なしでは今までどおり 401
+    for (const path of ["/api/models", "/api/clip/inbox", "/api/clip/pairing", "/api/clip/proofs"]) {
+      expect((await get(path)).status, path).toBe(401);
+    }
+  });
+});
+
 describe("MCP の検索語の言い換え（AI を使う口）", () => {
   it("他のサイトからは 403 で断る（利用者の AI のクレジットを使わせない）", async () => {
     const app = createApp({ mode: "node" });
@@ -425,5 +467,63 @@ describe("MCP の検索語の言い換え（AI を使う口）", () => {
       });
       expect(res.status, origin).toBe(403);
     }
+  });
+});
+
+describe("PDF だけは CSP sandbox を外す（種類の名前が一致するときだけ）", () => {
+  const prevDataDir = process.env.DATA_DIR;
+  let dir = "";
+  afterEach(() => {
+    if (prevDataDir === undefined) delete process.env.DATA_DIR;
+    else process.env.DATA_DIR = prevDataDir;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("application/pdf は外し、名前が前方一致するだけの種類は外さない", async () => {
+    dir = mkdtempSync(join(tmpdir(), "graphium-app-"));
+    process.env.DATA_DIR = dir;
+    setServerMode("node"); // 前の vercel モードのテストの指定が残るので戻す
+    const app = createApp({ mode: "node" });
+    const get = async (id: string, type: string) => {
+      await app.request(`http://127.0.0.1:3001/api/storage/media?id=${id}&name=${id}.bin`, {
+        method: "POST",
+        headers: { "content-type": type },
+        body: "x",
+      });
+      return app.request(`http://127.0.0.1:3001/api/storage/media/${id}`);
+    };
+    expect((await get("a", "application/pdf")).headers.get("content-security-policy")).toBeNull();
+    expect((await get("b", "application/pdfx")).headers.get("content-security-policy")).toContain("sandbox");
+  });
+});
+
+describe("CORS の既定の許可 Origin（開発用の 5174）", () => {
+  const keys = ["CORS_ORIGINS", "GRAPHIUM_DESKTOP", "GRAPHIUM_CONTAINER"] as const;
+  const prev = keys.map((k) => process.env[k]);
+  afterEach(() => {
+    keys.forEach((k, i) => {
+      if (prev[i] === undefined) delete process.env[k];
+      else process.env[k] = prev[i];
+    });
+  });
+
+  const allowOrigin = async (env: Record<string, string>, origin: string) => {
+    for (const k of keys) delete process.env[k];
+    Object.assign(process.env, env);
+    const res = await createApp({ mode: "node" }).request("http://localhost/api/models", {
+      method: "OPTIONS",
+      headers: { Origin: origin, "Access-Control-Request-Method": "GET" },
+    });
+    return res.headers.get("access-control-allow-origin");
+  };
+
+  it("開発の起動では入り、デスクトップ版とコンテナでは入らない", async () => {
+    const dev = "http://localhost:5174";
+    expect(await allowOrigin({}, dev)).toBe(dev);
+    expect(await allowOrigin({ GRAPHIUM_DESKTOP: "1" }, dev)).toBeNull();
+    expect(await allowOrigin({ GRAPHIUM_CONTAINER: "1" }, dev)).toBeNull();
+    // 明示した指定（tauri dev の起動）はそのまま効き、Tauri の Origin は常に入る
+    expect(await allowOrigin({ GRAPHIUM_DESKTOP: "1", CORS_ORIGINS: dev }, dev)).toBe(dev);
+    expect(await allowOrigin({ GRAPHIUM_DESKTOP: "1" }, "tauri://localhost")).toBe("tauri://localhost");
   });
 });

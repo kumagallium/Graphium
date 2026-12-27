@@ -238,7 +238,7 @@ export function buildArguments(fields: FormField[], values: FormValues): BuildRe
       case "string":
       case "enum": {
         // 前後の改行は常に落とす（貼り付けや末尾の Enter が値に混ざらないように）。途中の改行は残す
-        const value = text.replace(/^[\r\n]+|[\r\n]+$/g, "");
+        const value = text.replace(/^[\r\n]+|(?<![\r\n])[\r\n]+$/g, "");
         if (value.trim() === "") {
           if (f.required) errors[f.name] = "required";
         } else args[f.name] = value;

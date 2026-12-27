@@ -24,7 +24,14 @@ import {
   restoreSharedVersion,
   setAcceptsUpdates,
 } from "./update-shared-note";
-import { notifySharedLibraryChanged } from "./shared-library-store";
+import {
+  decideOpenedCopyRoot,
+  decideOwnCopyRoot,
+  ensureSharedEntryRoots,
+  notifySharedLibraryChanged,
+} from "./shared-library-store";
+import { localRefPolicyFor } from "./local-refs";
+import { ownCopyBlockedMessage } from "./own-copy-message";
 import { sharedEntryTitle } from "./shared-entry-parts";
 
 /**
@@ -215,8 +222,15 @@ export function SharedNoteUpdatePanel({
     setBusy(true);
     setMessage(null);
     try {
+      // 書き込み先は再共有と同じ規則で決める（先に見つかったフォルダの同じ id へ書かない）
+      await ensureSharedEntryRoots();
+      const decision = decideOpenedCopyRoot(entry.id, root);
+      if (!decision.root) {
+        setMessage(ownCopyBlockedMessage(decision));
+        return;
+      }
       const next = !accepting;
-      const result = await ops.setAcceptsUpdates(entry.id, next, { root, author: currentIdentity });
+      const result = await ops.setAcceptsUpdates(entry.id, next, { root: decision.root, author: currentIdentity });
       if (result.ok) {
         setLocal({ hash: result.entry.hash, value: next });
         onSelfWrite?.(result.entry.hash);
@@ -245,12 +259,26 @@ export function SharedNoteUpdatePanel({
       setBusy(true);
       setMessage(null);
       try {
+        // 版の一覧は root から読んでいる。行き先が決まらない・違うときは書かない
+        await ensureSharedEntryRoots();
+        const decision = isMine
+          ? decideOpenedCopyRoot(entry.id, root)
+          : decideOwnCopyRoot(entry.id, root, { remember: false, others: true });
+        if (!decision.root) {
+          setMessage(ownCopyBlockedMessage(decision, { others: !isMine }));
+          return;
+        }
+        if (decision.root !== root) {
+          setMessage(t("share.failed.folderUnreachable"));
+          return;
+        }
         const result = await ops.restoreSharedVersion(entry.id, name, {
           root,
           author: currentIdentity,
           // 読める写しの設定（共有フォルダごとのスイッチ）は syncReadableCopy が root から引く。
           // ここでは来歴の中でノートを指す名前だけ渡す（共有されたノートには手元の id が無いので共有 id）
           readable: readable ?? { noteId: entry.id },
+          localRefs: localRefPolicyFor,
         });
         if (result.ok) {
           setLocal(null);
@@ -269,7 +297,7 @@ export function SharedNoteUpdatePanel({
         setBusy(false);
       }
     },
-    [currentIdentity, entry, onReload, onSelfWrite, ops, readable, root, t],
+    [currentIdentity, entry, isMine, onReload, onSelfWrite, ops, readable, root, t],
   );
 
   if (entry.type !== "note" || entry.status === "unshared") return null;

@@ -8,6 +8,7 @@ const provider = {
   loadSkillFile: vi.fn(async (id: string) => ({ title: `skill:${id}`, pages: [] }) as unknown as GraphiumDocument),
 };
 const loadSnapshot = vi.fn();
+const listSnapshots = vi.fn();
 
 vi.mock("../../lib/storage/registry", () => ({
   getActiveProvider: () => provider,
@@ -15,11 +16,13 @@ vi.mock("../../lib/storage/registry", () => ({
 }));
 vi.mock("../version-snapshots/snapshot-store", () => ({
   loadSnapshot: (...args: unknown[]) => loadSnapshot(...args),
+  listSnapshots: (...args: unknown[]) => listSnapshots(...args),
 }));
 // エディタ一式は読み込まない（ここで確かめるのは読み込みの振り分けと比較だけ）
 vi.mock("../../base/editor", () => ({ SandboxEditor: () => null }));
 vi.mock("../../blocks/registry", () => ({ customBlockEntries: [], sanitizeBlocksForLoad: (b: unknown[]) => b }));
 
+import { buildSealManifest } from "../version-seal/manifest";
 import { loadViewerDoc, resetViewerProviderForTest, viewerDocSignature } from "./load-viewer-doc";
 
 describe("loadViewerDoc", () => {
@@ -47,6 +50,30 @@ describe("loadViewerDoc", () => {
     expect(loadSnapshot).toHaveBeenCalledWith(provider, "v1");
     loadSnapshot.mockResolvedValueOnce(null);
     await expect(loadViewerDoc("snapshot:v2")).rejects.toThrow();
+  });
+
+  it("封印した版は、版のファイルが変わっていても固定時の文書を出す", async () => {
+    const sealed = { title: "固定した中身", pages: [] } as unknown as GraphiumDocument;
+    const { text, sealHash } = await buildSealManifest({
+      noteId: "n1",
+      snapshotId: "v9",
+      version: 1,
+      snapshotSavedAt: "2026-12-01T00:00:00.000Z",
+      sealedAt: "2026-12-01T00:00:00.000Z",
+      sealIndex: 1,
+      prevSealHash: null,
+      author: null,
+      document: sealed,
+      media: [],
+    });
+    Object.assign(provider, { readAppData: async (key: string) => (key === "seal-v9" ? text : null) });
+    listSnapshots.mockResolvedValueOnce([{ id: "v9", seal: { sealHash } }]);
+    loadSnapshot.mockResolvedValueOnce({ title: "書き換わった版のファイル", pages: [] });
+    try {
+      expect((await loadViewerDoc("snapshot:v9")).title).toBe("固定した中身");
+    } finally {
+      delete (provider as { readAppData?: unknown }).readAppData;
+    }
   });
 
   it("保存先の準備は 1 度だけ（読み直しのたびに一覧を取り直さない）", async () => {

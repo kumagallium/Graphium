@@ -159,6 +159,19 @@ export function normalizeTableRowIdentities(doc: GraphiumDocument): GraphiumDocu
   return pages.some((page, index) => page !== doc.pages[index]) ? { ...doc, pages } : doc;
 }
 
+// 修復して読み取り専用で開いたエディタ → 修復前の本文
+const unrepairedBodies = new WeakMap<object, any[]>();
+
+/** 修復した本文で開いたエディタに、修復前の本文を控える */
+export function keepUnrepairedBody(editor: object, blocks: any[]): void {
+  unrepairedBodies.set(editor, blocks);
+}
+
+/** 修復して開いたエディタなら修復前の本文。保存はこちらを書く（開いただけで本文を書き換えない） */
+export function unrepairedBodyOf(editor: object): any[] | undefined {
+  return unrepairedBodies.get(editor);
+}
+
 /**
  * 保存直前の正規化を BlockNote 側にも反映し、次回保存で同じ identity を維持する。
  * 戻り値は今回の保存にそのまま使える正規化済み blocks。
@@ -168,6 +181,8 @@ export function syncTableRowIdentitiesToEditor(editor: {
   updateBlock: (id: string, patch: { content: any }) => unknown;
   transact?: (run: () => void) => unknown;
 }): any[] {
+  const unrepaired = unrepairedBodyOf(editor);
+  if (unrepaired) return unrepaired;
   const currentBlocks = editor.document ?? [];
   const normalizedDoc = normalizeTableRowIdentities({
     version: 6,
@@ -191,7 +206,15 @@ export function syncTableRowIdentitiesToEditor(editor: {
       const next = after[index];
       if (!previous || !next) continue;
       if (previous.type === "table" && previous.content !== next.content) {
-        editor.updateBlock(previous.id, { content: next.content });
+        // 書き戻しは、次の保存でも同じ identity を保つためのもの。今回の保存に使う戻り値は変わらないので、
+        // id で引けないブロックがあっても保存を止めない（投げると、保存のたびに画面ごと落ちる）
+        if (typeof previous.id === "string" && previous.id !== "") {
+          try {
+            editor.updateBlock(previous.id, { content: next.content });
+          } catch (err) {
+            console.warn("[table-row-identity] 行の identity をエディタへ書き戻せなかった", err);
+          }
+        }
       }
       if (Array.isArray(previous.children) && Array.isArray(next.children)) {
         syncBlocks(previous.children, next.children);

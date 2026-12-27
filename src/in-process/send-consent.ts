@@ -7,6 +7,7 @@
 import { confirmAction } from "../ui/confirm-dialog";
 import { getLocale, t } from "../i18n";
 import { privacyPolicyUrl } from "../lib/privacy-policy-url";
+import { ownTable } from "../lib/own-table";
 
 export type SendTarget = {
   kind: string;
@@ -14,11 +15,11 @@ export type SendTarget = {
 };
 
 /** 種類ごとの既定の送り先（core_host.rs の default_base と同じ） */
-const DEFAULT_BASE: Record<string, string> = {
+const DEFAULT_BASE: Record<string, string> = ownTable({
   anthropic: "https://api.anthropic.com",
   openai: "https://api.openai.com/v1",
   google: "https://generativelanguage.googleapis.com",
-};
+});
 
 /** 画面に見せる送り先（ホスト名と、あればポート）。読めなければ空 */
 export function sendTargetHost(target: SendTarget): string {

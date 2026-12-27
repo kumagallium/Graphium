@@ -44,8 +44,10 @@ export const LEVEL_12 = 12;
  * 計算し直すので、値が（黙って）変わる。表へ書き戻していれば、表の値も変わる
  */
 export const LEVEL_13 = 13;
+/** python.caption（Python ブロックの結果の下のキャプション）を足した段。知らない版は保存でキャプションを消す */
+export const LEVEL_14 = 14;
 /** このアプリが書く、いちばん新しい段（MAX_DOCUMENT_VERSION の元） */
-export const LATEST_DOCUMENT_LEVEL = LEVEL_13;
+export const LATEST_DOCUMENT_LEVEL = LEVEL_14;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -68,6 +70,7 @@ export const LEVEL_7_FEATURES = [
   { id: "mcpApp.serverReport", since: "v0.222.0 の次", level: 11, loss: "図を描いたサーバーの名前と版の記録が消える" },
   { id: "block.python", since: "v0.213.0", level: 7, loss: "Python のブロックが丸ごと消える（古い版は種類を知らない）" },
   { id: "python.output", since: "v0.219.0", level: 8, loss: "Python ブロックに残した実行結果（出力・図の参照）が消える" },
+  { id: "python.caption", since: "v0.234.11", level: 14, loss: "Python ブロックの結果に書いたキャプションが消える" },
   { id: "calc.scope", since: "v0.221.7 の次", level: 10, loss: "計算ブロックの間の変数の受け渡しが切れ、下の計算がエラーになる" },
   { id: "calc.units", since: "v0.232.2", level: 13, loss: "表の見出しの単位を付けずに計算し直され、値が変わる" },
   { id: "block.pageBreak", since: "v0.214.2", level: 7, loss: "改ページが消える（古い版は種類を知らない）" },
@@ -104,8 +107,9 @@ export function level7FeaturesOfBlock(block: unknown): Level7FeatureId[] {
     if (nonEmpty(props.openGate)) out.push("mcpApp.openGate");
     if (nonEmpty(props.inputSources)) out.push("mcpApp.inputSources");
     if (nonEmpty(props.serverReport)) out.push("mcpApp.serverReport");
-  } else if (block.type === "python" && nonEmpty(props.output)) {
-    out.push("python.output");
+  } else if (block.type === "python") {
+    if (nonEmpty(props.output)) out.push("python.output");
+    if (nonEmpty(props.caption)) out.push("python.caption");
   } else if (block.type === "calc") {
     if (nonEmpty(props.scope)) out.push("calc.scope");
     if (nonEmpty(props.units)) out.push("calc.units");

@@ -31,6 +31,7 @@ import { getActiveProvider } from "../../lib/storage/registry";
 import type { StorageProvider } from "../../lib/storage/types";
 import { isProvLink, type BlockLink } from "../block-link/link-types";
 import { PROCESS_INDEX_VERSION } from "./process-index-version";
+import { shapeProcessEntry, shapeProcessIndex } from "./process-index-shape";
 
 // 投影ロジックの版。定義は process-index-version.ts（書き出しと固定の記録も同じ値を読むので 1 か所に置く）
 export { PROCESS_INDEX_VERSION };
@@ -230,7 +231,8 @@ export function buildProcessEntry(
   const crossNoteLinks = doc.pages.flatMap((page) =>
     (Array.isArray(page.provLinks) ? page.provLinks : []).filter(isCrossNoteLink),
   );
-  return {
+  // ノートの欄を写すので、型の合わない値はここで落とす
+  return shapeProcessEntry({
     noteId,
     title: doc.title || "",
     sourceModifiedAt: isReadableDate(doc.modifiedAt) ? doc.modifiedAt : file.modifiedTime,
@@ -241,7 +243,7 @@ export function buildProcessEntry(
     summary: summarize(graph),
     // フォーク元は投影で作られる情報ではないので、既存エントリから引き継ぐ
     ...(prior?.forkedFrom ? { forkedFrom: prior.forkedFrom } : {}),
-  };
+  });
 }
 
 /** 既存エントリを最新ドキュメントで再投影し、フォーク元情報を引き継ぐ。 */
@@ -595,7 +597,8 @@ export function wouldCreateCrossNoteCycle(
 export async function readProcessIndex(
   provider: StorageProvider = getActiveProvider(),
 ): Promise<ProcessIndex | null> {
-  return readAppDataFile<ProcessIndex>(APP_DATA_KEY, DRIVE_FILE_NAME, provider);
+  // 控えは型どおりに整えて渡す（型の合わない欄が画面を落とさないように）
+  return shapeProcessIndex(await readAppDataFile<unknown>(APP_DATA_KEY, DRIVE_FILE_NAME, provider));
 }
 
 let processIndexSaveChain: Promise<void> = Promise.resolve();

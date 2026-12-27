@@ -40,6 +40,7 @@ import { hasColumnType, findColumnNameByType } from "../table-meta/types";
 import { tableRowIdentityOfCell } from "../../lib/table-row-identity";
 import { isPlanNote } from "../note-context/reserved-folders";
 import { t } from "../../i18n";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 // ── 表の行 ──
 
@@ -178,16 +179,16 @@ export function renamePlanRowInTable(
       const next: Record<string, V> = {};
       for (const [k, v] of Object.entries(rec)) {
         if (k === fromKey) {
-          if (!Object.prototype.hasOwnProperty.call(rec, toKey)) next[toKey] = v;
+          if (!Object.prototype.hasOwnProperty.call(rec, toKey)) ownSet(next, toKey, v);
         } else {
-          next[k] = v;
+          ownSet(next, k, v);
         }
       }
       return next;
     };
     const outer = renameKeys(meta.edgeLabels);
     const labels: Record<string, Record<string, string>> = {};
-    for (const [consumer, producers] of Object.entries(outer)) labels[consumer] = renameKeys(producers);
+    for (const [consumer, producers] of Object.entries(outer)) ownSet(labels, consumer, renameKeys(producers));
     if (changed) nextMeta = { ...meta, edgeLabels: labels };
   }
   return { content: nextContent, meta: nextMeta };
@@ -196,9 +197,9 @@ export function renamePlanRowInTable(
 /** noteLinks から行名でノート ID を引く。"名前" ⇄ "@名前" のどちらのキーでも解決する */
 function resolveRowNoteId(noteLinks: Record<string, string> | undefined, name: string): string | null {
   if (!noteLinks) return null;
-  if (noteLinks[name]) return noteLinks[name];
+  if (ownGet(noteLinks, name)) return ownGet(noteLinks, name)!;
   if (name.startsWith("@")) {
-    return noteLinks[name.slice(1)] ?? null;
+    return ownGet(noteLinks, name.slice(1)) ?? null;
   }
   return noteLinks[`@${name}`] ?? null;
 }
@@ -300,7 +301,7 @@ export function collectOperationRowsFromBlocks(
       }
 
       const inputLabels =
-        meta?.edgeLabels && Object.prototype.hasOwnProperty.call(meta.edgeLabels, normalized) ? meta.edgeLabels[normalized] : undefined;
+        meta?.edgeLabels && Object.prototype.hasOwnProperty.call(meta.edgeLabels, normalized) ? ownGet(meta.edgeLabels, normalized)! : undefined;
       rows.push({
         rowIndex: i,
         tableBlockId: blockId,
@@ -507,6 +508,18 @@ export function buildPlanFlowGraph(input: {
     } satisfies FlowGroup,
   }));
 
+  // できたもの（output）は、それを作った行と同じ表の帯に入れる。帯の外に置くと、並び（ELK の
+  // 入れ子レイアウト）は帯の中の 2 行のあいだにできたものを挟めず、行を横に並べて線を帯の外へ
+  // 回り込ませる（上から下の流れが崩れる）。同じ noteId の行が複数あれば先に出た行の帯
+  const groupByStepId = new Map<string, FlowGroup>();
+  for (const step of steps) {
+    if (step.group && !groupByStepId.has(step.id)) groupByStepId.set(step.id, step.group);
+  }
+  function groupOfOwner(topOwnerNoteId: string): { group?: FlowGroup } {
+    const group = groupByStepId.get(`note:${topOwnerNoteId}`);
+    return group ? { group } : {};
+  }
+
   const entities: FlowEntity[] = [];
   const entityIds = new Set<string>();
   const edges: FlowEdge[] = [];
@@ -614,7 +627,7 @@ export function buildPlanFlowGraph(input: {
       const visibleId = `note:${topOwner}#${entity.id}`;
       // entityId / tableRef は元ノート側の編集経路を指すため引き継がない（工程フローの
       // entity は表示専用。D4: v1 は表で編集、フロー側は読み取りだけ）
-      ensureEntity({ id: visibleId, label: entity.label, kind: "output", attrs: entity.attrs });
+      ensureEntity({ id: visibleId, label: entity.label, kind: "output", attrs: entity.attrs, ...groupOfOwner(topOwner) });
       ensureEdge({
         id: `generates:${visibleId}`,
         kind: "generates",
@@ -663,6 +676,7 @@ export function buildPlanFlowGraph(input: {
           label: link.targetEntityLabel ?? link.targetStepTitle ?? entityIdentity,
           kind: "output",
           attrs: [],
+          ...groupOfOwner(producerTopOwner),
         });
         ensureEdge({
           id: `used:${brokenId}->note:${consumerTopOwner}`,
@@ -695,6 +709,7 @@ export function buildPlanFlowGraph(input: {
             attrs: (resolved.attrs ?? []).map((a) =>
               a.key ? { label: `${a.key}: ${a.value}` } : { label: a.value },
             ),
+            ...groupOfOwner(producerTopOwner),
           });
           ensureEdge({
             id: `generates:${visibleId}`,
@@ -791,7 +806,7 @@ export function buildPlanFlowGraph(input: {
     if (!consumer?.inputLabels || !producer) continue;
     // 行名がそのままキーになるので、"constructor" などの継承プロパティを拾わないよう自前のキーだけ見る
     const key = normalizeOperationName(producer.name);
-    const label = Object.prototype.hasOwnProperty.call(consumer.inputLabels, key) ? consumer.inputLabels[key] : undefined;
+    const label = Object.prototype.hasOwnProperty.call(consumer.inputLabels, key) ? ownGet(consumer.inputLabels, key)! : undefined;
     if (typeof label !== "string") continue;
     if (label) edge.userLabel = label;
   }

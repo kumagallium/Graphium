@@ -12,11 +12,13 @@
 //
 // canonical JSON はキーをアルファベット順、配列内は順序保持、Unicode は
 // 標準の JSON.stringify に従う（U+0000–U+001F は \uXXXX エスケープ）。
+// ただし 2 つ組の片割れは U+FFFD にする（withoutBrokenChars）。
 // 0x1F (Unit Separator) は本体との区切り（衝突時の bytes shift 防止）。
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §AuthorIdentity §改ざん検知
 
 import type { SharedEntry } from "./types";
+import { ownGet, ownSet } from "../../own-table";
 
 /** hash 計算から除外するキー（理由は冒頭コメント参照）。 */
 const HASH_EXCLUDED_KEYS = new Set<string>([
@@ -48,7 +50,7 @@ function canonicalStringify(value: unknown): string {
         (k) =>
           JSON.stringify(k) +
           ":" +
-          canonicalStringify((value as Record<string, unknown>)[k]),
+          canonicalStringify(ownGet((value as Record<string, unknown>), k)),
       )
       .join(",") +
     "}"
@@ -61,9 +63,20 @@ function metadataForHash(entry: SharedEntry): Record<string, unknown> {
   for (const [k, v] of Object.entries(entry)) {
     if (HASH_EXCLUDED_KEYS.has(k)) continue;
     if (v === undefined) continue;
-    out[k] = v;
+    ownSet(out, k, v);
   }
   return out;
+}
+
+/**
+ * JSON の文字列に残った 2 つ組の片割れ（絵文字などを長さで切ると端に残る）を、U+FFFD に置き換える。
+ * JSON.stringify は片割れを「\ud83d」の形で書くが、殻（Rust の serde_json）はそれを読めない。
+ * 1 つでもあると封筒ごと読めず、一覧に出ない・取り消せない共有になる。
+ * 書き込みと指紋の計算の両方に通す（片方だけでは、書いたものと指紋が食い違う）。
+ */
+export function withoutBrokenChars(json: string): string {
+  // JSON.stringify が \ud8〜\udf を書くのは片割れだけ。「\\」を先に読み進めて、本文にある「\ud83d」という字面は変えない
+  return json.replace(/\\(?:ud[89a-f][0-9a-f]{2}|.)/g, (escape) => (escape.length > 2 ? "\uFFFD" : escape));
 }
 
 const UNIT_SEPARATOR = new Uint8Array([0x1f]);
@@ -109,7 +122,7 @@ export async function computeSharedEntryHash(
   entry: SharedEntry,
   body: Uint8Array,
 ): Promise<string> {
-  const metaJson = canonicalStringify(metadataForHash(entry));
+  const metaJson = withoutBrokenChars(canonicalStringify(metadataForHash(entry)));
   const metaBytes = new TextEncoder().encode(metaJson);
   return sha256(concatBytes(metaBytes, UNIT_SEPARATOR, body));
 }
@@ -117,6 +130,22 @@ export async function computeSharedEntryHash(
 /** 単独の Blob bytes に対する SHA-256（BlobRef.hash 用）。 */
 export async function computeBlobHash(body: Uint8Array): Promise<string> {
   return sha256(body);
+}
+
+/**
+ * 共有したときに手元が覚えたハッシュ（recorded）と、いまの中身が同じか。
+ * 封筒が名乗るハッシュは使わず、中身から計算し直す（同じ id を置いただけのものは一致しない）。
+ * 受け付けの切り替えでは封筒のハッシュだけが動くので、本文だけのハッシュが同じでもよい
+ */
+export async function matchesRecordedShare(
+  recorded: { hash?: string; bodyHash?: string },
+  entry: SharedEntry,
+  body: Uint8Array,
+): Promise<boolean> {
+  return (
+    (!!recorded.hash && (await computeSharedEntryHash(entry, body)) === recorded.hash) ||
+    (!!recorded.bodyHash && (await computeBlobHash(body)) === recorded.bodyHash)
+  );
 }
 
 // 内部関数はテストから直接検証したいので名前付きでも公開する

@@ -17,6 +17,7 @@ import {
   saveGraphLayout,
   type GraphLayoutPositions,
 } from "./graph-layout";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 /**
  * 範囲選択を使ったことがあるか（端末ごと・グラフ横断）。
@@ -222,7 +223,7 @@ export function attachCytoscapeLayoutPersistence(
     const moved: GraphLayoutPositions = {};
     movedEles.forEach((n) => {
       const p = n.position();
-      moved[n.id()] = { x: p.x, y: p.y };
+      ownSet(moved, n.id(), { x: p.x, y: p.y });
     });
     save(captureCytoscapePositions(cy), cy.nodes(":selected").length > 1, moved);
   };
@@ -348,7 +349,7 @@ export function applySavedPositions(
   for (const el of elements) {
     if (!isPlaceableNode(el)) continue;
     const id = String(el.data.id);
-    const saved = positions[id];
+    const saved = ownGet(positions, id)!;
     if (saved) {
       el.position = { x: saved.x, y: saved.y };
       placedCount += 1;
@@ -423,12 +424,12 @@ export function seedUnplacedFlowNodes<T extends { id: string; position: { x: num
   nodes: T[],
   positions: GraphLayoutPositions,
 ): T[] {
-  const unplaced = nodes.filter((n) => !positions[n.id]);
+  const unplaced = nodes.filter((n) => !ownGet(positions, n.id));
   if (unplaced.length === 0) return nodes;
-  const placed = nodes.filter((n) => positions[n.id]);
+  const placed = nodes.filter((n) => ownGet(positions, n.id)!);
   if (placed.length === 0) return nodes;
-  const bottom = Math.max(...placed.map((n) => positions[n.id].y));
-  const left = Math.min(...placed.map((n) => positions[n.id].x));
+  const bottom = Math.max(...placed.map((n) => ownGet(positions, n.id)!.y));
+  const left = Math.min(...placed.map((n) => ownGet(positions, n.id)!.x));
   const seeded = new Map<string, { x: number; y: number }>();
   unplaced.forEach((n, i) => {
     seeded.set(n.id, { x: left + i * 220, y: bottom + 160 });

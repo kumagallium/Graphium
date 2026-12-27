@@ -197,13 +197,23 @@
             "id": "note:step-bake#inline_output_ent_loaf",
             "label": "焼き上がり",
             "kind": "output",
-            "attrs": []
+            "attrs": [],
+            "group": {
+              "id": "tbl-plan",
+              "label": "工程表",
+              "index": 0
+            }
           },
           {
             "id": "note:step-knead#broken:pl-cross",
             "label": "生地",
             "kind": "output",
-            "attrs": []
+            "attrs": [],
+            "group": {
+              "id": "tbl-plan",
+              "label": "工程表",
+              "index": 0
+            }
           }
         ],
         "edges": [
@@ -445,13 +455,23 @@
             "id": "note:step-bake#inline_output_ent_loaf",
             "label": "焼き上がり",
             "kind": "output",
-            "attrs": []
+            "attrs": [],
+            "group": {
+              "id": "tbl-plan",
+              "label": "工程表",
+              "index": 0
+            }
           },
           {
             "id": "note:step-knead#broken:pl-cross",
             "label": "生地",
             "kind": "output",
-            "attrs": []
+            "attrs": [],
+            "group": {
+              "id": "tbl-plan",
+              "label": "工程表",
+              "index": 0
+            }
           }
         ],
         "edges": [

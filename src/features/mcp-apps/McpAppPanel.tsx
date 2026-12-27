@@ -31,6 +31,7 @@ import { getInProcessBackend } from "../../lib/in-process-backend";
 import { isTauri } from "../../lib/platform";
 import { getSidecarState, subscribeSidecarState, type SidecarStatus } from "../../lib/sidecar";
 import { decideBackendAction, webRetryDelayMs } from "./backend-wait";
+import { useBackendProof } from "./backend-proof";
 import { getLocale, t as translate, useT } from "../../i18n";
 import { PANEL_FULLSCREEN_LAYER } from "../../ui/z-layers";
 import type { ChatAppPanel } from "../../lib/document-types";
@@ -569,6 +570,9 @@ export function McpAppPanel({
     frameKey,
     state.status === "ready" && framePlan.kind === "opaque" && !navigated,
   );
+  // デスクトップ版の不透明な枠は、3001 の相手が自分の sidecar だと確かめてから出す（backend-proof.ts）。
+  // 専用オリジンの枠は、枠ごとの proof で別に確かめている
+  const backendProof = useBackendProof(frameKey, state.status === "ready" && framePlan.kind === "opaque", sidecarStatus);
   // 切符の枠から ready が来なかったとき、新しい切符で 1 回だけやり直した印
   const ticketRetriedRef = useRef(false);
   const planResourceRef = useRef<unknown>(null);
@@ -1363,6 +1367,18 @@ export function McpAppPanel({
   if (state.status === "ready" && (framePlan.kind === "pending" || suspended)) return <McpAppPanelLoading />;
   if (state.status === "unavailable") {
     return <>{renderUnavailable?.(state.reason) ?? <McpAppPanelNotice reason={state.reason} server={panel.server} />}</>;
+  }
+  // 確かめが通らない間は枠を出さない（枠が無ければ、HTML も入力も表も渡らない）
+  // 確かめている間も枠の高さは保つ（枠を作り直すたびに画面が縮んで、読んでいる位置がずれないように）
+  if (framePlan.kind === "opaque" && backendProof === "checking") {
+    return (
+      <div style={{ height: shownHeight }} data-test="mcp-app-proof-wait">
+        <McpAppPanelLoading />
+      </div>
+    );
+  }
+  if (framePlan.kind === "opaque" && backendProof === "failed") {
+    return <>{renderUnavailable?.("unreachable") ?? <McpAppPanelNotice reason="unreachable" server={panel.server} />}</>;
   }
   if (framePlan.kind === "opaque" && frameSrc.status === "pending") return <McpAppPanelLoading />;
   if (framePlan.kind === "opaque" && frameSrc.status === "failed") {

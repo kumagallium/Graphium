@@ -9,7 +9,7 @@ import { join } from "node:path";
 import type { CaptureEntry, CaptureIndex } from "../features/mobile-capture/capture-store";
 import { stripDocKeyPrefix } from "../features/prov-export/note-export";
 import { isMediaExcluded, isNoteExcluded, isSourceIdExcluded } from "./trust";
-import { appDataDir, notesDir, readNote, resolveGraphiumRoot, wikiDir } from "./vault";
+import { appDataDir, notesDir, readNoteIncludingTrashed, resolveGraphiumRoot, wikiDir } from "./vault";
 
 export function readCaptureIndex(root: string = resolveGraphiumRoot()): CaptureIndex | null {
   const index = readRaw(root);
@@ -37,7 +37,7 @@ function isMemoExcluded(c: CaptureEntry | null, root: string, hiddenNotes: Map<s
     // 索引にまだ載っていないノートは本体から判定する（readNote）。消えたノートのメモは残す
     const exists =
       !/[\\/]/.test(noteId) && [notesDir(root), wikiDir(root)].some((d) => existsSync(join(d, `${noteId}.json`)));
-    hidden = isNoteExcluded(noteId, root) || (exists && readNote(noteId, root) === null);
+    hidden = isNoteExcluded(noteId, root) || (exists && readNoteIncludingTrashed(noteId, root) === null);
     hiddenNotes.set(noteId, hidden);
   }
   return hidden;

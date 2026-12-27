@@ -41,6 +41,7 @@ import { MaterialDetailHeader } from "./material-detail-header";
 import { AssetMemoButton } from "./AssetMemoPopover";
 import { filterMemosByAsset } from "./AssetMemosSection";
 import { MaterialVersionsSection } from "./MaterialVersionsSection";
+import { MaterialStepsSection, useMaterialSteps, type MaterialStepSource } from "./MaterialStepsSection";
 import type { CaptureIndex } from "../mobile-capture";
 import type { ExcelToCalcResult } from "../excel-calc/types";
 
@@ -53,6 +54,7 @@ function GraphSection({
   onNavigateNote,
   onOpenNoteSidePeek,
   onSwitchAsset,
+  startOpen,
 }: {
   entry: MediaIndexEntry;
   mediaIndex?: MediaIndex | null;
@@ -60,9 +62,12 @@ function GraphSection({
   onNavigateNote: (noteId: string) => void;
   onOpenNoteSidePeek?: (noteId: string) => void;
   onSwitchAsset?: (entry: MediaIndexEntry) => void;
+  /** 押すまでの開き方。上にステップの一覧が出る素材では、場所を譲って畳んでおく */
+  startOpen: boolean;
 }) {
   const t = useT();
-  const [open, setOpen] = useState(true);
+  const [chosen, setOpen] = useState<boolean | null>(null);
+  const open = chosen ?? startOpen;
   if (!shouldShowAssetGraph(entry, mediaIndex)) return null;
 
   return (
@@ -131,6 +136,8 @@ export type MaterialSidePeekProps = {
   onOpenNoteInSidePeek?: (noteId: string) => void;
   /** AI との会話の画面: ノートの題を引く（索引に無い・ゴミ箱は undefined） */
   noteTitleOf?: (noteId: string) => string | undefined;
+  /** 素材を置いたステップと条件の一覧（省略時は出さない） */
+  stepSource?: MaterialStepSource;
   /** タイトル / Metadata Name 編集 */
   onRename?: (entry: MediaIndexEntry, newName: string) => Promise<void>;
   /** Knowledge 化（URL / PDF 限定） */
@@ -157,6 +164,8 @@ export type MaterialSidePeekProps = {
   /** PowerPoint (.pptx) / Excel (.xlsx) 素材を展開する（未展開のときだけメニューに出す） */
   /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
   onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
+  /** 動画から写真を取り出すダイアログを開く（動画の素材だけ） */
+  onTakeVideoPhotos?: (entry: MediaIndexEntry) => void;
   onExpandOffice?: (
     entry: MediaIndexEntry,
     onProgress?: (done: number, total: number) => void,
@@ -239,10 +248,12 @@ export function MaterialSidePeek({
   onTranslatePdf,
   onOpenNoteInSidePeek,
   noteTitleOf,
+  stepSource,
   onExtractPdfPages,
   onExtractDocxImages,
   onExpandOffice,
   onExcelToCalcNote,
+  onTakeVideoPhotos,
   onSharedRefUpdated,
   knowledgeWikiNoteId,
   mediaIndex,
@@ -279,6 +290,8 @@ export function MaterialSidePeek({
     () => (liveMemo ? buildMemoPeekEntry(liveMemo) : openedEntry),
     [liveMemo, openedEntry],
   );
+
+  const steps = useMaterialSteps(entry, mediaIndex, stepSource);
 
   // ESC で閉じる
   useEffect(() => {
@@ -362,6 +375,7 @@ export function MaterialSidePeek({
         onExtractDocxImages={isMemoEntry ? undefined : onExtractDocxImages}
         onExpandOffice={isMemoEntry ? undefined : onExpandOffice}
         onExcelToCalcNote={isMemoEntry ? undefined : onExcelToCalcNote}
+        onTakeVideoPhotos={isMemoEntry ? undefined : onTakeVideoPhotos}
         mediaIndex={mediaIndex}
         onSharedRefUpdated={isMemoEntry ? undefined : onSharedRefUpdated}
         onNavigateNote={onNavigateNote}
@@ -425,6 +439,16 @@ export function MaterialSidePeek({
         ))}
       </FindInMaterial>
 
+      {/* 素材を置いたステップと、そこへ至る条件 */}
+      {stepSource && (
+        <MaterialStepsSection
+          entry={entry}
+          steps={steps}
+          onOpenStep={stepSource.onOpenStep}
+          className="max-h-[50%] shrink-0 border-t border-border-subtle"
+        />
+      )}
+
       {/* 呼び出し側の追加セクション（受信箱プレビューのファイル情報 + 取り込みボタン等） */}
       {footer}
 
@@ -444,6 +468,7 @@ export function MaterialSidePeek({
           onNavigateNote={onNavigateNote}
           onOpenNoteSidePeek={onOpenNoteInSidePeek}
           onSwitchAsset={onSwitchAsset}
+          startOpen={steps?.notes.length === 0}
         />
       )}
     </div>

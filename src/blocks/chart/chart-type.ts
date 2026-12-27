@@ -403,9 +403,9 @@ export function chartTypeIdFromName(name: string, now: number = Date.now()): str
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^-+|(?<!-)-+$/g, "")
     .slice(0, 48)
-    .replace(/-+$/g, "");
+    .replace(/(?<!-)-+$/g, "");
   return slug !== "" ? slug : `type-${now.toString(36)}`;
 }
 
@@ -414,7 +414,7 @@ export function chartTypeIdFromName(name: string, now: number = Date.now()): str
  * （id の形・長さの上限を保つ）。taken に無ければ元の id のまま number、copy は常に付ける
  */
 export function uniqueChartTypeId(id: string, taken: ReadonlySet<string>, kind: "copy" | "number"): string {
-  const make = (suffix: string) => `${id.slice(0, 64 - suffix.length).replace(/-+$/, "")}${suffix}`;
+  const make = (suffix: string) => `${id.slice(0, 64 - suffix.length).replace(/(?<!-)-+$/, "")}${suffix}`;
   if (kind === "number") {
     for (let n = 2; ; n++) {
       const c = make(`-${n}`);

@@ -37,6 +37,7 @@ import { panelFromRun } from "./panel-props";
 import { columnToLines, type NoteTable } from "./table-columns";
 import { linesToText, makeInputSource, type InputSource } from "./input-sources";
 import type { McpServerReport } from "../../lib/mcp-server-report";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 export type McpAppSetupDeps = {
   /** 選べるサーバー名（登録済みで有効なもの） */
@@ -140,11 +141,11 @@ function TableColumnPicker({
   const headers = table?.data?.headers ?? [];
 
   const [loaded, setLoaded] = useState<Record<string, NoteTable["data"]>>({});
-  const data = table ? (table.data ?? loaded[table.id] ?? null) : null;
+  const data = table ? (table.data ?? ownGet(loaded, table.id) ?? null) : null;
 
   // 素材の本文がまだ読めていないデータ表は、選ばれたときに読む
   useEffect(() => {
-    if (!table || table.data || loaded[table.id] || !table.load) return;
+    if (!table || table.data || ownGet(loaded, table.id) || !table.load) return;
     let cancelled = false;
     setBusy(true);
     setFailed(false);
@@ -483,11 +484,11 @@ export function McpAppSetup({
     if (same) {
       const names = new Set(fields.map((f) => f.name));
       for (const [name, text] of Object.entries(initial!.overrideText ?? {})) {
-        if (names.has(name)) next[name] = text;
+        if (names.has(name)) ownSet(next, name, text);
       }
       for (const s of initial!.sources ?? []) {
         if (!names.has(s.field)) continue;
-        fills[s.field] = { text: getValue(next, s.field), origin: { block: s.block, column: s.column, col: s.col, numeric: s.numeric } };
+        ownSet(fills, s.field, { text: getValue(next, s.field), origin: { block: s.block, column: s.column, col: s.col, numeric: s.numeric } });
       }
     }
     setValues(next);
@@ -675,7 +676,7 @@ export function McpAppSetup({
       )}
       {tool &&
         fields.map((f) => {
-          const err = !built.ok ? built.errors[f.name] : undefined;
+          const err = !built.ok ? ownGet(built.errors, f.name)! : undefined;
           const value = getValue(values, f.name);
           const showErr = err !== undefined && err !== "required";
           return (

@@ -21,17 +21,19 @@ import { getDisplayLabelName, useT } from "../../i18n";
 import { blockLabelsForNames, type GraphiumIndex } from "../navigation/index-file";
 import { LabelGalleryView } from "../asset-browser/LabelGalleryView";
 import { ProcessGalleryView } from "./ProcessGalleryView";
+import { buildStepLineage } from "./step-lineage";
 import type { ProcessIndex } from "./process-index";
+import { ownTable } from "../../lib/own-table";
 
 // ラベル色（FileSidebar / LabelGalleryView / SharedLabelsTab と同じ値）
-const LABEL_HEX: Record<string, string> = {
+const LABEL_HEX: Record<string, string> = ownTable({
   procedure: "#5b8fb9",
   material: "#4B7A52",
   tool: "#c08b3e",
   attribute: "#c08b3e",
   output: "#c26356",
   result: "#c26356",
-};
+});
 
 /** 流れのチップの色。どのラベルにも属さないので中立の色にする */
 const FLOWS_HEX = "#6b7b70";
@@ -118,12 +120,17 @@ export function StepsHubView({
   };
 
   const labelCounts = useMemo(() => countLabelKinds(noteIndex), [noteIndex]);
+  // 件数は、下の一覧のまとまり（流れ）の数
+  const flowCount = useMemo(
+    () => buildStepLineage(processIndex?.processes ?? [], noteIndex).length,
+    [processIndex, noteIndex],
+  );
   const chips = useMemo(() => {
     const known = KIND_ORDER.filter((k) => (labelCounts.get(k) ?? 0) > 0);
     // 既知の並びに無いラベル（独自ラベルなど）は後ろに足す
     const extra = [...labelCounts.keys()].filter((k) => !KIND_ORDER.includes(k)).sort();
     return [
-      { kind: FLOWS_KIND, name: t("process.flows"), count: processIndex?.processes.length ?? 0, color: FLOWS_HEX },
+      { kind: FLOWS_KIND, name: t("process.flows"), count: flowCount, color: FLOWS_HEX },
       ...[...known, ...extra].map((k) => ({
         kind: k,
         name: getDisplayLabelName(k),
@@ -131,7 +138,7 @@ export function StepsHubView({
         color: LABEL_HEX[k] ?? "#8fa394",
       })),
     ];
-  }, [labelCounts, processIndex, t]);
+  }, [labelCounts, flowCount, t]);
 
   // 選んだ種類が無くなったら（ラベルを外したなど）流れに戻す。空白の一覧を出さない
   const active = chips.some((c) => c.kind === picked) ? picked : FLOWS_KIND;
@@ -194,6 +201,7 @@ export function StepsHubView({
           <ProcessGalleryView
             key={FLOWS_KIND}
             processIndex={processIndex}
+            noteIndex={noteIndex}
             hideHeader
             hideBack
             forkLabel={forkLabel}

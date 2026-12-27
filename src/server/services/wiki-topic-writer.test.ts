@@ -518,3 +518,14 @@ describe("buildSourceTopicReviserUserMessage: 消えた文を残させる指示"
     expect(buildSourceTopicReviserUserMessage("パン", "", { id: "new", title: "t", text: "x" })).not.toContain("never removes");
   });
 });
+
+describe("出典マーカーの判定（閉じの無い開きが並ぶ本文）", () => {
+  it("結果は同じで、時間が伸びない", () => {
+    const open = "[[source:".repeat(40_000);
+    const t = performance.now();
+    expect(answerRewritePreservesCitations(open, open)).toBe(true);
+    expect(answerRewritePreservesCitations(open + "a]]", open)).toBe(false);
+    expect(answerRewritePreservesCitations("[[source:a]]", open + "a]]")).toBe(true);
+    expect(performance.now() - t).toBeLessThan(3_000);
+  });
+});

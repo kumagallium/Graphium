@@ -29,10 +29,14 @@ export function extractHeaderMeta(headerLines: string[]): SourceMetaEntry[] {
   for (const raw of headerLines) {
     const text = stripCommentMarker(raw);
     if (text === "" || isSeparatorLine(text)) continue;
-    const m = text.match(/^([^:=]{1,40}?)\s*[:=]\s*(.+)$/);
+    // 名前と区切りだけを式で読み、値は切り出す（値まで式に入れると、改行の類を含む長い行で読み直しが重なる）
+    const m = text.match(/^([^:=]{1,40}?)\s*[:=]/);
     if (!m) continue;
+    const rest = text.slice(m[0].length).trimStart();
+    // 値に改行の類があれば拾わない
+    if (/[\n\r\u2028\u2029]/.test(rest)) continue;
     const key = m[1].trim();
-    const value = m[2].trim();
+    const value = rest.trim();
     if (key === "" || value === "") continue;
     entries.push({ key, value });
   }

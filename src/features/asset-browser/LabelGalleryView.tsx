@@ -16,6 +16,7 @@ import { useT, getDisplayLabelName } from "../../i18n";
 import { Modal, ModalHeader, ModalBody } from "../../ui/modal";
 import { blockLabelsForNames, type GraphiumIndex } from "../navigation/index-file";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
+import { ownTable } from "../../lib/own-table";
 import { buildParameterContexts, parameterContextKey } from "./parameter-context";
 import { parseAttributeBinding } from "../inline-label/attribute-binding";
 import type { ProcessIndex } from "../network-graph/process-index";
@@ -24,7 +25,7 @@ import type { ProcessIndex } from "../network-graph/process-index";
 ensureCytoscapePlugins();
 
 // ラベル色マッピング（NoteListView と同じ）
-const LABEL_HEX: Record<string, string> = {
+const LABEL_HEX: Record<string, string> = ownTable({
   procedure: "#5b8fb9",
   material: "#4B7A52",
   tool: "#c08b3e",
@@ -32,7 +33,7 @@ const LABEL_HEX: Record<string, string> = {
   // Output Entity は v3→v4 で "result" から改名。新キーが無いと色を失う
   output: "#c26356",
   result: "#c26356",
-};
+});
 
 /** 日付を YYYY-MM-DD 形式でフォーマット */
 function formatDate(isoDate: string): string {

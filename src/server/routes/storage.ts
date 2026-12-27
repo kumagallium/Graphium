@@ -25,11 +25,12 @@ import {
   renameSync,
   unlinkSync,
 } from "node:fs";
-import { join, extname } from "node:path";
+import { join, extname, basename } from "node:path";
 import type { Context, Next } from "hono";
 import { getServerMode } from "../config/models.js";
 import { writePrivateFileSync } from "../host/node.js";
 import { getAuthToken, isRequestAuthorized } from "../auth-token.js";
+import { safeMediaType } from "../../lib/safe-media-type.js";
 import { isValidAppDataKey } from "../../lib/storage/app-data-key.js";
 import {
   appDataFileName,
@@ -56,6 +57,8 @@ type MediaMeta = {
   mimeType: string;
   createdTime: string;
 };
+
+const UNKNOWN_MEDIA_TYPE = "application/octet-stream";
 
 function resolveDataDir(): string {
   return process.env.DATA_DIR ?? join(process.cwd(), "data");
@@ -135,7 +138,7 @@ const app = new Hono();
 // 単体でマウントされた場合（/capabilities）と app.ts の /api/storage 配下の両方を見る
 function isCapabilitiesRequest(c: Context): boolean {
   if (c.req.method !== "GET" && c.req.method !== "HEAD") return false;
-  const p = c.req.path.replace(/\/+$/, "");
+  const p = c.req.path.replace(/(?<!\/)\/+$/, "");
   return p === "/capabilities" || p === "/api/storage/capabilities";
 }
 
@@ -237,10 +240,14 @@ function findMediaFile(id: string): string | null {
   const dir = subdir("media");
   if (!existsSync(dir)) return null;
   const entries = readdirSync(dir);
+  // 点を含む古い id（拡張子なしで保存したもの）は、その id のメタデータがあるときだけ名前そのものを本体とみなす。
+  // （別の素材の本体のファイル名と取り違えないため）
+  const dottedId = entries.includes(`${id}.meta.json`);
   let txt: string | null = null;
   for (const name of entries) {
     if (name.endsWith(".meta.json") || name.endsWith(".transcript.json") || name.endsWith(".cleanup.json") || name.endsWith(".summary.json") || name.endsWith(".tmp")) continue;
-    if (!(name.startsWith(`${id}.`) || name === id)) continue;
+    // 最後の拡張子を外した残りが id と同じものだけ（`<id>.<別の語>.<拡張子>` は別の素材）
+    if (name.slice(0, name.length - extname(name).length) !== id && !(name === id && dottedId)) continue;
     if (name === `${id}.txt`) {
       txt = name;
       continue;
@@ -254,18 +261,73 @@ function findMediaFile(id: string): string | null {
 /** メタデータがテキストの素材（.txt のデータ素材）を指すか */
 function isTextMediaMeta(meta: MediaMeta | null): boolean {
   if (!meta) return false;
+  // 名前も種類も読めないときは、本体を失わないようにテキストの素材とみなす
+  if (!meta.name && meta.mimeType === UNKNOWN_MEDIA_TYPE) return true;
   return meta.mimeType.startsWith("text/") || extname(meta.name).toLowerCase() === ".txt";
+}
+
+/** 大文字小文字だけが違う別の素材があるか（区別しないファイルシステムでは同じファイルになる） */
+function hasCaseVariant(id: string): boolean {
+  const lower = id.toLowerCase();
+  return readdirSync(subdir("media")).some((name) => {
+    const other = name.endsWith(".meta.json")
+      ? name.slice(0, -".meta.json".length)
+      : name.slice(0, name.length - extname(name).length);
+    return other !== id && other.toLowerCase() === lower;
+  });
+}
+
+/** その id のメタデータが、大文字小文字まで同じ名前で置かれているか（区別しないファイルシステム向け） */
+function hasExactMediaMeta(id: string): boolean {
+  const dir = subdir("media");
+  return existsSync(dir) && readdirSync(dir).includes(`${id}.meta.json`);
 }
 
 function readMediaMeta(id: string): MediaMeta | null {
   const p = mediaMetaPath(id);
   if (!existsSync(p)) return null;
   try {
-    return JSON.parse(readFileSync(p, "utf-8")) as MediaMeta;
+    const parsed = JSON.parse(readFileSync(p, "utf-8")) as Partial<Record<keyof MediaMeta, unknown>> | null;
+    // 文字列でない欄は補う（1 件の壊れたメタデータで一覧全体を失敗させない）。ファイルは書き換えない。
+    // 名前は空にして返し、一覧が本体のファイル名で埋める
+    const text = (v: unknown) => (typeof v === "string" ? v : null);
+    return {
+      name: text(parsed?.name) ?? "",
+      mimeType: text(parsed?.mimeType) ?? UNKNOWN_MEDIA_TYPE,
+      createdTime: text(parsed?.createdTime) ?? statSync(p).mtime.toISOString(),
+    };
   } catch {
     return null;
   }
 }
+
+/** 保存してあるメタデータを、書いてあるとおりに読む（オブジェクトでなければ null）。書き戻すとき用 */
+function readStoredMediaMeta(id: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(mediaMetaPath(id), "utf-8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function fallbackMediaName(id: string): string {
+  const path = findMediaFile(id);
+  return path ? basename(path) : id;
+}
+
+// 新しく受ける素材の id の形（画面は UUID を送る）。既にあるファイルを扱う口には当てない
+const NEW_MEDIA_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** 本体のファイルに付ける拡張子。.tmp は本体とみなされないので別の拡張子にする（表示の名前は meta の name） */
+function storedExtension(name: string): string {
+  const ext = extname(name);
+  if (!/^\.[A-Za-z0-9]{1,16}$/.test(ext)) return "";
+  return ext.toLowerCase() === ".tmp" ? ".bin" : ext;
+}
+
+// 素材の一時ファイル名を重ねないための通し番号
+let mediaTmpSeq = 0;
 
 app.get("/media", (c) => {
   const dir = subdir("media");
@@ -279,7 +341,7 @@ app.get("/media", (c) => {
     if (!meta) continue;
     items.push({
       id,
-      name: meta.name,
+      name: meta.name || fallbackMediaName(id),
       mimeType: meta.mimeType,
       createdTime: meta.createdTime,
     });
@@ -293,6 +355,8 @@ app.post("/media", async (c) => {
   try {
     const id = c.req.query("id") ?? crypto.randomUUID();
     safeId(id);
+    // 点を含む id は別の素材のメタデータや本体の名前に重なる
+    if (!NEW_MEDIA_ID_RE.test(id) || hasCaseVariant(id)) throw new Error("Invalid file ID");
     const ct = c.req.header("content-type") ?? "";
     let bytes: Uint8Array;
     let name: string;
@@ -313,12 +377,18 @@ app.post("/media", async (c) => {
       name = c.req.query("name") ?? id;
       mimeType = ct || "application/octet-stream";
     }
-    // 既存の同 id ファイルを削除（拡張子が変わる可能性があるため）
-    const existing = findMediaFile(id);
-    if (existing) unlinkSync(existing);
-    const ext = extname(name) || "";
-    const filename = ext ? `${id}${ext}` : id;
-    writeFileSync(join(subdir("media"), filename), bytes);
+    const filename = `${id}${storedExtension(name)}`;
+    // 新しい本体を一時名で書けてから、古い本体を消して置き換える（書けなければ古い本体が残る）。
+    // 拡張子が変わる可能性があるので、置き換える前に今の本体を探して消す
+    const tmp = join(subdir("media"), `${id}.upload-${process.pid}-${mediaTmpSeq++}.tmp`);
+    try {
+      writeFileSync(tmp, bytes);
+      const existing = findMediaFile(id);
+      if (existing) unlinkSync(existing);
+      renameSync(tmp, join(subdir("media"), filename));
+    } finally {
+      if (existsSync(tmp)) unlinkSync(tmp);
+    }
     const meta: MediaMeta = {
       name,
       mimeType,
@@ -339,7 +409,8 @@ app.get("/media/:id", (c) => {
     const meta = readMediaMeta(id);
     const data = readFileSync(path);
     return c.body(new Uint8Array(data), 200, {
-      "content-type": meta?.mimeType ?? "application/octet-stream",
+      // 保存してある種類は取り込んだ側の申告。文書やスクリプトとして解釈されない形にして返す
+      "content-type": safeMediaType(meta?.mimeType),
       "cache-control": "private, max-age=86400",
     });
   } catch (e) {
@@ -350,12 +421,14 @@ app.get("/media/:id", (c) => {
 app.patch("/media/:id", async (c) => {
   try {
     const id = safeId(c.req.param("id"));
-    const meta = readMediaMeta(id);
+    const meta = hasExactMediaMeta(id) ? readMediaMeta(id) : null;
     if (!meta) return c.json({ error: "Media not found" }, 404);
-    const body = await c.req.json<{ name?: string }>();
-    if (typeof body.name === "string" && body.name.trim()) {
-      meta.name = body.name.trim();
-      writeFileSync(mediaMetaPath(id), JSON.stringify(meta), "utf-8");
+    const body = await c.req.json<{ name?: string } | null>();
+    if (typeof body?.name === "string" && body.name.trim()) {
+      // 名前だけを書き換える。ほかの欄（デスクトップ版や MCP が書いた id・録音のトラックや無音の区間など）は残す
+      const stored = readStoredMediaMeta(id);
+      const next = stored ? { ...stored, name: body.name.trim() } : { ...meta, name: body.name.trim() };
+      writeFileSync(mediaMetaPath(id), JSON.stringify(next), "utf-8");
     }
     return c.json({ ok: true });
   } catch (e) {
@@ -368,8 +441,7 @@ app.delete("/media/:id", (c) => {
     const id = safeId(c.req.param("id"));
     const file = findMediaFile(id);
     if (file) unlinkSync(file);
-    const metaP = mediaMetaPath(id);
-    if (existsSync(metaP)) unlinkSync(metaP);
+    if (hasExactMediaMeta(id)) unlinkSync(mediaMetaPath(id));
     return c.json({ ok: true });
   } catch (e) {
     return c.json({ error: String(e) }, 400);

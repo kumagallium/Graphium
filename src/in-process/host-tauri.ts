@@ -11,6 +11,7 @@ import { createMemoryHost } from "../server/host/memory.js";
 import type { Host } from "../server/host/types.js";
 import { ConnectionLostError, resendAfterSleep } from "./resend-after-sleep.js";
 import { statusTextFor } from "./status-text.js";
+import { ownGet, ownSet } from "../lib/own-table";
 
 export const TICKET_PREFIX = "graphium-credential:";
 /** 鍵が要らない接続先の印（settings の KEYLESS_PLACEHOLDER と同じ値） */
@@ -96,7 +97,7 @@ function netError(message: string): Error {
 /** AI への問い合わせか（2 回送っても相手の状態は変わらない）。MCP の道具は含めない */
 function isModelCall(request: Request): boolean {
   if (request.method !== "POST") return false;
-  const under = (base: string) => request.url === base || request.url.startsWith(`${base.replace(/\/+$/, "")}/`);
+  const under = (base: string) => request.url === base || request.url.startsWith(`${base.replace(/(?<!\/)\/+$/, "")}/`);
   if (credentials.some((c) => c.kind === "mcp" && under(c.base))) return false;
   const values = [...request.headers.values()].join("\n");
   return credentials.some((c) => c.kind !== "mcp" && values.includes(c.ticket));
@@ -231,12 +232,12 @@ function setRef(id: string, value: string): void {
     // 購読型の登録は空文字で来る。指す先を持たないだけにする
     delete refs[id];
   } else if (value === KEYLESS) {
-    refs[id] = value;
+    ownSet(refs, id, value);
   } else if (value.startsWith(TICKET_PREFIX)) {
     if (!credentials.some((c) => c.ticket === value && c.kind !== "mcp")) {
       throw new Error("This API key is not registered on this device. Enter the key again.");
     }
-    refs[id] = value;
+    ownSet(refs, id, value);
   } else {
     // 本物の鍵らしい値。中核を通って鍵が保存される道を塞ぐ
     throw new Error("Enter the API key with the system key sheet on this device.");
@@ -268,7 +269,7 @@ export const host: Host = {
   },
   secrets: {
     isEnabled: () => true,
-    get: (id) => refs[id] ?? null,
+    get: (id) => ownGet(refs, id) ?? null,
     set: setRef,
     delete: (id) => {
       assertReadable(REFS_FILE);

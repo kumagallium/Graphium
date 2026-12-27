@@ -3,10 +3,19 @@
 // 目次の見出し集めと、畳んだ節を開いてから移るための処理。
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs, createBlockSpec, createHeadingBlockSpec } from "@blocknote/core";
+import {
+  BlockNoteEditor,
+  BlockNoteSchema,
+  defaultBlockSpecs,
+  defaultInlineContentSpecs,
+  createBlockSpec,
+  createHeadingBlockSpec,
+} from "@blocknote/core";
 import { collapsibleHeadingExtension, collapsibleHeadingKey } from "../collapsible-heading/collapse-plugin";
 import { hidingHeadingAt } from "../collapsible-heading/collapse-range";
 import { documentSearchExtension } from "../document-search/search-plugin";
+import { inlineMathSpecs } from "../inline-math/spec";
+import { inlineContentToText } from "../markdown-export/inline-text";
 import { collectTocItems, revealHeading, sameTocItems } from "./headings";
 
 const h = (level: number, text: string) => ({ type: "heading", props: { level }, content: text });
@@ -29,6 +38,7 @@ const testStepBlock = createBlockSpec(
 function makeEditor(initialContent: any[]) {
   const schema = BlockNoteSchema.create({
     blockSpecs: { ...defaultBlockSpecs, heading: createHeadingBlockSpec({ allowToggleHeadings: false }), step: testStepBlock() } as any,
+    inlineContentSpecs: { ...defaultInlineContentSpecs, ...inlineMathSpecs } as any,
   });
   const editor = BlockNoteEditor.create({
     schema,
@@ -78,6 +88,31 @@ describe("collectTocItems", () => {
   it("題が空の見出しも項目になる（呼ぶ側が「無題」を出す）", () => {
     const editor = makeEditor([h(1, ""), h(2, "こねる")]);
     expect(collectTocItems(editor).map((i) => i.text)).toEqual(["", "こねる"]);
+  });
+
+  it("題の文字は、id で引き直したブロックから読むのと同じ（リンク・飾り・文中の数式・入れ子の中の見出しも）", () => {
+    const styled = (text: string, styles: Record<string, unknown> = {}) => ({ type: "text", text, styles });
+    const editor = makeEditor([
+      { type: "heading", props: { level: 1 }, content: [styled("粉の "), styled("配合", { bold: true }), styled(" と水", { italic: true })] },
+      { type: "heading", props: { level: 2 }, content: [styled("参考: "), { type: "link", href: "https://example.com/a", content: [styled("製パンの基礎")] }] },
+      {
+        type: "bulletListItem",
+        content: "手順",
+        children: [{ type: "heading", props: { level: 3 }, content: [styled("  二次  発酵 ", { code: true })] }],
+      },
+      // 文中の数式は文字を持たない要素なので、ブロックから読まないと題から抜ける
+      {
+        type: "heading",
+        props: { level: 2 },
+        content: [styled("加水率 "), { type: "inlineMath", props: { latex: "w = 0.72" } }, styled(" で焼く")],
+      },
+    ]);
+    const items = collectTocItems(editor);
+    expect(items.map((i) => i.text)).toEqual(["粉の 配合 と水", "参考: 製パンの基礎", "二次 発酵", "加水率 $w = 0.72$ で焼く"]);
+    for (const item of items) {
+      const byId = inlineContentToText(editor.getBlock(item.id)?.content ?? []).replace(/\s+/g, " ").trim();
+      expect(item.text).toBe(byId);
+    }
   });
 
   it("エディタが無ければ空", () => {

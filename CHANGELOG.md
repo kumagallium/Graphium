@@ -1,5 +1,100 @@
 # Changelog
 
+## [v0.234.12](https://github.com/kumagallium/Graphium/compare/v0.234.11...v0.234.12) - 2026-12-27
+
+- [docs] Mark Python results-first as added in v0.234.11 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2712
+- [feat] Keep the chat input empty when asking AI from a Python block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2714
+
+## [v0.234.11](https://github.com/kumagallium/Graphium/compare/v0.234.10...v0.234.11) - 2026-12-27
+
+- [docs] Mark editing on the chart as added in v0.234.10 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2710
+- [feat] Show the result of a Python block first, and open the code on demand by @kumagallium in https://github.com/kumagallium/Graphium/pull/2709
+
+## [v0.234.10](https://github.com/kumagallium/Graphium/compare/v0.234.9...v0.234.10) - 2026-12-26
+
+- [feat] Edit a chart by clicking its labels, axes, series and caption by @kumagallium in https://github.com/kumagallium/Graphium/pull/2705
+- [docs] Refresh the open-model tables with the new summary and merge instructions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2707
+
+## [v0.234.9](https://github.com/kumagallium/Graphium/compare/v0.234.8...v0.234.9) - 2026-12-26
+
+- [docs] Mark voice note summaries over MCP as added in v0.234.8 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2702
+- [feat] Offer to turn a new PDF into text, and say so plainly by @kumagallium in https://github.com/kumagallium/Graphium/pull/2703
+
+## [v0.234.8](https://github.com/kumagallium/Graphium/compare/v0.234.7...v0.234.8) - 2026-12-26
+
+- [feat] Let assistants connected over MCP read voice note summaries by @kumagallium in https://github.com/kumagallium/Graphium/pull/2700
+- [docs] Mark reordering steps from the graph as added in v0.234.7 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2699
+
+## [v0.234.7](https://github.com/kumagallium/Graphium/compare/v0.234.6...v0.234.7) - 2026-12-26
+
+- [docs] Mark reading a PDF made from photos with AI as added in v0.234.6 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2695
+- [docs] Mark tracing an image to its steps as added in v0.234.6 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2694
+- [feat] Reorder steps and unlink materials from a line in the Steps graph by @kumagallium in https://github.com/kumagallium/Graphium/pull/2698
+- [fix] Keep final values in meeting summaries and merge restated topic points by @kumagallium in https://github.com/kumagallium/Graphium/pull/2697
+
+## [v0.234.6](https://github.com/kumagallium/Graphium/compare/v0.234.5...v0.234.6) - 2026-12-26
+
+- [fix] Keep material rows at their normal height until hovered by @kumagallium in https://github.com/kumagallium/Graphium/pull/2690
+- [feat] Read the pages of a PDF made from photos with AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2691
+- [feat] Trace an image back to the steps and conditions behind it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2693
+
+## [v0.234.5](https://github.com/kumagallium/Graphium/compare/v0.234.4...v0.234.5) - 2026-12-26
+
+- [docs] Name v0.234.4 in the model differences page by @kumagallium in https://github.com/kumagallium/Graphium/pull/2686
+- [docs] Mark making one PDF from photos as added in v0.234.4 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2688
+- [fix] Build shared copies only from what the note still shows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2689
+
+## [v0.234.4](https://github.com/kumagallium/Graphium/compare/v0.234.3...v0.234.4) - 2026-12-26
+
+- [fix] Keep the zoom hint under dialogs and material names readable by @kumagallium in https://github.com/kumagallium/Graphium/pull/2681
+- [docs] Mark comparing notes as added in v0.234.3 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2680
+- [feat] Bind photos from a video into one PDF and add pages later by @kumagallium in https://github.com/kumagallium/Graphium/pull/2682
+- [fix] Retry cut-off AI replies with less thinking on the remaining features by @kumagallium in https://github.com/kumagallium/Graphium/pull/2684
+- [docs] Show how the open models differ by task by @kumagallium in https://github.com/kumagallium/Graphium/pull/2685
+
+## [v0.234.3](https://github.com/kumagallium/Graphium/compare/v0.234.2...v0.234.3) - 2026-12-25
+
+- [feat] Compare notes side by side by the values in their steps by @kumagallium in https://github.com/kumagallium/Graphium/pull/2675
+- [refactor] Move "Add from a recording" into the note's bottom-right tools by @kumagallium in https://github.com/kumagallium/Graphium/pull/2678
+- [fix] Leave notes without step values out of the comparison table by @kumagallium in https://github.com/kumagallium/Graphium/pull/2677
+- [fix] Select only the clicked row in lists by @kumagallium in https://github.com/kumagallium/Graphium/pull/2679
+
+## [v0.234.2](https://github.com/kumagallium/Graphium/compare/v0.234.1...v0.234.2) - 2026-12-25
+
+- [fix] Tighten how content from outside, shared folders and local requests are handled
+- [docs] Mark taking photos from a video as added in v0.234.0 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2672
+- [docs] Mark v0.234 features in the manual by @kumagallium in https://github.com/kumagallium/Graphium/pull/2673
+- [fix] Keep the note from scrolling by itself while recording by @kumagallium in https://github.com/kumagallium/Graphium/pull/2665
+
+## [v0.234.1](https://github.com/kumagallium/Graphium/compare/v0.234.0...v0.234.1) - 2026-12-25
+
+- [feat] Open example notes beside your own note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2670
+
+## [v0.234.0](https://github.com/kumagallium/Graphium/compare/v0.233.1...v0.234.0) - 2026-12-25
+
+- [feat] Attach a labeled value by its wording, and show what it belongs to by @kumagallium in https://github.com/kumagallium/Graphium/pull/2666
+- [feat] Take photos of notebook pages from a video by @kumagallium in https://github.com/kumagallium/Graphium/pull/2668
+- [fix] Include calculated columns when a data table is exported to Word or Markdown by @kumagallium in https://github.com/kumagallium/Graphium/pull/2669
+
+## [v0.233.1](https://github.com/kumagallium/Graphium/compare/v0.233.0...v0.233.1) - 2026-12-25
+
+- [docs] Mark v0.233.0 features in the manual and refresh step figures by @kumagallium in https://github.com/kumagallium/Graphium/pull/2662
+- [fix] Keep the reading position when a note is split by @kumagallium in https://github.com/kumagallium/Graphium/pull/2664
+
+## [v0.233.0](https://github.com/kumagallium/Graphium/compare/v0.232.10...v0.233.0) - 2026-12-25
+
+- [fix] Retry cut-off replies for procedures, plans, topic pages and translation by @kumagallium in https://github.com/kumagallium/Graphium/pull/2657
+- [docs] Show steps in the table of contents figure by @kumagallium in https://github.com/kumagallium/Graphium/pull/2661
+- [fix] Keep steps one level deep by @kumagallium in https://github.com/kumagallium/Graphium/pull/2650
+- [feat] Split a note at a step and continue it in another note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2658
+- [feat] Group the step list by flow across notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2660
+
+## [v0.232.10](https://github.com/kumagallium/Graphium/compare/v0.232.9...v0.232.10) - 2026-12-24
+
+- [fix] Recover cut-off meeting replies and pass attached-note tables to the AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2653
+- [fix] Keep long Topic rewrites and copied passages from self-hosted models by @kumagallium in https://github.com/kumagallium/Graphium/pull/2655
+- [fix] Keep plan flow outputs inside the producing row's table band by @kumagallium in https://github.com/kumagallium/Graphium/pull/2656
+
 ## [v0.232.9](https://github.com/kumagallium/Graphium/compare/v0.232.8...v0.232.9) - 2026-12-24
 
 - [feat] List steps in the note table of contents by @kumagallium in https://github.com/kumagallium/Graphium/pull/2651

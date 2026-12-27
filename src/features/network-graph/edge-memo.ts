@@ -27,7 +27,28 @@ export type EdgeMemoEdgeInput = Pick<FlowEdge, "id" | "kind" | "source" | "targe
  * StepFlowView に渡す「線のメモ」の口。渡さなければ何も変わらない
  * （系譜・プロセス一覧・共有表示は渡さない。手順グラフと工程グラフの編集だけが渡す）
  */
+/** ステップの図の線で、間に入れる・移す・外す。小窓の見出しの下に並べる */
+export type StepEdgeActions = {
+  /** 間に新しいステップを入れる */
+  onInsertNew: () => void;
+  /** 間へ移せるステップ（本文の順。無ければ選ぶ欄を出さない） */
+  movable: { id: string; title: string }[];
+  onMoveHere: (stepId: string) => void;
+  /** つながりを外す（外せるつながりが無い線では渡さない） */
+  onDetach?: () => void;
+};
+
+/** 材料・道具の線を、使っているステップから外す */
+export type InputEdgeAction = {
+  name: string;
+  /** 表の行として書いてある（外すと行が消えるので、先に確かめる） */
+  inTable: boolean;
+  onRemove: () => void;
+};
+
 export type EdgePopoverActions = {
+  /** ステップの図の線の操作。工程の図などでは渡さない */
+  step?: StepEdgeActions;
   /** 名前を付けられる工程の組（無ければ名前のボタンを出さない） */
   pair: { from: string; to: string } | null;
   /** 今の線の名前（空 = 名前なし） */

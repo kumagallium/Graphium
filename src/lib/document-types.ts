@@ -1069,6 +1069,14 @@ export type ChatMessage = {
    */
   images?: ChatImageRef[];
   /**
+   * Python ブロックの「AI に頼む」から送った印（user メッセージのみ）。content には利用者が書いた望みだけを入れ、
+   * 一緒に AI へ送った中身（動く条件・表の名前と列名・そのときのコード）は context に持つ。吹き出しの札から
+   * 読み返すのと、履歴・編集&再実行・再生成で同じ中身をもう一度渡すのに使う。
+   * blockId は、返ってきたコードを下書きで届けるブロック。
+   * optional な plain JSON なので旧ビルドの読み込みを壊さない（フィールド追加のみ）。
+   */
+  pythonAsk?: { blockId: string; context: string };
+  /**
    * AI が自分で呼んだ道具の記録（assistant メッセージのみ・agentic search を使った回答だけ）。
    * 回答の下に「調べた手順」として畳んで出し、答えがどう組み立てられたかを後から辿れるようにする。
    * optional な plain JSON なので旧ビルドの読み込みを壊さない（フィールド追加のみ）。
@@ -1217,7 +1225,7 @@ export type ScopeChat = {
 //  12: 形は 11 と同じ。書きかけの手書きの欄（ink ブロック）を含むノートにだけ付ける。知らない版は欄ごと落とす。
 //      書き終えると標準の画像ブロックに替わるので、欄が無くなれば下の番号に戻る。
 export type GraphiumDocument = {
-  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14;
   title: string;
   pages: GraphiumPage[];
   /** ノート間リンク（派生させたノート、または本文の @ などでつないだノートへの線） */

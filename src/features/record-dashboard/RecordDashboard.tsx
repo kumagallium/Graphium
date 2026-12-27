@@ -59,6 +59,8 @@ export type RecordDashboardProps = {
    * 渡さないとき・索引がまだ無いときは、題・見出し・メモの本文・URL の抜粋だけで探す
    */
   findInBody?: (query: string) => BodyHits;
+  /** 記録がまだ 1 件も無いときに、「この条件に合う記録はありません」の代わりに出すもの */
+  firstRun?: ReactNode;
 };
 
 const NO_BODY_HITS: BodyHits = new Map();
@@ -303,7 +305,7 @@ function Legend({ copy, variant }: { copy: RecordCopy; variant: "rail" | "ledger
   );
 }
 
-export function RecordDashboard({ items, now, layout, initialQuery = "", initialWho = "all", onOpen, openId, findInBody }: RecordDashboardProps) {
+export function RecordDashboard({ items, now, layout, initialQuery = "", initialWho = "all", onOpen, openId, findInBody, firstRun }: RecordDashboardProps) {
   const { locale } = useLocale();
   const copy = useRecordCopy();
   const [query, setQuery] = useState(initialQuery);
@@ -420,8 +422,14 @@ export function RecordDashboard({ items, now, layout, initialQuery = "", initial
                 </button>
               </p>
             )}
-            <Legend copy={copy} variant="rail" />
-            {days.length === 0 && <Empty copy={copy} />}
+            {items.length === 0 && firstRun ? (
+              firstRun
+            ) : (
+              <>
+                <Legend copy={copy} variant="rail" />
+                {days.length === 0 && <Empty copy={copy} />}
+              </>
+            )}
             {/* 日を選び直したら、描く行の数の区切りも初めに戻す */}
             <DayList
               key={`${anchorDay ?? "latest"}|${folder === undefined ? "" : folder === null ? "none" : `f:${folder}`}`}

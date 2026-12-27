@@ -53,5 +53,23 @@
       ]
     }
   },
-  "raw": "<app と同じ>"
+  "raw": {
+    "upstreamOf": [],
+    "downstreamOf": [],
+    "connectionsOf": [],
+    "upstreamKnowledgeOf": [],
+    "downstreamKnowledgeOf": [],
+    "traceLineage": {
+      "noteId": "plan-trashed",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    },
+    "traceLineageDeep": {
+      "noteId": "plan-trashed",
+      "upstream": [],
+      "downstream": [],
+      "connections": []
+    }
+  }
 }

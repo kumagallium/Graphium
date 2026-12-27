@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyEditChange } from "./edit-ops";
-import { calcPayloadRefs, compareCalcColumns, cleanCalcName, trialEvaluateCalc, type CalcTrialEvaluator } from "./calc-proposal";
+import { calcPayloadRefs, calcReadsColumn, compareCalcColumns, cleanCalcName, trialEvaluateCalc, type CalcTrialEvaluator } from "./calc-proposal";
 
 const para = (id: string, text: string) => ({ id, type: "paragraph", props: {}, content: [{ type: "text", text, styles: {} }], children: [] });
 const table = (id: string) => ({
@@ -81,5 +81,21 @@ describe("trialEvaluateCalc: 表の見出しの単位を使うブロックの書
     const matched = async (source: string) => compareCalcColumns(await run(source), [check]).matched.length;
     expect(await matched('s = 1 / col("P","rho (mΩ cm)")')).toBe(1);
     expect(await matched('s = 1000 / col("P","rho (mΩ cm)")')).toBe(0);
+  });
+});
+
+describe("calcReadsColumn: 式がその列を読んでいるか", () => {
+  it("col と table の、どちらの引用符の書き方も見つける", () => {
+    for (const read of [`col("秤量", "質量")`, `col('秤量', "質量")`, `column( "秤量" , '質量', "g")`, `table["秤量"]["質量"]`, `table[ '秤量' ][ "質量" ]`]) {
+      expect(calcReadsColumn(`a = 1\nb = sum(col("別", "質量")) + sum(${read})`, "秤量", "質量"), read).toBe(true);
+    }
+    expect(calcReadsColumn(`col("秤量", "日付")`, "秤量", "質量")).toBe(false);
+    expect(calcReadsColumn(`table["秤量"]["日付"] + col("別", "質量")`, "秤量", "質量")).toBe(false);
+  });
+
+  it("上限いっぱいの細工した式でも、すぐ終わる", () => {
+    const start = performance.now();
+    for (let i = 0; i < 60; i++) calcReadsColumn(('table["'.repeat(200) + `"]['`.repeat(2000)).slice(0, 6000), "秤量", "質量");
+    expect(performance.now() - start).toBeLessThan(5_000);
   });
 });

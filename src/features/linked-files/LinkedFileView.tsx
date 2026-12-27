@@ -34,9 +34,10 @@ import {
   type LinkStat,
   type PlaceInfo,
 } from "./places";
+import { ownTable } from "../../lib/own-table";
 
 /** 「中身を表示」で見せられる種類（Rust 側 place_read_file の preview 許可リストのうち、見せ方のあるもの） */
-const IMAGE_MIME: Record<string, string> = {
+const IMAGE_MIME: Record<string, string> = ownTable({
   png: "image/png",
   jpg: "image/jpeg",
   jpeg: "image/jpeg",
@@ -45,7 +46,7 @@ const IMAGE_MIME: Record<string, string> = {
   bmp: "image/bmp",
   heic: "image/heic",
   avif: "image/avif",
-};
+});
 
 /** 名前から見せ方を決める。PDF・画像以外は null（「中身を表示」を出さない） */
 function previewKindOf(name: string): { kind: "pdf" } | { kind: "image"; mime: string } | null {

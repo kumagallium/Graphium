@@ -20,6 +20,8 @@ import {
   ExternalLink,
   Info,
   Calculator,
+  Camera,
+  FilePlus2,
 } from "lucide-react";
 import { useT } from "../../i18n";
 import { isTauri } from "../../lib/platform";
@@ -27,7 +29,7 @@ import { loadAuthorIdentity } from "../identity";
 import { getSharedRoot, getBlobRoot, getSharedFolders } from "../../lib/storage/shared";
 import { isPlaceUrl } from "../linked-files/link-url";
 import { displayTypeOf } from "../linked-files/display-type";
-import { notifySharedLibraryChanged, needsSharedFolderChoice, resolveShareTarget, shareMedia, shareReference, ShareToFolderDialog } from "../sharing";
+import { notifySharedLibraryChanged, needsSharedFolderChoice, resolveShareTarget, shareMedia, shareReference, ShareToFolderDialog, shareTargetFailureMessage, isOwnCopyUnplaced } from "../sharing";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { canExpandOffice, hasExpandedOffice, isFilelessMediaEntry, isPptxEntry, isWordDocxEntry } from "./media-index";
 import { assetFolderValues, type NoteFolderLookup } from "./asset-folders";
@@ -36,6 +38,7 @@ import { readMaterialTitle } from "./material-title";
 import { canOpenInApp, openInApp, openInAppFailureKey } from "./open-in-app";
 import { buildAssetLink } from "../block-link/graphium-link";
 import { MENTIONABLE_ASSET_TYPES } from "../block-link/mention-menu";
+import { appendableVersion } from "../booklet/booklet-list";
 import type { MediaIndex, MediaIndexEntry, MediaSharedRef } from "./media-index";
 import type { ExcelToCalcResult } from "../excel-calc/types";
 
@@ -73,6 +76,9 @@ export type MaterialActionsMenuProps = {
    */
   /** Excel 素材の式を読み、表と計算の規則のノートを作る（「計算をノートにする」） */
   onExcelToCalcNote?: (entry: MediaIndexEntry) => Promise<ExcelToCalcResult>;
+  /** 動画から写真を取り出すダイアログを開く（動画の素材だけ） */
+  /** 動画なら写真を取り出す。冊子（写真を綴じた PDF）なら、続きのページを足す */
+  onTakeVideoPhotos?: (entry: MediaIndexEntry) => void;
   onExpandOffice?: (
     entry: MediaIndexEntry,
     onProgress?: (done: number, total: number) => void,
@@ -91,6 +97,13 @@ export type MaterialActionsMenuProps = {
   onRequestRename?: (name: string) => void;
 };
 
+/** 「計算をノートにする」で作れなかったときの案内 */
+const EXCEL_CALC_NOTICES = {
+  noFormulas: "excelCalc.noFormulas",
+  failed: "excelCalc.failed",
+  trustUnreadable: "trust.loadFailed",
+} as const;
+
 export function MaterialActionsMenu({
   entry,
   noteFolderLookup,
@@ -101,6 +114,7 @@ export function MaterialActionsMenu({
   onExtractDocxImages,
   onExpandOffice,
   onExcelToCalcNote,
+  onTakeVideoPhotos,
   mediaIndex,
   onSharedRefUpdated,
   onNavigateNote,
@@ -205,7 +219,7 @@ export function MaterialActionsMenu({
     setNotice(null);
     try {
       const res = await onExcelToCalcNote(entry);
-      if (!res.ok) setNotice(t(res.reason === "noFormulas" ? "excelCalc.noFormulas" : "excelCalc.failed"));
+      if (!res.ok) setNotice(t(EXCEL_CALC_NOTICES[res.reason]));
     } catch (err) {
       setExpandOfficeError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -238,7 +252,8 @@ export function MaterialActionsMenu({
 
   const handleShare = useCallback(async (chosenRoot?: string) => {
     if (!sharedRoot || !sharedAuthor) return;
-    if (!chosenRoot && needsSharedFolderChoice(!!entry.sharedRef)) {
+    // 初回と、共有コピーがどこにも無い再共有（共有をやめた後など）は、置き場を選んでもらう
+    if (!chosenRoot && (needsSharedFolderChoice(!!entry.sharedRef) || (await isOwnCopyUnplaced(entry.sharedRef?.id)))) {
       setFolderDialogOpen(true);
       return;
     }
@@ -246,9 +261,9 @@ export function MaterialActionsMenu({
     setShareError(null);
     try {
       // 初回は選んだ共有フォルダへ。再共有は自分の共有コピーがあるフォルダへ（届かないときは書かない）
-      const target = await resolveShareTarget(entry.sharedRef?.id, chosenRoot);
+      const target = await resolveShareTarget(entry.sharedRef, chosenRoot);
       if (!target) {
-        setShareError(t("share.failed.folderUnreachable"));
+        setShareError(shareTargetFailureMessage(entry.sharedRef?.id));
         return;
       }
       // 置き場は共有フォルダごと。このフォルダに無ければ、黙らずに理由を出す
@@ -294,6 +309,9 @@ export function MaterialActionsMenu({
   const expandLabelKey = isPptxEntry(entry) ? "asset.expandPptx" : "asset.expandXlsx";
   // Excel の計算をノートにする: Excel の素材だけ（展開したかどうかに関わらず出す）
   const canExcelCalc = !!onExcelToCalcNote && canExpandOffice(entry) && !isPptxEntry(entry);
+  const canTakePhotos = !!onTakeVideoPhotos && !isLinked && entry.type === "video";
+  const canAppendPages = !!onTakeVideoPhotos && !isLinked && !entry.archivedAt && !!entry.booklet
+    && (!mediaIndex || !!appendableVersion(mediaIndex.media, entry));
   const canTitleRename = !!onRequestRename && canExtractTitle(entry);
   // 原本ダウンロード: URL ブックマーク以外（バイト実体があるもの）が対象
   // 実体のファイルを持たない素材（URL ブックマーク・AI との会話）はダウンロードできない
@@ -468,9 +486,25 @@ export function MaterialActionsMenu({
               </button>
             </>
           )}
+          {canTakePhotos && (
+            <button
+              className={itemClass}
+              onClick={() => { onTakeVideoPhotos!(entry); setOpen(false); }}
+              data-tooltip={t("videoPhotos.menuHelp")}
+            >
+              <Camera size={14} />
+              {t("videoPhotos.title")}
+            </button>
+          )}
+          {canAppendPages && (
+            <button className={itemClass} onClick={() => { onTakeVideoPhotos!(entry); setOpen(false); }} data-tooltip={t("booklet.addPagesHelp")}>
+              <FilePlus2 size={14} />
+              {t("booklet.addPages")}
+            </button>
+          )}
           {canTitleRename && (
             <>
-              {(hasAiActions || canExtract || canExpand || canExcelCalc) && <div className="my-1 border-t border-border" />}
+              {(hasAiActions || canExtract || canExpand || canExcelCalc || canAppendPages) && <div className="my-1 border-t border-border" />}
               <button
                 className={itemClass}
                 disabled={readingTitle}
@@ -484,7 +518,7 @@ export function MaterialActionsMenu({
           )}
           {canDownload && (
             <>
-              {(hasAiActions || canExtract || canExpand) && <div className="my-1 border-t border-border" />}
+              {(hasAiActions || canExtract || canExpand || canTakePhotos) && <div className="my-1 border-t border-border" />}
               {showOpenInApp && (
                 <button
                   className={itemClass}
@@ -572,6 +606,7 @@ export function MaterialActionsMenu({
       )}
       <ShareToFolderDialog
         open={folderDialogOpen}
+        sharedId={entry.sharedRef?.id}
         itemTitle={entry.name}
         busy={shareBusy}
         onConfirm={(root) => handleShare(root)}

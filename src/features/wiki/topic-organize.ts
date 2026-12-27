@@ -5,6 +5,7 @@
 // 原則: 動かせる・落とせるのは、この実行で足した行だけ。前からページにあった行・見出し・節は
 // 1 文字も変えず、順も変えない。
 
+import { DISAGREEMENT_HEADING_RE } from "./section-headings";
 import { SOURCE_CITATION_RE, parseSourceCitations } from "../../lib/source-citations";
 
 export type OrganizeStep = "small" | "outline" | "assign" | "order" | "keep" | "dependent";
@@ -60,8 +61,6 @@ const MAX_HEADING_LENGTH = 120;
 /** 前の文に頼る書き出し（AI を待たずに分かるもの） */
 const DEP_RE = /^(しかし|そのため|このため|また、|さらに|一方、|ただし|なお、|したがって|そこで|次いで|同年|同社|同地域|同製品|同電池|同グループ|これ|それ|前者|後者|彼ら|当時)/;
 
-/** 「食い違い・未解決」の節の見出し（日英韓。改訂の指示が書かせる見出しと同じ） */
-export const DISAGREEMENT_HEADING_RE = /^#{1,6}\s*(食い違い|disagreements|견해\s*차이)/i;
 const RELATED_HEADING_RE = /^#{1,6}\s*(関連ページ|related pages|관련 페이지)\s*$/i;
 const HEADING_RE = /^(#{1,6})\s/;
 

@@ -186,3 +186,15 @@ describe("buildSourceCheckStatements", () => {
     expect(out[0].statement).toBe("温度差により生じる。");
   });
 });
+
+describe("buildSourceCheckStatements（文が非常に多いトピック）", () => {
+  it("出典つきの行が 20 万あっても例外にならない", () => {
+    const target = topicDoc("t", "話題", [], [], []);
+    target.doc.wikiMeta!.topicMarkdown = Array.from({ length: 200_000 }, (_, i) => `文 ${i} [[source:n1]]`).join("\n");
+    const t = performance.now();
+    const out = buildSourceCheckStatements([target]);
+    expect(performance.now() - t).toBeLessThan(15_000);
+    expect(out).toHaveLength(200_000);
+    expect(out[199_999].statement).toBe("文 199999");
+  }, 60_000);
+});

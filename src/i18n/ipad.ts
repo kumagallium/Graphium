@@ -7,6 +7,8 @@
 // 新しく足した文言にも 1 が効くので、足すときに iPad を気にしなくてよい。
 // iPhone で動くときは、最後に「iPad」を「iPhone」へ読み替える（同じアプリ・同じ中身なので文は共通）。
 
+import { ownSet } from "../lib/own-table";
+
 export type IpadLocale = "en" | "ja" | "ko";
 
 type Rule = readonly [RegExp, string];
@@ -139,9 +141,9 @@ export function toIpadDictionary(
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, text] of Object.entries(dict)) {
-    out[key] = RULES[locale].reduce((acc, [from, to]) => acc.replace(from, to), text);
+    ownSet(out, key, RULES[locale].reduce((acc, [from, to]) => acc.replace(from, to), text));
   }
   Object.assign(out, IPAD_OVERRIDES[locale]);
-  if (device === "iPhone") for (const key of Object.keys(out)) out[key] = forDevice(out[key]!, device);
+  if (device === "iPhone") for (const key of Object.keys(out)) ownSet(out, key, forDevice(out[key]!, device));
   return out;
 }

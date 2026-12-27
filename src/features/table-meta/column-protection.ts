@@ -18,7 +18,7 @@ import { createExtension } from "@blocknote/core";
 import { Plugin, PluginKey } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
 import { calcWrittenCells, type CalcCellWrite } from "./calc-cells";
-import type { TableMeta } from "./types";
+import { columnTypeEntries, type TableMeta } from "./types";
 
 /** 1 つの表について、何を保護するか */
 export type TableProtection = {
@@ -38,7 +38,7 @@ export type TableProtection = {
 /** 明示的に保護された列名（ColumnType "protected"） */
 export function protectedColumnNames(meta: TableMeta | undefined): Set<string> {
   const out = new Set<string>();
-  for (const [name, types] of Object.entries(meta?.columns ?? {})) {
+  for (const [name, types] of columnTypeEntries(meta?.columns)) {
     if (name !== "" && types.includes("protected")) out.add(name);
   }
   return out;
@@ -75,7 +75,7 @@ export function resolveTableProtection(
     calcColumns: calcWrittenColumnNames(calcWritebacks, blockId),
     calcWrites,
     autoColumns: new Set(
-      Object.entries(meta?.columns ?? {})
+      columnTypeEntries(meta?.columns)
         .filter(([, types]) => types.includes("datetime-auto"))
         .map(([name]) => name),
     ),

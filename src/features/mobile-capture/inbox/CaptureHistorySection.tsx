@@ -59,6 +59,7 @@ import {
 } from "./capture-file";
 import { extractDomain } from "../../asset-browser/media-index";
 import type { PushProgress, PushQueueItemMeta } from "./push";
+import { ownGet } from "../../../lib/own-table";
 
 /**
  * この端末に残っている過去の捕獲物（ローカルのメモ・素材）の行データ。
@@ -122,7 +123,7 @@ type HistoryRowItem =
   | { source: "local"; timestamp: string; order: string; item: LocalCaptureItem };
 
 function itemPercent(item: PushQueueItemMeta, progress: Record<string, PushProgress>): number {
-  const p = progress[item.id];
+  const p = ownGet(progress, item.id)!;
   if (!p || p.totalBytes === 0) return 0;
   return Math.min(100, Math.round((p.sentBytes / p.totalBytes) * 100));
 }

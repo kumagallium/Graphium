@@ -40,6 +40,8 @@ import {
   recordSharedProjectionFromBody,
 } from "./shared-projection";
 import { syncSharedKnowledgeEmbeddings } from "./shared-embeddings";
+import { ownGet } from "../../lib/own-table";
+import { useAiExcluded } from "../source-trust/ai-gate";
 
 /** 共有ストアが動いてから reconcile を走らせるまでの待ち（連続した共有操作を 1 回にまとめる） */
 const SHARED_RECONCILE_DEBOUNCE_MS = 1500;
@@ -78,7 +80,7 @@ async function projectSharedNotes(
   for (const entry of entries) {
     if (isCancelled()) return;
     if (entry.type !== "note") continue;
-    if (getSharedProjection().entries[entry.id]?.hash === entry.hash) continue;
+    if (ownGet(getSharedProjection().entries, entry.id)?.hash === entry.hash) continue;
     try {
       const { body, verified } = await readSharedEntryBody(entry);
       if (isCancelled()) return;
@@ -137,7 +139,9 @@ export function useSharedLibrarySync(params: SharedLibrarySyncParams): void {
   // 2. スナップショット / スイッチの変化に追従して索引を合わせる。
   //    mismatched の増減では動かしたくないので、依存は「いつ読んだか」に絞る
   const scopeKey = authenticated ? currentScopeKey() : null;
-  const syncKey = `${snapshot.root ?? ""}|${snapshot.loadedAt ?? ""}|${aiEnabled ? 1 : 0}`;
+  // 「参照しない」の印を外した写しは埋め込みを作り直すので、外れた写しの集合も印に含める
+  const excludedShared = [...useAiExcluded().sharedIds].sort().join(",");
+  const syncKey = `${snapshot.root ?? ""}|${snapshot.loadedAt ?? ""}|${aiEnabled ? 1 : 0}|${excludedShared}`;
   // 共有ルートが設定されているのに一度も読み終えていない間は reconcile しない。
   // ここで空一覧を渡すと、前回セッションから IndexedDB に残っている shared の索引が
   // removeMissing で全部消え、読み終えた直後に fingerprint 一致による再索引スキップが

@@ -128,6 +128,16 @@ describe("HtmlBlockView", () => {
     expect(screen.queryByText(t("customBlock.html.keep"))).toBeNull();
   });
 
+  it("開くまで読み込まない印があれば、自分のノートでも押すまで HTML を読まず枠を描かない", async () => {
+    const loadHtml = vi.fn(async () => HTML);
+    render(<HtmlBlockView props={{ ...base, openGate: "ai" }} canEdit={false} loadHtml={loadHtml} />);
+    expect(loadHtml).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("panel")).toBeNull();
+    fireEvent.click(screen.getByText(t("mcpApp.gateOpen")));
+    await screen.findByTestId("panel");
+    expect(loadHtml).toHaveBeenCalledWith("f1");
+  });
+
   it("共有の画面では、押すまで HTML を読まない", async () => {
     const loadHtml = vi.fn(async () => HTML);
     render(

@@ -30,4 +30,10 @@ describe("extractFileId", () => {
   it("別の形式の URL は null のまま", () => {
     expect(p.extractFileId("https://example.com/a.png")).toBeNull();
   });
+
+  it("文字列でない url（他人の JSON のブロックから来る）は null。投げない", () => {
+    for (const bad of [5, 0, true, null, undefined, ["file-media://m1"], { a: 1 }]) {
+      expect(p.extractFileId(bad as unknown as string)).toBeNull();
+    }
+  });
 });

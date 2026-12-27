@@ -2104,6 +2104,46 @@ describe("Plan / Result phase スコーピング (Phase D-2)", () => {
 // ──────────────────────────────────────────────
 // Phase D-3-β: メディアブロックのインラインラベル
 // ──────────────────────────────────────────────
+describe("メディアブロックの url・name が読めない値でも、来歴の生成を止めない", () => {
+  // 来歴の生成は、保存のたびにタイマーで走る。ここで投げると、そのノートの来歴のグラフが黙って作られない
+  const step = { id: "h-step", type: "heading", props: { level: 2 }, content: [{ type: "text", text: "Step1" }], children: [] };
+  const labels = new Map([["h-step", "procedure"]]);
+
+  it("復号できない % を含む url（名前なし）は、そのままの文字を名前にする", () => {
+    const blocks = [step, { id: "img-1", type: "image", props: { url: "https://example.com/50%off.png" }, content: undefined, children: [] }];
+    const mediaInlineLabels = new Map([["img-1", { label: "output" as const, entityId: "ent_img" }]]);
+    const doc = generateProvDocument({ blocks, labels, links: [], mediaInlineLabels });
+    const ent = doc["@graph"].find((n) => n["@id"] === "inline_output_ent_img");
+    expect(ent!["rdfs:label"]).toBe("50%off.png");
+    expect((ent as any)["graphium:mediaUrl"]).toBe("https://example.com/50%off.png");
+  });
+
+  it("ラベルの付いた段落の下の画像でも同じ", () => {
+    const blocks = [
+      step,
+      {
+        id: "p-mat",
+        type: "paragraph",
+        props: {},
+        content: [{ type: "text", text: "試料" }],
+        children: [{ id: "img-2", type: "image", props: { url: "https://example.com/a%E0%A4%A" }, content: undefined, children: [] }],
+      },
+    ];
+    const withMaterial = new Map([...labels, ["p-mat", "material"]]);
+    expect(() => generateProvDocument({ blocks, labels: withMaterial, links: [] })).not.toThrow();
+  });
+
+  it.each([{ url: 5 }, { url: null }, { url: "https://example.com/a.png", name: 5 }, { url: "https://example.com/a.png", name: true }, { name: { a: 1 } }])(
+    "文字列でない url・name（%j）でも投げない",
+    (props) => {
+      const blocks = [step, { id: "img-3", type: "image", props, content: undefined, children: [] }];
+      const mediaInlineLabels = new Map([["img-3", { label: "output" as const, entityId: "ent_img3" }]]);
+      expect(() => generateProvDocument({ blocks, labels, links: [], mediaInlineLabels })).not.toThrow();
+      expect(() => generateProvDocument({ blocks, labels, links: [] })).not.toThrow();
+    },
+  );
+});
+
 describe("メディアブロック × インラインラベル (Phase D-3-β)", () => {
   it("image ブロックに mediaInlineLabels で output ラベルを付与 → prov:wasGeneratedBy + mediaUrl/mediaType", () => {
     const blocks = [
@@ -3930,5 +3970,59 @@ describe("構造に使う名前と同じ列名", () => {
     expect(entity["graphium:purity"]).toBe("4N");
     expect(entity["graphium:attributes"].map((a: any) => a["rdfs:label"])).toEqual(["phase: γ"]);
     expect(activity["graphium:attributes"].map((a: any) => a["rdfs:label"])).toEqual(["phase: α"]);
+  });
+});
+
+describe("大きなノート・壊れた入れ子でも終わる", () => {
+  const text = (value: string, styles = {}) => ({ type: "text", text: value, styles });
+  const block = (id: string, type: string, content: unknown, children: unknown[] = [], props = {}) => ({ id, type, props, content, children });
+  const step = (id: string, children: unknown[] = []) => block(id, "step", [text(id)], children);
+  const link = (i: number, sourceBlockId: string, targetBlockId: string, type: "informed_by" | "derived_from") =>
+    ({ id: `l${i}`, sourceBlockId, targetBlockId, type, layer: "prov", createdBy: "human" }) as const;
+
+  it("手順・リンク・本文の印が何千あっても、すぐに作り終える", () => {
+    const n = 6_000;
+    const steps = Array.from({ length: n }, (_, i) =>
+      step(`s${i}`, [
+        block(`p${i}`, "paragraph", [text(`液 ${i - 1}`, { inlineMaterial: `m${i}` }), text(`液 ${i}`, { inlineOutput: `o${i}` })]),
+      ]),
+    );
+    const notes = Array.from({ length: n }, (_, i) => block(`n${i}`, "paragraph", [text(`記録 ${i}`)]));
+    const links = Array.from({ length: n - 1 }, (_, i) => [
+      link(i, `s${i + 1}`, `s${i}`, "informed_by"),
+      link(n + i, `n${i + 1}`, `n${i}`, "derived_from"),
+    ]).flat();
+    const t = performance.now();
+    const relations = getRelations(generateProvDocument({ blocks: [...steps, ...notes], labels: new Map(), links }));
+    expect(performance.now() - t).toBeLessThan(5_000);
+    // 前の手順の出力と同じ名前の材料は、その出力にまとまる
+    expect(relations.filter((r) => r["@type"] === "prov:used" && r.to.startsWith("inline_output_"))).toHaveLength(n - 1);
+    expect(relations.filter((r) => r["@type"] === "prov:wasDerivedFrom")).toHaveLength(n - 1);
+  });
+
+  it("1 つの表をたくさんの計算が読むとき、行ごとの線は 20 万本まで。その先の計算は表を 1 つのものとして読む", () => {
+    const rows = [["名前", "量"], ...Array.from({ length: 2_000 }, (_, i) => [`試料 ${i}`, `${i}`])];
+    const table = block("t", "table", { type: "tableContent", rows: rows.map((r) => ({ cells: r.map((c) => [text(c)]) })) });
+    const calcs = Array.from({ length: 101 }, (_, i) => block(`c${i}`, "calc", undefined, [], { source: `v${i} = col("表", "量")` }));
+    const t = performance.now();
+    const relations = getRelations(
+      generateProvDocument({
+        blocks: [step("s", [table, ...calcs])],
+        labels: new Map([["t", "material"]]),
+        links: [],
+        getTableCaption: (id) => (id === "t" ? "表" : ""),
+      }),
+    );
+    expect(performance.now() - t).toBeLessThan(5_000);
+    const usedBy = (id: string) => relations.filter((r) => r["@type"] === "prov:used" && r.from === id).map((r) => r.to);
+    expect(usedBy("calc_c99")).toHaveLength(2_000);
+    expect(usedBy("calc_c100")).toEqual(["block_t"]);
+  });
+
+  it("自分と同じ id のブロックが中に入っていても、親を探し続けない", () => {
+    const inner = block("a", "paragraph", [text("5 分", { inlineAttribute: "attr" })]);
+    const doc = generateProvDocument({ blocks: [step("s", [block("a", "paragraph", [], [inner])])], labels: new Map(), links: [] });
+    const activity = doc["@graph"].find((n) => n["@id"] === "activity_s") as any;
+    expect(activity["graphium:attributes"].map((a: any) => a["rdfs:label"])).toEqual(["5 分"]);
   });
 });

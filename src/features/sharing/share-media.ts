@@ -25,6 +25,9 @@ import {
 } from "../../lib/storage/shared";
 import { appendHistory, existingEntryForUpdate } from "./share-history";
 import { carryUnknownEntryFields } from "./entry-unknown-fields";
+import { droppedBlobHashes, releaseBlobs, withRetiredBlobs } from "./unshare-entry";
+import { getBlobRootForCleanup } from "../../lib/storage/shared/config";
+import { updateOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
 
 export type ShareMediaOptions = {
   /** Settings の shared root（manifest を置く先） */
@@ -129,7 +132,16 @@ export async function shareMedia(
     };
 
     // 共有側の封筒に既にあった、この版が知らない欄（封筒の直下・prov・extra）を保つ
-    const baseSharedEntry = carryUnknownEntryFields(builtEntry, existingEntry);
+    let baseSharedEntry = carryUnknownEntryFields(builtEntry, existingEntry);
+    // 前の版が指していて今回指さない実体は、書いたあとに片付ける（ノートの共有と同じ）。
+    // 片付けきれなかった分を次の機会に試せるよう、封筒にも残す（置き場にもう無いものは落とす）
+    let dropped: string[] = [];
+    if (existingEntry) {
+      dropped = droppedBlobHashes(existingEntry, baseSharedEntry);
+      const present = await Promise.all(dropped.map((h) => blobProvider.exists(h).catch(() => true)));
+      dropped = dropped.filter((_, i) => present[i] !== false);
+      baseSharedEntry = withRetiredBlobs(baseSharedEntry, dropped);
+    }
 
     // body は空（メタデータ完結。実体は blob root にある）
     const body = new TextEncoder().encode("");
@@ -138,6 +150,14 @@ export async function shareMedia(
     const hash = await computeSharedEntryHash(baseSharedEntry, body);
 
     await provider.write(baseSharedEntry, body);
+    // 出し先を選び直して書いたときは、控えもそこに合わせる
+    if (isUpdate) updateOwnCopyRoot(id, options.sharedRoot);
+
+    // ほかの共有物が指していなければ消す。読めないものがあれば消さない。置き場をほかの共有フォルダと
+    // 分け合っているときは数えきれないので消さない。失敗しても共有は成功のまま
+    if (dropped.length > 0 && getBlobRootForCleanup(options.sharedRoot) === options.blobRoot) {
+      await releaseBlobs(provider, options.blobRoot, dropped).catch(() => {});
+    }
 
     const sharedRef: MediaSharedRef = {
       id,

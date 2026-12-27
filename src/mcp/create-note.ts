@@ -11,6 +11,7 @@
 // 推論して PROV を捏造するのではなく、**実際に起きた書き込みという事実**だけを
 // 記録する（PROVision と同じ流儀）。
 
+import { foldTitleSpaces } from "../lib/blank-text";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
@@ -24,7 +25,7 @@ import { newNoteWidthDocFields } from "../features/paper-mode/new-note-draft";
 import { normalizeFolderScope } from "../features/note-context/folder-scope";
 import { normalizeSourceDateKind, parseSourceDate, type SourceDateKind } from "../lib/source-date";
 import { startsNewNotesOnA4 } from "./feature-flags";
-import { notesDir, readNote, resolveGraphiumRoot } from "./vault";
+import { notesDir, readNote, resolveGraphiumRoot, canonicalIdResolver } from "./vault";
 import { checkPanelCount, markdownWithPanelsToBlocks, remainingPanelBlocks, type PanelPlacement } from "./app-panel-blocks";
 import { markdownWithImagesToBlocks, vaultMaterialImageResolver } from "./material-image-blocks";
 
@@ -116,7 +117,10 @@ function buildCitationReferenceBlocks(
     children: [],
   });
 
-  for (const citation of citations) {
+  const canonical = canonicalIdResolver(root);
+  for (const given of citations) {
+    // リンク先の id は、実際のファイル名の表記で保存する
+    const citation = { ...given, id: canonical(given.id) || given.id };
     const note = readNote(citation.id, root);
     const resolvedTitle = citation.title?.trim() || note?.title || citation.id;
     const blockId = randomUUID();
@@ -221,7 +225,8 @@ export function createNote(
   input: CreateNoteInput,
   root = resolveGraphiumRoot(),
 ): CreateNoteResult {
-  if (!input.title?.trim()) throw new Error("title is required");
+  input = { ...input, title: foldTitleSpaces(input.title ?? "") };
+  if (!input.title) throw new Error("title is required");
   if (typeof input.body !== "string") throw new Error("body is required");
 
   const dir = notesDir(root);

@@ -3,8 +3,11 @@
 // 中核（services/mcp.ts）からは土台の口（host.mcpStdio）を通して呼ばれる。ここは host/node.ts だけが読み込む。
 // 子プロセス・PATH・作業フォルダに触るコードは、中核ではなくここと、ここが読むファイルに置く。
 
+import { Transform } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
 import { getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import type { HostMcpStdio } from "../host/types.js";
+import { maskSecrets } from "./log-redact.js";
 import { buildStdioEnv } from "./mcp-runtimes.js";
 import { TrackedStdioTransport } from "./stdio-child.js";
 import { pinCommandForCwd, resolveStdioCwd } from "./stdio-cwd.js";
@@ -24,6 +27,69 @@ function waitForStreamEnd(stream: NodeJS.EventEmitter | null | undefined, ms: nu
     };
     stream.once("end", done);
     stream.once("close", done);
+  });
+}
+
+/** ログに流す stderr の 1 行の長さの上限 */
+export const STDERR_LINE_MAX = 8000;
+
+/** 長すぎる行を切ったとき、切れ目の手前で捨てる長さの上限 */
+const STDERR_CUT_MARGIN = 512;
+
+/**
+ * 切った行の末尾を落とす。切れ目で形が崩れて伏せ損ねた値を出さないため。
+ * 前提: 形に合わないまま残る断片は短い。空白の無い長い行は、全部は捨てずに末尾の上限分だけを落とす。
+ * 例外は URL の認証情報で、終わりの目印が切れ目の後ろにあると長くても伏せ損ねる。
+ * そのため、"://" の後ろが空白も "/" も無いまま行末に達するとき（認証情報の途中かもしれない）は、そこから後ろを伏せる。
+ * "/" が出ていれば認証情報の部分は終わっているので、行の中身は残す。
+ */
+function dropCutTail(masked: string): string {
+  const lastWord = /(?<!\S)\S+$/.exec(masked)?.[0] ?? "";
+  const kept = masked.slice(0, masked.length - Math.min(lastWord.length, STDERR_CUT_MARGIN));
+  const scheme = lastWord.search(/:\/\/[^\s/]*$/);
+  if (scheme < 0) return kept;
+  const afterScheme = masked.length - lastWord.length + scheme + "://".length;
+  return kept.length > afterScheme ? `${masked.slice(0, afterScheme)}***` : kept;
+}
+
+/**
+ * 子の stderr を、行ごとに鍵らしい文字列を伏せてからログへ流す変換。
+ * 出力の切れ目で鍵が分かれても伏せられるよう、改行まで溜めてから通す。
+ * 長すぎる行は上限で切り、残りは次の改行まで捨てる。切れ目の手前も少し落とす（dropCutTail）。
+ */
+export function createStderrRedactor(): Transform {
+  const decoder = new StringDecoder("utf8");
+  let line = "";
+  let cut = false;
+  const append = (part: string) => {
+    if (cut) return;
+    line += part;
+    if (line.length > STDERR_LINE_MAX) {
+      cut = true;
+      line = line.slice(0, STDERR_LINE_MAX);
+    }
+  };
+  const take = (): string => {
+    const out = cut ? `${dropCutTail(maskSecrets(line))}… (truncated)` : maskSecrets(line);
+    line = "";
+    cut = false;
+    return out;
+  };
+  return new Transform({
+    transform(chunk, _encoding, callback) {
+      // 区切りも配列に残る（奇数番目）。進捗表示の \r だけの更新も 1 行として扱う
+      const parts = decoder.write(chunk as Buffer).split(/(\r\n|\r|\n)/);
+      let out = "";
+      for (let i = 0; i < parts.length; i++) {
+        if (i % 2 === 0) append(parts[i]);
+        else out += take() + parts[i];
+      }
+      callback(null, out || undefined);
+    },
+    flush(callback) {
+      append(decoder.end());
+      callback(null, line ? take() : undefined);
+    },
   });
 }
 
@@ -50,8 +116,11 @@ export const openStdioChild: HostMcpStdio["open"] = (spec) => {
     stderr: "pipe",
   });
   const stderrStream = transport.stderr;
-  // ログへは pipe で流す（受け手が遅ければ子の側で待たせる。write を重ねてメモリを溜めない）
-  (stderrStream as NodeJS.ReadableStream | null | undefined)?.pipe(process.stderr, { end: false });
+  // ログへは pipe で流す（受け手が遅ければ子の側で待たせる。write を重ねてメモリを溜めない）。
+  // ログは人に渡すことがあるので、伏せ字を通してから出す
+  (stderrStream as NodeJS.ReadableStream | null | undefined)
+    ?.pipe(createStderrRedactor())
+    .pipe(process.stderr, { end: false });
   return {
     transport,
     onStderr: (listener) => {

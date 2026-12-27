@@ -3,8 +3,8 @@
 // 数値だけの行と、言葉が同じ行の繰り返しは載せない（lib/searchable-rows）。
 // 索引づくりは裏で勝手に走るので、開くと重いファイルは読まずにあきらめる（名前では探せる）。
 
-import { unzipSync } from "fflate";
 import { readDisguisedText } from "../../lib/legacy-office/disguised";
+import { inspectOffice } from "../../lib/office-unzip";
 import { searchableRows } from "../../lib/searchable-rows";
 
 /** HTML などからタグを外すときに読む文字数の上限（索引に載せる量の上限は lib/searchable-rows） */
@@ -21,11 +21,8 @@ export function delimitedSearchText(bytes: Uint8Array): string {
 export async function xlsxSearchText(bytes: Uint8Array): Promise<string> {
   let size = 0;
   // 中身を展開せずに、展開後の大きさだけを足す
-  unzipSync(bytes, {
-    filter: (file) => {
-      if (/\.(xml|rels)$/i.test(file.name)) size += file.originalSize;
-      return false;
-    },
+  inspectOffice(bytes, (file) => {
+    if (/\.(xml|rels)$/i.test(file.name)) size += file.originalSize;
   });
   if (size > XLSX_MAX_XML_BYTES) return "";
   const { readXlsx } = await import("../office-import/xlsx");

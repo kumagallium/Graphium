@@ -78,11 +78,16 @@ export async function restoreNoteToSnapshot(args: {
   beforeLabel: string;
   record?: RecordRevisionOptions;
   write: (doc: GraphiumDocument) => Promise<void>;
+  /**
+   * 版の全文の読み方。画面で版を見せるときと同じ読み方（固定した版は固定時の中身）を渡す。
+   * 省くと版のファイルをそのまま読む。見せた中身と戻す中身を食い違わせないため、画面からは必ず渡す
+   */
+  loadVersion?: (provider: StorageProvider, snapshotId: string) => Promise<GraphiumDocument | null>;
 }): Promise<RestoreNoteResult> {
   const { provider, noteId, snapshotId, beforeLabel, record, write } = args;
   const current = await provider.loadFile(noteId);
   if (isNewerDocumentVersion(current)) return { status: "newer" };
-  const snapshot = await loadSnapshot(provider, snapshotId);
+  const snapshot = await (args.loadVersion ?? loadSnapshot)(provider, snapshotId);
   if (!snapshot) return { status: "missing" };
   if (isNewerDocumentVersion(snapshot)) return { status: "newer" };
 

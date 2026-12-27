@@ -5,7 +5,7 @@
 // 併用は新しく作れないようにする。旧データで既に両方が付いている列は、外す入口だけ残す。
 
 import type { TableMeta } from "./types";
-import { findColumnNameByType, hasColumnType } from "./types";
+import { columnTypesOf, findColumnNameByType, hasColumnType } from "./types";
 
 /**
  * メニュー項目の状態。enable = 付けられる（オフ）/ disable = 外せる（オン）/
@@ -52,7 +52,8 @@ export function columnBehaviorMenuState(
     resolveIndex(headers, findColumnNameByType(meta, "datetime-auto")) === 0;
   const noteLinkOn = hasColumnType(meta, "note-link");
 
-  const selectOn = Boolean(columnName && meta?.columns?.[columnName]?.includes("select"));
+  // 列名は利用者の文字なので、"constructor" などで継承したものを引かない
+  const selectOn = Boolean(columnName && columnTypesOf(meta?.columns, columnName).includes("select"));
 
   let dateTime: ColumnBehaviorItem;
   if (columnName !== "" && headers.filter((h) => h === columnName).length > 1) {
@@ -83,7 +84,7 @@ export function columnBehaviorMenuState(
   let protect: ColumnBehaviorItem = "enable";
   if (columnName !== "" && headers.filter((h) => h === columnName).length > 1) {
     protect = null;
-  } else if (meta?.columns?.[columnName]?.includes("protected")) {
+  } else if (columnTypesOf(meta?.columns, columnName).includes("protected")) {
     protect = "disable";
   }
 

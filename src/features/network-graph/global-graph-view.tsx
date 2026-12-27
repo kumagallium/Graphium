@@ -273,6 +273,7 @@ import {
   shrinkForZoom,
   type GraphColorMode,
 } from "./global-graph-stylesheet";
+import { ownGet } from "../../lib/own-table";
 export {
   SIMPLE_INK,
   labelFontSizeForZoom,
@@ -2026,7 +2027,7 @@ export function GlobalGraphCanvas({
     // 保存し、保存が 1 件でもあると自動配置を止めて新しいノードを外周の円に仮置き
     // していた。知識層はノードが増え続けるので、その円がドラッグのたびに保存へ
     // 焼き付き、「円周に張り付くノード」が意味も無く残っていた。
-    const pinnedIds = new Set<string>(persisted ? shownNodes.filter((n) => persisted[n.id]).map((n) => n.id) : []);
+    const pinnedIds = new Set<string>(persisted ? shownNodes.filter((n) => ownGet(persisted, n.id)!).map((n) => n.id) : []);
     // ノードが増えていない組み直し（中身の変化・削除・フィルタで減っただけ）は並べ直さない。
     // 全ノードが留め置きで埋まっているときも同じ（並べるものが無い）。
     const contentOnlyRebuild = !!carry && unplacedIds.length === 0;

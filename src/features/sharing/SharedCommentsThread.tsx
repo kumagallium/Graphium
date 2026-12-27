@@ -44,10 +44,11 @@ export type SharedCommentsThreadProps = {
   anchorLabel?: (blockId: string, fallback: string) => string;
   /** カード / チップのクリックで該当ブロックへ飛ばす */
   onJumpToBlock?: (blockId: string) => void;
-  onReply: (rootId: string, text: string) => Promise<void>;
-  onEdit: (id: string, text: string) => Promise<void>;
+  /** 書けなかったときは false を返す（打った文を入力欄に残す） */
+  onReply: (rootId: string, text: string) => Promise<boolean | void>;
+  onEdit: (id: string, text: string) => Promise<boolean | void>;
   onDelete: (id: string) => Promise<void>;
-  onCreate: (text: string, anchor?: SharedCommentAnchor) => Promise<void>;
+  onCreate: (text: string, anchor?: SharedCommentAnchor) => Promise<boolean | void>;
   /** 段落を選んでいるとき。入力欄の上に「¶ 抜粋」を出す */
   pendingAnchor?: SharedCommentAnchor | null;
   onClearAnchor?: () => void;
@@ -112,7 +113,7 @@ function CommentInput({
   initialText?: string;
   autoFocus?: boolean;
   submitLabel?: string;
-  onSubmit: (text: string) => Promise<void>;
+  onSubmit: (text: string) => Promise<boolean | void>;
   onCancel?: () => void;
   /** 外からフォーカスを当てるための ref（ドック時の段落クリック） */
   textareaRef?: MutableRefObject<HTMLTextAreaElement | null>;
@@ -127,8 +128,7 @@ function CommentInput({
     if (!trimmed || submitting) return;
     setSubmitting(true);
     try {
-      await onSubmit(trimmed);
-      setText("");
+      if ((await onSubmit(trimmed)) !== false) setText("");
     } finally {
       setSubmitting(false);
     }
@@ -241,7 +241,7 @@ function CommentCard({
   onCancelEdit: () => void;
   anchorLabel?: (blockId: string, fallback: string) => string;
   onJumpToBlock?: (blockId: string) => void;
-  onEdit: (id: string, text: string) => Promise<void>;
+  onEdit: (id: string, text: string) => Promise<boolean | void>;
   onDelete: (id: string) => Promise<void>;
   onStartReply?: () => void;
 }) {
@@ -297,7 +297,7 @@ function CommentCard({
               submitLabel={t("comment.save")}
               onCancel={onCancelEdit}
               onSubmit={async (text) => {
-                await onEdit(comment.id, text);
+                if ((await onEdit(comment.id, text)) === false) return false;
                 onCancelEdit();
               }}
             />
@@ -442,7 +442,7 @@ export function SharedCommentsThread({
             autoFocus
             onCancel={() => setReplyingTo(null)}
             onSubmit={async (text) => {
-              await onReply(thread.root.id, text);
+              if ((await onReply(thread.root.id, text)) === false) return false;
               setReplyingTo(null);
             }}
           />
@@ -561,9 +561,7 @@ export function SharedCommentsThread({
             <CommentInput
               placeholder={t("comment.composerPlaceholder")}
               textareaRef={composerRef}
-              onSubmit={async (text) => {
-                await onCreate(text, pendingAnchor ?? undefined);
-              }}
+              onSubmit={(text) => onCreate(text, pendingAnchor ?? undefined)}
             />
           </>
         )}

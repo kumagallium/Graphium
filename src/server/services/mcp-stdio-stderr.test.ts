@@ -57,3 +57,21 @@ describe("withStderrReason", () => {
     for (const s of ["abcdef123456", "AAA111", "BBB222", "CCC333", "DDD444", "EEE555"]) expect(e.message).not.toContain(s);
   });
 });
+
+describe("理由の文の伏せ字（値の所に別の名前が続く形）", () => {
+  it("内側の値まで伏せる", () => {
+    for (const line of [
+      "invalid token: api_key='plainvalue123'",
+      'secret: password="plainvalue123"',
+      "passcode :api_key='plainvalue123",
+    ]) expect(lastStderrLines(line), line).not.toContain("plainvalue123");
+    expect(lastStderrLines("token=secret=plainvalue123 ok")).toBe("token=… ok");
+  });
+
+  it("名前を何万回並べても時間がかからない", () => {
+    const started = Date.now();
+    lastStderrLines("token=secret=".repeat(50_000));
+    lastStderrLines("token: ".repeat(50_000));
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+});

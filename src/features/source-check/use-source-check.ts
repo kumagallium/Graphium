@@ -35,6 +35,7 @@ import { getGenerationLanguage } from "../../i18n";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { sanitizeOcrText } from "../../lib/ocr-text";
 import { ensureAiGate, isExcludedFromAi } from "../source-trust/ai-gate";
+import { ownGet, ownSet } from "../../lib/own-table";
 
 export type SourceCheckTargetKind = "claim" | "topic" | "both";
 /** unchecked-or-stale はおまかせで照合する用（画面の選択肢には出さない） */
@@ -122,7 +123,8 @@ export function buildResolveDeps(deps: UseSourceCheckDeps): ResolveSourceTextDep
       if (!text) return null;
       return { text };
     },
-    findCaptureText: (captureId) => deps.captureIndex?.captures.find((c) => c.id === captureId)?.text,
+    // ゴミ箱のメモは本文を返さない（消したものを AI に送らない）
+    findCaptureText: (captureId) => deps.captureIndex?.captures.find((c) => c.id === captureId && !c.deletedAt)?.text,
     loadConversationText: async (fileId) => {
       // 素材の一覧に「AI との会話」として載っているものだけを読む
       const known = deps.mediaIndex?.media.some((m) => m.fileId === fileId && m.type === "conversation");
@@ -436,33 +438,33 @@ export function resolveSourceCheckTitles(
   const out: Record<string, string> = {};
   for (const entry of entries) {
     const id = entry.sourceId;
-    if (out[id]) continue;
+    if (ownGet(out, id)) continue;
 
     const claimId = parseClaimSourceId(id);
     if (claimId !== null) {
       const title = deps.wikiMetas.get(claimId)?.title;
-      if (title) out[id] = title;
+      if (title) ownSet(out, id, title);
       continue;
     }
 
     const ext = parseExternalSource(id);
     if (ext) {
       if (ext.kind === "chat") {
-        out[id] = "AI Chat";
+        ownSet(out, id, "AI Chat");
       } else if (ext.kind === "memo") {
-        out[id] = "Memo";
+        ownSet(out, id, "Memo");
       } else if (ext.kind === "url") {
         const media = deps.mediaIndex?.media.find((m) => m.type === "url" && m.url === ext.key);
-        if (media?.name) out[id] = media.name;
+        if (media?.name) ownSet(out, id, media.name);
       } else {
         const media = deps.mediaIndex?.media.find((m) => m.fileId === ext.key);
-        if (media?.name) out[id] = media.name;
+        if (media?.name) ownSet(out, id, media.name);
       }
       continue;
     }
 
     const noteEntry = deps.noteIndex?.notes.find((n) => n.noteId === id);
-    if (noteEntry?.title) out[id] = noteEntry.title;
+    if (noteEntry?.title) ownSet(out, id, noteEntry.title);
   }
   return out;
 }

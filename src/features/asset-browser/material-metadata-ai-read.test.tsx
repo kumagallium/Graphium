@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 素材の詳細の「AI で読む」: 押すと写真を AI に読ませ、読みとモデル名を素材に残す
+// 素材の詳細の「AI で文字にする」: 押すと写真を AI に読ませ、読みとモデル名を素材に残す
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { LocaleProvider, t } from "../../i18n";
@@ -67,7 +67,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("素材の詳細の「AI で読む」", () => {
+describe("素材の詳細の「AI で文字にする」", () => {
   it("AI をつないでいなければ出ない", () => {
     aiAvailable.value = false;
     show(image({ ocrText: "abc" }));

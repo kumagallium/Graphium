@@ -98,7 +98,7 @@
         "@id": "graphium:import/sha256%3Aaaaa1111",
         "label": [
           {
-            "@value": "recipes/bread.md"
+            "@value": "sha256:aaaa1111"
           }
         ],
         "graphium:sourceKind": "import"
@@ -204,7 +204,7 @@
         "@id": "graphium:import/sha256%3Aaaaa1111",
         "label": [
           {
-            "@value": "recipes/bread.md"
+            "@value": "sha256:aaaa1111"
           }
         ],
         "graphium:sourceKind": "import"

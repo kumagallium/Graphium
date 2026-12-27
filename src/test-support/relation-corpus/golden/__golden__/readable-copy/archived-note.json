@@ -68,16 +68,11 @@
           {
             "@value": "しまったメモ"
           }
-        ],
-        "dcterms:references": [
-          {
-            "@id": "graphium:note/note-b"
-          }
         ]
       },
       {
         "@type": "Entity",
-        "@id": "graphium:note/archived-note/text/06d59350b4a0f95ec379ee539986a1af393a9caa666bada2f5f8b6fe484ff640",
+        "@id": "graphium:note/archived-note/text/353ad1a13a98385c16ed3ac53038595ab340993868cb95a2d068154184612024",
         "prov:specializationOf": {
           "@id": "graphium:note/archived-note"
         },
@@ -92,16 +87,6 @@
           "@value": "2026-03-02T10:30:00.000Z",
           "@type": "xsd:dateTime"
         }
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:note/note-b",
-        "label": [
-          {
-            "@value": "ノートB"
-          }
-        ],
-        "graphium:external": true
       }
     ]
   },
@@ -174,16 +159,11 @@
           {
             "@value": "しまったメモ"
           }
-        ],
-        "dcterms:references": [
-          {
-            "@id": "graphium:note/note-b"
-          }
         ]
       },
       {
         "@type": "Entity",
-        "@id": "graphium:note/archived-note/text/06d59350b4a0f95ec379ee539986a1af393a9caa666bada2f5f8b6fe484ff640",
+        "@id": "graphium:note/archived-note/text/353ad1a13a98385c16ed3ac53038595ab340993868cb95a2d068154184612024",
         "prov:specializationOf": {
           "@id": "graphium:note/archived-note"
         },
@@ -198,16 +178,6 @@
           "@value": "2026-03-02T10:30:00.000Z",
           "@type": "xsd:dateTime"
         }
-      },
-      {
-        "@type": "Entity",
-        "@id": "graphium:note/note-b",
-        "label": [
-          {
-            "@value": "ノートB"
-          }
-        ],
-        "graphium:external": true
       }
     ]
   }

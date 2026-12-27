@@ -6,6 +6,7 @@
 // lexical-search からも import され、wiki-service / retriever と循環させないための置き場所。
 
 import type { GraphiumDocument } from "../../lib/document-types";
+import { clipText } from "../../lib/normalize-text";
 import { inlineContentToText, tableContentToText } from "../markdown-export/inline-text";
 
 /** embedding / 語彙インデックス共通のセクション */
@@ -16,6 +17,9 @@ export type WikiSection = {
   /** 階層コンテキスト付き本文: "{kind}: {title} > {heading}: {content}" */
   text: string;
 };
+
+/** 各節の前に付ける題の長さの上限 */
+const SECTION_TITLE_MAX = 500;
 
 /**
  * マルチカラム（columnList / column）をレイアウト用ラッパーとして透過し、
@@ -57,7 +61,8 @@ export function extractWikiSections(documentId: string, doc: GraphiumDocument): 
   if (!page) return [];
 
   const kind = doc.wikiMeta?.kind ?? "claim";
-  const docTitle = doc.title;
+  // 題は節の数だけ前に付くので、長いと全体が掛け算で膨らむ。先頭だけにする
+  const docTitle = typeof doc.title === "string" ? clipText(doc.title, SECTION_TITLE_MAX) : doc.title;
   const sections: WikiSection[] = [];
 
   let currentHeading: { id: string; text: string } | null = null;
