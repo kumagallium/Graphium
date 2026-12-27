@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.234.16](https://github.com/kumagallium/Graphium/compare/v0.234.15...v0.234.16) - 2026-12-27
+
+- [docs] Mark reviewing AI edits in the note as added in v0.234.14 and v0.234.15 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2727
+- [fix] Stop watching note edits once a block or panel is closed by @kumagallium in https://github.com/kumagallium/Graphium/pull/2729
+- [fix] Do not count a plain @ mention of a note as a citation by @kumagallium in https://github.com/kumagallium/Graphium/pull/2730
+- [feat] Show the Topics list as an index with definitions and source names by @kumagallium in https://github.com/kumagallium/Graphium/pull/2731
+- [fix] Stop page reading right away and keep the page text open by @kumagallium in https://github.com/kumagallium/Graphium/pull/2732
+
 ## [v0.234.15](https://github.com/kumagallium/Graphium/compare/v0.234.14...v0.234.15) - 2026-12-27
 
 - [feat] Review assistant note revisions in the note body by @kumagallium in https://github.com/kumagallium/Graphium/pull/2725
