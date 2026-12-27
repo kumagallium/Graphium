@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.234.14](https://github.com/kumagallium/Graphium/compare/v0.234.13...v0.234.14) - 2026-12-27
+
+- [docs] Mark numbered citations as added in v0.234.13 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2721
+- [feat] Review AI-suggested edits on top of the note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2723
+- docs(manual): show all 34 tasks in one table with the landmark column by @kumagallium in https://github.com/kumagallium/Graphium/pull/2724
+
 ## [v0.234.13](https://github.com/kumagallium/Graphium/compare/v0.234.12...v0.234.13) - 2026-12-27
 
 - [docs] One living page for choosing a model by @kumagallium in https://github.com/kumagallium/Graphium/pull/2715
