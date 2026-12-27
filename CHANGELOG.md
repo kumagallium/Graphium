@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.234.12](https://github.com/kumagallium/Graphium/compare/v0.234.11...v0.234.12) - 2026-12-27
+
+- [docs] Mark Python results-first as added in v0.234.11 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2712
+- [feat] Keep the chat input empty when asking AI from a Python block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2714
+
 ## [v0.234.11](https://github.com/kumagallium/Graphium/compare/v0.234.10...v0.234.11) - 2026-12-27
 
 - [docs] Mark editing on the chart as added in v0.234.10 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2710
