@@ -69,6 +69,19 @@ describe("ingest-pending", () => {
     expect(createIngestPending(store, quiet).takeForResume().givenUp).toEqual([]);
   });
 
+  it("長い資料は、区間が進んでいる限り、何度止まってもやめない", () => {
+    const store = memory();
+    for (let i = 0; i < 5; i++) {
+      const p = createIngestPending(store, quiet);
+      expect(p.takeForResume().givenUp).toEqual([]);
+      p.add("long", "長い資料");
+      p.start("long");
+      p.advanced("long");
+      p.flush();
+    }
+    expect(createIngestPending(store, quiet).takeForResume().resume.map((i) => i.id)).toEqual(["long"]);
+  });
+
   it("トピックが先に済んでも、知見が済むまで残る", () => {
     const store = memory();
     const p = createIngestPending(store, quiet);

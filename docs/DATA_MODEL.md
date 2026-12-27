@@ -3378,6 +3378,21 @@ read, is recorded in the app-data file `source-topic-backfill-progress`
 and returns to the plan only when it gains Claims. The file is disposable: losing it only
 costs running the Topic stage again on those sources.
 
+**Half-read long sources.** When extract mode (ARCHITECTURE §3.3) reads a source of two or
+more windows, it keeps its progress in one app-data file per source,
+`topic-extract-progress_<id length>_<hash of the id>` (`{ version: 1, sourceId, progress }`,
+type `ExtractProgress` in `src/features/wiki/extract-progress.ts`): the source text being
+read and its fingerprint, the indexes of the windows read, for each Topic the lines added
+from this source, how many of them are already saved and a fingerprint of the saved body,
+and the lines of pages that are still to be created. The file is deleted when the source has
+been read to the end and saved, when a run that uses `revise-topic` ends without a failure,
+when a run could read nothing, or when the Topic stage meets the source marked "do not use".
+Deleting the source, or marking it "do not use" while nothing is running, does not delete
+the file. A source with such a file counts as
+unfinished in `planSourceTopicBackfill` even though some Topics already cite it. Losing the
+file loses the lines not saved yet, and the bulk actions then take the source as read;
+ingesting the source again reads it from the start.
+
 Re-ingesting a source also re-checks topics that already cite it, not
 just the ones the router names: `runSourceTopicStage` unions the
 router's `update` list with every new-format topic whose

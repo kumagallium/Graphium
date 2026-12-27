@@ -154,6 +154,8 @@ export function createIngestPending(store: Store | null, opts: PendingOptions = 
     },
     /** 順番が来て動き始めた */
     start: (id: string) => update(id, (i) => ({ ...i, attempts: i.attempts + 1 })),
+    /** 長い資料で区間を 1 つ読み終えた。進んでいる間は、止まった回数に数えない（続きから読めるため） */
+    advanced: (id: string) => update(id, (i) => (i.attempts === 0 ? i : { ...i, attempts: 0 })),
     /** 1 つの仕事が済んだ。両方済んだら外れる */
     finish: (id: string, step: IngestStep) =>
       update(id, (i) => {

@@ -2833,6 +2833,21 @@ Notes:
   the source are appended. After two such windows in a row, the rest of the
   source goes straight to that fallback. Known limit: in some measured runs
   a citation was attached to a neighbouring sentence.
+- **Resuming a half-read source.** For a source of two or more windows,
+  extract mode records its state after every window (`extract-progress.ts`,
+  DATA_MODEL §3.1b): the windows read, the survey, and the lines that are not on
+  their pages yet, including lines for pages still to be created. If the run
+  ends early (the app closed, the user stopped it, a window or a save failed),
+  the next run in extract mode reads only the missing windows, then organizes
+  and saves as usual. A window where only some of the Topics could be written
+  counts as read. The record is used only for the same source: the same file for a
+  PDF or Word source, the same text for the rest (a note edited in between is
+  read again), and the same window split. The page as saved wins over the record: a line the user
+  deleted in between is not put back, and lines waiting for a page that has
+  since been archived or trashed are dropped. If a page cannot be loaded, its
+  lines stay in the record and the rest of the source goes on. A run that uses `revise-topic` instead starts
+  from the first window, and drops the record only when it ends without a
+  failure.
 - **Thinking off while extracting.** For models confirmed by measurement
   (`topicExtractEffort` in `short-thinking.ts`, currently gemma-4-31B and gemma-4-12B) on a
   self-hosted server, survey, route, extract and organize calls send
