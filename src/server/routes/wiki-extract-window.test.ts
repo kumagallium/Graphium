@@ -105,6 +105,11 @@ describe("POST /api/wiki/extract-window", () => {
     expect(res.status).toBe(200);
     expect(((await res.json()) as any).tokenUsage.total_tokens).toBe(24);
     expect(runAgentLoop).toHaveBeenCalledTimes(2);
+    // やり直しのときだけ、同じ頼みの後ろに書き方の念押しが付く
+    const [first, second] = runAgentLoop.mock.calls.map((c) => c[0].messages[0].content as string);
+    expect(first).not.toContain("could not be read");
+    expect(second.startsWith(first)).toBe(true);
+    expect(second).toContain("a sentence number never goes there");
   });
 
   it("やり直しても 3 行未満のとき、形の合う行が多ければ受け取り、崩れた行が多ければ失敗", async () => {

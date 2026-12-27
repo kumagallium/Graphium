@@ -68,6 +68,14 @@ const MIN_SENTENCES_FOR_FOLLOW_UP = 12;
 export const FOLLOW_UP_NOTE =
   "The sentences below were not used in a first pass. Extract their facts with the same rules. If a sentence has nothing worth keeping, skip it.";
 
+/**
+ * 1 回目の返答が読めなかったとき、同じ頼みの後ろに足す念押し。
+ * 小さめのモデルは、区切りを 1 つ落として「トピックの番号, 文の番号 | 文」と書くことがある。
+ * 最後の 1 文が無いと、読める形にはなるが文の番号がトピックの欄に残り、別のページに入る（2026-12-27 に比べた）
+ */
+export const FORMAT_RETRY_NOTE =
+  'Your previous reply could not be read. Every line needs exactly two "|" separators, in this order: topic numbers | source sentence numbers | fact. Example: 2, 5 | 14 | fact text. The first field holds only numbers from the topic list; a sentence number never goes there.';
+
 /** どの fact の根拠にもなっていない文が続く区間（文の番号の並び）を返す */
 export function findUnusedRuns(sentences: string[], facts: ExtractedFact[]): number[][] {
   if (sentences.length < MIN_SENTENCES_FOR_FOLLOW_UP) return [];

@@ -156,6 +156,7 @@ import {
   buildWindowExtractorUserMessage,
   findUnusedRuns,
   FOLLOW_UP_NOTE,
+  FORMAT_RETRY_NOTE,
   parseWindowExtractorOutput,
   type ExtractTopicRef,
 } from "../services/wiki-window-extractor.js";
@@ -1056,7 +1057,7 @@ app.post("/extract-window", async (c) => {
     const startedAt = Date.now();
     // 良い行が少ない（形が崩れた）応答は 1 回だけやり直す
     for (let attempt = 0; attempt < 2; attempt++) {
-      const result = await ask(userMessage);
+      const result = await ask(attempt === 0 ? userMessage : `${userMessage}\n\n${FORMAT_RETRY_NOTE}`);
       // 上限で切れた応答は途中までしか無い。行が読めても受け取らない（続きが黙って抜けるため）。
       // 同じ頼み方でもう一度待つと呼び出し元の待ち時間を超えうるので、ここで失敗として返す
       if (result.finishReason === "length") break;
