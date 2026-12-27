@@ -7,8 +7,8 @@
 // - 「古い版へのコメント」は畳んだまま本文を画面に出さない（直したはずの指摘を
 //   ずっと見せない）。中身の見当はポインタを載せたときだけ（1 行要約と返信数）
 
-import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { LocaleProvider, t } from "../../i18n";
 import { SharedCommentsThread } from "./SharedCommentsThread";
 import type { CommentThread, SharedComment } from "./shared-comments";
@@ -81,6 +81,25 @@ const olderToggle = (): HTMLElement =>
   });
 
 describe("SharedCommentsThread", () => {
+  it("Enter だけでは投稿しない。⌘+Enter と右下のボタンで投稿する", async () => {
+    const onCreate = vi.fn(async () => {});
+    renderThread({ onCreate });
+    const box = screen.getByPlaceholderText(t("comment.composerPlaceholder")) as HTMLTextAreaElement;
+    const post = screen.getByRole("button", { name: t("comment.post") }) as HTMLButtonElement;
+    expect(post.disabled).toBe(true);
+    fireEvent.change(box, { target: { value: "書きかけ" } });
+    // 既定の動作（改行）を止めない
+    expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(true);
+    expect(onCreate).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true, keyCode: 229 });
+    expect(onCreate).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    await waitFor(() => expect(box.value).toBe(""));
+    fireEvent.change(box, { target: { value: "2 件目" } });
+    fireEvent.click(post);
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(2));
+  });
+
   it("スレッド全体に「コメント」の見出しを持つ（2 か所に埋め込まれるため）", () => {
     renderThread();
     expect(screen.getByRole("region", { name: t("comment.title") })).toBeTruthy();

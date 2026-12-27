@@ -2,7 +2,7 @@
 // 右パネル・サイドピークでのメモの書き直し。
 //
 // 対象の不変条件:
-// - Enter と「保存」で保存、Shift+Enter では保存しない、Esc は取り消し（画面の Esc には届かない）
+// - ⌘+Enter と「保存」で保存、Enter だけでは保存しない（改行）、Esc は取り消し（画面の Esc には届かない）
 // - 出典の行は欄に出さず、保存のときに元のまま付け直す
 // - 保存に失敗したら文を残して知らせる
 // - 素材・ノートの一覧とメモのサイドピークに入口がある。引用しているメモの段には無い
@@ -52,13 +52,13 @@ function setup(onEdit = vi.fn(async (_id: string, _text: string) => {})) {
 }
 
 describe("MemoEditor", () => {
-  it("Enter で保存し、出典の行を元のまま付け直す", async () => {
+  it("⌘+Enter で保存し、出典の行を元のまま付け直す", async () => {
     const { onEdit, onClose } = setup();
     expect(box().value).toBe("本文");
     type("直した本文");
-    fireEvent.keyDown(box(), { key: "Enter", shiftKey: true });
-    expect(onEdit).not.toHaveBeenCalled();
     fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onEdit).not.toHaveBeenCalled();
+    fireEvent.keyDown(box(), { key: "Enter", metaKey: true });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(onEdit).toHaveBeenCalledWith("m1", "直した本文\n\n— paper.pdf · p.3");
   });
@@ -66,7 +66,7 @@ describe("MemoEditor", () => {
   it("変換確定の Enter では保存しない", () => {
     const { onEdit } = setup();
     type("へんかん");
-    fireEvent.keyDown(box(), { key: "Enter", keyCode: 229 });
+    fireEvent.keyDown(box(), { key: "Enter", metaKey: true, keyCode: 229 });
     expect(onEdit).not.toHaveBeenCalled();
   });
 
@@ -169,7 +169,7 @@ describe("書き直しの入口", () => {
     const { rerender } = render(peek("前の文"));
     fireEvent.click(edits()[0]);
     type("新しい文");
-    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.keyDown(box(), { key: "Enter", metaKey: true });
     await waitFor(() => expect(onEditMemo).toHaveBeenCalledWith("m1", "新しい文"));
     rerender(peek("新しい文"));
     expect(screen.getAllByText("新しい文").length).toBeGreaterThan(0);

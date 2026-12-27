@@ -276,7 +276,7 @@ describe("MemoBlockLayer", () => {
 
     const box = within(dialog).getByRole("textbox");
     fireEvent.change(box, { target: { value: "新しい" } });
-    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     await waitFor(() => expect(onCreateMemo).toHaveBeenCalledWith("新しい", { fileId: "vid-1", type: "video" }, { blockId: "b1", blockText: "" }));
 
     // 全画面で開く（小窓は閉じる）
@@ -351,7 +351,7 @@ describe("MemoBlockLayer", () => {
     const dialog = await screen.findByRole("dialog");
     const box = within(dialog).getByRole("textbox") as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: "消えてほしくない文" } });
-    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     await waitFor(() => expect(onCreateMemo).toHaveBeenCalledTimes(1));
     // 書く欄が再び使え、文が残っている
     await waitFor(() => expect((within(dialog).getByRole("textbox") as HTMLTextAreaElement).disabled).toBe(false));

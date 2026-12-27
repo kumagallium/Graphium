@@ -110,7 +110,9 @@ if (want("web-clip-memos")) {
         content:
           "<p>Flour and water start forming gluten the moment they meet. Kneading lines the strands up so the dough can hold gas.</p>" +
           "<p>Rest the dough for 20–30 minutes before kneading, and stop when a thin piece stretches without tearing.</p>",
-        textContent: "",
+        textContent:
+          "Flour and water start forming gluten the moment they meet. Kneading lines the strands up so the dough can hold gas. " +
+          "Rest the dough for 20–30 minutes before kneading, and stop when a thin piece stretches without tearing.",
         excerpt: "",
         leadImage: null,
         fetchedAt: "2026-11-03T09:00:00Z",
@@ -118,9 +120,12 @@ if (want("web-clip-memos")) {
     }),
   );
   await page.goto(`${BASE}#assets/url`, { waitUntil: "domcontentloaded" });
+  // 一覧に切り替わってから押す（切り替わる前だと、別の画面の同じ題を押してしまう）
+  await page.getByRole("button", { name: "Add URL" }).waitFor({ state: "visible", timeout: 20000 });
+  await page.waitForTimeout(1000);
   await page.getByText("How kneading builds gluten", { exact: true }).first().click();
-  // 横のパネルのヘッダーにある付箋のボタン（件数つき）
-  const chip = page.locator("[data-memo-chip]").last();
+  // 横のパネルのヘッダーの下にある「Memos 3」のボタン
+  const chip = page.locator("[data-side-peek]").getByRole("button", { name: /^Memos/ }).first();
   await chip.waitFor({ state: "visible", timeout: 20000 });
   await page.waitForTimeout(1500);
   await chip.click();

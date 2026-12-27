@@ -549,7 +549,7 @@ You do not have to open a material to see its memos. When a note contains an ima
 - **With memos** — the marker always shows, with the number of memos (the same memos as the **Memos** tab above — including older memos that quote the material's name in a "— name" source line).
 - **Without memos** — a faint "+" marker appears only while your pointer is over the block (or the block is selected). On touch screens, where there is no hovering, it stays hidden until the material has a memo.
 
-Click the marker to open a small window with the material's name, a box to write a new memo, and the memos so far (newest first). Press `Enter` to save and keep writing; `Esc` or a click outside closes the window. Click a memo to open it in the side peek, or use the full-screen icon next to the name to open the material itself — deleting a memo is done there, in the **Memos** tab.
+Click the marker to open a small window with the material's name, a box to write a new memo, and the memos so far (newest first). `Enter` adds a line. Press `⌘Enter` (`Ctrl+Enter` on Windows/Linux) or the button at the lower right of the box to save and keep writing; `Esc` or a click outside closes the window. Click a memo to open it in the side peek, or use the full-screen icon next to the name to open the material itself — deleting a memo is done there, in the **Memos** tab.
 
 ![A bread photo in a note with a sticky-note marker showing 2 in its top-right corner, and the small window open under it: the material name crumb-shot.png, a box to write a memo, and the two memos so far.](/screenshots/memo-marker-popover.png)
 
@@ -563,7 +563,7 @@ The same small window opens from three more places, so you can write a memo the 
 - **From the material gallery** — every card (grid) and row (list) carries the same marker: the memo count when there are memos, a faint "+" while your pointer is over it when there are none, and nothing on a touch screen until the first memo exists. Clicking it does not open or select the material.
 - **From the side peek** — the **Memos** marker under the material's name shows the count (see [the markers above](#peek-markers)). Where you can write memos, it stays visible even with no memos yet (in an archived or trashed note's peek it appears only once there is a memo to read).
 
-If a memo cannot be saved, the text you wrote stays in the box and a message at the bottom right says so — press `Enter` to try again.
+If a memo cannot be saved, the text you wrote stays in the box and a message at the bottom right says so — press `⌘Enter` or the button in the box to try again.
 
 ## Turning materials into notes and knowledge (AI)
 

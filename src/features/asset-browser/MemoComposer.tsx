@@ -1,9 +1,7 @@
 // 素材ページ右パネル「Memos」タブ上部の直接入力欄。
-// - Enter で送信、Shift+Enter で改行（ChatGPT / Slack と同じパターン）
+// - Enter は改行、⌘+Enter か右下のボタンで保存（複数行の欄はどこも同じ。ui/submit-control）
 // - 送信後はクリアしてフォーカス維持 → 連投できる
 // - 自動高さ拡張（auto + scrollHeight）
-//
-// 「クリック → 入力 → Enter」だけで完結することを優先。確定ボタンは出さない。
 //
 // IME 確定 Enter の誤送信対策は lib/ime-enter.ts の共通ガードに集約した
 // （composition の ref 追跡 + isComposing / keyCode 229 + compositionend
@@ -13,6 +11,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { StickyNote } from "lucide-react";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useT } from "../../i18n";
+import { isSubmitKey, SubmitIconButton, SubmitKeyHint, submitShortcut } from "../../ui/submit-control";
 import { useMemoMention } from "../memo-connections/MemoMention";
 
 // 既存の import 元を壊さないための再エクスポート（テスト・他 feature 向け）
@@ -84,9 +83,8 @@ export function MemoComposer({ onSubmit, placeholder, autoFocus = false }: MemoC
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // shouldSubmitOnEnter と同じ判定（Enter + not Shift + not IME 確定）
     if (isImeKey(e) || mention.handleKey(e)) return;
-    if (e.key !== "Enter" || e.shiftKey) return;
+    if (!isSubmitKey(e)) return;
     e.preventDefault();
     void handleSubmit();
   };
@@ -97,14 +95,14 @@ export function MemoComposer({ onSubmit, placeholder, autoFocus = false }: MemoC
         className="
           flex items-start gap-2
           rounded-lg border border-border-subtle bg-background
-          px-2.5 py-2
+          px-2.5 py-1
           transition-all duration-200
           focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/20
         "
       >
         <StickyNote
           size={14}
-          className="mt-0.5 text-text-tertiary flex-shrink-0"
+          className="mt-[7px] text-text-tertiary flex-shrink-0"
           aria-hidden
         />
         <textarea
@@ -122,14 +120,20 @@ export function MemoComposer({ onSubmit, placeholder, autoFocus = false }: MemoC
           rows={1}
           disabled={submitting}
           className="
-            flex-1 min-w-0 resize-none border-0 outline-none bg-transparent
+            flex-1 min-w-0 resize-none border-0 outline-none bg-transparent py-1
             text-xs leading-relaxed text-foreground
             placeholder:text-text-tertiary
             disabled:opacity-60
           "
           style={{ fontFamily: "inherit", overflowY: "auto" }}
         />
+        <SubmitIconButton
+          label={t("common.save")}
+          disabled={submitting || text.trim() === ""}
+          onClick={() => void handleSubmit()}
+        />
       </div>
+      <SubmitKeyHint className="mt-1 block">{t("memo.hintDesktop", { shortcut: submitShortcut() })}</SubmitKeyHint>
       {mention.view}
       {connectFailed && (
         <p role="alert" className="mt-1 text-xs text-destructive">

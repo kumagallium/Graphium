@@ -98,7 +98,7 @@ function Demo({
                 }
               : undefined
           }
-          placeholder="この素材にメモを書く… ⏎ で保存・Shift+⏎ で改行"
+          placeholder="この素材にメモを書く…"
           onOpenMemo={(id) => console.log("open memo", id)}
           emptyText={writable ? "まだメモはありません。上の欄から書けます。" : "この素材に紐づくメモはまだありません。"}
           onClose={() => setOpen(false)}

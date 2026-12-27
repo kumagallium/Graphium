@@ -104,7 +104,7 @@ To look at one kind of memo at a time, use the link button in the toolbar (**Fil
 
 Each note also has a **Memos** tab in its right panel, showing the memos attached to that note. Memos the note quotes in its body (from a web clip, a material, or another note) are listed below them under **Memos quoted in this note**, even when they are attached elsewhere. Click one to show the quote in the note. <Badge type="tip" text="Added in v0.179.0 (2026-12-02)" />
 
-In this **Memos** tab you can rewrite a memo in place with the pencil button at its lower right: `Enter` saves, `Shift+Enter` adds a line, `Esc` cancels. It works the same in a material's **Memos** tab and when a memo is open in the side peek. Rewriting a memo does not change text already quoted from it in a note.
+In this **Memos** tab you can rewrite a memo in place with the pencil button at its lower right: `Enter` adds a line, `⌘Enter` (`Ctrl+Enter` on Windows/Linux) saves, `Esc` cancels. It works the same in a material's **Memos** tab and when a memo is open in the side peek. Rewriting a memo does not change text already quoted from it in a note.
 
 ### Reactions on memos <Badge type="tip" text="Added in v0.175.0 (2026-11-30)" /> {#memo-reactions}
 
@@ -128,7 +128,7 @@ When you are writing a memo and think "this is the same as that one", type <kbd>
 
 ![A memo being written in the right-hand panel: "Same as what I saw here @proof". Below the box is a list with two groups, Earlier memos and Notes, and the first item is highlighted.](/screenshots/memo-mention.png)
 
-Press <kbd>Enter</kbd> once more to save the memo, and it is connected to everything you chose. The connections appear just below the memo, and clicking one opens it. They also appear on the other side: below the earlier memo, and in the **Memos** panel of the note, under **Memos connected to this note**. All of them are listed under **Connected memos** as well. While the list is open, <kbd>Esc</kbd> closes only the list.
+Press `⌘Enter` (`Ctrl+Enter`) or the save button to save the memo, and it is connected to everything you chose. The connections appear just below the memo, and clicking one opens it. They also appear on the other side: below the earlier memo, and in the **Memos** panel of the note, under **Memos connected to this note**. All of them are listed under **Connected memos** as well. While the list is open, <kbd>Esc</kbd> closes only the list.
 
 This works where you write memos in the right-hand panels and in the small memo windows, and also when you rewrite a memo with the pencil button. It is not available in the **New Memo** window (<kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd>) or in a note opened in a separate window.
 

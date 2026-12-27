@@ -1,7 +1,7 @@
 // 書いたメモをその場で書き直す欄。右パネルの一覧（素材・ノート・別ウィンドウ）と
 // メモのサイドピークで同じものを使う。
 //
-// - キーは書く欄（MemoComposer）と同じ: Enter で保存、Shift+Enter で改行。Esc で取り消し
+// - キーは書く欄（MemoComposer）と同じ: Enter で改行、⌘+Enter で保存。Esc で取り消し
 // - 保存に失敗した（onEdit が reject した）ときは、書いた文を残したまま欄の下で知らせる
 // - 出典の行（「— 素材名」）は欄に入れず、保存のときに元のまま付け直す。以前のメモは
 //   この行で素材とつながっているので、書き直しで消えると素材の一覧から外れてしまう
@@ -10,6 +10,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent } fr
 import { Button } from "@/ui/button";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { useT } from "../../i18n";
+import { isSubmitKey, SubmitKeyHint, submitShortcut } from "../../ui/submit-control";
 import { useMemoMention } from "../memo-connections/MemoMention";
 import { splitMemoBody } from "./memo-body";
 
@@ -104,7 +105,7 @@ export function MemoEditor({
       if (!isImeKey(e) && !saving) onClose();
       return;
     }
-    if (e.key !== "Enter" || e.shiftKey || isImeKey(e)) return;
+    if (!isSubmitKey(e) || isImeKey(e)) return;
     e.preventDefault();
     void save();
   };
@@ -143,7 +144,8 @@ export function MemoEditor({
           {t(failed === "connect" ? "memoMention.connectFailed" : "memo.saveFailed")}
         </p>
       )}
-      <div className="mt-1.5 flex justify-end gap-1.5">
+      <div className="mt-1.5 flex items-center justify-end gap-1.5">
+        <SubmitKeyHint className="mr-auto">{t("memo.hintDesktop", { shortcut: submitShortcut() })}</SubmitKeyHint>
         <Button type="button" variant="ghost" size="sm" className="h-7 px-2.5" disabled={saving} onClick={onClose}>
           {t("common.cancel")}
         </Button>

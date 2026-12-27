@@ -63,7 +63,7 @@ function useMemoComposerState(submit: (t: string) => void | Promise<void>) {
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void handleSubmit();
     }
@@ -85,7 +85,7 @@ function MemoComposerA() {
           s.adjustHeight();
         }}
         onKeyDown={s.handleKeyDown}
-        placeholder="メモを書く… ⏎ で保存・Shift+⏎ で改行"
+        placeholder="メモを書く…"
         rows={1}
         disabled={s.submitting}
         className="
@@ -116,7 +116,7 @@ function MemoComposerB() {
           s.adjustHeight();
         }}
         onKeyDown={s.handleKeyDown}
-        placeholder="メモを書く… ⏎ で保存・Shift+⏎ で改行"
+        placeholder="メモを書く…"
         rows={1}
         disabled={s.submitting}
         className="
@@ -163,7 +163,7 @@ function MemoComposerC() {
             s.adjustHeight();
           }}
           onKeyDown={s.handleKeyDown}
-          placeholder="メモを書く… ⏎ で保存・Shift+⏎ で改行"
+          placeholder="メモを書く…"
           rows={1}
           disabled={s.submitting}
           className="

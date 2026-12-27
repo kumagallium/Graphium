@@ -150,7 +150,7 @@ describe("SharedEntryComments", () => {
 
     const textarea = (await screen.findAllByPlaceholderText(t("comment.composerPlaceholder")))[0];
     fireEvent.change(textarea, { target: { value: "ここに単位を足してください" } });
-    fireEvent.keyDown(textarea, { key: "Enter" });
+    fireEvent.keyDown(textarea, { key: "Enter", metaKey: true });
 
     await waitFor(() => expect(writes.length).toBe(1));
     expect(writes[0].text).toBe("ここに単位を足してください");
@@ -175,7 +175,7 @@ describe("SharedEntryComments", () => {
 
     const textarea = (await screen.findAllByPlaceholderText(t("comment.composerPlaceholder")))[0];
     fireEvent.change(textarea, { target: { value: "単位を足してください" } });
-    fireEvent.keyDown(textarea, { key: "Enter" });
+    fireEvent.keyDown(textarea, { key: "Enter", metaKey: true });
 
     await waitFor(() => expect(onClearAnchor).toHaveBeenCalled());
   });
@@ -199,7 +199,7 @@ describe("SharedEntryComments", () => {
 
     const textarea = (await screen.findAllByPlaceholderText(t("comment.composerPlaceholder")))[0];
     fireEvent.change(textarea, { target: { value: "書けないコメント" } });
-    fireEvent.keyDown(textarea, { key: "Enter" });
+    fireEvent.keyDown(textarea, { key: "Enter", metaKey: true });
 
     expect(
       await screen.findByText(t("comment.actionFailed", { error: "permission denied" })),

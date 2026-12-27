@@ -19,11 +19,29 @@ afterEach(cleanup);
 function type(text: string) {
   const box = screen.getByRole("textbox") as HTMLTextAreaElement;
   fireEvent.change(box, { target: { value: text } });
-  fireEvent.keyDown(box, { key: "Enter" });
+  fireEvent.keyDown(box, { key: "Enter", metaKey: true });
   return box;
 }
 
 describe("MemoComposer の送信", () => {
+  it("Enter だけでは保存しない。右下のボタンで保存できる", async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <LocaleProvider>
+        <MemoComposer onSubmit={onSubmit} />
+      </LocaleProvider>,
+    );
+    const save = screen.getByRole("button", { name: "Save" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: "1 行目" } });
+    // 既定の動作（改行）を止めない
+    expect(fireEvent.keyDown(box, { key: "Enter" })).toBe(true);
+    expect(onSubmit).not.toHaveBeenCalled();
+    fireEvent.click(save);
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith("1 行目"));
+  });
+
   it("成功したら欄を空にする", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(
@@ -50,7 +68,7 @@ describe("MemoComposer の送信", () => {
     await waitFor(() => expect(box.disabled).toBe(false));
     expect(box.value).toBe("消えてほしくない文");
     // 続けて送り直せる
-    fireEvent.keyDown(box, { key: "Enter" });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
     await new Promise((r) => setTimeout(r, 10));
     process.off("unhandledRejection", unhandled);
