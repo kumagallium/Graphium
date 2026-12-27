@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.234.13](https://github.com/kumagallium/Graphium/compare/v0.234.12...v0.234.13) - 2026-12-27
+
+- [docs] One living page for choosing a model by @kumagallium in https://github.com/kumagallium/Graphium/pull/2715
+- [docs] Mark the Ask AI tag as added in v0.234.12 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2716
+- [docs] One living page per area for the remaining evaluations by @kumagallium in https://github.com/kumagallium/Graphium/pull/2718
+- docs(manual): add a frontier-model landmark to the model comparison by @kumagallium in https://github.com/kumagallium/Graphium/pull/2720
+- [feat] Number the citations in chat answers and show the text given to the AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2719
+- [feat] Extract Topics once per section on self-hosted model servers by @kumagallium in https://github.com/kumagallium/Graphium/pull/2596
+
 ## [v0.234.12](https://github.com/kumagallium/Graphium/compare/v0.234.11...v0.234.12) - 2026-12-27
 
 - [docs] Mark Python results-first as added in v0.234.11 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2712
