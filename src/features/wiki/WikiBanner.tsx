@@ -40,6 +40,7 @@ import { TOPIC_TYPES, type TopicType, resolveShapeFamily } from "../../lib/docum
 import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
 import type { MediaIndex } from "../asset-browser/media-index";
 import { parseExternalSource } from "../network-graph/external-source";
+import { resolveExternalLabel } from "./source-names";
 import { useT } from "../../i18n";
 import { ExperimentalMark } from "../../ui/experimental-mark";
 import { WikiFrameSection } from "./WikiFrameSection";
@@ -1299,32 +1300,6 @@ type DerivedFromEntry = {
   /** memo: ソースのとき、クリックでメモ詳細を開くための captureId */
   memoCaptureId?: string;
 };
-
-// 外部ソース ID（pdf:/url:/document:/conversation:/chat:/memo:）のラベルを mediaIndex から解決する。
-// pdf / document は mediaFileId、url はブックマーク URL でメディアを引く。
-function resolveExternalLabel(
-  kind: string,
-  key: string,
-  mediaIndex: MediaIndex | null,
-): string {
-  if (kind === "chat") return "AI Chat";
-  if (kind === "memo") return "Memo";
-  if (mediaIndex) {
-    if (kind === "url") {
-      const m = mediaIndex.media.find((e) => e.type === "url" && e.url === key);
-      if (m) return m.name || key;
-      return key;
-    }
-    // pdf / document は fileId 一致で引く
-    const m = mediaIndex.media.find((e) => e.fileId === key);
-    if (m) return m.name;
-  }
-  if (kind === "url") return key;
-  // conversation は引けないとき題だけ（短縮 ID は付けない）
-  if (kind === "conversation") return "AI conversation";
-  const labelPrefix = kind === "pdf" ? "PDF" : "Document";
-  return `${labelPrefix} ${key.slice(0, 8)}`;
-}
 
 function resolveDerivedEntries(
   ids: readonly string[] | undefined,

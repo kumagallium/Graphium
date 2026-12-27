@@ -5,7 +5,7 @@
 // 文言は LocaleProvider の既定（jsdom の navigator.language → en）で照合する。
 
 import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { WikiListView } from "./WikiListView";
 import { LocaleProvider } from "../../i18n";
 import type { GraphiumFile, WikiMetaSummary } from "../../lib/document-types";
@@ -39,16 +39,16 @@ function linksCell(title: string): string {
 
 describe("WikiListView 参照先・被参照の列", () => {
   it("生成元へのリンクは数えず、それ以外へのリンクだけを数える", () => {
-    const files = [file("t1", "トピック1"), file("t2", "トピック2")];
+    const files = [file("t1", "知見1"), file("t2", "知見2")];
     const metas = new Map<string, WikiMetaSummary>([
-      ["t1", { title: "トピック1", kind: "topic" }],
-      ["t2", { title: "トピック2", kind: "topic" }],
+      ["t1", { title: "知見1", kind: "claim" }],
+      ["t2", { title: "知見2", kind: "claim" }],
     ]);
     const noteIndex = {
       notes: [
         // 出典の引用（pdf:a）だけ → 0
         entry("t1", ["pdf:a"], ["pdf:a", "pdf:a"]),
-        // 出典の引用に加えて別のトピックと別ノートへのリンク → 2
+        // 出典の引用に加えて別の知見と別ノートへのリンク → 2
         entry("t2", ["pdf:b"], ["pdf:b", "t1", "note-x", "t1"]),
       ],
     } as unknown as GraphiumIndex;
@@ -56,7 +56,7 @@ describe("WikiListView 参照先・被参照の列", () => {
       <LocaleProvider>
         <WikiListView
           noteIndex={noteIndex}
-          wikiKind="topic"
+          wikiKind="claim"
           wikiFiles={files}
           wikiMetas={metas}
           onOpenWiki={() => {}}
@@ -65,15 +65,15 @@ describe("WikiListView 参照先・被参照の列", () => {
         />
       </LocaleProvider>,
     );
-    expect(linksCell("トピック1")).toBe("—");
-    expect(linksCell("トピック2")).toBe("2 →");
+    expect(linksCell("知見1")).toBe("—");
+    expect(linksCell("知見2")).toBe("2 →");
   });
 
   it("値のある行が 1 件でもあれば列を出し、絞り込んでも列は出たままにする", () => {
-    const files = [file("t1", "トピック1"), file("t2", "トピック2")];
+    const files = [file("t1", "知見1"), file("t2", "知見2")];
     const metas = new Map<string, WikiMetaSummary>([
-      ["t1", { title: "トピック1", kind: "topic" }],
-      ["t2", { title: "トピック2", kind: "topic" }],
+      ["t1", { title: "知見1", kind: "claim" }],
+      ["t2", { title: "知見2", kind: "claim" }],
     ]);
     const noteIndex = {
       notes: [entry("t1", ["pdf:a"], ["pdf:a"]), entry("t2", ["pdf:b"], ["pdf:b", "t1"])],
@@ -82,7 +82,7 @@ describe("WikiListView 参照先・被参照の列", () => {
       <LocaleProvider>
         <WikiListView
           noteIndex={noteIndex}
-          wikiKind="topic"
+          wikiKind="claim"
           wikiFiles={files}
           wikiMetas={metas}
           onOpenWiki={() => {}}
@@ -92,10 +92,10 @@ describe("WikiListView 参照先・被参照の列", () => {
       </LocaleProvider>,
     );
     // 参照先は t2 だけ、被参照は t1 だけに値がある。どちらの列も出て、値の無い行は「—」
-    expect(linksCell("トピック1")).toBe("—");
-    expect(cellUnder("Referenced by", "トピック1")).toBe("← 1");
-    expect(cellUnder("Referenced by", "トピック2")).toBe("—");
-    // どのトピックからも何も作られていないので、派生の列は出ない
+    expect(linksCell("知見1")).toBe("—");
+    expect(cellUnder("Referenced by", "知見1")).toBe("← 1");
+    expect(cellUnder("Referenced by", "知見2")).toBe("—");
+    // どの知見からも何も作られていないので、派生の列は出ない
     expect(headerLabels().some((h) => h.startsWith("Created from this"))).toBe(false);
   });
 
@@ -120,7 +120,10 @@ describe("WikiListView 参照先・被参照の列", () => {
         />
       </LocaleProvider>,
     );
-    expect(linksCell("トピック1")).toBe("1 →");
+    // トピックは索引の形で、参照先の数は「参照先」で並べ替えたときに行へ出る
+    fireEvent.click(document.querySelector('button[aria-haspopup="menu"]')!);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Outgoing" }));
+    expect(screen.getByText("1 →")).toBeTruthy();
   });
 });
 

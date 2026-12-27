@@ -51,7 +51,7 @@ describe("WikiListView 出典列", () => {
     expect(screen.getByText("Stated in source")).toBeTruthy();
   });
 
-  it("topic 一覧にも「出典」列が出る（世界照合列とは逆に topic を含む）", () => {
+  it("topic 一覧では、照合した行の題の横に結果が出る（世界照合とは逆に topic を含む）", () => {
     const files = [file("t1", "トピック1")];
     const metas = new Map<string, WikiMetaSummary>([
       [
@@ -64,7 +64,6 @@ describe("WikiListView 出典列", () => {
       ],
     ]);
     renderList("topic", metas, files);
-    expect(screen.getByText("Source check")).toBeTruthy();
     expect(screen.getByText("Not in source")).toBeTruthy();
   });
 

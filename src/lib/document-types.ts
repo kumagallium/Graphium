@@ -960,6 +960,8 @@ export type WikiMetaSummary = {
   topicIds?: string[];
   /** トピックの種類（topic のみ。無ければ未分類） */
   topicType?: TopicType;
+  /** 一覧に出す 1 文（topic のみ。定義の節の最初の文。features/wiki/topic-lead.ts）。実行時ミラーだけで、保存しない */
+  lead?: string;
   /**
    * topic / answer の資料 id 一覧（derivedFromNotes の mirror）。
    * buildWikiSnapshots はドキュメントキャッシュ（getCachedDoc）を優先するが、

@@ -1,6 +1,7 @@
 // Wiki リストビュー（メインエリアに表示）
 // Summary / Claim / Synthesis カテゴリ別に Wiki ドキュメント一覧をテーブル形式で表示
-// NoteListView と一貫したテーブル + ソート + チェックボックス削除構造
+// NoteListView と一貫したテーブル + ソート + チェックボックス削除構造。
+// トピックだけは表でなく、題・定義・もとの名前が並ぶ索引の形で出す（TopicIndexList）
 
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
@@ -19,10 +20,8 @@ import type {
   WikiKind,
   WikiMetaSummary,
 } from "../../lib/document-types";
-import { sourceCheckPaletteOf } from "../source-check/ui/SourceCheckBadge";
 import { ownGet } from "../../lib/own-table";
 import { isNeedsReviewVerdict } from "../source-check/needs-review";
-import { FileSearch } from "lucide-react";
 import { TOPIC_TYPES, type GraphiumFile, type TopicType } from "../../lib/document-types";
 import { compareKindLabels, kindSortLabel } from "./wiki-list-kind-sort";
 import type { GraphiumIndex } from "../navigation/index-file";
@@ -45,11 +44,14 @@ import {
 } from "./wiki-list-columns";
 import { formatDateTime } from "../../lib/format-datetime";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
-import { ReactionButtons } from "../reactions/ReactionButtons";
-import { NO_REACTIONS, filterByReactions, reactionsAvailable, reactionTargetForWiki, useReaction, useReactions } from "../reactions/reaction-store";
+import { SourceVerdictCell, WikiRowReactions } from "./wiki-list-cells";
+import { TopicIndexList, TopicIndexTools, groupTopicsByType } from "./TopicIndexList";
+import { createSourceNameResolver } from "./source-names";
+import type { MediaIndex } from "../asset-browser/media-index";
+import { NO_REACTIONS, filterByReactions, reactionsAvailable, reactionTargetForWiki, useReactions } from "../reactions/reaction-store";
 import { ownTable } from "../../lib/own-table";
 
-type SortKey =
+export type WikiListSortKey =
   | "title"
   | "kind"
   | "modifiedAt"
@@ -61,7 +63,8 @@ type SortKey =
   | "verdict"
   | "sourceVerdict"
   | "model";
-type SortDirection = "asc" | "desc";
+type SortKey = WikiListSortKey;
+export type SortDirection = "asc" | "desc";
 
 // 世界モデル照合 verdict のソート順。値が小さいほど "established" 寄りで先頭に。
 // undefined（KB マッチなし / 未照合）は最後に並べる。
@@ -90,6 +93,8 @@ function sourceVerdictRank(verdict?: SourceCheckVerdict): number {
   return SOURCE_VERDICT_ORDER[verdict] ?? 50;
 }
 
+const NO_SOURCE_IDS: readonly string[] = [];
+
 // PR 2A 方針 §5: 当初は一覧の verdict 列のソートを外していたが、
 // 2026-05-21 のユーザー要望「全ての列が並び替え対象になるように」に従って sort を許可した。
 // verdict は「妥当度ランキング」ではなく KB からの位置づけとして読まれるべきなので、
@@ -97,6 +102,8 @@ function sourceVerdictRank(verdict?: SourceCheckVerdict): number {
 
 type Props = {
   noteIndex: GraphiumIndex | null;
+  /** 素材の索引。トピックの一覧で、もとになった素材の名前を引くのに使う */
+  mediaIndex?: MediaIndex | null;
   wikiKind: WikiKind;
   wikiFiles: GraphiumFile[];
   wikiMetas: Map<string, WikiMetaSummary>;
@@ -318,6 +325,7 @@ function TypeBadge({
 
 export function WikiListView({
   noteIndex,
+  mediaIndex = null,
   wikiKind,
   wikiFiles,
   wikiMetas,
@@ -341,7 +349,10 @@ export function WikiListView({
   const collation = listCollationLocale(useLocale().locale);
   const [searchQuery, setSearchQuery] = useState("");
   // 既定は作成日の新しい順（ツールバーで並べ替え可能）
-  const [sortKey, setSortKey] = useState<SortKey>("createdAt");
+  const [pickedSortKey, setSortKey] = useState<SortKey>("createdAt");
+  // 種別は節で分けてあり、世界照合は対象外なので、トピックではこの 2 つを基準にしない（ほかの一覧から移ったとき）
+  const sortKey: SortKey =
+    wikiKind === "topic" && (pickedSortKey === "kind" || pickedSortKey === "verdict") ? "createdAt" : pickedSortKey;
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const deletingRef = useRef(false);
@@ -352,12 +363,10 @@ export function WikiListView({
   const [typeFilter, setTypeFilter] = useState<string[]>([]);
   const [typeFilterOpen, setTypeFilterOpen] = useState(false);
   const [typeFilterPos, setTypeFilterPos] = useState<DropdownPosition>({ top: 0, left: 0 });
-  const typeFilterBtnRef = useRef<HTMLButtonElement>(null);
   // リアクションの絞り込み（ワクワク / 納得。複数選択は OR）。種別フィルタと同じ部品・同じ流儀
   const [reactionFilter, setReactionFilter] = useState<string[]>([]);
   const [reactionFilterOpen, setReactionFilterOpen] = useState(false);
   const [reactionFilterPos, setReactionFilterPos] = useState<DropdownPosition>({ top: 0, left: 0 });
-  const reactionFilterBtnRef = useRef<HTMLButtonElement>(null);
   const reactions = useReactions();
   // 絞り込んでいないときは、リアクションを押すたびに全件の絞り込みと並べ替えをやり直さない
   const reactionsForFilter = reactionFilter.length > 0 ? reactions : NO_REACTIONS;
@@ -396,6 +405,15 @@ export function WikiListView({
     }
     return counts;
   }, [noteIndex]);
+
+  // もとになったノート・素材の id。古い形式のトピックは知見を束ねているので、その知見のもとをたどる
+  const topicSourceIds = useCallback((id: string): string[] => {
+    const own = wikiMetas.get(id)?.derivedFromNotes ?? [];
+    if (own.length > 0) return [...new Set(own.filter(Boolean))];
+    const claims = wikiMetas.get(id)?.derivedFromClaims ?? [];
+    return [...new Set(claims.flatMap((c) => wikiMetas.get(c)?.derivedFromNotes ?? []).filter(Boolean))];
+  }, [wikiMetas]);
+  const sourceNameOf = useMemo(() => createSourceNameResolver(noteIndex, mediaIndex), [noteIndex, mediaIndex]);
 
   // 共有フォルダに共有しているページ（索引の sharedEntryId から）。題の横に印を出す
   const sharedIds = useMemo(() => {
@@ -438,6 +456,8 @@ export function WikiListView({
         synthesisMode: wikiMetas.get(f.id)!.synthesisMode,
         topicType: wikiMetas.get(f.id)!.topicType,
         hypothesisStatus: wikiMetas.get(f.id)!.hypothesisStatus,
+        lead: wikiMetas.get(f.id)!.lead,
+        sourceIds: wikiKind === "topic" ? topicSourceIds(f.id) : NO_SOURCE_IDS,
         // topic の「生成元」列はメンバー知見数（derivedFromClaims）を出す —
         // 他 kind の「派生元ノート数」とは意味が違うが、同じ列を流用する（新規列を増やさない）。
         // 新形式トピック（derivedFromClaims が未設定/空で derivedFromNotes に資料 id を持つ）は
@@ -458,7 +478,7 @@ export function WikiListView({
         sourceCheck: wikiMetas.get(f.id)!.sourceCheckVerdict,
       }));
     return real;
-  }, [wikiFiles, wikiMetas, wikiKind, sourcesCountById, linkCounts, createdAtById]);
+  }, [wikiFiles, wikiMetas, wikiKind, sourcesCountById, linkCounts, createdAtById, topicSourceIds]);
 
   // Type 列フィルタの選択肢を、現在の wikiEntries から動的に集計する。
   // claim → claimRole（複数可）, atom → atomType, synthesis → synthesisMode。
@@ -520,11 +540,11 @@ export function WikiListView({
     setSortDir(key === "title" ? "asc" : "desc");
   }, [sortKey]);
 
-  const filtered = useMemo(() => {
+  const sortedEntries = useMemo(() => {
     let result = wikiEntries;
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
-      result = result.filter((e) => e.title.toLowerCase().includes(q));
+      result = result.filter((e) => e.title.toLowerCase().includes(q) || !!e.lead?.normalize("NFKC").toLowerCase().includes(q.normalize("NFKC")));
     }
     if (typeFilter.length > 0) {
       const set = new Set(typeFilter);
@@ -570,7 +590,8 @@ export function WikiListView({
           cmp = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
           break;
         case "sources":
-          cmp = a.sources - b.sources;
+          // トピックは行に出している「もと」の件数で比べる
+          cmp = (a.sourceIds.length || a.sources) - (b.sourceIds.length || b.sources);
           break;
         case "derived":
           cmp = a.derived - b.derived;
@@ -595,6 +616,13 @@ export function WikiListView({
     });
     return sorted;
   }, [wikiEntries, searchQuery, sortKey, sortDir, typeFilter, wikiKind, sourceCheckNeedsReviewOnly, reactionFilter, reactionsForFilter, collation, t]);
+
+  // トピックは種類ごとに節で分ける。範囲選択・全選択も画面の並びで動くよう、ここで並べ直す
+  const isTopic = wikiKind === "topic";
+  const filtered = useMemo(
+    () => (isTopic ? groupTopicsByType(sortedEntries).flatMap((g) => g.entries) : sortedEntries),
+    [isTopic, sortedEntries],
+  );
 
   // ドラッグ範囲選択（チェックボックス列）
   const orderedIds = useMemo(() => filtered.map((e) => e.id), [filtered]);
@@ -678,6 +706,17 @@ export function WikiListView({
     const allSelected = ids.length > 0 && ids.every((id) => selectedIds.has(id));
     setSelectedIds(allSelected ? new Set() : new Set(ids));
   }, [selectableEntries, selectedIds]);
+
+  const openTypeFilter = (el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    setTypeFilterPos({ top: rect.bottom + 4, left: rect.left, anchorRect: rect });
+    setTypeFilterOpen((v) => !v);
+  };
+  const openReactionFilter = (el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    setReactionFilterPos({ top: rect.bottom + 4, left: rect.left, anchorRect: rect });
+    setReactionFilterOpen((v) => !v);
+  };
 
   const allSelected = selectableEntries.length > 0 && selectableEntries.every((e) => selectedIds.has(e.id));
   const someSelected = selectedIds.size > 0;
@@ -842,7 +881,28 @@ export function WikiListView({
       )}
 
       {/* ツールバー（検索） */}
-      <div className="flex items-center gap-2 px-6 py-2 border-b border-border/50">
+      <div className={cn("flex items-center gap-2 px-6 py-2 border-b border-border/50", isTopic && "flex-wrap")}>
+        {isTopic && (
+          <TopicIndexTools
+            allSelected={allSelected}
+            onToggleSelectAll={toggleSelectAll}
+            typeFilterCount={typeFilter.length}
+            onOpenTypeFilter={typeFilterOptions.length > 0 ? openTypeFilter : undefined}
+            reactionFilterCount={reactionFilter.length}
+            onOpenReactionFilter={showReactions ? openReactionFilter : undefined}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            sortKeys={[
+              "modifiedAt", "createdAt", "title", "sources",
+              ...(showDerived || sortKey === "derived" ? ["derived" as const] : []),
+              ...(showOutgoing || sortKey === "outgoing" ? ["outgoing" as const] : []),
+              ...(showIncoming || sortKey === "incoming" ? ["incoming" as const] : []),
+              ...(showSourceVerdict ? ["sourceVerdict" as const] : []),
+              "model",
+            ]}
+            onSort={handleSort}
+          />
+        )}
         {(wikiKind === "claim" || wikiKind === "topic") && (
           <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
             <input
@@ -855,7 +915,7 @@ export function WikiListView({
           </label>
         )}
         <div className="flex-1" />
-        {hiddenSortLabel && (
+        {hiddenSortLabel && !isTopic && (
           <span className="text-xs text-muted-foreground whitespace-nowrap">
             {t("wikiList.sortedBy", { column: hiddenSortLabel, arrow: sortDir === "desc" ? "↓" : "↑" })}
           </span>
@@ -867,8 +927,11 @@ export function WikiListView({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             {...listSearchInputProps}
-            placeholder={t("wikiList.search")}
-            className="pl-7 pr-2.5 py-1 text-xs rounded border border-border bg-background text-foreground placeholder:text-muted-foreground/60 w-48 focus:outline-none focus:ring-1 focus:ring-primary/40"
+            placeholder={t(isTopic ? "topicIndex.search" : "wikiList.search")}
+            className={cn(
+              "pl-7 pr-2.5 py-1 text-xs rounded border border-border bg-background text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-primary/40",
+              isTopic ? "w-60 max-w-full" : "w-48",
+            )}
           />
         </div>
       </div>
@@ -886,6 +949,18 @@ export function WikiListView({
               {searchQuery ? t("wikiList.noMatching") : t("wikiList.noWikisYet", { kind: kindLabel })}
             </p>
           </div>
+        ) : isTopic ? (
+          <TopicIndexList
+            entries={filtered}
+            visible={rowWindow.visible}
+            selectedIds={selectedIds}
+            sharedIds={sharedIds}
+            sourceNameOf={sourceNameOf}
+            sortKey={sortKey}
+            showReactions={showReactions}
+            handlers={rowHandlers}
+            more={rowWindow.hasMore ? <div ref={rowWindow.sentinelRef} aria-hidden data-testid="wiki-list-more-rows" className="py-3 text-center text-xs text-muted-foreground/60">…</div> : null}
+          />
         ) : (
           <table ref={cols.tableRef} className="w-full text-sm" style={{ minWidth: tableMinWidth(columnPlan, cols.allHidden) }}>
             <thead>
@@ -920,15 +995,8 @@ export function WikiListView({
                     </button>
                     {wikiKind !== "summary" && typeFilterOptions.length > 0 && (
                       <button
-                        ref={typeFilterBtnRef}
                         type="button"
-                        onClick={() => {
-                          if (typeFilterBtnRef.current) {
-                            const rect = typeFilterBtnRef.current.getBoundingClientRect();
-                            setTypeFilterPos({ top: rect.bottom + 4, left: rect.left, anchorRect: rect });
-                          }
-                          setTypeFilterOpen((v) => !v);
-                        }}
+                        onClick={(e) => openTypeFilter(e.currentTarget)}
                         className={cn(
                           "inline-flex items-center justify-center w-5 h-5 rounded transition-colors",
                           typeFilter.length > 0
@@ -955,8 +1023,7 @@ export function WikiListView({
                   )}
                   onClick={() => handleSort("sources")}
                   data-tooltip={
-                    wikiKind === "topic" ? t("wikiList.colSourcesTooltipTopic")
-                    : wikiKind === "atom" ? t("wikiList.colSourcesTooltipAtom")
+                    wikiKind === "atom" ? t("wikiList.colSourcesTooltipAtom")
                     : t("wikiList.colSourcesTooltip")
                   }
                 >
@@ -995,7 +1062,7 @@ export function WikiListView({
                     {t("wikiList.colIncoming")}{sortKey === "incoming" && (sortDir === "desc" ? " ↓" : " ↑")}
                   </th>
                 )}
-                {wikiKind !== "summary" && wikiKind !== "topic" && wikiKind !== "answer" && worldGroundingEnabled && (
+                {showWorldVerdict && (
                   <th
                     className={cn(
                       "py-2 pl-3 w-[110px] cursor-pointer hover:text-foreground",
@@ -1049,15 +1116,8 @@ export function WikiListView({
                     <div className="inline-flex items-center gap-1">
                       <span className="whitespace-nowrap">{t("wikiList.colReactions")}</span>
                       <button
-                        ref={reactionFilterBtnRef}
                         type="button"
-                        onClick={() => {
-                          if (reactionFilterBtnRef.current) {
-                            const rect = reactionFilterBtnRef.current.getBoundingClientRect();
-                            setReactionFilterPos({ top: rect.bottom + 4, left: rect.left, anchorRect: rect });
-                          }
-                          setReactionFilterOpen((v) => !v);
-                        }}
+                        onClick={(e) => openReactionFilter(e.currentTarget)}
                         className={cn(
                           "inline-flex items-center justify-center w-5 h-5 rounded transition-colors",
                           reactionFilter.length > 0
@@ -1205,37 +1265,9 @@ function WorldVerdictCell({
   return <span className="text-muted-foreground/40">—</span>;
 }
 
-// 出典照合 verdict のセル（Source check, v1.1）。世界照合の WorldVerdictCell と同じ作り。
-// dismissed は verdict の色相を落とし、Check ではなく控えめなテキストで「確認済み」と示す
-// （バッジ側の DISMISSED_PALETTE と同じ意図。一覧は幅が狭いのでアイコンだけにする）。
-function SourceVerdictCell({
-  sourceCheck,
-}: {
-  sourceCheck?: { verdict: SourceCheckVerdict; dismissed?: boolean };
-}) {
-  const t = useT();
-  if (!sourceCheck) return <span className="text-muted-foreground/40">—</span>;
-  const { verdict, dismissed } = sourceCheck;
-  const p = sourceCheckPaletteOf(verdict);
-  if (!p) return <span className="text-muted-foreground/40">—</span>;
-  return (
-    <span
-      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium"
-      style={{
-        color: dismissed ? "var(--ink-3)" : p.color,
-        background: dismissed ? "transparent" : p.bg,
-        whiteSpace: "nowrap",
-      }}
-      data-tooltip={`${t("sourceCheck.title")}: ${t(`sourceCheck.verdict.${verdict}` as never)}${dismissed ? ` (${t("sourceCheck.dismissed")})` : ""}`}
-    >
-      <FileSearch size={10} />
-      {t(`sourceCheck.verdict.${verdict}` as never)}
-    </span>
-  );
-}
 
 /** 一覧の 1 行の値（WikiListView の wikiEntries の要素） */
-type WikiListEntry = {
+export type WikiListEntry = {
   id: string;
   title: string;
   modifiedAt: string;
@@ -1249,6 +1281,10 @@ type WikiListEntry = {
   synthesisMode: WikiMetaSummary["synthesisMode"];
   topicType: WikiMetaSummary["topicType"];
   hypothesisStatus: WikiMetaSummary["hypothesisStatus"];
+  /** 一覧に出す 1 文（トピックだけ） */
+  lead: WikiMetaSummary["lead"];
+  /** もとになったノート・素材の id（トピックだけ。重複なし） */
+  sourceIds: readonly string[];
   sources: number;
   incoming: number;
   outgoing: number;
@@ -1258,7 +1294,7 @@ type WikiListEntry = {
 };
 
 /** 一覧の 1 行が受け取るハンドラ（WikiListView が参照を固定して渡す） */
-type WikiListRowHandlers = {
+export type WikiListRowHandlers = {
   onRowMouseDown: (e: ReactMouseEvent, index: number) => void;
   onRowMouseEnter: (index: number) => void;
   onCheckboxMouseDown: (e: ReactMouseEvent, index: number) => void;
@@ -1432,9 +1468,3 @@ const WikiListRow = memo(function WikiListRow({
       </tr>
   );
 });
-
-/** 行の右端のリアクションのボタン。行ごとに自分のリアクションだけを購読する */
-function WikiRowReactions({ noteId }: { noteId: string }) {
-  const [value, toggle] = useReaction(reactionTargetForWiki(noteId), "list");
-  return <ReactionButtons value={value} onToggle={toggle} />;
-}
