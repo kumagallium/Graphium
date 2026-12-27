@@ -7358,7 +7358,7 @@ open it read-only:
 
 | Added in | What makes a note version 14 | What an older build would lose |
 |---|---|---|
-| the release after v0.234.10 | a `python` block with a non-empty `caption` | the caption |
+| v0.234.11 | a `python` block with a non-empty `caption` | the caption |
 
 Clearing the caption in every block takes the note back to a lower version on the next save.
 

@@ -739,7 +739,7 @@ A Python block keeps a piece of Python in the note and runs it when you press **
 
 When a run ends, its result is kept in the note: the text, the figures and the date. Open the note later and the last result is still there, without running anything.
 
-#### The result comes first, the code opens when you need it {#python-result-first}
+#### The result comes first, the code opens when you need it <Badge type="tip" text="Added in v0.234.11 (2026-12-27)" /> {#python-result-first}
 
 When you open a note, a Python block with a result shows only the result, like a figure in a paper. The code is one click away.
 
