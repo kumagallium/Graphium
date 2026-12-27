@@ -5,7 +5,7 @@ What happens when you run Graphium’s AI features on a given model? This page p
 <div class="lv-scope">
 <span><b>Models</b> Seven open models available through an API</span>
 <span><b>Scope</b> 34 tasks from the app’s AI features, at three levels of difficulty</span>
-<span><b>As of</b> Measured 2026-12-24 to 27 (v0.234.3, part on v0.234.5)</span>
+<span><b>As of</b> Measured 2026-12-24 to 27 (v0.234.3, part on v0.234.5; part of the landmark on v0.234.10)</span>
 </div>
 
 ## The conclusion for now {#now}
@@ -159,72 +159,126 @@ On some tasks the models differ a lot, and on others only a little. The number i
 
 ::: details See the scores for all 34 tasks
 
-Scores are averages from 0 to 1, and a failure counts as 0. The number in parentheses is the number of items. ¹ marks a task measured in the first half (12-24 to 25), ² a feature that is off by default, and ³ a task measured again after I changed the instructions to the AI. “Summary” means the meeting summary.
+Scores are averages from 0 to 1, and a failure counts as 0. The number in parentheses is the number of items. ¹ marks a task measured in the first half (12-24 to 25), ² a feature that is off by default, and ³ a task measured again after I changed the instructions to the AI. ⁴ is the landmark, `claude-opus-5-6`, run on about one item in three with the difficulty levels kept even (the number in brackets is the item count; see [the gap to the landmark](#landmark)). “Summary” means the meeting summary.
 
 **Chat**
 
-| Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen | gpt-oss | MedLLM |
-|---|---|---|---|---|---|---|---|
-| Question about a note ¹ (36) | 1.00 | .94 | .89 | .75 | .61 | .64 | .64 |
-| Explaining the history or reason in a note ¹ (18) | .84 | .88 | .78 | .69 | .63 | .47 | .45 |
-| Research before answering ¹ ² (36) | .81 | .83 | .69 | .69 | .69 | .53 | .50 |
-| Editing a note from chat (24) | .99 | .99 | .96 | .89 | .83 | .95 | .62 |
-| Writing an answer up as a page (24) | .98 | .99 | .96 | .98 | .93 | .68 | .67 |
+| Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen | gpt-oss | MedLLM | Opus 5.6 ⁴ |
+|---|---|---|---|---|---|---|---|---|
+| Question about a note ¹ (36) | 1.00 | .94 | .89 | .75 | .61 | .64 | .64 | 1.00 (12) |
+| Explaining the history or reason in a note ¹ (18) | .84 | .88 | .78 | .69 | .63 | .47 | .45 | 1.00 (6) |
+| Research before answering ¹ ² (36) | .81 | .83 | .69 | .69 | .69 | .53 | .50 | 1.00 (12) |
+| Editing a note from chat (24) | .99 | .99 | .96 | .89 | .83 | .95 | .62 | 1.00 (9) |
+| Writing an answer up as a page (24) | .98 | .99 | .96 | .98 | .93 | .68 | .67 | .99 (9) |
 
 **Voice notes**
 
-| Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen | gpt-oss | MedLLM |
-|---|---|---|---|---|---|---|---|
-| Clean up ¹ (36) | .66 | .64 | .81 | .79 | .49 | .35 | .37 |
-| Summary ¹ ³ (18) | .71 | .73 | .69 | .64 | .52 | .33 | .26 |
-| Merging summaries (24) | .92 | .73 | .87 | .70 | .58 | .60 | .61 |
-| Writing by voice (24) | .95 | .97 | .94 | .91 | .91 | .89 | .88 |
-| Routing speech to steps (24) | .99 | 1.00 | .98 | .97 | .91 | .85 | .89 |
-| Related memos (24) | .91 | .91 | .87 | .80 | .67 | .40 | .52 |
+| Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen | gpt-oss | MedLLM | Opus 5.6 ⁴ |
+|---|---|---|---|---|---|---|---|---|
+| Clean up ¹ (36) | .66 | .64 | .81 | .79 | .49 | .35 | .37 | .99 (12) |
+| Summary ¹ ³ (18) | .71 | .73 | .69 | .64 | .52 | .33 | .26 | 1.00 (6) |
+| Merging summaries (24) | .92 | .73 | .87 | .70 | .58 | .60 | .61 | 1.00 (9) |
+| Writing by voice (24) | .95 | .97 | .94 | .91 | .91 | .89 | .88 | .99 (9) |
+| Routing speech to steps (24) | .99 | 1.00 | .98 | .97 | .91 | .85 | .89 | 1.00 (9) |
+| Related memos (24) | .91 | .91 | .87 | .80 | .67 | .40 | .52 | 1.00 (9) |
 
 **Knowledge**
 
-| Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen | gpt-oss | MedLLM |
-|---|---|---|---|---|---|---|---|
-| Writing a topic page from a source ¹ (18) | .75 | .88 | .88 | .76 | .71 | .64 | .54 |
-| Revising a topic (24) | .95 | .89 | .95 | .87 | .67 | .61 | .60 |
-| Merging topics ³ (24) | .98 | .90 | .91 | .83 | .72 | .54 | .44 |
-| Noting conflicting sources (24) | .98 | .88 | .86 | .83 | .72 | .54 | .66 |
-| Surveying a long source (24) | .93 | .92 | .94 | .89 | .74 | .58 | .54 |
-| Assigning topic types (24) | .98 | .97 | .96 | .95 | .93 | .90 | .90 |
+| Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen | gpt-oss | MedLLM | Opus 5.6 ⁴ |
+|---|---|---|---|---|---|---|---|---|
+| Writing a topic page from a source ¹ (18) | .75 | .88 | .88 | .76 | .71 | .64 | .54 | 1.00 (6) |
+| Revising a topic (24) | .95 | .89 | .95 | .87 | .67 | .61 | .60 | 1.00 (9) |
+| Merging topics ³ (24) | .98 | .90 | .91 | .83 | .72 | .54 | .44 | 1.00 (9) |
+| Noting conflicting sources (24) | .98 | .88 | .86 | .83 | .72 | .54 | .66 | .99 (9) |
+| Surveying a long source (24) | .93 | .92 | .94 | .89 | .74 | .58 | .54 | 1.00 (9) |
+| Assigning topic types (24) | .98 | .97 | .96 | .95 | .93 | .90 | .90 | 1.00 (9) |
 
 **From your documents**
 
-| Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen | gpt-oss | MedLLM |
-|---|---|---|---|---|---|---|---|
-| Translation ¹ (36) | 1.00 | .99 | .99 | .99 | .98 | .95 | .86 |
-| Glossary for translation (24) | .82 | .84 | .78 | .92 | .83 | .71 | .72 |
-| Procedure extraction ¹ (36) | .94 | .90 | .85 | .76 | .61 | .44 | .48 |
-| Plan from an answer ¹ (18) | .87 | .72 | .72 | .75 | .66 | .55 | .61 |
-| Checking a plan’s grounds (24) | 1.00 | .98 | .95 | .81 | .81 | .51 | .49 |
-| Matching names (24) | .99 | 1.00 | .98 | .78 | .95 | .90 | .87 |
+| Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen | gpt-oss | MedLLM | Opus 5.6 ⁴ |
+|---|---|---|---|---|---|---|---|---|
+| Translation ¹ (36) | 1.00 | .99 | .99 | .99 | .98 | .95 | .86 | .99 (12) |
+| Glossary for translation (24) | .82 | .84 | .78 | .92 | .83 | .71 | .72 | .90 (9) |
+| Procedure extraction ¹ (36) | .94 | .90 | .85 | .76 | .61 | .44 | .48 | 1.00 (12) |
+| Plan from an answer ¹ (18) | .87 | .72 | .72 | .75 | .66 | .55 | .61 | 1.00 (6) |
+| Checking a plan’s grounds (24) | 1.00 | .98 | .95 | .81 | .81 | .51 | .49 | 1.00 (9) |
+| Matching names (24) | .99 | 1.00 | .98 | .78 | .95 | .90 | .87 | 1.00 (9) |
 
 **Always on the base model**
 
-| Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen | gpt-oss | MedLLM |
-|---|---|---|---|---|---|---|---|
-| Source check ¹ (36) | .97 | .91 | .89 | .84 | .94 | .80 | .74 |
-| Lint (24) | .99 | .90 | .95 | .66 | .76 | .37 | .35 |
-| Topic routing (24) | .98 | .98 | .95 | .81 | .77 | .68 | .70 |
-| Tidying topics (24) | .99 | .99 | .97 | .96 | .93 | .84 | .82 |
-| Note titles (24) | .75 | .46 | .58 | .38 | .50 | .25 | .21 |
-| World grounding ² (24) | .92 | 1.00 | .96 | .62 | .96 | .92 | .96 |
-| Filling in a tool’s form (24) | .99 | .99 | .98 | .94 | .94 | .90 | .87 |
-| Finding an MCP server by description (24) | .92 | .88 | .98 | .86 | .97 | .90 | .90 |
+| Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen | gpt-oss | MedLLM | Opus 5.6 ⁴ |
+|---|---|---|---|---|---|---|---|---|
+| Source check ¹ (36) | .97 | .91 | .89 | .84 | .94 | .80 | .74 | 1.00 (12) |
+| Lint (24) | .99 | .90 | .95 | .66 | .76 | .37 | .35 | 1.00 (9) |
+| Topic routing (24) | .98 | .98 | .95 | .81 | .77 | .68 | .70 | .99 (9) |
+| Tidying topics (24) | .99 | .99 | .97 | .96 | .93 | .84 | .82 | 1.00 (9) |
+| Note titles (24) | .75 | .46 | .58 | .38 | .50 | .25 | .21 | .67 (9) |
+| World grounding ² (24) | .92 | 1.00 | .96 | .62 | .96 | .92 | .96 | .78 (9) |
+| Filling in a tool’s form (24) | .99 | .99 | .98 | .94 | .94 | .90 | .87 | 1.00 (9) |
+| Finding an MCP server by description (24) | .92 | .88 | .98 | .86 | .97 | .90 | .90 | 1.00 (9) |
 
 **Tasks that read images** (the five that can read images)
 
-| Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen |
-|---|---|---|---|---|---|
-| Transcribing a handwritten page (24) | .97 | .98 | 1.00 | .89 | .99 |
-| Handwriting on a printed plan (24) | .82 | .86 | .86 | .64 | .74 |
-| Locating each line in the photo (24) | .95 | .96 | .86 | .91 | .82 |
+| Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen | Opus 5.6 ⁴ |
+|---|---|---|---|---|---|---|
+| Transcribing a handwritten page (24) | .97 | .98 | 1.00 | .89 | .99 | 1.00 (9) |
+| Handwriting on a printed plan (24) | .82 | .86 | .86 | .64 | .74 | .96 (9) |
+| Locating each line in the photo (24) | .95 | .96 | .86 | .91 | .82 | 1.00 (9) |
 :::
+
+## A frontier model as a landmark {#landmark}
+
+Where do the open models' scores sit? To see that, I ran `claude-opus-5-6` on the same 34 tasks, on about one item in three with the difficulty levels kept even (6 to 12 items per task, 312 in all). **It is not part of the ranking or the groups.** It is offered and priced differently, and the inputs were written and judged by the same AI family as the landmark, Claude.
+
+<figure class="lv-fig">
+<svg viewBox="0 0 680 330" role="img" aria-label="Average score on the same items for Opus 5.6 and the seven open models. Opus 5.6 is .98, the top group .89 to .92, the middle group .78 to .81, the bottom group .63 to .66.">
+<g class="lv-grid">
+<line x1="170" y1="30" x2="170" y2="270"/><line x1="266" y1="30" x2="266" y2="270"/><line x1="362" y1="30" x2="362" y2="270"/><line x1="458" y1="30" x2="458" y2="270"/><line x1="554" y1="30" x2="554" y2="270"/><line x1="650" y1="30" x2="650" y2="270"/>
+</g>
+<g class="lv-m"><text class="lv-t lv-t-strong" x="152" y="52" text-anchor="end">Opus 5.6</text><circle cx="628" cy="48" r="6"/><text class="lv-t lv-num" x="598" y="52" text-anchor="end">.98</text></g>
+<g class="lv-a">
+<text class="lv-t" x="152" y="82" text-anchor="end">DeepSeek</text><circle cx="574" cy="78" r="6"/><text class="lv-t lv-num" x="588" y="82">.92</text>
+<text class="lv-t" x="152" y="112" text-anchor="end">GLM</text><circle cx="553" cy="108" r="6"/><text class="lv-t lv-num" x="567" y="112">.90</text>
+<text class="lv-t" x="152" y="142" text-anchor="end">Kimi</text><circle cx="547" cy="138" r="6"/><text class="lv-t lv-num" x="561" y="142">.89</text>
+</g>
+<g class="lv-b">
+<text class="lv-t" x="152" y="172" text-anchor="end">gemma</text><circle cx="470" cy="168" r="6"/><text class="lv-t lv-num" x="484" y="172">.81</text>
+<text class="lv-t" x="152" y="202" text-anchor="end">Qwen</text><circle cx="442" cy="198" r="6"/><text class="lv-t lv-num" x="456" y="202">.78</text>
+</g>
+<g class="lv-c">
+<text class="lv-t" x="152" y="232" text-anchor="end">gpt-oss</text><circle cx="327" cy="228" r="6"/><text class="lv-t lv-num" x="341" y="232">.66</text>
+<text class="lv-t" x="152" y="262" text-anchor="end">MedLLM</text><circle cx="292" cy="258" r="6"/><text class="lv-t lv-num" x="306" y="262">.63</text>
+</g>
+<g class="lv-axis">
+<text x="170" y="290" text-anchor="middle">.50</text><text x="266" y="290" text-anchor="middle">.60</text><text x="362" y="290" text-anchor="middle">.70</text><text x="458" y="290" text-anchor="middle">.80</text><text x="554" y="290" text-anchor="middle">.90</text><text x="650" y="290" text-anchor="middle">1.00</text>
+<text x="410" y="316" text-anchor="middle">Average score on the same items (further right is better)</text>
+</g>
+</svg>
+<figcaption>Figure 4: The average on the same items over the 31 tasks without images. Opus 5.6 is a landmark and is not ranked.</figcaption>
+</figure>
+
+| Model | Average on the same items (31 tasks, images excluded) | Tasks at or above Opus 5.6 (same items) | Tasks .10 or more below Opus 5.6 (same items) |
+|---|---|---|---|
+| Opus 5.6 (landmark) | .98 | — | — |
+| DeepSeek | .92 | 6 | 7 |
+| GLM | .90 | 6 | 8 |
+| Kimi | .89 | 3 | 12 |
+| gemma | .81 | 2 | 21 |
+| Qwen | .78 | 2 | 19 |
+| gpt-oss | .66 | 1 | 27 |
+| MedLLM | .63 | 2 | 27 |
+
+- **On 30 of the 34 tasks, the value in the table for Opus 5.6 is .99 or higher.** These inputs are easy for Opus 5.6, so those 30 tasks cannot show differences between models stronger than it.
+- **The gap to the top group depends on the task.** DeepSeek was level with or above Opus 5.6 on 6 of the 31 tasks. It was .10 or more below on seven: the meeting clean copy (.33), meeting summaries (.28), writing a topic page from a source (.22), explaining the background and reasons in a note (.19), researching before answering (.17), related memos (.11) and an experiment plan from an answer (.10). These gaps compare the same items. The open models' scores in the table below are over all items, so subtracting them gives slightly different numbers.
+- **"Hard for every model" is about the open models.** At the hardest level of meeting summaries, the best open model scored .55 (six items). Opus 5.6 caught every key point on both of the two items it ran at that level (the best open model on those two scored .60). Unsupported or contradicting sentences were 4 of the 224 sentences in the two. With only two items, this is a rough guide.
+- **Opus 5.6 also lost points.** Titles scored .67 (all three items at the hardest level were wrong), the check against general knowledge .78, and the translation term list .90. One item of the general-knowledge check came back empty, and did so again on three more runs. The claim was about sterilizing food, and I believe the model declined to answer, but the stop reason was not recorded.
+- **On the three image tasks**, notes written on a printed plan scored .96 (the best open model on the same items was .87) and the other two scored 1.00.
+
+Things to keep in mind when reading:
+
+- **Claude wrote the inputs and judged the written tasks.** The scores may favor Opus 5.6. On the 19 machine-scored tasks alone (images excluded), Opus 5.6 scored .96 and DeepSeek .93. On the 12 tasks the judge scored, they were 1.00 and .91, a wider gap. Machine scoring removes only the judge's bias; the bias from who wrote the inputs remains. When another company's AI also scored the six later writing tasks (54 items), its scores were only .01 lower on average; only presenting conflicting sources came out .10 lower. The six earlier judged tasks were not checked by a second judge.
+- **About one item in three.** With 6 to 12 items per task, small differences on one task cannot be claimed.
+- **There are two run dates.** The first nine tasks are from the run on 12-24. Meeting summaries and the later 24 tasks ran on 12-27 with v0.234.10. That is not the build the open models ran on, and I have not checked whether the difference changes the scores.
 
 ## How to choose in Settings {#in-settings}
 
@@ -264,12 +318,12 @@ This table includes older measurements. The inputs and scoring differ from those
 
 Keep these in mind when you read:
 
-- **Conflict of interest.** The API I used for this measurement is provided by my employer.
+- **Conflict of interest.** The API I used to measure the seven open models is provided by my employer.
 - **Each item ran once.** Small differences on one task mean little.
 - **The scores after the fixes include reruns.** The fix helps only replies that were cut off, so models that think before answering gain more.
 - **The inputs and the main judge are both AI.** No person scored anything.
 - **I did not measure real handwriting or recordings.** The handwriting is images made with handwriting-style fonts, and the voice tasks start from transcripts.
-- **These are results from a few days of one API.** Models can change without notice.
+- **For the open models, these are results from a few days of one API.** Models can change without notice.
 
 ::: details Rough token counts per use (measured 2026-12-23)
 
@@ -297,6 +351,7 @@ Newest first. The inputs, counts and detailed results of each round are in the l
 
 | Date | What changed | The record from then |
 |---|---|---|
+| 2026-12-27 | I ran `claude-opus-5-6` on the same 34 tasks as a landmark (about one item in three). On 30 of the 34, its value in the table is .99 or higher. The gap to the top group differs by task. It is not part of the ranking or the groups | [The gap to the landmark](#landmark) |
 | 2026-12-27 | I measured meeting summaries and topic merges again with the new instructions. The average of the seven models went from .47 to .56 and from .53 to .76. The grouping did not change | [The two tasks I replaced](/evaluations/hosted-models-differences#remeasured), [the change in how I ask](/evaluations/summary-and-merge-prompts) |
 | 2026-12-24 to 26 | I measured again on 34 tasks at three levels of difficulty. The seven that had all passed fell into three groups. I fixed three problems in the app along the way, and GLM’s rank went up | [How the open models differ](/evaluations/hosted-models-differences) |
 | 2026-12-24 | I replaced the three tiers in Settings (light, standard, advanced) with a base model and a field per feature. I fixed “Research before answering” and the position of transcribed lines | [No more three tiers in Settings](/evaluations/hosted-models-by-name#settings-by-feature) |
@@ -366,6 +421,7 @@ Newest first. The inputs, counts and detailed results of each round are in the l
 .lv-a circle { fill: var(--lv-a); }
 .lv-b circle { fill: var(--lv-b); }
 .lv-c circle { fill: var(--lv-c); }
+.lv-m circle { fill: var(--vp-c-text-1); }
 .lv-fig line, .lv-fig polyline { stroke-width: 2.5; stroke-linecap: round; fill: none; }
 .lv-fig .lv-grid line { stroke-width: 1; }
 .lv-line polyline { stroke-width: 2; }
