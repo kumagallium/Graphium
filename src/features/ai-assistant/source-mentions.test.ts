@@ -271,4 +271,23 @@ describe("citedNotesFromLinks", () => {
       { id: "note-2", title: "note-2", isWiki: false },
     ]);
   });
+
+  it("普通のノートでは、別のノートに @ でふれただけの参照は数えない。知見と AI が張った参照は数える", () => {
+    const human = (l: BlockLink): BlockLink => ({ ...l, createdBy: "human" });
+    const links = [
+      human(ref("1", "b1", "note-1")),
+      { ...ref("2", "b1", "note-2"), createdBy: "system" as const },
+      human(ref("3", "b2", "wiki-1")),
+      // 人の @ と AI の参照が同じ相手を指すときは数える
+      human(ref("4", "b2", "note-3")),
+      ref("5", "b3", "note-3"),
+    ];
+    const notes = [{ noteId: "wiki-1", title: "粒成長", source: "ai" }];
+    expect(citedNotesFromLinks(links, notes, { knowledgeOnlyMentions: true }).map((n) => n.id)).toEqual([
+      "wiki-1",
+      "note-3",
+    ]);
+    // ナレッジのページ（指定なし）は今までどおりすべて数える
+    expect(citedNotesFromLinks(links, notes).map((n) => n.id)).toEqual(["note-1", "note-2", "wiki-1", "note-3"]);
+  });
 });
