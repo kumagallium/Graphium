@@ -59,7 +59,8 @@ export function BookletPageTextView({ page, total, read, text, model, pending, e
         )}
       </div>
       <div className="shrink-0 space-y-1 border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        {/* 右端はアプリの「＋」ボタンが重なるので、押すところを左に寄せて空ける */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pr-14">
           {pending > 0 ? (
             <>
               <span role="status">{t("booklet.reading", { n: String(pending) })}</span>

@@ -189,6 +189,7 @@ import { createKeyedSerial } from "../lib/keyed-serial";
 import { ownGet } from "../lib/own-table";
 import { deleteSavedPreview } from "../blocks/chart/data-preview-persist";
 import { deletePageTexts } from "../features/booklet/page-text-store";
+import { cancelAiReads } from "../features/media-ocr/ai-read-queue";
 import { kindBeforeFolderChange, stampNewNoteKind } from "../features/note-context/reserved-folders";
 
 /**
@@ -3581,10 +3582,6 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       await deleteMediaFile(entry.fileId);
       // データ素材は保存した下見（列名・線の形）も道連れにする。失敗は無視される
       if (entry.type === "data") void deleteSavedPreview(entry.fileId);
-      // 綴じた PDF は、文字にしたページも残さない
-      if (entry.booklet) {
-        await deletePageTexts(entry.fileId).catch((err) => console.warn("ページの文字の削除に失敗:", err));
-      }
     } else {
       // ただしプレビュー画像のキャッシュ（media-text チャネル）は道連れにする。
       // 消し損ねても実害は数十 KB の孤児ファイルなので、失敗は無視する
@@ -3602,6 +3599,11 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     mediaIndexRef.current = updated;
     setMediaIndex(updated);
     saveMediaIndex(updated).catch((err) => console.warn("メディアインデックス保存失敗:", err));
+    // 綴じた PDF は、文字にしたページも残さない。索引から外したあとに消す（読んでいる途中の返事が書き戻さない）
+    if (entry.booklet) {
+      cancelAiReads(entry.fileId);
+      await deletePageTexts(entry.fileId).catch((err) => console.warn("ページの文字の削除に失敗:", err));
+    }
   }, []);
 
   // メディアをアーカイブ（一覧・ピッカーから隠すが、バイナリと既存ノート・版の中の

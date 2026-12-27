@@ -25,6 +25,17 @@ export async function loadPageTexts(entry: Entry | undefined): Promise<Map<numbe
   return mergePageTexts(file, entry);
 }
 
+/**
+ * loadPageTexts と同じだが、別ファイルを読めないとき（知らない版を含む）は例外にする。
+ * 読んだ結果を別の場所へ残すときに使う（欠けたまま残すと、そのあと気づけない）
+ */
+export async function loadPageTextsStrict(entry: Entry): Promise<Map<number, PageText>> {
+  if (!entry.booklet) return new Map();
+  const file = parsePageTextFile(await readAppDataFileStrict(pageTextKey(entry.fileId), driveName(entry.fileId)));
+  if (!file) throw new Error("Page text was saved by a newer version");
+  return mergePageTexts(file, entry);
+}
+
 /** 取り込みに渡す形 */
 export async function loadPageReadings(entry: Entry | undefined): Promise<PageReadings> {
   return new Map([...(await loadPageTexts(entry))].map(([n, p]) => [n, p.text]));
@@ -37,22 +48,16 @@ export async function loadJoinedPageText(entry: Entry | undefined): Promise<stri
 
 /** 1 ページ分を足して残し、足したあとの全ページを返す（同じページは置き換える） */
 export async function savePageText(entry: Entry, page: number, text: string, by: string): Promise<PageTexts> {
-  const key = pageTextKey(entry.fileId);
   // 読めないときに空として書くと、ほかのページが消える
-  const file = parsePageTextFile(await readAppDataFileStrict(key, driveName(entry.fileId)));
-  if (!file) throw new Error("Page text was saved by a newer version");
-  const pages = mergePageTexts(file, entry);
+  const pages = await loadPageTextsStrict(entry);
   pages.set(page, { text: cleanPageText(text), by });
-  await writeAppDataFile(key, driveName(entry.fileId), toPageTextFile(pages));
+  await writePageTexts(entry.fileId, pages);
   return pages;
 }
 
-/** 続きを足した新しい版へ、前の版のページを写す。写したら true */
-export async function copyPageTexts(from: Entry, toFileId: string): Promise<boolean> {
-  const pages = await loadPageTexts(from);
-  if (pages.size === 0) return false;
-  await writeAppDataFile(pageTextKey(toFileId), driveName(toFileId), toPageTextFile(pages));
-  return true;
+/** 全ページを書く（続きを足した新しい版へ、前の版のページを写すとき） */
+export async function writePageTexts(fileId: string, pages: PageTexts): Promise<void> {
+  await writeAppDataFile(pageTextKey(fileId), driveName(fileId), toPageTextFile(pages));
 }
 
 /** PDF を完全に削除したとき、文字も残さない */

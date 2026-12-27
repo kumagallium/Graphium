@@ -26,7 +26,7 @@ vi.mock("../asset-browser/media-index", async (orig) => ({
 vi.mock("../settings/store", () => ({ getImageReadModel: () => "" }));
 
 import { readMaterialWithAi } from "./ai-read";
-import { copyPageTexts, loadPageReadings } from "../booklet/page-text-store";
+import { loadPageReadings, loadPageTextsStrict } from "../booklet/page-text-store";
 import { buildBookletPdf } from "../booklet/booklet-pdf";
 import { releaseBookletPages } from "../booklet/page-source";
 import { __resetAiGateForTest, setAiGateIndexes } from "../source-trust/ai-gate";
@@ -101,9 +101,11 @@ describe("readMaterialWithAi とページ", () => {
     await readMaterialWithAi({ fileId: "book", page: 1 }, "ja");
     expect(h.files.size).toBe(0);
   });
-  it("続きを足した版へ、上限を超えたページも写す", async () => {
-    h.files.set("page-text-book", { version: 1, pages: { 1: { text: "一", by: "m" }, 200: { text: "二百", by: "m" } } });
-    expect(await copyPageTexts(book() as MediaIndexEntry, "next")).toBe(true);
-    expect(h.files.get("page-text-next")).toEqual(h.files.get("page-text-book"));
+  it("別の版へ写すときの読みは、読めなければ欠けた写しで代えずに失敗にする", async () => {
+    const entry = book({ ocrText: "[p. 1]\n一", ocrTextBy: "m" }) as MediaIndexEntry;
+    h.files.set("page-text-book", { version: 1, pages: { 200: { text: "二百", by: "m" } } });
+    expect([...(await loadPageTextsStrict(entry)).keys()]).toEqual([1, 200]);
+    h.readFails = true;
+    await expect(loadPageTextsStrict(entry)).rejects.toThrow();
   });
 });

@@ -23,7 +23,8 @@ import { getDemoId } from "../../lib/demo/demo-mode";
 import { chunkNoteDocument, chunkPlainText } from "./chunk";
 import { conversationSearchChunks } from "./conversation-chunks";
 import { extractWikiSections } from "../wiki/section-extract";
-import { loadJoinedPageText } from "../booklet/page-text-store";
+import { joinPageTexts } from "../booklet/page-text-format";
+import { loadPageTextsStrict } from "../booklet/page-text-store";
 import { ALT_CHUNK_PREFIX, desiredAssetSources, desiredNoteSources } from "./sources";
 import { lexicalSearch, type DesiredSource, type LexicalStatus, type SourceLoader } from "./service";
 
@@ -329,7 +330,11 @@ export function useLexicalIndexSync(params: LexicalSyncParams): void {
           return { kind: "asset", sourceId: d.sourceId, title: name, fingerprint: d.fingerprint, chunks: chunkPlainText(transcript) };
         }
         if (plan.mode === "pageText") {
-          const text = await loadJoinedPageText(mediaIndexRef.current?.media.find((m) => m.fileId === d.sourceId));
+          const entry = mediaIndexRef.current?.media.find((m) => m.fileId === d.sourceId);
+          const pages = entry ? await loadPageTextsStrict(entry).catch(() => null) : null;
+          // 読めなかったときは索引に残さない（欠けたまま「索引済み」にせず、次の同期で読み直す）
+          if (!pages) return null;
+          const text = joinPageTexts(pages);
           return { kind: "asset", sourceId: d.sourceId, title: name, fingerprint: d.fingerprint, chunks: text ? chunkPlainText(text) : [] };
         }
         if (plan.mode === "conversation") {
