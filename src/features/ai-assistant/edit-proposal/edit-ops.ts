@@ -177,6 +177,12 @@ function locate(list: any[], id: string): { parent: any[]; index: number } | nul
   return null;
 }
 
+/** ID のブロックの今の本文（Markdown）。無ければ null */
+export function findBlockMarkdown(blocks: any[], id: string): string | null {
+  const hit = locate(blocks, id);
+  return hit ? blockOwnMarkdown(hit.parent[hit.index]) : null;
+}
+
 /** 1 件の変更を当てた新しい配列を返す（元の配列は変えない） */
 export function applyEditChange(blocks: any[], change: EditChangeInput): ApplyResult {
   const next: any[] = structuredClone(blocks);
