@@ -2,10 +2,11 @@
 //
 // 近傍グラフのメモのノードは「本文に引用ブロックがあるもの」だけ出す。描画時に editor.document を
 // 1 回読むだけだと、タブを開いたままキーボードで引用ブロックを消してもノードが残るため、
-// 本文の変更（onEditorContentChange）を購読して読み直す。タイプ毎に全ブロックを組み直すのは
+// 本文の変更（tiptap の update）を購読して読み直す。タイプ毎に全ブロックを組み直すのは
 // 無駄なので、少し待って 1 回にまとめる。値が同じなら同じ配列を返す。
 
 import { useEffect, useRef, useState } from "react";
+import { subscribeEditorContentChange } from "../../lib/editor-content-change";
 import { collectQuoteBlockIds } from "./memo-quote";
 
 const SEPARATOR = "\u0000";
@@ -26,16 +27,13 @@ export function useQuoteBlockIds(editor: any | null | undefined, enabled: boolea
     };
     read();
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const off =
-      typeof editor.onEditorContentChange === "function"
-        ? editor.onEditorContentChange(() => {
-            if (timer) clearTimeout(timer);
-            timer = setTimeout(read, QUOTE_BLOCK_IDS_DEBOUNCE_MS);
-          })
-        : undefined;
+    const off = subscribeEditorContentChange(editor, () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(read, QUOTE_BLOCK_IDS_DEBOUNCE_MS);
+    });
     return () => {
       if (timer) clearTimeout(timer);
-      if (typeof off === "function") off();
+      off();
     };
   }, [editor, enabled]);
 

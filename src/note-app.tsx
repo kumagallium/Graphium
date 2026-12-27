@@ -13,6 +13,7 @@ import { newerVersionUpdateAction, runNewerVersionUpdate } from "./features/note
 import { NewerVersionBanner } from "./features/note-version-gate/NewerVersionBanner";
 import { isUnknownModelTopic, runUnknownModelBackfill, type UsageEventLite } from "./features/wiki/unknown-model-backfill";
 import { openExternalUrl } from "./lib/external-link";
+import { subscribeEditorContentChange } from "./lib/editor-content-change";
 import { manualHomeUrl } from "./features/app-help/manual-url";
 import { notifyViewerCapturesChanged, onOpenInMainRequest } from "./lib/viewer-window";
 import { installViewerMainBridge } from "./features/viewer-window/main-bridge";
@@ -9285,10 +9286,10 @@ function NoteEditorInner({
   // 表の中身を読んでいる側（計算ブロック）に、生きた列データを配り続ける。
   // ブロックの render に渡る editor.document は描画時点のまま古くなり、
   // BlockNoteView の onChange はプログラム的な updateBlock では発火しない（実測）。
-  // onEditorContentChange はどちらでも発火するので、こちらを購読する
+  // tiptap の update（onEditorContentChange と同じ）はどちらでも発火するので、こちらを購読する
   useEffect(() => {
     const editor: any = mainEditor;
-    if (!editor || typeof editor.onEditorContentChange !== "function") return;
+    if (!editor) return;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const publish = () => {
       publishTableColumns(editor, tableMetaStoreRef.current);
@@ -9298,7 +9299,7 @@ function NoteEditorInner({
         tableMetaStoreRef.current.calcWritebacks as Record<string, CalcWritebackRequest[]>,
       );
     };
-    const off = editor.onEditorContentChange(() => {
+    const off = subscribeEditorContentChange(editor, () => {
       // タイプ毎に全表を読み直すのは無駄なので少し待って 1 回にまとめる
       if (timer) clearTimeout(timer);
       timer = setTimeout(publish, 250);
@@ -9311,11 +9312,11 @@ function NoteEditorInner({
     publish(); // 初期配布（ノートを開いた直後の計算にも効かせる）
     return () => {
       if (timer) clearTimeout(timer);
-      if (typeof off === "function") off();
+      off();
       offData();
     };
     // metas も依存に含める: キャプション変更（表の改名）は本文編集ではないため
-    // onEditorContentChange が発火しない。表示名の変化はこの再実行で配り直す
+    // update が発火しない。表示名の変化はこの再実行で配り直す
   }, [mainEditor, tableMetaStore.metas]);
 
   // データ表への計算列は本文を変えない（セルに書かない）ので、宣言の変化でも列を配り直す。
