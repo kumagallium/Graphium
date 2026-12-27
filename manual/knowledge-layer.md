@@ -82,11 +82,11 @@ Two built-in skills define the default writing voice (Japanese / English). When 
 Prompts take trial and error, so skills support the same manual version snapshots as notes: while editing a skill, press `⌘⇧S` or click **Save version** in the **History** tab to pin the current prompt, and use **Restore this version** on any saved version to switch the skill back to it. The restore itself is recorded in the edit history. <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" />
 :::
 
-## Browsing knowledge
+## Browsing knowledge {#browsing-knowledge}
 
 The sidebar's **Knowledge** tab lists **Topics**, **Q&A**, **Claims**, and **Insights** with counts (plus **Previous Summaries** if any legacy summaries remain). Click a kind to open its list view.
 
-The **Topics** list reads like the index of a book:
+The **Topics** list reads like the index of a book: <Badge type="tip" text="Added in v0.234.16 (2026-12-27)" />
 
 - Each entry shows the title, a one-sentence definition, and the names of the notes and materials it came from. A topic without a definition section shows the first sentence of its body. With three or more sources, two names are shown, followed by "and N more".
 - Entries are grouped by [type](#topic-types), such as **Concept** or **Method / instrument**, with a count on each heading.

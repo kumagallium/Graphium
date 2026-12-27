@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.234.16** | 2026-12-27 | [Topics read like a book index](/knowledge-layer#browsing-knowledge). Each topic shows a one-sentence definition and its source names, grouped by type. |
 | **v0.234.15** | 2026-12-27 | [Decide on another assistant's edits in the note](/mcp-server#revise-a-note-from-your-assistant). Edits from Claude Desktop and others are laid over the note, to accept or skip one by one. |
 | **v0.234.14** | 2026-12-27 | [Decide on AI edits in the note](/ai-chat-and-ask#asking-the-chat-to-edit). Edits you asked for in the chat are laid over the note, to accept or skip one by one. |
 | **v0.234.13** | 2026-12-27 | [Check what an answer rests on](/ai-chat-and-ask#checking-the-sources). Rest on a number in the answer to read the text the AI was given. Click it to open the note there. |
