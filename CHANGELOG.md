@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.234.11](https://github.com/kumagallium/Graphium/compare/v0.234.10...v0.234.11) - 2026-12-27
+
+- [docs] Mark editing on the chart as added in v0.234.10 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2710
+- [feat] Show the result of a Python block first, and open the code on demand by @kumagallium in https://github.com/kumagallium/Graphium/pull/2709
+
 ## [v0.234.10](https://github.com/kumagallium/Graphium/compare/v0.234.9...v0.234.10) - 2026-12-26
 
 - [feat] Edit a chart by clicking its labels, axes, series and caption by @kumagallium in https://github.com/kumagallium/Graphium/pull/2705
