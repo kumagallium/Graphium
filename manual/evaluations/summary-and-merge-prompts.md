@@ -1,5 +1,7 @@
 # Do meeting summaries and topic merges improve when I ask for them differently? <Badge type="info" text="Measured 2026-12-26 · v0.234.5" />
 
+Current summary: [Building knowledge](/evaluations/knowledge) and [Voice input and voice notes](/evaluations/voice). This page is the record of one measurement.
+
 **What I checked.** In [the previous measurement](/evaluations/hosted-models-differences), meeting summaries and topic merges scored low with every model ([the scores before the change](/evaluations/hosted-models-differences#remeasured)). When every model scores low, the cause may be how the app asks rather than the model. So I changed the instructions to the AI and compared before and after on newly made inputs.
 
 **In short.**

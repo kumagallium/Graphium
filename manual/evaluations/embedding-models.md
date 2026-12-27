@@ -1,5 +1,7 @@
 # Which embedding model finds the right passage? <Badge type="info" text="Measured 2026-10-27 · v0.98" />
 
+Current summary: [Chat answers and search](/evaluations/answers-and-search). This page is the record of one measurement.
+
 **Question.** Searching "by meaning" needs an embedding model. Until then Graphium used one through an API, so people who connected Claude or Copilot had no meaning search at all. Can a model that runs on your own computer replace it without losing quality, and which one?
 
 **Short answer.** `bge-m3` on your computer came out first on every measure, ahead of the API model. Since [v0.99.0](/release-history) it is the default in the desktop app and downloads itself the first time it is needed.

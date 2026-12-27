@@ -1,5 +1,7 @@
 # When I write on the printed step diagram, can an AI tell which step or arrow each note is beside? <Badge type="info" text="Measured 2026-12-05 · v0.194" />
 
+Current summary: [Photos, paper and text recognition](/evaluations/images-and-paper). This page is the record of one measurement.
+
 **Question.** In a glove box or anywhere else a computer cannot go, I print the plan and write on it by hand. Besides the body, the printout can end with a diagram of the steps: a box per step and arrows between them. If I write next to a box or an arrow, can an AI reading a photo tell which step or which arrow the note belongs to, so that it can go back as a memo on that step or on that arrow?
 
 **Short answer.** On samples I made, yes for boxes with all three models, and yes for arrows with Claude. Notes beside a step's box (or a material box) went to the right step 40 of 40 times with Claude Opus 5.5, Claude Opus 4.7 and gemma-4-31B. Notes beside an arrow went to the right arrow 32 of 32 times with both Claude models, but only 12 of 32 with gemma-4-31B, which mostly reported them as notes on a nearby step. No note on a body line was taken for a note on the diagram. **The writing is a handwriting-style font, not real handwriting.** **Decision:** writing on the diagram is proposed as a memo on the step or on the arrow, not as text in the body. The checking list stays, and every row can be re-aimed at any step or any arrow before adding.

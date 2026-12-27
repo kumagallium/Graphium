@@ -1,5 +1,7 @@
 # Do topics and insights reach the AI's answers? <Badge type="info" text="Measured 2026-11-10 · v0.129" />
 
+Current summary: [Chat answers and search](/evaluations/answers-and-search). This page is the record of one measurement.
+
 **Question.** Chat answers seemed to cite claims every time. Are topics and insights dropped at the search step? Do they reach the AI and go uncited? Or does it depend on how the question is asked?
 
 **Short answer.** In these measurements it depended on which page the question names. When a question contained a topic's title, the body of that topic reached the AI in 32 to 36 of 40 questions. When it contained a claim's title, the AI received 7.5 to 8.0 claims and 0.4 to 0.5 topics per question. When it contained an insight's title, that insight ranked first in all 40 questions. Asking "What is X?" or "Is it true that X?" made little difference. In the questions where the target page arrived, the answer cited it almost every time (citations were checked on a subset of the questions). I did not change the search or citation rules. The measurement turned up two small gaps, and one of them was fixed after this measurement.

@@ -1,5 +1,7 @@
 # How long does the screen freeze when a 230,000-row CSV is imported? <Badge type="info" text="Measured 2026-11-18 · v0.138" />
 
+Current summary: [Speed, memory and large data](/evaluations/speed-and-memory). This page is the record of one measurement.
+
 **Question.** Data tables were described as having no row limit, but the record of checking them stopped at 2,000 rows. How long does the screen freeze when a CSV of 233,000 rows and 188 MB is imported?
 
 **Short answer.** Before the fix, the screen froze for up to about 16 seconds between dropping the file and the import screen opening. After splitting the import and display work into small slices, the longest freeze under the same conditions was about 0.5 seconds. I am not adding a row limit this time either. In the web version (Chromium), importing 233,000 rows now stalls the screen for about 0.5 seconds at most, so the manual states that range. The desktop app was measured afterwards ([Measured in the desktop app](#measured-in-the-desktop-app)).

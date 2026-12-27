@@ -1,5 +1,7 @@
 # If I say where each record goes while I work, can an AI sort it into the right steps afterwards? <Badge type="info" text="Measured 2026-12-02 · v0.183" />
 
+Current summary: [Voice input and voice notes](/evaluations/voice). This page is the record of one measurement.
+
 **Question.** Some work leaves no hand free, such as work with gloves on. Suppose I only record by voice while I work, and sort the transcript into the steps of the plan afterwards. Does that hold up? If the voice says "Step 3, ...", "To the firing step, ..." or "Next", can the records still land in the right steps despite mishearings and noise? Is an AI needed for the sorting, or do rules alone do it?
 
 **Short answer.** It looks workable. With an 8-step bread plan and 17 records, Claude (Sonnet and Opus 5.5) put all 17 in the right step in 5 of 6 recordings, and 16 in the other. gpt-oss-120b got 15 to 16, and Haiku, measured on 2 recordings, got 17 and 15. Simple rules alone (an exact title match, "Step N", "next") got 10 to 14 of 17. What is left to worry about is the content, more than the step: with strong noise a number is heard as a different value ("10:05" became "15 minutes"), and you cannot tell from the text alone. **Decision:** sort with an AI, not with rules. The checking list offers a button to listen again and the text as heard. A row the AI could not decide is not added until a step is chosen. Things that are not records (cues, self-talk) are left out, but can be put back.

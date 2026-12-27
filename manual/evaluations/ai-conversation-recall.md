@@ -1,5 +1,7 @@
 # Asking another AI about past conversations <Badge type="info" text="Measured 2026-11-19 · v0.147.1" />
 
+Current summary: [Chat answers and search](/evaluations/answers-and-search). This page is the record of one measurement.
+
 **Question.** After bringing conversations with Claude Code into Graphium, can a different AI, connected through the [MCP server](/mcp-server), answer "how did I decide this, and why?" and point back to the original conversation? And does making Knowledge from the conversations help, compared with searching their text?
 
 **Short answer.**

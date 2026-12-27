@@ -1,5 +1,7 @@
 # Provenance tools: do they answer step and lineage questions? <Badge type="info" text="Measured 2026-11-05 · v0.120.4" />
 
+Current summary: [Chat answers and search](/evaluations/answers-and-search). This page is the record of one measurement.
+
 **Question.** With [Research before answering](/ai-chat-and-ask#letting-the-ai-search-again) on, the AI can search again by words and meaning and read whole pages. It can also follow what is recorded about where things came from, with three provenance tools: find the notes that label a given material or tool, read a note's steps in order, and trace what a note was built from and what was built from it. Do these tools give better answers than searching again alone?
 
 **Short answer.** On a copy of my own notes, Claude Opus 5 went from 16 to **22 out of 22**. The gain was on questions like "which notes used this instrument or material?". Searched by words, those notes are buried among many others. From the labels, they come straight back. The other two models were within 1 point of search again. On the sample notes, every model at first left out recorded links when asked about a note's lineage. After I changed how @ links are read, the links Claude left out with provenance went from 5 to 0. For the other two models, no clear change showed.

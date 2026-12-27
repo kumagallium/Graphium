@@ -1,5 +1,7 @@
 # Where is procedure extraction weak? Measured again by meaning, and the links fixed <Badge type="info" text="Measured 2026-11-06 · v0.121.1" />
 
+Current summary: [Procedures and plans from papers](/evaluations/papers-and-plans). This page is the record of one measurement.
+
 **What I checked.** The [previous measurement](/evaluations/papers-to-procedures) counted a name as right only when it matched the reference exactly. That makes "Calcining" versus "calcination" a miss. The reference also holds only the synthesis procedure, so every measurement or characterization step the extraction keeps lowers precision. I built a scoring that matches by meaning, measured again, found the real weak spots, and changed the extraction instructions. Before and after are compared with the same scoring.
 
 **In short.** Matched by meaning, operations and materials score an F1 of 0.7–0.95 (in-scope F1, explained below). What stayed weak was the links (which operation used which material and made what) and the conditions. I think the links were weak mainly because intermediate products had no name: in the app's graph most such hand-offs become a nameless "result of step X" node. After changing the instructions, the share of hand-offs with a name went from 4–40% to 99–100% for Claude and Copilot, and link F1 went from 0.71 to 0.84 for Claude and from 0.68 to 0.79 for Copilot. `gpt-oss-120b` did not change.

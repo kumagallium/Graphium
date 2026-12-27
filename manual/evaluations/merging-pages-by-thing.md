@@ -1,5 +1,7 @@
 # Merging pages by thing: join, don't summarize <Badge type="info" text="Measured 2026-11-10 · v0.129" />
 
+Current summary: [Building knowledge](/evaluations/knowledge). This page is the record of one measurement.
+
 **Question.** [Group pages by thing](/knowledge-layer#group-pages-by-thing) in Upkeep puts pages whose titles read "X の Y" with the same X into one page. How should the bodies be combined: pass them through the existing AI body merge, or join them as they are, one section per page?
 
 **Short answer.** In the two larger of these 3 groups, the AI merge left far fewer source marks and numbers with units. In the 27-page group characters fell to about a quarter, source marks to about 30%, and 22 of 54 kinds of numbers with units remained in the same notation. In the 6-page group source marks and numbers fell to about half. The 4-page group changed little: source marks went from 5 to 4. Joining kept every source mark, number and original line in all 3 groups. So the grouping does not use AI: each absorbed page's body becomes a `## Y` section as it is.

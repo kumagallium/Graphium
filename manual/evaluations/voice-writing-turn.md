@@ -1,5 +1,7 @@
 # When I write by voice, can an AI tell dictation from a request and fix mishearings? <Badge type="info" text="Measured 2026-12-03 · v0.183" />
 
+Current summary: [Voice input and voice notes](/evaluations/voice). This page is the record of one measurement.
+
 After this measurement, I measured again how well questions to the AI can be told from records without addressing the AI: [When I write by voice, can an AI tell a question to it from a record, without being addressed?](/evaluations/voice-ask-routing) (2026-12-03).
 
 **Question.** When writing by voice, each utterance can be passed to an AI one at a time. Can it tell dictation from a request to reshape what was just written (bullets, numbers, a table, a heading)? Can it fix mishearings from the step titles and the note's words, without changing numbers or making up values? And does the wait stay within "the note fills in as I speak"?

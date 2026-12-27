@@ -1,5 +1,7 @@
 # Can a downloaded model read handwriting that the built-in OCR cannot? <Badge type="info" text="Measured 2026-11-18 · v0.141" />
 
+Current summary: [Photos, paper and text recognition](/evaluations/images-and-paper). This page is the record of one measurement.
+
 **Question.** Graphium reads text in images with tesseract.js. If I replaced it with a small downloaded model or the OCR that comes with the OS, would it read handwriting, and would accuracy improve?
 
 **Short answer.** The current OCR (tesseract.js) picked up none of the 160 handwritten phrases. Detection and recognition models of about 22 to 180 MB (PP-OCR) improve photos and tables a great deal and printed text a little, but on handwriting they get as far as dates and numbers and cannot read sentences. The ones that found most of the handwritten phrases I checked (the answer key is my draft and the notebook's owner has not confirmed it yet) were macOS's built-in Vision and a vision-language model built for OCR that takes gigabytes (glm-ocr). **This measurement has not changed the default OCR.** Which engine to ship is undecided, Windows was not measured, and the licence and distribution form of glm-ocr are unchecked.

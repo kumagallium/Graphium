@@ -1,5 +1,7 @@
 # Why the desktop app ate 11 GB while tidying up <Badge type="info" text="Measured 2026-11-05 · v0.120" />
 
+Current summary: [Speed, memory and large data](/evaluations/speed-and-memory). This page is the record of one measurement.
+
 **Question.** On a knowledge base of about 2,300 pages, **Tidy up for me** made the desktop app's main process grow to 11–12 GB within minutes (as reported from the Mac where it happened), and the whole machine started swapping. The memory was in the native process, not in the web view or the AI server. What was holding it, and how do we make it stop?
 
 **Short answer.** The on-device embedding engine. With the ONNX Runtime that `fastembed` 7.5 bundles (1.31), embedding one page of 32 sections pushed the process past 39 GB on this Mac without finishing. With `fastembed` 5.13, which bundles ONNX Runtime 1.23, the same call takes 6.5 seconds and its large allocations peak at 1.4 GB (the process then sits at about 2.4 GB with the 600 MB model loaded). The fix is a dependency pin plus a smaller batch; no setting changed for you.

@@ -1,5 +1,7 @@
 # Naming topics after the thing itself <Badge type="info" text="Measured 2026-11-10 · v0.129" />
 
+Current summary: [Building knowledge](/evaluations/knowledge). This page is the record of one measurement.
+
 **Question.** Some topics came out as "X's Y" pages, such as one page per property of one material. One X could end up with many small pages. If the AI is told to name a new topic after the thing itself and to put what a source says about it in that page's sections, do those pages stop appearing? Can the same rule be used when Graphium tidies up existing topics? And what happens when the library already has many "X's Y" pages?
 
 **Short answer.** In these measurements, with no existing topics, "X's Y"-type titles went from 9% of the titles the AI created to 0%. When the list of existing topics already had many "X's Y" pages, both rules sent most of the source to revisions of existing pages, and the difference in newly created titles was not clear at this number of runs ("X's Y" titles were created in 3 of 6 runs with the old rule and 1 of 6 with the new rule, but that one run created 7 at once). After [Group pages by thing](/knowledge-layer#group-pages-by-thing) had been applied to the list, "X's Y" titles were created in 2 of 9 runs with the old rule and 0 of 9 with the new rule. For tidying up existing topics, the rule was not usable: it pointed many titles at merge targets that did not exist. So the rule is used only when a source is ingested.

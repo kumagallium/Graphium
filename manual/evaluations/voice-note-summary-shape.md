@@ -1,5 +1,7 @@
 # Is a short voice-note summary the model's fault, or the request's? <Badge type="info" text="Measured 2026-11-30 · v0.174" />
 
+Current summary: [Voice input and voice notes](/evaluations/voice). This page is the record of one measurement.
+
 **Question.** The summary of a 56-minute voice note came out with only 11 items. Is the model not capable enough, or is it the way the model is asked?
 
 **Short answer.** It is the request. Asked only for decisions, to-dos and open questions, even the stronger model returned 13 items, and neither model brought out what was explained or answered in the talk. Adding an overview and a per-topic summary fixed that, but asking for the number of topics in a sentence let the smaller model split the recording into 21 topics. **Decision:** the summary now has an overview and "what was said" (a summary per topic). The number of topics is not asked for in a sentence. It is passed as an upper limit worked out from the length of the recording: one topic per 6 minutes, between 2 and 12. The request also says not to reword names, numbers and units, not to write about the recording itself, and not to return to a topic already covered. A difference between the models remains, as described below. See [Voice notes](/voice-notes#summary) for how it works.

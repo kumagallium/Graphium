@@ -1,5 +1,7 @@
 # Do search results help world grounding? <Badge type="info" text="Measured 2026-12-17 · v0.221.7" />
 
+Current summary: [Building knowledge](/evaluations/knowledge). This page is the record of one measurement.
+
 **Question.** [World grounding](/ai-grounding) looks up Wikipedia and OpenAlex (a search over papers) and passes the results to the AI, which then judges the claim. In [an earlier measurement](/evaluations/workstation-gemma), the 4-bit `gemma-4-31B-it` on a lab workstation kept its quality on most tasks, but world grounding fell to .40. Through an API it was .72. I had not separated whether the 4-bit weights or the search results caused it.
 
 **Short answer.** It was mainly the search results. Given the search results, gemma through an API also got only 19 of 40 right. Without them it got 38 to 39. After reading off-topic results, the AI says it cannot judge even things it knows. So Graphium now asks again without the search results, only when those results could not settle the claim.

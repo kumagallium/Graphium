@@ -1,5 +1,7 @@
 # How much text from one table should go into the search? <Badge type="info" text="Measured 2026-12-21 · v0.225" />
 
+Current summary: [Chat answers and search](/evaluations/answers-and-search) and [Speed, memory and large data](/evaluations/speed-and-memory). This page is the record of one measurement.
+
 **Question.** CSV files and Excel sheets can now be found by the words inside them. Measurement files can run to millions of rows. How much does memory grow if one table may put a lot of text into the search index, and where should the limit be?
 
 **Short answer.** Only a large table whose text keeps changing from row to row made it grow clearly. With a CSV of about 40 MB where every row has a different sample name, memory grew by about 80 MB with a limit of 2 million characters, and by about 8 MB with 200,000. **What I decided:** at most 200,000 characters per table, counted from the top after leaving rows out. That is about 6,000 rows of 30 characters.
