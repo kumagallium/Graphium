@@ -48,15 +48,18 @@ async function persistPageReading(fileId: string, page: number, text: string, mo
 /**
  * 画像 1 枚を AI に読ませ、読みを素材に残す。
  * 読めた文字が無ければ null（素材は書き換えない）。時間切れは AiReadTimeoutError、
- * 「参照しない」とゴミ箱の素材は送らずに AiReadExcludedError、ほかの失敗は read-service のエラーをそのまま投げる（素材は書き換えない）
+ * 「参照しない」とゴミ箱の素材は送らずに AiReadExcludedError、signal で止めたときは中断のエラー、ほかの失敗は read-service のエラーをそのまま投げる（素材は書き換えない）
  */
 export async function readMaterialWithAi(
   target: AiReadTarget,
   language: GenerationLanguage,
-  opts: { timeoutMs?: number } = {},
+  opts: { timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<{ text: string; model: string } | null> {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), opts.timeoutMs ?? AI_READ_TIMEOUT_MS);
+  const stop = () => ac.abort();
+  if (opts.signal?.aborted) stop();
+  opts.signal?.addEventListener("abort", stop);
   try {
     const load = async () => {
       const url = await getActiveProvider().getMediaBlobUrl(target.fileId, target.mimeType || "image/jpeg");
@@ -82,9 +85,10 @@ export async function readMaterialWithAi(
     await persistOcrTextPatch(target.fileId, text, undefined, { by: model });
     return { text, model };
   } catch (e) {
-    if (ac.signal.aborted) throw new AiReadTimeoutError();
+    if (ac.signal.aborted && !opts.signal?.aborted) throw new AiReadTimeoutError();
     throw e;
   } finally {
     clearTimeout(timer);
+    opts.signal?.removeEventListener("abort", stop);
   }
 }

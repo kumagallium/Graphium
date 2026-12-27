@@ -39,7 +39,9 @@ export function BookletReading({ entry, prominent }: { entry: BookletEntry; prom
     const off = subscribeAiReadQueue(onQueue);
     window.addEventListener(MEDIA_INDEX_CHANGED_EVENT, reload);
     return () => { alive = false; off(); window.removeEventListener(MEDIA_INDEX_CHANGED_EVENT, reload); };
-  }, [fileId, entry]);
+    // entry は親が描き直すたびに新しい参照で来る。そのたびに開いたときの中身へ戻すと、文字の欄が消えて閉じる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileId]);
 
   const total = entry.booklet.pages;
   const readings = readingsOf(latest);

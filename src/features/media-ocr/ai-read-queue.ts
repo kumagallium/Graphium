@@ -45,6 +45,8 @@ const keyOf = (t: AiReadTarget) => `${t.fileId}#${t.page ?? 0}`;
 let queue: Item[] = [];
 let state: AiReadQueueState = IDLE;
 let active = false;
+/** いま読んでいる 1 枚と、それを中断する口。止めた 1 枚は先に queue から外れる */
+let current: { item: Item; abort: AbortController } | null = null;
 /** 続いている失敗の数（待ち行列が空になっても持ち越す。1 枚読めたら 0） */
 let consecutive = 0;
 /** auto の分を受け付けない期限（ms。0 は休んでいない） */
@@ -74,9 +76,10 @@ export function lastAiReadError(fileId: string): unknown {
   return lastErrors.get(fileId);
 }
 
-/** この素材の残りを読まずに外す。いま読んでいる 1 枚は読み終える */
+/** この素材の残りを読まずに外す。いま読んでいる 1 枚も中断する（失敗には数えない） */
 export function cancelAiReads(fileId: string): void {
-  queue = queue.filter((q, i) => q.fileId !== fileId || (active && i === 0));
+  queue = queue.filter((q) => q.fileId !== fileId);
+  if (current?.item.fileId === fileId) current.abort.abort();
   publish({ ...state, running: queue.length });
 }
 
@@ -110,9 +113,13 @@ async function drain(language: () => GenerationLanguage, deps: AiReadQueueDeps):
       }
       if (target.source === "auto") autoSent.add(target.fileId);
       let ok = true;
+      const abort = new AbortController();
+      current = { item: target, abort };
       try {
-        await deps.read(target, language());
+        await deps.read(target, language(), { signal: abort.signal });
       } catch (err) {
+        // 利用者が止めた 1 枚。queue からは cancelAiReads が外してある
+        if (abort.signal.aborted) continue;
         // 「参照しない」の素材は送っていない。読めた数にも失敗にも数えずに次へ進む
         if (err instanceof AiReadExcludedError) {
           autoSent.delete(target.fileId);
@@ -123,8 +130,11 @@ async function drain(language: () => GenerationLanguage, deps: AiReadQueueDeps):
         ok = false;
         lastErrors.set(target.fileId, err);
         console.warn("[ai-read] AI で読めませんでした:", target.fileId, err);
+      } finally {
+        current = null;
       }
-      queue.shift();
+      // 読み終える間際に止めたときは、もう外れている（次の 1 枚を外さない）
+      if (queue[0] === target) queue.shift();
       consecutive = ok ? 0 : consecutive + 1;
       if (ok) pausedUntil = 0;
       const done = state.done + (ok ? 1 : 0);
@@ -163,7 +173,8 @@ export function enqueueAiRead(
   // （auto のままだと、あとで設定をオフにしたときに押した分まで外れる）
   if (source === "user") {
     const asked = new Set(targets.map((t) => t.fileId));
-    queue = queue.map((q) => (q.source === "auto" && asked.has(q.fileId) ? { ...q, source: "user" } : q));
+    // 読んでいる最中の 1 枚と見比べるので、作り直さずに書き換える
+    for (const q of queue) if (q.source === "auto" && asked.has(q.fileId)) q.source = "user";
   }
   const pending = new Set(queue.map(keyOf));
   const fresh: Item[] = [];
@@ -185,6 +196,7 @@ export function enqueueAiRead(
 export function resetAiReadQueueForTest(): void {
   queue = [];
   active = false;
+  current = null;
   state = IDLE;
   consecutive = 0;
   pausedUntil = 0;

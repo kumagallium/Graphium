@@ -169,7 +169,7 @@ describe("綴じた PDF のページ", () => {
     expect(seen).toEqual([1, 2, 3, 4]);
   });
 
-  it("止めると、読んでいる 1 ページだけ読み終えて残りは送らない。ほかの素材は続ける", async () => {
+  it("止めた 1 ページが読み終えても、次に待っている素材を外さない", async () => {
     let finish = () => {};
     const seen: string[] = [];
     const read = vi.fn((t: { fileId: string; page?: number }) => {
@@ -178,7 +178,7 @@ describe("綴じた PDF のページ", () => {
     });
     enqueueAiRead([...pages(5), { fileId: "img" }], lang, read);
     cancelAiReads("book");
-    expect(pendingAiReads("book")).toBe(1);
+    expect(pendingAiReads("book")).toBe(0);
     finish();
     await idle();
     expect(seen).toEqual(["book1", "img"]);
@@ -192,5 +192,43 @@ describe("綴じた PDF のページ", () => {
     enqueueAiRead(pages(1), lang, vi.fn(async () => null));
     expect(lastAiReadError("book")).toBeUndefined();
     await idle();
+  });
+});
+
+describe("止める", () => {
+  type Opts = { signal?: AbortSignal };
+  const hanging = () => vi.fn((_t: { fileId: string }, _l?: unknown, opts?: Opts) =>
+    new Promise<{ text: string; model: string } | null>((resolve, reject) => {
+      if (_t.fileId !== "a") return resolve({ text: "x", model: "m" });
+      opts?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+    }));
+
+  it("いま読んでいる 1 枚も中断し、すぐ 0 になる。失敗には数えない", async () => {
+    const read = hanging();
+    enqueueAiRead([{ fileId: "a" }], lang, read as never);
+    cancelAiReads("a");
+    expect(pendingAiReads("a")).toBe(0);
+    expect(getAiReadQueueState().running).toBe(0);
+    await Promise.resolve();
+    expect(read.mock.calls[0][2]?.signal?.aborted).toBe(true);
+    expect(lastAiReadError("a")).toBeUndefined();
+    expect(getAiReadQueueState()).toMatchObject({ failed: 0, aborted: false });
+  });
+
+  it("止めても、ほかの素材は続けて読む", async () => {
+    const read = hanging();
+    enqueueAiRead([{ fileId: "a" }, { fileId: "b" }], lang, read as never);
+    cancelAiReads("a");
+    await idle();
+    expect(read.mock.calls.map((c) => c[0].fileId)).toEqual(["a", "b"]);
+    expect(getAiReadQueueState()).toMatchObject({ done: 1, failed: 0 });
+  });
+
+  it("別の素材を止めても、いま読んでいる 1 枚は中断しない", () => {
+    const read = hanging();
+    enqueueAiRead([{ fileId: "a" }, { fileId: "b" }], lang, read as never);
+    cancelAiReads("b");
+    expect(read.mock.calls[0][2]?.signal?.aborted).toBe(false);
+    expect(pendingAiReads("a")).toBe(1);
   });
 });
