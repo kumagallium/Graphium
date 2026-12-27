@@ -258,7 +258,7 @@ A few things to know:
 
 Ask "Fix the second paragraph of the note I just saved" or "Add a baking paragraph to this note", and the assistant does not make a second note. It proposes a **revision** of that note (`propose_note_revision`). At this point the note does not change.
 
-Open the note in Graphium and **AI revisions 1** appears at the top. Click it, and the revision is laid over the note, the same way as [edits from the chat](/ai-chat-and-ask#asking-the-chat-to-edit). Text that goes away is struck through, and new text is underlined. For each edit, **✓** adopts it and **×** skips it. The arrows in the bar at the top move between edits, and **Apply all** adopts them together.
+Open the note in Graphium and **AI revisions 1** appears at the top. Click it, and the revision is laid over the note, the same way as [edits from the chat](/ai-chat-and-ask#asking-the-chat-to-edit). <Badge type="tip" text="Added in v0.234.15 (2026-12-27)" /> Text that goes away is struck through, and new text is underlined. For each edit, **✓** adopts it and **×** skips it. The arrows in the bar at the top move between edits, and **Apply all** adopts them together.
 
 ![An AI revision laid over a note: the bar at the top reads AI edit 1 of 6 and shows the new title; in the note, a changed temperature and time, an added line, a line to delete, a box under the table with the cell that changes, and a choice for a paragraph the writer also changed. The panel on the right shows which AI made it, why, and a See in the note button](/screenshots/mcp-revision-in-note.png)
 

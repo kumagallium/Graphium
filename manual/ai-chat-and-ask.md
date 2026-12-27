@@ -470,7 +470,7 @@ Check the first two before you run the experiment. If the check fails, the plan 
 Ask in chat, for example "fix this condition to match the table" or "make the citation style in this skill consistent", and the AI suggests edits. It works in the chat beside a note and in the chat without a note open.
 
 - The AI does not change anything on its own. Under its reply, a card shows how many edits it suggests and why
-- **See in the note** opens the note and lays the edits over its text: what goes away is struck through, what comes in is underlined. The note itself stays as it is until you apply
+- **See in the note** opens the note and lays the edits over its text: what goes away is struck through, what comes in is underlined. <Badge type="tip" text="Added in v0.234.14 (2026-12-27)" /> The note itself stays as it is until you apply
 - Press ✓ to apply an edit or × to skip it. The bar at the top moves between edits with the arrows, and has **Apply all** and **Skip all**
 - You can keep writing while the edits are shown. If you also changed a paragraph the AI wanted to change, both versions appear; choose **Keep mine** or **Use AI's version**. **Apply all** leaves those out
 - **List them here** on the card shows the same edits in the chat, with **Apply** and **Skip** for each
