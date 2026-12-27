@@ -7,7 +7,8 @@ import { markdownToBlocks, type Block } from "../../mcp/markdown-to-blocks";
 import { computeProposalDiff } from "../sharing/proposal-diff";
 import { defaultProposalSelection, toggleProposalSelection } from "../sharing/proposal-selection";
 import { applyProposalChanges } from "../sharing/proposal-apply";
-import { docFromOfferPage, isStaleOffer } from "./NoteRevisionOffersPanel";
+import { isStaleOffer } from "./NoteRevisionOffersPanel";
+import { docFromOfferPage } from "./offer-docs";
 
 const doc = (blocks: Block[]): GraphiumDocument =>
   ({ version: 3, title: "t", pages: [{ id: "p1", title: "t", blocks }] }) as unknown as GraphiumDocument;

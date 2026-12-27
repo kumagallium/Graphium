@@ -102,7 +102,8 @@ function withIdentityInlines(inlines: any[], identity: string): [any[], boolean]
   return [next, changed];
 }
 
-function withRowIdentity(cell: any, identity: string): any {
+/** 先頭列のセルに行の識別子を付けた写しを返す（文字の無いセルには付かない） */
+export function withRowIdentity(cell: any, identity: string): any {
   const content = cellContent(cell);
   if (!content) return cell;
   const [nextContent, changed] = withIdentityInlines(content, identity);

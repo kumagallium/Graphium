@@ -22,17 +22,9 @@ import { ProposalDiffPanel, ProposalDiffTextContext } from "../sharing/ProposalD
 import { computeProposalDiff, summarizeProposalDiff, type ProposalDiff } from "../sharing/proposal-diff";
 import { countSelected, defaultProposalSelection, toggleProposalSelection } from "../sharing/proposal-selection";
 import type { AdoptProposalOutcome } from "../sharing/NoteProposalsPanel";
-import { carryOverTableExtras } from "./carry-over-table";
-import type { NoteRevisionOffer, RevisionOfferPage } from "./offer-file";
-
-/** note-app の取り込み処理へ渡すもの */
-export type AdoptRevisionOfferRequest = {
-  offer: NoteRevisionOffer;
-  mine: GraphiumDocument;
-  theirs: GraphiumDocument;
-  diff: ProposalDiff;
-  selected: Set<string>;
-};
+import { offerDocs, type AdoptRevisionOfferRequest } from "./offer-docs";
+import type { NoteRevisionOffer } from "./offer-file";
+import { isDeclinedInBody } from "./RevisionReview";
 
 export type NoteRevisionOffersPanelProps = {
   /** このノート宛ての案（新しい順） */
@@ -45,6 +37,13 @@ export type NoteRevisionOffersPanelProps = {
   onDismiss: (offerId: string) => void | Promise<void>;
   /** 差分項目のクリックで本文の該当ブロックをハイライトする */
   onHighlightBlock?: (blockId: string | null) => void;
+  /**
+   * 案を本文に重ねて見せる。渡すと、案を開いたときに重ね、変更の一覧は「ここで一覧を見る」で開く形にする。
+   * 渡さないと一覧をそのまま出す
+   */
+  onReviewInBody?: (offerId: string) => void;
+  /** 案を開いたら、押さなくても本文に重ねる（既定はする） */
+  autoReview?: boolean;
 };
 
 /**
@@ -55,16 +54,6 @@ export function isStaleOffer(diff: ProposalDiff | null | undefined): boolean {
   const touched = (by: string) => by === "mine" || by === "both";
   if (diff.title && touched(diff.title.by)) return true;
   return diff.blocks.some((c) => touched(c.by) || (c.cells ?? []).some((cell) => touched(cell.by)));
-}
-
-/** 案の 1 ページぶんを、いまのノートの形に載せたもの（題と 1 ページ目のブロックだけ差し替える） */
-export function docFromOfferPage(mine: GraphiumDocument, page: RevisionOfferPage): GraphiumDocument {
-  const first = mine.pages?.[0];
-  return {
-    ...mine,
-    title: page.title,
-    pages: [{ ...(first ?? { id: "page-1", title: page.title }), blocks: page.blocks } as GraphiumDocument["pages"][number], ...(mine.pages?.slice(1) ?? [])],
-  };
 }
 
 function formatDate(iso: string): string {
@@ -115,7 +104,7 @@ export function NoteRevisionOffersBadge({ count, onClick }: { count: number; onC
   );
 }
 
-export function NoteRevisionOffersPanel({ offers, resolveMine, onAdopt, onDismiss, onHighlightBlock }: NoteRevisionOffersPanelProps) {
+export function NoteRevisionOffersPanel({ offers, resolveMine, onAdopt, onDismiss, onHighlightBlock, onReviewInBody, autoReview = true }: NoteRevisionOffersPanelProps) {
   const t = useT();
   const summaryText = useSummaryText();
   const [openId, setOpenId] = useState<string | null>(null);
@@ -131,6 +120,8 @@ export function NoteRevisionOffersPanel({ offers, resolveMine, onAdopt, onDismis
         onAdopt={onAdopt}
         onDismiss={onDismiss}
         onHighlightBlock={onHighlightBlock}
+        onReviewInBody={onReviewInBody}
+        autoReview={autoReview}
         onBack={offers.length > 1 ? () => setOpenId(null) : undefined}
       />
     );
@@ -180,6 +171,8 @@ function OfferDetail({
   onAdopt,
   onDismiss,
   onHighlightBlock,
+  onReviewInBody,
+  autoReview,
   onBack,
 }: {
   offer: NoteRevisionOffer;
@@ -187,17 +180,28 @@ function OfferDetail({
   onAdopt: (request: AdoptRevisionOfferRequest) => Promise<AdoptProposalOutcome>;
   onDismiss: (offerId: string) => void | Promise<void>;
   onHighlightBlock?: (blockId: string | null) => void;
+  onReviewInBody?: (offerId: string) => void;
+  autoReview: boolean;
   onBack?: () => void;
 }) {
   const t = useT();
   const summaryText = useSummaryText();
 
-  // 比べる元（mine）はいま開いているノートの最新本文
+  // 案を開いたら、そのまま本文に重ねて見せる。一覧は、まとめて見比べたいときに開く
+  const [listOpen, setListOpen] = useState(!onReviewInBody);
+  const reviewRef = useRef(onReviewInBody);
+  reviewRef.current = autoReview ? onReviewInBody : undefined;
+  useEffect(() => {
+    reviewRef.current?.(offer.id);
+  }, [offer.id]);
+
+  // 比べる元（mine）はいま開いているノートの最新本文。一覧を開くたびに読み直す（本文の側で取り込んだ分を反映する）
   const [mine, setMine] = useState<GraphiumDocument | null>(null);
   const [mineError, setMineError] = useState<string | null>(null);
   const resolveMineRef = useRef(resolveMine);
   resolveMineRef.current = resolveMine;
   useEffect(() => {
+    if (!listOpen) return;
     let live = true;
     void resolveMineRef
       .current()
@@ -210,14 +214,9 @@ function OfferDetail({
     return () => {
       live = false;
     };
-  }, [offer.id]);
+  }, [offer.id, listOpen]);
 
-  const docs = useMemo(() => {
-    if (!mine) return null;
-    // 案の表は Markdown 由来でリンクと画像を持てないので、文字が同じ所は元の中身を引き継いでから比べる
-    const proposed = { ...offer.proposed, blocks: carryOverTableExtras(offer.base.blocks, offer.proposed.blocks) };
-    return { base: docFromOfferPage(mine, offer.base), theirs: docFromOfferPage(mine, proposed) };
-  }, [mine, offer]);
+  const docs = useMemo(() => (mine ? offerDocs(offer, mine) : null), [mine, offer]);
   const diff = useMemo(() => (docs && mine ? computeProposalDiff({ base: docs.base, mine, theirs: docs.theirs }) : null), [docs, mine]);
   const summary = useMemo(() => (diff ? summarizeProposalDiff(diff) : null), [diff]);
 
@@ -227,7 +226,12 @@ function OfferDetail({
   if (selectionFor !== diff) {
     setSelectionFor(diff);
     // 同じ表を直す案が重なったとき、行・列の足し引きは既定で選ばない（表が二重にならないように）
-    setSelected(defaultProposalSelection(diff, { holdTableStructureOnConflict: true }));
+    // 本文の側で × を押した変更は、チェックを外しておく
+    setSelected(
+      new Set(
+        [...defaultProposalSelection(diff, { holdTableStructureOnConflict: true })].filter((id) => !isDeclinedInBody(offer.id, diff, id)),
+      ),
+    );
   }
   const handleToggle = useCallback(
     (id: string) => setSelected((prev) => (diff ? toggleProposalSelection(diff, prev, id) : prev)),
@@ -275,6 +279,16 @@ function OfferDetail({
       "proposal.diff.by.theirsHint": t("aiRevision.diff.by.theirsHint"),
       "proposal.diff.by.mineHint": t("aiRevision.diff.by.mineHint"),
       "proposal.diff.by.bothHint": t("aiRevision.diff.by.bothHint"),
+      // このノートで変えた所。差分は案の側から見た向きなので、足した・消したを逆にする
+      "proposal.diff.kindMine.added": t("proposal.diff.kind.removed"),
+      "proposal.diff.kindMine.removed": t("proposal.diff.kind.added"),
+      "proposal.diff.kindMine.modified": t("proposal.diff.kind.modified"),
+      "proposal.diff.kindMine.moved": t("proposal.diff.kind.moved"),
+      "proposal.diff.kindMine.table": t("proposal.diff.kind.table"),
+      "proposal.diff.cellMine.rowAdded": t("proposal.diff.cell.rowRemoved"),
+      "proposal.diff.cellMine.rowRemoved": t("proposal.diff.cell.rowAdded"),
+      "proposal.diff.cellMine.columnAdded": t("proposal.diff.cell.columnRemoved"),
+      "proposal.diff.cellMine.columnRemoved": t("proposal.diff.cell.columnAdded"),
     }),
     [t],
   );
@@ -299,6 +313,29 @@ function OfferDetail({
         </div>
       )}
 
+      {onReviewInBody && (
+        <div className="flex flex-wrap items-center gap-2 px-4 pt-3 shrink-0">
+          <button
+            type="button"
+            className="rounded-md bg-primary px-2.5 py-1 text-xs text-primary-foreground hover:opacity-90"
+            onClick={() => onReviewInBody(offer.id)}
+            data-testid="note-ai-revision-review"
+          >
+            {t("editReview.open")}
+          </button>
+          <button
+            type="button"
+            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
+            onClick={() => setListOpen((v) => !v)}
+            aria-expanded={listOpen}
+            data-testid="note-ai-revision-list-toggle"
+          >
+            {t(listOpen ? "editReview.hideList" : "editReview.showList")}
+          </button>
+        </div>
+      )}
+
+      {listOpen ? (
       <ProposalDiffTextContext.Provider value={texts}>
         <ProposalDiffPanel
           diff={diff}
@@ -319,9 +356,12 @@ function OfferDetail({
           onToggleSelect={handleToggle}
         />
       </ProposalDiffTextContext.Provider>
+      ) : (
+        <div className="flex-1" />
+      )}
 
       <div className="px-3 py-2 border-t border-border shrink-0 space-y-1.5">
-        {stale && (
+        {listOpen && stale && (
           <p className="text-[10px] text-amber-700 dark:text-amber-400" data-testid="note-ai-revision-stale">
             {t("aiRevision.staleHint")}
           </p>
@@ -336,7 +376,7 @@ function OfferDetail({
             {t("proposal.adopt.skipped", { count: String(outcome.skipped.length) })}
           </p>
         )}
-        <button
+        {listOpen && <button
           type="button"
           onClick={() => void handleAdopt()}
           disabled={busy || selectedCount === 0 || !mine}
@@ -344,7 +384,7 @@ function OfferDetail({
           className="w-full px-3 py-1.5 text-xs font-semibold rounded-md border border-primary bg-primary/5 text-primary hover:bg-primary/10 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
         >
           {busy ? t("proposal.adopt.running") : t("proposal.adopt.submit", { count: String(selectedCount) })}
-        </button>
+        </button>}
         <button
           type="button"
           onClick={() => void onDismiss(offer.id)}

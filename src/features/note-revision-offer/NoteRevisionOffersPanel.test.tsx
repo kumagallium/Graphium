@@ -13,7 +13,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
 import type { GraphiumDocument } from "../../lib/document-types";
-import { NoteRevisionOffersPanel, type AdoptRevisionOfferRequest } from "./NoteRevisionOffersPanel";
+import { NoteRevisionOffersPanel } from "./NoteRevisionOffersPanel";
+import { type AdoptRevisionOfferRequest } from "./offer-docs";
 import { parseNoteRevisionOffer, revisionOfferIdsFromKeys, type NoteRevisionOffer } from "./offer-file";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
