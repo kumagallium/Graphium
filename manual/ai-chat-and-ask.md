@@ -29,7 +29,7 @@ When a chat starts from blocks or a selection, the passed content stays visible 
 
 ## Questions about the notes you cite {#verb-buttons}
 
-On a note that cites claims or insights, the chat panel shows six one-click questions while it is still empty, under the heading **Ask the AI about N citations**. They are not shown on a note with no citations, nor once the conversation has started. Each one starts a new chat about the cited set, with the cited claims and insights passed to the AI as context; a chat you already had is kept in the chat list.
+On a note that cites claims or insights, the chat panel shows six one-click questions while it is still empty, under the heading **Ask the AI about N citations**. They are not shown on a note with no citations, once the conversation has started, or when you ask about selected text. Mentioning another note with @ does not count as a citation. Each one starts a new chat about the cited set, with the cited claims and insights passed to the AI as context; a chat you already had is kept in the chat list.
 
 | Group | Buttons |
 |---|---|

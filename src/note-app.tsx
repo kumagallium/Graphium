@@ -6604,11 +6604,17 @@ function NoteEditorInner({
   // AttachedNote[] に変換する。本文ロードは handleAiChatSubmit 側の attachedNotes 経路が行う
   // （ここでは id / title / isWiki を解決するだけ）。
   // 同じノートを複数ブロックから引用していても 1 件に重複排除する。
-  const collectCitedNotes = useCallback((): AttachedNote[] => {
+  const collectCitedNotes = useCallback((options?: { knowledgeOnlyMentions?: boolean }): AttachedNote[] => {
     // 元に戻した反映の参照は、保存と同じ絞り込みで外してから数える
     const all = linkStore.getAllLinks().filter((l) => l.layer === "knowledge");
-    return citedNotesFromLinks(readAnswerRefsRef.current(undefined, all).links, noteIndex?.notes ?? []);
+    return citedNotesFromLinks(readAnswerRefsRef.current(undefined, all).links, noteIndex?.notes ?? [], options);
   }, [linkStore, noteIndex]);
+
+  // 「引用を AI に問う」の件数と送る中身。ナレッジ・スキルのページは参照をすべて数える
+  const collectVerbNotes = useCallback(
+    () => collectCitedNotes({ knowledgeOnlyMentions: !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" }),
+    [collectCitedNotes, isWikiDoc, initialDoc?.source],
+  );
 
   // 空のチャットの「引用を AI に問う」ボタン。⌘K から移した動詞と同じ動き:
   // 既存チャットは履歴へ退避し、新しいチャットとして、引用した知見・洞察を文脈に載せて送る
@@ -6618,7 +6624,7 @@ function NoteEditorInner({
       if (!ensureAgentConfigured()) return;
       aiAssistant.parkChat();
       setRightTab("chat");
-      const citedNotes = collectCitedNotes();
+      const citedNotes = collectVerbNotes();
       // parkChat() と同一 tick で呼ぶため、freshChat で退避済みチャットの履歴を引きずらない
       void handleAiChatSubmit(
         prompt,
@@ -6628,7 +6634,7 @@ function NoteEditorInner({
         { freshChat: true },
       );
     },
-    [aiAssistant, collectCitedNotes, handleAiChatSubmit],
+    [aiAssistant, collectVerbNotes, handleAiChatSubmit],
   );
 
   // Composer（Cmd+K）からの送信を受けるハンドラを ref に登録する。
@@ -11123,7 +11129,7 @@ function NoteEditorInner({
                     onPendingDraftConsumed={clearChatDraft}
                     pendingFocus={chatFocusRequested}
                     onPendingFocusConsumed={clearChatFocusRequest}
-                    citationCount={readOnlyPage ? 0 : collectCitedNotes().length}
+                    citationCount={readOnlyPage ? 0 : collectVerbNotes().length}
                     onVerb={handleChatVerb}
                     pendingAttachment={chatAttachment}
                     onPendingAttachmentConsumed={clearChatAttachment}

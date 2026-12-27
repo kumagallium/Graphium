@@ -294,11 +294,14 @@ export function applyAnswerSession(
 
 /**
  * ノートが引用している相手（チャットの「引用を AI に問う」の件数と送る中身）。
- * 同じ相手は 1 件。回答の反映で入ったノート・素材への参照は、引用には数えない
+ * 同じ相手は 1 件。回答の反映で入ったノート・素材への参照は、引用には数えない。
+ * knowledgeOnlyMentions（普通のノートのボタン）では、AI が張ったものでない参照は
+ * ナレッジのページを指すときだけ数える（別のノートに @ でふれただけでは引用にしない）
  */
 export function citedNotesFromLinks(
   links: ReadonlyArray<BlockLink>,
   notes: ReadonlyArray<{ noteId: string; title: string; source?: string }>,
+  options: { knowledgeOnlyMentions?: boolean } = {},
 ): { id: string; title: string; isWiki: boolean }[] {
   const seen = new Set<string>();
   const result: { id: string; title: string; isWiki: boolean }[] = [];
@@ -306,8 +309,9 @@ export function citedNotesFromLinks(
     const id = link.targetNoteId;
     if (link.layer !== "knowledge" || link.type !== "reference" || !id || link.fromAnswer === "record") continue;
     if (seen.has(id)) continue;
-    seen.add(id);
     const entry = notes.find((n) => n.noteId === id);
+    if (options.knowledgeOnlyMentions && link.createdBy !== "ai" && entry?.source !== "ai") continue;
+    seen.add(id);
     // 知見・洞察ノートは AI 生成（source === "ai"）。loadWikiFile 経路に乗せる
     result.push({ id, title: entry?.title ?? id, isWiki: entry?.source === "ai" });
   }

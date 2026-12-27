@@ -654,7 +654,8 @@ export function AiAssistantPanel({
                 {t("aiChat.helpText")}
               </div>
             )}
-            {messages.length === 0 && !loading && onVerb && (citationCount ?? 0) > 0 && (
+            {/* 選んだ文から始めたチャットでは出さない（上の「引用: 選んだ文」と、ページの引用を問うボタンが紛れる） */}
+            {messages.length === 0 && !loading && !quotedMarkdown && onVerb && (citationCount ?? 0) > 0 && (
               <VerbButtons citationCount={citationCount ?? 0} onPick={(prompt) => onVerb(prompt)} />
             )}
             {messages.map((msg, i) => (
