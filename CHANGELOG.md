@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.234.17](https://github.com/kumagallium/Graphium/compare/v0.234.16...v0.234.17) - 2026-12-27
+
+- [docs] Mark the Topics index as added in v0.234.16 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2735
+- [feat] Show the text of a bound PDF beside each page, with no page limit by @kumagallium in https://github.com/kumagallium/Graphium/pull/2736
+
 ## [v0.234.16](https://github.com/kumagallium/Graphium/compare/v0.234.15...v0.234.16) - 2026-12-27
 
 - [docs] Mark reviewing AI edits in the note as added in v0.234.14 and v0.234.15 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2727
