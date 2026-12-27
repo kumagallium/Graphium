@@ -404,7 +404,7 @@ import {
 } from "./features/ai-assistant/source-mentions";
 import { focusInsertedAnswer } from "./features/ai-assistant/focus-inserted-answer";
 import { answerInsertTarget, usePendingAnswerInsert, type PendingAnswerInsert } from "./features/ai-assistant/answer-insert";
-import { rememberAnswerCitations } from "./features/ai-assistant/answer-citations";
+import { collectAnswerCitations } from "./features/ai-assistant/answer-citations";
 import { setParamLinkResolver, setParamLinkSuggestions } from "./features/network-graph/param-link";
 import { rememberBlobUrl } from "./features/inline-image/spec";
 import { publishTableColumns } from "./blocks/calc/table-scope";
@@ -6445,15 +6445,21 @@ function NoteEditorInner({
               // hallucination を除去して、末尾に「Knowledge referenced」一覧を付ける。
               // ロジックは citation-normalize.ts に切り出してユニットテスト可能にしている。
               let assistantMessage = response.message;
+              // 引用された断片（番号 [1] から、AI に渡した文とその場所へ戻るため）
+              let citations: ReturnType<typeof collectAnswerCitations>;
               if (citationContext) {
                 const { normalizeWikiCitations, appendKnowledgeReferenced } = await import(
                   "./features/ai-assistant/citation-normalize"
                 );
-                const { message, sources } = normalizeWikiCitations(
+                const { message, sources, cited } = normalizeWikiCitations(
                   assistantMessage,
                   citationContext,
                   (attachedNotes ?? []).map((n) => n.title),
                 );
+                citations = collectAnswerCitations(message, cited, citationContext, {
+                  attached: (attachedNotes ?? []).map((n) => n.title),
+                  refs: getSourceTitleToRefMap(),
+                });
                 // モデルが実際に引用できた内部ノートだけを「ノート内の知識」として付ける。
                 // 引用ゼロなら何も付けない（候補の機械的な流し込み＝誤った参照表示を廃止）。
                 assistantMessage = appendKnowledgeReferenced(
@@ -6490,11 +6496,6 @@ function NoteEditorInner({
               // <!-- wiki_worthy: true/false --> タグは表示には不要なので除去する。
               // 自動 Wiki 保存はユーザーフィードバックを受けて廃止。Wiki 化は明示的なボタン操作で行う。
               const cleanMessage = stripWikiWorthyMark(assistantMessage);
-              // 本文に残った番号引用を表示でリンクにできるよう、この回答の番号表を控える
-              if (citationContext) {
-                const { parseNumberedSources } = await import("./features/ai-assistant/citation-normalize");
-                rememberAnswerCitations(cleanMessage, parseNumberedSources(citationContext).numberToTitle);
-              }
               const toolSteps = agentic?.steps() ?? [];
               opts?.onAnswer?.({ editProposals });
               return {
@@ -6502,6 +6503,7 @@ function NoteEditorInner({
                   role: "assistant" as const,
                   content: cleanMessage,
                   timestamp: new Date().toISOString(),
+                  ...(citations ? { citations } : {}),
                   ...(toolSteps.length > 0 ? { toolSteps } : {}),
                   ...(editProposals.length > 0 ? { editProposals } : {}),
                   ...(appPanels.length > 0 ? { appPanels } : {}),
@@ -11104,11 +11106,19 @@ function NoteEditorInner({
                     // @ の候補に素材も出す・文書を落とす/選ぶと素材に入れてこのチャットに添える
                     mediaIndex={mediaIndex}
                     onUploadAsset={readOnlyPage ? undefined : uploadAsset}
-                    onOpenWiki={(wikiId) => setSidePeekNoteId(`wiki:${wikiId}`)}
-                    onOpenNote={(noteId) => setSidePeekNoteId(noteId)}
+                    // 狭い画面ではこのパネルが全画面でピークを覆うので、閉じてから開く
+                    onOpenWiki={(wikiId) => {
+                      if (!isDesktop) setRightTab(null);
+                      setSidePeekNoteId(`wiki:${wikiId}`);
+                    }}
+                    onOpenNote={(noteId) => {
+                      if (!isDesktop) setRightTab(null);
+                      setSidePeekNoteId(noteId);
+                    }}
                     onOpenAsset={(assetFileId) => {
                       // 横断検索で注入した素材の断片を引用したとき。ノートを離れず素材サイドピークで開く
                       const entry = mediaIndex?.media.find((m) => m.fileId === assetFileId);
+                      if (entry && !isDesktop) setRightTab(null);
                       if (entry) setMaterialSidePeekEntry(entry);
                       else onOpenMedia?.(assetFileId);
                     }}
@@ -13255,6 +13265,7 @@ export function NoteApp() {
         const editProposals = editTools?.proposals() ?? [];
         const appPanels = toChatAppPanels(response.app_panels);
         let assistantMessage = response.message;
+        let citations: ReturnType<typeof collectAnswerCitations>;
         // 使い方: AI に渡した節の番号（[M1] など）が答えに漏れていたら消す（出典は節へのリンクで示す）
         if (helpMode) {
           const { stripManualMarkers } = await import("./features/app-help");
@@ -13266,11 +13277,15 @@ export function NoteApp() {
           const { normalizeWikiCitations, appendKnowledgeReferenced } = await import(
             "./features/ai-assistant/citation-normalize"
           );
-          const { message, sources } = normalizeWikiCitations(
+          const { message, sources, cited } = normalizeWikiCitations(
             assistantMessage,
             citationContext,
             attachedNoteIds.map((id) => fm.noteIndex?.notes.find((n) => n.noteId === id)?.title ?? ""),
           );
+          citations = collectAnswerCitations(message, cited, citationContext, {
+            attached: attachedNoteIds.map((id) => fm.noteIndex?.notes.find((n) => n.noteId === id)?.title ?? ""),
+            refs: getSourceTitleToRefMap(),
+          });
           assistantMessage = appendKnowledgeReferenced(message, sources, tStatic("chat.sources.fromNotes"));
           // AI に使われたページとして記録する（ノート内チャットと同じ。1 回の回答が 1 まとまり）
           void aiUsageRecorder.recordCitations(refsFromCitedTitles(sources, getSourceTitleToRefMap()));
@@ -13292,11 +13307,6 @@ export function NoteApp() {
           response.tool_changes,
           tStatic("toolApproval.changedBanner"),
         );
-        // 本文に残った番号引用を表示でリンクにできるよう、この回答の番号表を控える
-        if (citationContext) {
-          const { parseNumberedSources } = await import("./features/ai-assistant/citation-normalize");
-          rememberAnswerCitations(cleanMessage, parseNumberedSources(citationContext).numberToTitle);
-        }
         // ノートなしのチャットは下書きの届け先が無い。いま見ている会話の回答なら、名前の書き置きのある最後の HTML を自動で動かす目印を付ける
         if (isStillActive()) {
           const freshHtml = lastCustomBlockHtml(cleanMessage);
@@ -13311,6 +13321,7 @@ export function NoteApp() {
               role: "assistant" as const,
               content: cleanMessage,
               timestamp: assistantAt,
+              ...(citations ? { citations } : {}),
               ...((agentic?.steps().length ?? 0) > 0 ? { toolSteps: agentic!.steps() } : {}),
               // 探したフォルダ（チャットの横のグラフで、答えがそのときの範囲を守ったかを見るため）
               searchFolder: effectiveFolder ?? null,

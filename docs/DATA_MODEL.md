@@ -1803,6 +1803,24 @@ type ScopeChat = {
       blockId: string;
       context: string;
     };
+    // Assistant messages only: what the numbers in the reply point at. The
+    // reply text keeps its `[Source: "title"]` markers; the UI draws them as
+    // [1], [2], … and lists the records at the end. `passages` are the pieces
+    // of text the AI was given for the records it cited, as they were at that
+    // time (`ref` is `note:<id>` / `asset:<fileId>` / `shared:<id>` or a
+    // knowledge page id, `blockId` the block the piece starts at). `marks`
+    // has one entry per marker in the reply, in order: an index into
+    // `passages`, or -1 when the piece is not known. An entry with an empty
+    // `text` only says which record it was (no `ref`: several records share
+    // the title and it is not known which). It records what was
+    // given to the AI, not which line the AI relied on. The text can come from
+    // notes that were never shared, so the field is dropped from shared
+    // copies (§7.1) and from documents that come from someone else. Absent on
+    // replies saved before it existed → numbers and list only.
+    citations?: {
+      passages: { title: string; ref?: string; blockId?: string; text: string }[];
+      marks: number[];
+    };
     // Assistant messages only, and only when the AI called tools on its own
     // (experimental agentic search): one entry per tool call, in order. Shown
     // collapsed under the reply as "How the AI looked it up". `input` is the
@@ -3425,7 +3443,8 @@ same `derivedFromNotes` id space, same References block — built through
   `normalizeWikiCitations`) are converted to `[[source:<id>]]` by
   looking up each title in the retriever's session-scoped
   title-to-ref map (`getSourceTitleToRefMap()` in `retriever.ts`) —
-  the same map the chat UI uses to make `[Source: "..."]` clickable.
+  the same map the chat UI uses to open the record behind a number
+  when the reply carries no `citations` (§2.5).
   A title the map can't resolve (e.g. the chat session that produced
   it has since been replaced) is left as literal `[Source: "title"]`
   text rather than silently dropped, so the answer never claims a
@@ -6186,8 +6205,9 @@ Key model choices:
   whether the switch is on or off as well (`stripLocalRecords`): the titles
   of applied skills (`generatedBy.skills`, `wikiMeta.skillsUsed`), the path
   in `importSource` (its `contentHash` stays), `templateFrom` of a personal
-  template, and `wikiMeta.passageContexts` (sentences next to a quoted
-  passage, which the page never shows).
+  template, `wikiMeta.passageContexts` (sentences next to a quoted
+  passage, which the page never shows), and `citations` of chat messages
+  (§2.5; the text given to the AI can come from notes that are not shared).
   **Sources that are not in the destination folder** get the same
   treatment, but only when the author chooses it at share time: before
   sharing (and before moving to another folder), `decideHiddenSources`

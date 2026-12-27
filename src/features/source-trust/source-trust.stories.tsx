@@ -15,7 +15,7 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { FolderTree } from "../note-context/FolderTree";
 import { FolderMenu } from "../note-context/FolderMenu";
-import { SourceLinkButton } from "../ai-assistant/source-link-button";
+import { CitationMark, CitationReferences } from "../ai-assistant/citation-marks";
 import { ExcludedSourcesNote } from "./ExcludedSourcesNote";
 import { Archive, BadgeCheck, Bot, Download, Folder, Share2 } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
@@ -255,11 +255,18 @@ export const InAnswer: Story = {
       <div className="rounded-xl border border-border bg-card px-3 py-2 text-sm leading-relaxed">
         <p>
           加水率を 80% より上げると、気泡は大きくなりますが、成形が難しくなります
-          <SourceLinkButton title="高加水の生地の扱い（総説）" sourceRef="asset:demo-review" onOpen={() => {}} trusted />
+          <CitationMark mark={{ number: 1, title: "高加水の生地の扱い（総説）", line: -1, raw: "" }} target={{ ref: "asset:demo-review", trusted: true, open: () => {} }} />
           。研究室の記録では、85% で側面が割れた例が 3 回あります
-          <SourceLinkButton title="2023-06-14 高加水 85% 試作" sourceRef="note:demo-note" onOpen={() => {}} />
+          <CitationMark mark={{ number: 2, title: "2023-06-14 高加水 85% 試作", line: -1, raw: "" }} target={{ ref: "note:demo-note", trusted: false, open: () => {} }} />
           。
         </p>
+        <CitationReferences
+          references={[
+            { number: 1, title: "高加水の生地の扱い（総説）", ref: "asset:demo-review" },
+            { number: 2, title: "2023-06-14 高加水 85% 試作", ref: "note:demo-note" },
+          ]}
+          targetOf={(r) => ({ ref: r.ref, trusted: r.number === 1, open: () => {} })}
+        />
         <ExcludedSourcesNote count={31} />
       </div>
       <p className="text-[11px] text-muted-foreground mt-3 leading-relaxed">

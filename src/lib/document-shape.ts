@@ -19,6 +19,7 @@ import type {
   ChatEditProposal,
   ChatImageRef,
   ChatMessage,
+  CitedPassage,
   DecisionFrame,
   FrameValue,
   GraphiumDocument,
@@ -221,6 +222,8 @@ const editProposal: Record<keyof ChatEditProposal, Fix> = {
 };
 const walkedEdge: Record<keyof NonNullable<ChatMessage["walkedEdges"]>[number], Fix> = { from: str, to: str };
 
+const citedPassage: Record<keyof CitedPassage, Fix> = { title: str, ref: str, blockId: str, text: str };
+
 const MESSAGE_FIXES: Record<keyof ChatMessage, Fix> = {
   // 保存された会話の role は、続きを聞くときに AI へそのまま渡る。他人のノートや共有フォルダの会話が
   // "system" などを名乗れないよう、user 以外はすべて assistant にする（画面も user 以外を AI の発言として描く）。
@@ -231,6 +234,13 @@ const MESSAGE_FIXES: Record<keyof ChatMessage, Fix> = {
   attachments: objects(chatAttachment),
   images: objectsWhere(objects(chatImage), (i) => typeof i.ref === "string"),
   pythonAsk: object({ blockId: str, context: str }),
+  citations: requiring(
+    object({
+      passages: objectsWhere(objects(citedPassage), (p) => typeof p.title === "string" && typeof p.text === "string"),
+      marks: (v) => (Array.isArray(v) ? v.map((n) => (Number.isInteger(n) ? n : -1)) : undefined),
+    }),
+    { passages: () => [], marks: () => [] },
+  ),
   toolSteps: objects(toolStep),
   searchFolder: orNull(str),
   readRefs: strArray,

@@ -3,6 +3,8 @@
 // 背景ページは操作可能（薄暗くならない）
 // ラベル機能（ProvIndicatorLayer）対応
 
+import { usePeekPassageFocus } from "./peek-passage-focus";
+import { noteLines } from "../lexical-search/chunk";
 import { useEscapeClose } from "../../hooks/use-escape-close";
 import { splitConfirmMessage } from "../derivation/split-confirm";
 import type { DropdownPosition } from "@/ui/dropdown";
@@ -1103,6 +1105,11 @@ function SidePeekInner({
       mentionRenameQueueRef.current.flushPending((r) => applyQueuedMentionRenameRef.current(r, allLinks));
     }
   }, [doc, setLabel, restoreLinks]);
+
+  // チャットの回答の番号から開いたとき、AI に渡した文の所まで送って色を付ける
+  const passageFocus = usePeekPassageFocus(noteId, wrapperEl, !loading && !!sidePeekEditor, () =>
+    editorRef.current ? noteLines(editorRef.current.document) : null,
+  );
 
   // エディタ準備完了時（依存を安定化し、SandboxEditor の不要な再実行を防ぐ）
   const handleEditorReady = useCallback((editor: any) => {
@@ -2927,7 +2934,7 @@ function SidePeekInner({
       {/* コンテンツ */}
       {/* 本文と、別ウィンドウの右のパネルを横に並べる枠（パネルが無ければ本文だけ） */}
       <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-      <div ref={setWrapperEl} data-label-wrapper style={{ flex: 1, minWidth: 0, overflow: "auto", background: "var(--color-background)", position: "relative" }}>
+      <div ref={setWrapperEl} data-label-wrapper data-peek-passage style={{ flex: 1, minWidth: 0, overflow: "auto", background: "var(--color-background)", position: "relative" }}>
         {loading && (
           <div
             style={{
@@ -2940,6 +2947,13 @@ function SidePeekInner({
             }}
           >
             {t("common.loading")}
+          </div>
+        )}
+        {passageFocus.css && <style>{passageFocus.css}</style>}
+        {passageFocus.missing && (
+          <div role="status" className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
+            <span className="min-w-0">{t("aiChat.cite.placeMissing")}</span>
+            <button type="button" onClick={passageFocus.dismiss} className="shrink-0 rounded px-1 hover:bg-muted">{t("common.close")}</button>
           </div>
         )}
         {docxNotice && (

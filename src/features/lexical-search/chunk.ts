@@ -105,6 +105,13 @@ function flattenToLines(blocks: any[], out: Line[]): void {
   }
 }
 
+/** 本文の行（ブロックごと。索引の断片と同じ読み方）。断片の文から元のブロックを探すのに使う */
+export function noteLines(blocks: unknown[]): { blockId: string; text: string }[] {
+  const lines: Line[] = [];
+  flattenToLines(blocks, lines);
+  return lines.map(({ blockId, text }) => ({ blockId, text }));
+}
+
 /** 長い段落を文境界（。．.!?！？ / 改行）で maxChars 以下に割る */
 export function splitLongText(text: string, maxChars: number): string[] {
   if (text.length <= maxChars) return [text];

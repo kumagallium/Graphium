@@ -52,6 +52,10 @@ for (const { story, file, waitFor, graph } of shots.filter((s) => !only || only.
     let framed = false;
     for (let attempt = 1; attempt <= 20 && !framed; attempt++) {
       if (attempt > 1) await page.goto(`${SB}?id=${story}&viewMode=story&attempt=${attempt}`);
+      // グラフは閉じた状態から始まる。右上のボタンで横に出す（一度開くと、読み直しても開いたまま）
+      await page.getByText("Records used").first().waitFor({ state: "visible", timeout: 60000 });
+      const show = page.getByRole("button", { name: "Show the graph alongside" });
+      if (await show.count()) await show.first().click();
       // 使ったページに印（act）が付く＝配置が終わった。火花の canvas が消えるまで待つ
       await page.waitForFunction(() => {
         const el = [...document.querySelectorAll("div")].find((d) => d._cyreg);

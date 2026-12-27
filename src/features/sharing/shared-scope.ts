@@ -37,6 +37,7 @@ export function stripPrivateHistory(doc: GraphiumDocument): GraphiumDocument {
  * 手元だけで使う控えを落とす。どれも画面に出ず、受け取った側では使わない。
  * - 使ったスキルの題・取り込み元のファイルのパス・自分用のひな形の題（所属やフォルダの名前が入りうる）
  * - 引用した一節の、すぐ前と後ろの文（passageContexts。元ノートの、引用していない文）
+ * - 回答の引用の控え（messages の citations。共有していないノートの文が入る）
  * AI チャットと編集来歴を含めて共有するときも落とす。落とすものが無ければ同じ参照を返す。
  */
 export function stripLocalRecords(doc: GraphiumDocument): GraphiumDocument {
@@ -50,6 +51,17 @@ export function stripLocalRecords(doc: GraphiumDocument): GraphiumDocument {
   if (doc.wikiMeta && ("skillsUsed" in doc.wikiMeta || "passageContexts" in doc.wikiMeta)) {
     const { skillsUsed: _skillsUsed, passageContexts: _passageContexts, ...wikiMeta } = doc.wikiMeta;
     next.wikiMeta = wikiMeta;
+    changed = true;
+  }
+  if (doc.chats?.some((chat) => chat.messages?.some((m) => m && "citations" in m))) {
+    next.chats = doc.chats.map((chat) => ({
+      ...chat,
+      messages: chat.messages?.map((m) => {
+        if (!m || !("citations" in m)) return m;
+        const { citations: _citations, ...rest } = m;
+        return rest;
+      }),
+    }));
     changed = true;
   }
   // 同じファイルかを見分ける指紋（contentHash）は残す
