@@ -1069,6 +1069,14 @@ export type ChatMessage = {
    */
   images?: ChatImageRef[];
   /**
+   * Python ブロックの「AI に頼む」から送った印（user メッセージのみ）。content には利用者が書いた望みだけを入れ、
+   * 一緒に AI へ送った中身（動く条件・表の名前と列名・そのときのコード）は context に持つ。吹き出しの札から
+   * 読み返すのと、履歴・編集&再実行・再生成で同じ中身をもう一度渡すのに使う。
+   * blockId は、返ってきたコードを下書きで届けるブロック。
+   * optional な plain JSON なので旧ビルドの読み込みを壊さない（フィールド追加のみ）。
+   */
+  pythonAsk?: { blockId: string; context: string };
+  /**
    * AI が自分で呼んだ道具の記録（assistant メッセージのみ・agentic search を使った回答だけ）。
    * 回答の下に「調べた手順」として畳んで出し、答えがどう組み立てられたかを後から辿れるようにする。
    * optional な plain JSON なので旧ビルドの読み込みを壊さない（フィールド追加のみ）。

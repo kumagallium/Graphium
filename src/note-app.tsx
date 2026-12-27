@@ -60,7 +60,11 @@ import { answerInsertRoute, prepareAnswerHtmlBlocks, swapHtmlCodeBlocks } from "
 import { setPythonArchiveUnusedCallback, setPythonAskAiCallback, setPythonSaveFirstCallback } from "./blocks/python/callbacks";
 import {
   bindPythonEntryOnSend,
-  buildPythonAskDraft,
+  buildPythonAskContext,
+  pythonAskMessage,
+  pythonAskMessageOf,
+  pythonAskPreview,
+  type PythonAskPreview,
   isStalePythonCompletion,
   lastPythonCode,
   newPythonEntry,
@@ -70,6 +74,7 @@ import {
   setPythonDraft,
   type PythonEntry,
 } from "./blocks/python/draft";
+import { pythonCodeOf } from "./features/python-block/python";
 import { buildPythonNoteDocument, pythonBlockFor } from "./blocks/python/keep";
 import { markFreshHtml } from "./features/html-preview/fresh-html";
 import type { HtmlDraftHandlers } from "./features/html-preview/ChatHtmlPreview";
@@ -2648,6 +2653,11 @@ function NoteEditorInner({
   const askAiTargetRef = useRef<DraftEntry | null>(null);
   // Python ブロックの「AI に頼む」の入口（書き終えたコードを下書きで届ける先。カスタムブロックの入口とは別に覚える）
   const askAiPythonTargetRef = useRef<PythonEntry | null>(null);
+  // 「AI に頼む」を押したあと、送るまで入力欄に付ける札（どのブロックの頼みか）。× で外すとふつうの質問に戻る
+  const [pythonAskTarget, setPythonAskTarget] = useState<{ blockId: string; fileId: string | null; hasCode: boolean } | null>(null);
+  // 「AI に頼む」を押した順番。印を読み終えるのを待つ間に、ほかのブロックから頼んでいたら札を付けない
+  const askAiSeqRef = useRef(0);
+  const clearPythonAsk = useCallback(() => setPythonAskTarget(null), []);
   // 送った run が使ったチャットのモデル名（run の id → 名前）。下書きを届けるとき、確定の来歴に持ち回る
   const runModelRef = useRef(new Map<string, string>());
   // チャットの入力欄に入れる書き出しの文（入れたら null に戻す）
@@ -6039,6 +6049,29 @@ function NoteEditorInner({
     }
   }, [labelStore.labels, linkStore.links, tableMetaStore.metas, mediaInlineLabelStore.labels, blockAlignmentStore.alignments, mediaOcrStore.entries, memoQuoteStore.quotes, imageAnnotationStore.annotations, markDirty, captureDocument, sharedRefState]);
 
+  // Python ブロックの「AI に頼む」で AI へ送る中身を、いまのノートから読む。ブロックが無ければ null。
+  // 表は名前と列名だけ（値は入れない）。AI が tables["表"]["列"] を正しい名前で書けるように
+  const readPythonAsk = useCallback((blockId: string): PythonAskPreview | null => {
+    const document = editorRef.current?.document ?? [];
+    const block = findDocBlock(document, blockId);
+    if (block?.type !== "python") return null;
+    const code = pythonCodeOf(block.props);
+    const tables = tableColumnNamesForAi(document, tableMetaStoreRef.current);
+    const full = buildPythonAskContext(
+      {
+        intro: tStatic("python.askAi.intro"),
+        rules: tStatic("python.askAi.rules"),
+        current: tStatic("python.askAi.current"),
+        dataNote: tStatic("python.askAi.dataNote"),
+        request: tStatic("python.askAi.request"),
+        tables: tStatic("python.askAi.tables"),
+      },
+      code,
+      tables,
+    );
+    return pythonAskPreview(code, tables, full);
+  }, []);
+
   // AI チャットパネル用ハンドラー（継続対話）
   const handleAiChatSubmit = useCallback(
     async (
@@ -6058,6 +6091,11 @@ function NoteEditorInner({
         onAnswer?: (answer: { editProposals: ChatEditProposal[] } | null) => void;
         /** この送信では MCP の道具を渡さない（声で書くの、呼びかけなしでチャットへ渡した発話） */
         noMcp?: boolean;
+        /**
+         * Python ブロックの「AI に頼む」。context が無ければ、いまのコードと表から組み立てる。
+         * あれば（編集&再実行・再生成）、前に送った中身をそのまま使う
+         */
+        pythonAsk?: { blockId: string; context?: string };
       },
     ) => {
       // 新規ノート（fileId 未採番）でも AI チャットを許可する
@@ -6114,12 +6152,21 @@ function NoteEditorInner({
       const displayContent = attachmentRefs && attachmentRefs.length > 0
         ? `${question}${buildAttachmentSuffix(attachmentRefs)}`
         : question;
+      // Python ブロックの「AI に頼む」: 送る中身を組み立てる（印は上の ensureAiGate で読み終えている）。
+      // 吹き出しには望みだけを出し、中身はメッセージの pythonAsk に残す
+      const pythonAsk = opts?.pythonAsk
+        ? { blockId: opts.pythonAsk.blockId, context: opts.pythonAsk.context ?? readPythonAsk(opts.pythonAsk.blockId)?.full ?? "" }
+        : undefined;
+      // 札を外すのは、断られずに送ると決まったここ（途中で断られたときは、札を残して頼み直せるようにする）
+      if (pythonAsk) setPythonAskTarget((cur) => (cur?.blockId === pythonAsk.blockId ? null : cur));
+      const questionForAi = pythonAskMessage(pythonAsk?.context, question);
       const userChatMessage = {
         role: "user" as const,
         content: displayContent,
         timestamp: now,
         ...(attachmentRefs && attachmentRefs.length > 0 ? { attachments: attachmentRefs } : {}),
         ...(imageRefs && imageRefs.length > 0 ? { images: imageRefs } : {}),
+        ...(pythonAsk?.context ? { pythonAsk } : {}),
       };
       // rewindIndex 指定時（編集&再実行・回答の再生成）は、その位置以降を破棄して
       // 新しい user メッセージを置く。履歴もそこまでで組み立てる。
@@ -6141,7 +6188,7 @@ function NoteEditorInner({
       aiAssistant.setLoading(true);
       try {
         const isFirstMessage = baseMessages.length === 0;
-        let userMessage = question;
+        let userMessage = questionForAi;
         // ページ全体チャットで同梱した本文。横断検索のクエリ（主題抽出）にも使うので
         // 分岐の外に持ち出す。引用チャット・ブロック指定チャットでは空のまま。
         let pageMarkdownForRetrieval = "";
@@ -6164,7 +6211,7 @@ function NoteEditorInner({
             title: `${defuseTrustedMark(title)}${trustedSuffix(Boolean(fileId) && isSourceRefTrusted(fileId!))}`,
             quotedMarkdown: defuseTrustedMark(effectiveQuotedMarkdown),
             pageMarkdown: defuseTrustedMark(isWikiDoc ? maskKnowledgeText(pageMarkdown) : pageMarkdown),
-            question,
+            question: questionForAi,
             isFirstMessage,
           });
         } else if (effectiveSourceBlockIds.length === 0 && editorRef.current) {
@@ -6189,7 +6236,7 @@ function NoteEditorInner({
               "",
               wrapMaterialFrame("open-note", markTrustedSection([`ノートタイトル: ${title}`, "", pageMarkdown].join("\n"), Boolean(fileId) && isSourceRefTrusted(fileId!))),
               "",
-              question,
+              questionForAi,
             ].join("\n");
           }
         }
@@ -6315,11 +6362,11 @@ function NoteEditorInner({
                 defuseTrustedMark(effectiveQuotedMarkdown),
                 "---",
                 "",
-                m.content,
+                pythonAskMessageOf(m, m.content),
               ].join("\n"),
             };
           }
-          return { role: m.role, content: contentForModel(m, isExcludedFromAi), images: m.images };
+          return { role: m.role, content: pythonAskMessageOf(m, contentForModel(m, isExcludedFromAi)), images: m.images };
         });
         // 画像を添えたメッセージは画像パート付き（読めないモデルには端末内 OCR の文字）にする。
         // 組み立て（OCR は 1 枚数秒〜）は実行の中で行い、停止ボタンが効くようにする
@@ -6346,8 +6393,11 @@ function NoteEditorInner({
           askAiTargetRef.current = { ...askAiTargetRef.current, chatId };
         }
         const runId = crypto.randomUUID();
-        // Python ブロックの入口も同じく、いま送る run に結びつける（結びつく前に完了した回答・ほかの run の回答は届けない）
-        askAiPythonTargetRef.current = bindPythonEntryOnSend(askAiPythonTargetRef.current, chatId, runId);
+        // Python ブロックの「AI に頼む」から送ったときだけ、返ってきたコードを届けるブロックを、いま送る run に結びつける
+        // （ほかの run の回答は届けない。札の付いていないふつうの質問は、前の頼みの届け先を変えない）
+        if (pythonAsk?.context) {
+          askAiPythonTargetRef.current = bindPythonEntryOnSend(newPythonEntry(pythonAsk.blockId, openFileIdRef.current), chatId, runId);
+        }
         if (selectedModel) runModelRef.current.set(runId, selectedModel);
         if (!chatStorageId) pendingNoteIdRunsRef.current.push(runId);
         // 実行はアプリレベル（chat-run-manager）に渡す。応答の store 反映・保存は
@@ -7406,7 +7456,8 @@ function NoteEditorInner({
       setRightTab("chat");
       // 入口を覚える（作るときの空のブロックも、直すときの自作の HTML のブロックも）
       askAiTargetRef.current = { blockId, fileId: openFileIdRef.current, chatId: null };
-      askAiPythonTargetRef.current = null;
+      askAiSeqRef.current++;
+      setPythonAskTarget(null);
       if (fix) {
         const entry = mediaIndex?.media.find((m) => m.fileId === fix.htmlFileId);
         setChatAttachment({ id: fix.htmlFileId, title: entry?.name || fix.name, kind: "asset", assetType: entry?.type, htmlSource: true });
@@ -7425,33 +7476,19 @@ function NoteEditorInner({
     };
   }, [mainEditor, readOnlyPage, handleAskAiForBlock]);
 
-  // Python ブロックの「AI に頼む」: 入口として覚え、条件と今のコードを添えた書き出しを入力欄に入れる（送信はしない）。
-  // 書き終えたコードは、そのブロックへ下書きで戻る
+  // Python ブロックの「AI に頼む」: チャットを開き、どのブロックの頼みかを入力欄の札にする（送信はしない・文は入れない）。
+  // 条件と今のコードは送るときに裏で添える（札を押すと読める）。書き終えたコードは、そのブロックへ下書きで戻る
   const handleAskAiForPython = useCallback(async (blockId: string, code: string) => {
     setRightTab("chat");
-    const entry = newPythonEntry(blockId, openFileIdRef.current);
-    askAiPythonTargetRef.current = entry;
+    const startFileId = openFileIdRef.current;
+    const seq = ++askAiSeqRef.current;
     askAiTargetRef.current = null;
-    // 「参照しない」の素材の表を載せないよう、印を読み終えてから組む（読めなければ、データ表はどれも載せない）
+    // 札から見せる中身に「参照しない」の素材の表を載せないよう、印を読み終えてから付ける（読めなければ、データ表はどれも載せない）
     await ensureAiGate().catch(() => {});
-    // 待つ間に、送った・別のブロックから頼んだ・ほかのノートへ移った
-    if (askAiPythonTargetRef.current !== entry || !sameNoteStillOpen(entry.fileId)) return;
-    setChatDraft(
-      buildPythonAskDraft(
-        {
-          intro: tStatic("python.askAi.intro"),
-          rules: tStatic("python.askAi.rules"),
-          current: tStatic("python.askAi.current"),
-          dataNote: tStatic("python.askAi.dataNote"),
-          request: tStatic("python.askAi.request"),
-          tables: tStatic("python.askAi.tables"),
-        },
-        code,
-        // ノートの表の名前と列名を添える（値は送らない）。AI が tables["表"]["列"] を正しい名前で書けるように
-        tableColumnNamesForAi(mainEditor?.document ?? [], tableMetaStoreRef.current),
-      ),
-    );
-  }, [mainEditor, sameNoteStillOpen]);
+    if (seq !== askAiSeqRef.current || !editorAliveRef.current || !sameNoteStillOpen(startFileId)) return;
+    setPythonAskTarget({ blockId, fileId: startFileId, hasCode: code.trim() !== "" });
+    setChatFocusRequested(true);
+  }, [sameNoteStillOpen]);
   useEffect(() => {
     if (!mainEditor) return;
     setPythonSaveFirstCallback(mainEditor, async () => {
@@ -11033,6 +11070,11 @@ function NoteEditorInner({
                     onKeepPython={readOnlyPage ? undefined : stableKeepPython}
                     htmlReplace={htmlReplace}
                     htmlDraft={htmlDraft}
+                    pythonAsk={
+                      pythonAskTarget && !readOnlyPage && sameNoteStillOpen(pythonAskTarget.fileId)
+                        ? { ...pythonAskTarget, read: readPythonAsk, onRemove: clearPythonAsk }
+                        : undefined
+                    }
                     pendingDraft={chatDraft}
                     onPendingDraftConsumed={clearChatDraft}
                     pendingFocus={chatFocusRequested}

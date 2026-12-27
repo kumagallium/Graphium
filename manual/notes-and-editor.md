@@ -763,16 +763,25 @@ When you open a note, a Python block with a result shows only the result, like a
 - The figures are saved as materials, like pasted images, so they appear in the materials list. When a re-run replaces the result, the figures of the earlier result that nothing else uses any more are hidden from the materials list (archived, not deleted). A figure used in another note or elsewhere in this one stays where it is. If you undo (⌘Z, Ctrl+Z on Windows) back to the earlier result, its figures still show
 - In an older version of the app, a note with a kept result opens read-only with the "saved by a newer version" banner (versions v0.195.0 to v0.218.x; see [Data structure](/data-structure)). Update to edit it. Versions before v0.195.0 do not have that guard, and remove the Python block if you edit and save the note there. A note with a caption on a Python block opens read-only in v0.234.10 and earlier
 
-### Asking AI to write the code
+### Asking AI to write the code {#python-ask-ai}
 
 If you have set up an AI model ([AI setup](/ai-setup)), an **Ask AI** button appears at the top of the block while its code is open.
 
-1. Press **Ask AI**. The chat beside the note opens with a request already started: the conditions Python runs under, the block's current code, and the names of the note's tables and their columns (not the values), so the AI can write `tables["…"]["…"]` with the right names. Nothing is sent until you press Send
+1. Press **Ask AI**. The chat beside the note opens with a tag above the input box, **Change this Python block** (or **Write this Python block** when there is no code yet). In the box, write only what you want, such as "Color the lines by temperature", and send it
 2. When the answer comes back, the code goes **into that block as a draft** with a small **AI draft** label. It shows the lines that differ from your current code
 3. Press **Use this** to take it, or **Discard** to throw it away. Until you choose, the note does not change, and a draft is not saved
 4. **Using a draft does not run it.** Press **Run** yourself when you have read it
 
 Taking a draft is recorded in the note's history as **Adopted AI draft**, with the name of the model that wrote it (from v0.219.0).
+
+![The chat input after pressing Ask AI: the tag "Change this Python block" is open and lists what is sent along (the number of lines of code, the names of tables and columns, and the conditions the code runs under), above an empty box that says "What should change?"](/screenshots/note-python-ask-ai.png)
+
+- The tag holds what goes to the AI with your request: the conditions Python runs under, the block's current code, and the names of the note's tables and their columns. Press it to see them, and **Show the full text** to read the text exactly as it is sent
+- This is the chat beside the note, so the note's text (including the values in its tables) is normally sent too
+- The code is read when you send, so you can keep editing it after the tag appears
+- Press × on the tag to go back to a plain question
+- The tag comes off after you send once. To have the same block changed again, press **Ask AI** again
+- After sending, the tag under your message shows what was sent that time
 
 You can also ask in the chat directly. A ```` ```python ```` block in an answer has a button, **Add to the note as a Python block** (in a chat with no note open, **Make a note with a Python block**). It is not run either.
 

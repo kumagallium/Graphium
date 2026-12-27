@@ -6,6 +6,7 @@
 // DOM / React / Node 固有 API に依存しない（MCP サーバーの Node からも呼ぶ）。
 // ──────────────────────────────────────────────
 
+import { pythonAskMessageOf } from "../../blocks/python/draft";
 import type { GraphiumDocument, TableSource } from "../../lib/document-types";
 import type { BlockLink } from "../block-link/link-types";
 import type { CaptureIndex } from "../mobile-capture/capture-store";
@@ -167,7 +168,8 @@ export function collectNoteProvExtras(input: CollectNoteProvExtrasInput): NotePr
       ...(c.scopeBlockId ? { scopeBlockId: c.scopeBlockId } : {}),
       scopeType: c.scopeType,
       ...(c.generatedBy?.model ? { model: c.generatedBy.model } : {}),
-      messages: c.messages.map((m) => ({ role: m.role, content: m.content, timestamp: m.timestamp })),
+      // Python ブロックの「AI に頼む」は、利用者の望みと一緒に送った中身（条件・当時のコード）も発言の文に含める
+      messages: c.messages.map((m) => ({ role: m.role, content: pythonAskMessageOf(m, m.content), timestamp: m.timestamp })),
     }));
   if (chats.length > 0) extras.chats = chats;
 

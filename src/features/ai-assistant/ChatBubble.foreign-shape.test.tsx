@@ -22,6 +22,7 @@ const SAMPLE = [
     content: "質問",
     attachments: [{ id: "n1", title: "ノート", isWiki: true }],
     images: [{ ref: "media-text:chatimg_1", mimeType: "image/png", name: "a.png" }],
+    pythonAsk: { blockId: "b1", context: "条件" },
   },
   {
     ...COMMON,

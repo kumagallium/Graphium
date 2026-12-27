@@ -230,6 +230,7 @@ const MESSAGE_FIXES: Record<keyof ChatMessage, Fix> = {
   timestamp: orElse(str, () => ""),
   attachments: objects(chatAttachment),
   images: objectsWhere(objects(chatImage), (i) => typeof i.ref === "string"),
+  pythonAsk: object({ blockId: str, context: str }),
   toolSteps: objects(toolStep),
   searchFolder: orNull(str),
   readRefs: strArray,
