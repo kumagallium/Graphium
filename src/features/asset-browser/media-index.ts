@@ -404,7 +404,14 @@ export type MediaIndexEntry = {
    * 中身の形が分かっているのは自分で作った PDF だけなので、ほかの PDF には付けない。
    * 外のアプリで直した版にも引き継がない。optional・後方互換（スキーマ版は上げない）。
    */
-  booklet?: { pages: number };
+  booklet?: {
+    pages: number;
+    /**
+     * ページごとの文字（booklet/page-text-store の別ファイル）を最後に書いた時刻。
+     * 上限を超えたあとは ocrText の写しが変わらないので、検索の作り直しはこれで気づく
+     */
+    textAt?: string;
+  };
   /**
    * アーカイブ日時（ISO 8601、optional）。設定されている素材はギャラリー・
    * ピッカー・タイプ別件数から隠れるが、バイナリと URL 解決はそのまま残り、
@@ -1386,6 +1393,8 @@ export async function persistOcrTextPatch(
     by?: string;
     /** 端末の読みで AI の読みを置き換える（素材の詳細で利用者が読み直したときだけ true） */
     replaceAiReading?: boolean;
+    /** 綴じた PDF のページの文字を別ファイルに書いた時刻（booklet.textAt） */
+    pageTextAt?: string;
   } = {},
 ): Promise<void> {
   const index = await readMediaIndex();
@@ -1402,12 +1411,13 @@ export async function persistOcrTextPatch(
     const by = cutAt((opts.by ?? "").trim(), MAX_OCR_BY_CHARS);
     if (by) {
       // AI の読み。空なら何も変えない（読めなかった結果で端末の読みを消さない）
-      if (!text || ((m.ocrText ?? "") === text && m.ocrTextBy === by)) return m;
+      const booklet = m.booklet && opts.pageTextAt ? { ...m.booklet, textAt: opts.pageTextAt } : m.booklet;
+      if (!text || (booklet === m.booklet && (m.ocrText ?? "") === text && m.ocrTextBy === by)) return m;
       changed = true;
       // それまでの端末の読みは、探すための別の読みに移す（前も AI の読みなら移さない）
       const carried = sanitizeAltText([hasAiReading(m) ? "" : (m.ocrText ?? ""), m.ocrAltText ?? ""].filter(Boolean).join("\n"));
       const { ocrAltText: _dropAlt, ...keep } = m;
-      return { ...keep, ocrText: text, ocrTextBy: by, ...(carried ? { ocrAltText: carried } : {}) };
+      return { ...keep, ocrText: text, ocrTextBy: by, ...(booklet ? { booklet } : {}), ...(carried ? { ocrAltText: carried } : {}) };
     }
     // AI の読みがある素材は、あとから来た端末の読みで上書きしない
     if (hasAiReading(m) && !opts.replaceAiReading) return m;

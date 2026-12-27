@@ -288,6 +288,8 @@ export type MaterialMetadataSectionProps = {
   mediaIndex?: MediaIndex | null;
   /** 元データの行を押したとき、その素材へ移る */
   onSwitchAsset?: (entry: MediaIndexEntry) => void;
+  /** 綴じた PDF: 右パネルの「ページの文字」を開く */
+  onOpenPageText?: () => void;
 };
 
 export function MaterialMetadataSection({
@@ -298,6 +300,7 @@ export function MaterialMetadataSection({
   variant = "collapsible",
   mediaIndex,
   onSwitchAsset,
+  onOpenPageText,
 }: MaterialMetadataSectionProps) {
   const t = useT();
   const collapsible = variant === "collapsible";
@@ -572,7 +575,7 @@ export function MaterialMetadataSection({
           )}
           {entry.booklet && (
             <MetaRow label={t("booklet.pageText")}>
-              <BookletReading entry={{ ...entry, booklet: entry.booklet }} />
+              <BookletReading entry={{ ...entry, booklet: entry.booklet }} onOpenText={onOpenPageText} />
             </MetaRow>
           )}
           {derivedCount > 0 && (

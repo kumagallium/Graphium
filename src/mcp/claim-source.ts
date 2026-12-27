@@ -24,6 +24,7 @@ import { readCaptureIndex } from "./captures";
 import { extractPdfTextNode } from "./pdf-text-node";
 import { conversationTextFile, findMediaFile } from "./source-text";
 import { describeLinkedFile, readMediaIndex } from "./sources";
+import { materialOcrText } from "./page-text";
 import { withoutHiddenRefs } from "./trashed-links";
 import { isDocExcluded, isNoteExcluded } from "./trust";
 import { getFlags } from "./upkeep/index-store";
@@ -242,7 +243,7 @@ async function loadFileSource(
     if (kind === "pdf") {
       const extracted = await extractPdfTextNode(bytes);
       // 文字の層が無い PDF は、アプリで読んで素材に残した文字を使う（get_source_text と同じ）
-      const read = visibleTextLength(extracted.text) < MIN_VISIBLE_SOURCE_CHARS ? sanitizeOcrText(entry.ocrText) : undefined;
+      const read = visibleTextLength(extracted.text) < MIN_VISIBLE_SOURCE_CHARS ? materialOcrText(entry, root) : undefined;
       const input = buildPdfIngestInput(read ? { ...extracted, text: read } : extracted, entry.name || "document.pdf", language);
       if (!input.ok) return { ok: false, message: `EMPTY_NOTE: PDF から本文を取り出せませんでした（画像だけの PDF など）: ${noteId}` };
       return {

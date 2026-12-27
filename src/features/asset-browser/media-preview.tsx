@@ -132,6 +132,8 @@ export type MediaPreviewProps = {
   onSaveSelectionAsMemo?: (source: CitationSource) => void;
   /** 開いたときに見せる場所（PDF: ページと文。ほかの種類では使わない） */
   focus?: MaterialFocus;
+  /** PDF: いま見ているページが替わったとき */
+  onPageChange?: (page: number) => void;
   /** URL Reader で表示中の記事画像を Graphium の画像アセットとして保存 */
   onSaveImageAsAsset?: (imageUrl: string, sourceEntry: MediaIndexEntry) => Promise<void>;
   /** AI との会話: この会話で作ったノートを開く */
@@ -212,7 +214,7 @@ function BrokenLinkNotice() {
   );
 }
 
-export function MediaPreview({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset, focus, onOpenNote, noteTitleOf }: MediaPreviewProps) {
+export function MediaPreview({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset, focus, onPageChange, onOpenNote, noteTitleOf }: MediaPreviewProps) {
   switch (entry.type) {
     case "image":
       return <ResolvedImage entry={entry} />;
@@ -221,7 +223,7 @@ export function MediaPreview({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset,
     case "audio":
       return <BlobMediaPlayer entry={entry} tag="audio" />;
     case "pdf":
-      return <PdfViewer entry={entry} onSaveSelectionAsMemo={onSaveSelectionAsMemo} focus={focus} />;
+      return <PdfViewer entry={entry} onSaveSelectionAsMemo={onSaveSelectionAsMemo} focus={focus} onPageChange={onPageChange} />;
     case "document":
       return <DocumentViewer entry={entry} onSaveSelectionAsMemo={onSaveSelectionAsMemo} />;
     case "url":

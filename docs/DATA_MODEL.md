@@ -2399,16 +2399,30 @@ is already in the index.
 
 **AI reading of a bound PDF.** The detail panel of a bound PDF (`booklet`, below),
 and the screen shown right after one is made, can send its pages to the same model, one page per request, through the same
-queue (`AiReadTarget.page`). All pages share one `ocrText`: each page starts with
-a line holding only `[p. N]`, in page order (`src/features/booklet/page-reading.ts`),
-and `ocrTextBy` holds the model that read last. A blank page keeps its marker, so
-a missing marker means "not read yet". A page that would push the text past
-100,000 characters is refused rather than cut. Adding pages copies `ocrText` and
-`ocrTextBy` to the new version, whose earlier pages are byte-identical. The markers
-are parsed only when both `booklet` and `ocrTextBy` are present.
+queue (`AiReadTarget.page`). The text is stored per page in the app-data
+file `page-text-<fileId>`, with no limit on the number of pages
+(`src/features/booklet/page-text-format.ts`):
+
+```json
+{ "version": 1, "pages": { "1": { "text": "…", "by": "<model>" }, "2": { "text": "" } } }
+```
+
+An empty `text` is a page that was read and holds no text; a missing page has not
+been read. A file with an unknown `version`, or one that cannot be read, is never
+overwritten: the page fails instead. `booklet.textAt` holds the time of the last
+write, so the search index notices pages that change nothing else in the index.
+
+`ocrText` keeps a copy for the material list's own search and for versions that do
+not know the file: the pages joined in order, each starting with a line holding only
+`[p. N]`, cut at a page boundary once 100,000 characters are reached. `ocrTextBy`
+holds the model that read last. A reader takes the file first and fills missing
+pages from `ocrText`, so text saved before the file existed needs no migration.
+The markers are parsed only when both `booklet` and `ocrTextBy` are present.
+Adding pages copies the file, `ocrText` and `ocrTextBy` to the new version, whose
+earlier pages are byte-identical. Permanently deleting the PDF deletes the file.
 
 **Bound PDFs: `MediaIndexEntry.booklet`.** A PDF that Graphium made by binding
-photos (`src/features/booklet/`) carries `booklet: { pages: <number> }`.
+photos (`src/features/booklet/`) carries `booklet: { pages: <number>, textAt?: <ISO 8601> }`.
 Pages can be added only to such a PDF, because the reader understands only the
 layout written by `booklet-pdf.ts` (one untouched JPEG per page, marked by a
 `%GraphiumBooklet1` comment near the top of the file). Adding pages never
@@ -5814,6 +5828,7 @@ Graphium/
     │                                   #   Rust for one transcription job (never in media/). Removed when the job ends (done, failed,
     │                                   #   cancelled) and swept at launch; capped at 2 h per file, 1 GiB in total, 2 files at a time
     ├── asset-chats:<fileId>.json   # AI chats started from a material (§2.5)
+    ├── page-text-<fileId>.json     # Text of a bound PDF, page by page (§2.5)
     ├── shared-chats:<sharedId>.json # AI chats about a shared entry, local only (§2.5)
     ├── opened/<fileId>/            # desktop only: "Open in app" — <display name> is the editable copy handed
     │                               #   to Word / Excel / PowerPoint, .graphium-base the SHA-256 of what was

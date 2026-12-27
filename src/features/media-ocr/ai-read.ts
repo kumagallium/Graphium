@@ -9,15 +9,16 @@
 // なり、モデル名を ocrTextBy に残す（persistOcrTextPatch の by）。
 
 import { getActiveProvider } from "../../lib/storage/registry";
-import { MAX_OCR_TEXT_CHARS, sanitizeOcrText } from "../../lib/ocr-text";
+import { sanitizeOcrText } from "../../lib/ocr-text";
 import type { GenerationLanguage } from "../../lib/language";
-import { hasAiReading, isTrashedMedia, persistOcrTextPatch, readMediaIndex } from "../asset-browser/media-index";
-import { mergePageReading } from "../booklet/page-reading";
+import { isTrashedMedia, persistOcrTextPatch, readMediaIndex } from "../asset-browser/media-index";
 import { bookletPageImage } from "../booklet/page-source";
+import { indexCopyOf } from "../booklet/page-text-format";
+import { savePageText } from "../booklet/page-text-store";
 import { prepareImage, transcribePaperPage } from "../paper-notes/read-service";
 import { getImageReadModel } from "../settings/store";
 import { mediaAiBlockReason } from "../source-trust/ai-gate";
-import { AiReadExcludedError, AiReadFullError } from "./ai-read-errors";
+import { AiReadExcludedError } from "./ai-read-errors";
 
 /** 1 枚の待ちの上限。超えたら打ち切る（返事の遅いモデルで止まったままにしない） */
 export const AI_READ_TIMEOUT_MS = 120_000;
@@ -39,10 +40,10 @@ export type AiReadTarget = {
 /** 綴じた PDF の 1 ページの読みを、その素材の読みに足して残す（白紙も「読み終えた」と残す） */
 async function persistPageReading(fileId: string, page: number, text: string, model: string): Promise<void> {
   const entry = (await readMediaIndex())?.media.find((m) => m.fileId === fileId);
-  const merged = mergePageReading(entry && hasAiReading(entry) ? (entry.ocrText ?? "") : "", page, text);
-  // 上限で黙って切ると後ろのページが消えるので、足さずに知らせる
-  if (merged.length > MAX_OCR_TEXT_CHARS) throw new AiReadFullError();
-  await persistOcrTextPatch(fileId, merged, undefined, { by: model });
+  // 索引から消えた素材には書かない（完全に削除した PDF の文字を残さない）
+  if (!entry) return;
+  const pages = await savePageText(entry, page, text, model);
+  await persistOcrTextPatch(fileId, indexCopyOf(pages), undefined, { by: model, pageTextAt: new Date().toISOString() });
 }
 
 /**

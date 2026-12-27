@@ -6,8 +6,8 @@
 // SelectionPill をフロート表示する。
 //
 // 表示は全ページを縦スクロールで並べる（論文 PDF を読む UX を優先）。
-// 現在ページ（引用 caption の p.N 用）は IntersectionObserver で
-// もっとも viewport に出ているページから決定する。
+// 現在ページ（引用 caption の p.N と、右パネルの「ページの文字」用）は、
+// 欄の中央にあるページにする。
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ZoomIn, ZoomOut, RotateCcw, Search } from "lucide-react";
@@ -30,6 +30,7 @@ import { usePdfSearch } from "./use-pdf-search";
 import { FIND_OWN_ATTR } from "./content-search";
 import { SearchBar } from "../document-search/SearchBar";
 import { boundedPdfPageCount } from "../../lib/pdf-page-limit";
+import { pageAtMiddle } from "./page-at-middle";
 
 export type PdfViewerProps = {
   entry: MediaIndexEntry;
@@ -37,6 +38,8 @@ export type PdfViewerProps = {
   onSaveSelectionAsMemo?: (source: CitationSource) => void;
   /** 開いたときに見せる場所（ページと文）。文が見つかればそこへスクロールして印を付ける */
   focus?: MaterialFocus;
+  /** いま見ているページ（1 始まり）が替わったとき */
+  onPageChange?: (page: number) => void;
 };
 
 type PillState = {
@@ -66,7 +69,7 @@ const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 2.5;
 const ZOOM_STEP = 0.2;
 
-export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProps) {
+export function PdfViewer({ entry, onSaveSelectionAsMemo, focus, onPageChange }: PdfViewerProps) {
   const t = useT();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement | null>(null);
@@ -86,6 +89,9 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
   );
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const onPageChangeRef = useRef(onPageChange);
+  onPageChangeRef.current = onPageChange;
+  useEffect(() => onPageChangeRef.current?.(currentPage), [currentPage]);
   const [zoom, setZoom] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [pill, setPill] = useState<PillState | null>(null);
@@ -352,39 +358,30 @@ export function PdfViewer({ entry, onSaveSelectionAsMemo, focus }: PdfViewerProp
   }, [currentPage]);
 
   // ── スクロール時の current page 追跡 ──
-  // viewport の中央に最も近いページを current にする。
+  // 欄の中央にあるページを current にする。見えている割合で選ぶと、2 ページの境目で
+  // 行ったり来たりして、隣に出しているページの文字がちらつく。
   useEffect(() => {
-    if (numPages === 0) return;
     const scrollArea = scrollAreaRef.current;
-    if (!scrollArea) return;
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        // 最も visible なエントリを採用
-        let bestPage = currentPage;
-        let bestRatio = 0;
-        for (const e of entries) {
-          if (e.intersectionRatio > bestRatio) {
-            bestRatio = e.intersectionRatio;
-            const p = (e.target as HTMLElement).dataset.pageNumber;
-            if (p) bestPage = Number(p);
-          }
-        }
-        if (bestPage !== currentPage && bestRatio > 0) {
-          setCurrentPage(bestPage);
-        }
-      },
-      {
-        root: scrollArea,
-        threshold: [0.25, 0.5, 0.75],
-      },
-    );
-
-    // 全ページ要素を observe
-    pageRefs.current.forEach((el) => observer.observe(el));
-
-    return () => observer.disconnect();
-  }, [numPages, currentPage]);
+    if (numPages === 0 || !scrollArea) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const area = scrollArea.getBoundingClientRect();
+      if (area.height === 0) return;
+      const page = pageAtMiddle(
+        [...pageRefs.current].map(([n, el]) => ({ page: n, bottom: el.getBoundingClientRect().bottom })),
+        area.top + area.height / 2,
+      );
+      if (page) setCurrentPage(page);
+    };
+    const schedule = () => { frame ||= requestAnimationFrame(update); };
+    schedule();
+    scrollArea.addEventListener("scroll", schedule, { passive: true });
+    return () => {
+      scrollArea.removeEventListener("scroll", schedule);
+      cancelAnimationFrame(frame);
+    };
+  }, [numPages, renderRevision, fitWidth, zoom]);
 
   // ── 開いたときに見せる場所（引用ブロックの「出典を開く」から） ──
   // ページの描画は非同期なので、描画が進むたび（renderRevision）に探し直す。

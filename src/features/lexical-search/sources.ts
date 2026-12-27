@@ -58,7 +58,9 @@ export type AssetTextPlan =
   /** 録音・動画の文字起こし（素材のそばの transcript.json）。loader が読む */
   | { mode: "transcript" }
   /** AI との会話の本文（取り込みのときに保存したテキスト）。loader が読む */
-  | { mode: "conversation" };
+  | { mode: "conversation" }
+  /** 綴じた PDF のページごとの文字（別ファイル）。loader が読む */
+  | { mode: "pageText" };
 
 /**
  * 素材の望ましいソース一覧と、各素材のテキストの取り方。
@@ -169,7 +171,11 @@ export function desiredAssetSources(
       // スキャン PDF は、取り込みで OCR して残した文字（ocrText）を索引に載せる（文字の層が無く、
       // 抽出しても空になるため）。文字の層のある PDF は ocrText を持たないので従来どおり
       const ocr = sanitizeOcrText(m.ocrText);
-      if (ocr) {
+      if (ocr && m.booklet?.textAt) {
+        // 綴じた PDF は、ocrText に入りきらないページも別ファイルにある
+        desired.push({ kind: "asset", sourceId: m.fileId, fingerprint: `pdf-pages:${m.booklet.textAt}` });
+        plans.set(m.fileId, { mode: "pageText" });
+      } else if (ocr) {
         desired.push({ kind: "asset", sourceId: m.fileId, fingerprint: `pdf-ocr:${fnv1a(ocr)}` });
         plans.set(m.fileId, { mode: "inline", text: ocr });
       } else {
