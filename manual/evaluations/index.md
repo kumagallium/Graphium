@@ -41,10 +41,11 @@ This area is now on one page: [Chat answers and search](/evaluations/answers-and
 
 This area is now on one page: [Building knowledge](/evaluations/knowledge). Each time I measure again, I rewrite the conclusion and the tables on that page.
 
-::: details Records by measurement (12)
+::: details Records by measurement (13)
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| Models on your own server read a new source by extracting the facts of each window once. `gemma-4-31B` and `gemma-4-12B` answer without thinking | On one source each in Japanese and English, the share recovered rose from 57–88% to 90–99%, in an eighth of the time or less. Some citations still do not support their sentence | [Topics with a model on your own server](/evaluations/knowledge#own-server) (2026-12-27) |
 | When merging topics, the AI converts values to one unit before comparing, writes the same content once with both citations, and keeps values for different conditions or samples apart (from v0.234.7) | On 24 new items × 6 models, the score went from .59 to .80, and the share of original facts kept went from .96 to .97 | [Asking for summaries and merges](/evaluations/summary-and-merge-prompts) (2026-12-26) |
 | World grounding asks again without the search results only when those results could not settle the claim. The chip then says "judged from the AI's own knowledge" | With off-topic search results passed in, correct verdicts on 40 general-knowledge claims fell from 38-39 to 19. Asking again brought it to 37, and none of 12 made-up claims was called known | [World grounding and search results](/evaluations/world-check-search-results) (2026-12-17) |
 | Claims and insights are off by default. Existing pages are hidden, not deleted | On questions about what a paper says, no difference showed from searching the text (claims 92%, passages 90%). Of odd points hidden in records, 75% were noticed from the raw records and 31% from claims alone | [The value of claims and insights](/evaluations/claims-and-insights-value) (2026-12-17) |
@@ -193,6 +194,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-27 | [Can a model on your own server turn a long source into topics faster?](/evaluations/knowledge#own-server) | Knowledge |
 | 2026-12-27 | [Measuring the AI features again, with inputs that separate the open models](/evaluations/hosted-models-differences) | Choosing a model |
 | 2026-12-26 | [Do meeting summaries and topic merges improve when I ask for them differently?](/evaluations/summary-and-merge-prompts) | Voice notes, knowledge |
 | 2026-12-25 | [Can the wording tell what an amount or a time belongs to?](/evaluations/value-owner-wording) | Papers and plans |

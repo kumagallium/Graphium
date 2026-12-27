@@ -42,6 +42,7 @@ import type { ReconcileInput, ReconcileOutput } from "./reconcile-types";
 import type { GraphiumIndex } from "../navigation";
 import { extractDocxText } from "../../lib/docx-text";
 import { buildTopicMentionLinks, findTopicMentions } from "./topic-mention-links";
+import type { OrganizePayload, OrganizeStep } from "./topic-organize";
 import {
   SOURCE_CITATION_RE,
   UNVERIFIED_PASSAGE_NOTE,
@@ -3727,7 +3728,7 @@ export const TOPIC_ROUTING_RETRIES = 1;
  * 自分で動かしているサーバー（ローカルの LLM）に、トピックを書く呼び出しを頼むときの待ち時間の上限。
  * 1 枠あたりの速さが毎秒 20〜30 トークンだと、長いページの書き直しは止まっていなくても 5 分を超え、
  * やり直しも超えて、資料の主役のトピックが丸ごと失われた（2026-12-24 の測定）。
- * クラウドは今までどおり 5 分
+ * クラウドは既定（10 分）のまま
  */
 export const SELF_HOSTED_TOPIC_CALL_TIMEOUT_MS = 15 * 60_000;
 
@@ -3738,9 +3739,14 @@ function modelKey(mode: WikiModelMode, model: string | undefined): string {
   return wikiModelRequest(mode, model).body.model ?? `(${mode})`;
 }
 
-/** トピックを書く呼び出し 1 回の待ち時間の上限。まだ調べていないモデルは既定（5 分） */
+/** トピックを書く呼び出し 1 回の待ち時間の上限。まだ調べていないモデルは既定（10 分） */
 function topicCallTimeoutMs(mode: WikiModelMode, model: string | undefined, defaultMs: number): number {
   return selfHostedModels.has(modelKey(mode, model)) ? SELF_HOSTED_TOPIC_CALL_TIMEOUT_MS : defaultMs;
+}
+
+/** トピックを書くモデルが、自分で動かしているサーバーのものか。fetchReviseParallel で調べたあとに聞く */
+export function isSelfHostedTopicModel(model?: string): boolean {
+  return selfHostedModels.has(modelKey("standard", model));
 }
 
 /**
@@ -4224,6 +4230,107 @@ export async function reviseTopicFromSource(
     const err = new CodedError("revise-topic returned an empty body", "TOPIC_OUTPUT_UNPARSEABLE");
     console.warn("reviseTopicFromSource failed:", err);
     reportError(err);
+    return null;
+  }
+}
+
+/** extract-window が返す 1 行分。topics は渡したトピックの番号（1 始まり。空なら合うページなし） */
+export type WindowFact = { topics: number[]; quotes: string[]; text: string };
+export type WindowFacts = { facts: WindowFact[]; badLines: number; repaired: number;
+  /** 読み飛ばされた文をもう一度読ませたときの数（読ませていなければ null） */
+  followUp?: { runs: number; sentences: number; facts: number } | null;
+};
+
+/**
+ * 資料の窓 1 枚から、トピックごとの文を 1 回の呼び出しで抜き出す（/api/wiki/extract-window）。
+ * 時間切れのときだけ 1 回やり直す。失敗時は null（理由は onError に渡す）。
+ */
+export async function extractWindowFacts(
+  source: { id: string; title: string; text: string; leadingPartial?: boolean },
+  topics: Array<{ title: string; main?: boolean }>,
+  language: string,
+  knowledgeSchema: string,
+  /** 使うモデルの表示名。未指定なら設定の既定モデル（wikiBodyModel） */
+  model?: string,
+  signal?: AbortSignal,
+  onError?: (err: unknown) => void,
+  /** 本文を書いたモデル（サーバーが返した ID）を受け取る */
+  onModel?: (model: string) => void,
+  /** 1 回の呼び出しの待ち時間の上限（ミリ秒）。テストで短くするための引数 */
+  timeoutMs: number = topicCallTimeoutMs("standard", model, REVISE_TOPIC_CALL_TIMEOUT_MS),
+  /** 資料の中の何番目の窓か（1 始まり） */
+  section?: { index: number; total: number },
+): Promise<WindowFacts | null> {
+  const { headers, body: modelBody } = wikiModelRequest("standard", model);
+  try {
+    const data = await callWithStallGuard("extract-window", signal, timeoutMs, REVISE_TOPIC_RETRIES, async (reqSignal) => {
+      const res = await fetch(`${apiWiki()}/extract-window`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          language,
+          // 題と id はサーバーの上限に合わせて切る（URL の id は長くなりうる）
+          source: {
+            id: source.id.slice(0, 2000),
+            title: source.title.slice(0, 2000),
+            text: source.text,
+            ...(source.leadingPartial ? { leadingPartial: true } : {}),
+          },
+          topics,
+          knowledgeSchema,
+          ...(section ? { section } : {}),
+          ...modelBody,
+        }),
+        signal: reqSignal,
+      });
+      if (!res.ok) {
+        throw await aiErrorFromResponse(res, `extract-window failed (${res.status})`);
+      }
+      return await res.json() as { facts?: WindowFact[]; badLines?: number; repaired?: number; followUp?: WindowFacts["followUp"]; model?: string };
+    });
+    if (!Array.isArray(data.facts)) {
+      throw new CodedError("extract-window returned no facts", "TOPIC_OUTPUT_UNPARSEABLE");
+    }
+    if (typeof data.model === "string" && data.model.trim()) onModel?.(data.model);
+    return { facts: data.facts, badLines: data.badLines ?? 0, repaired: data.repaired ?? 0, followUp: data.followUp ?? null };
+  } catch (err) {
+    console.warn("extractWindowFacts failed:", err);
+    onError?.(err);
+    return null;
+  }
+}
+
+/**
+ * 抜き出したページの整理の 1 段（/api/wiki/organize-topic）。番号と見出しだけが返る。
+ * 時間切れのときだけ 1 回やり直す。失敗時は null。
+ */
+export async function organizeTopicStep(
+  step: OrganizeStep,
+  payload: OrganizePayload,
+  language: string,
+  knowledgeSchema: string,
+  /** 使うモデルの表示名。未指定なら設定の既定モデル（wikiBodyModel） */
+  model?: string,
+  signal?: AbortSignal,
+  /** 1 回の呼び出しの待ち時間の上限（ミリ秒）。テストで短くするための引数 */
+  timeoutMs: number = topicCallTimeoutMs("standard", model, REVISE_TOPIC_CALL_TIMEOUT_MS),
+): Promise<Record<string, unknown> | null> {
+  const { headers, body: modelBody } = wikiModelRequest("standard", model);
+  try {
+    return await callWithStallGuard("organize-topic", signal, timeoutMs, REVISE_TOPIC_RETRIES, async (reqSignal) => {
+      const res = await fetch(`${apiWiki()}/organize-topic`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ step, language, ...payload, knowledgeSchema, ...modelBody }),
+        signal: reqSignal,
+      });
+      if (!res.ok) {
+        throw await aiErrorFromResponse(res, `organize-topic failed (${res.status})`);
+      }
+      return await res.json() as Record<string, unknown>;
+    });
+  } catch (err) {
+    console.warn("organizeTopicStep failed:", step, err);
     return null;
   }
 }

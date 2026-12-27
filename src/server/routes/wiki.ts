@@ -35,7 +35,7 @@ import {
   type LintIssue,
   type LintQuestion,
 } from "../services/wiki-linter.js";
-import { isContextOverflowError, isNearbyApiBase } from "../services/local-model.js";
+import { isContextOverflowError } from "../services/local-model.js";
 import type { AgentRunResult } from "../services/agent-loop.js";
 import { getLintProgress, isLintProgressId, setLintProgress } from "../services/lint-progress.js";
 
@@ -140,7 +140,8 @@ import {
 import { buildKnowledgeSchemaPromptSection } from "../../features/skill/skill-service.js";
 import { appendSkillSection } from "../services/skill-section.js";
 import { estimateTokens } from "../../lib/context-estimate.js";
-import { capInputBudget, getModelCapacity, learnContextFromError } from "../services/model-capacity.js";
+import { capInputBudget, getModelCapacity, isSelfHostedModel, learnContextFromError } from "../services/model-capacity.js";
+import { askTopicWithCutOffRetry, topicExtractEffort, type ShortThinkingEffort } from "../services/short-thinking.js";
 import {
   ROUTER_BUDGET_SAFETY,
   ROUTER_OUTPUT_MARGIN_TOKENS,
@@ -150,9 +151,47 @@ import {
 } from "../services/topic-router-index.js";
 import { INGEST_INPUT_BUDGET_TOKENS } from "../services/ingest-existing-index.js";
 import { buildIngestPrompt, buildRewritePrompt } from "../services/wiki-prompts.js";
+import {
+  buildWindowExtractorSystemPrompt,
+  buildWindowExtractorUserMessage,
+  findUnusedRuns,
+  FOLLOW_UP_NOTE,
+  FORMAT_RETRY_NOTE,
+  parseWindowExtractorOutput,
+  type ExtractTopicRef,
+} from "../services/wiki-window-extractor.js";
+import { renderNumberedSection, splitSourceSentences } from "../../lib/source-sentences.js";
+import {
+  buildOrganizeSystemPrompt,
+  buildOrganizeUserMessage,
+  isOrganizeStep,
+  parseOrganizeOutput,
+} from "../services/wiki-topic-organizer.js";
 import { askWithCutOffRetry, askWithCutOffRetryAddingUsage } from "../services/short-thinking.js";
 
 const app = new Hono();
+
+// extract-window の入力の上限と、やり直しなしで受け取る最小の行数
+const EXTRACT_MAX_TOPICS = 200;
+const EXTRACT_MAX_TITLE_LENGTH = 200;
+const EXTRACT_MIN_FACTS = 3;
+/**
+ * ここまでにこれより長くかかったら読ませ直さない（startBy）。読ませ直し自体の期限が timeout。
+ * 合わせて呼び出し元の待ち時間（既定 10 分、自分で動かすサーバーは 15 分）に収める
+ */
+const EXTRACT_FOLLOW_UP_LIMITS = { startBy: 120_000, timeout: 120_000 };
+const EXTRACT_FOLLOW_UP_LIMITS_SELF_HOSTED = { startBy: 9 * 60_000, timeout: 5 * 60_000 };
+// 窓は 4,000 字なので十分な上限
+/**
+ * 整理の返答（番号と見出しだけ）に、考えない指定のとき許す長さ。ふだんは 1 回 100〜1,000 トークンで終わるが、
+ * 小さいモデルは同じ番号を出し続けて、サーバーの上限（測定では 16,384・約 4 分）まで止まらないことがある
+ */
+const ORGANIZE_NO_THINKING_MAX_OUTPUT_TOKENS = 4096;
+const EXTRACT_MAX_TEXT_LENGTH = 20000;
+const EXTRACT_MAX_META_LENGTH = 2000;
+// organize-topic の入力の上限
+const ORGANIZE_MAX_SENTENCES = 120;
+const ORGANIZE_MAX_HEADINGS = 40;
 
 function requiredTrimmedString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value.trim() : null;
@@ -730,7 +769,7 @@ app.post("/model-capacity", async (c) => {
   const capacity = await getModelCapacity(modelConfig);
   // 自分で動かしているサーバー（この端末・同じネットワーク・枠数を知らせる llama.cpp）は遅いことがあるので、
   // クライアントが待ち時間の上限を延ばすのに使う
-  const selfHosted = isNearbyApiBase(modelConfig.apiBase) || capacity.parallel !== undefined;
+  const selfHosted = await isSelfHostedModel(modelConfig);
   return c.json({ ...capacity, ...(selfHosted ? { selfHosted } : {}) });
 });
 
@@ -766,6 +805,7 @@ app.post("/route-topics", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
+    const effort = await topicExtractEffort(modelConfig);
     // 既存トピックの一覧は、モデルの入力（1 回の枠）に収まるうちは全部送る。枠が分かって収まらない
     // ときだけ、資料と言葉の重なりが多い順に絞る。枠が分からない（クラウドなど）ときは今までどおり全部
     const capacity = await getModelCapacity(modelConfig);
@@ -782,7 +822,7 @@ app.post("/route-topics", async (c) => {
     for (let attempt = 0; ; attempt++) {
       const userMessage = buildTopicRouterUserMessage(body.source, selection.shown);
       try {
-        ({ result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
+        ({ result } = await askTopicWithCutOffRetry(modelConfig, effort, (reasoningEffort) => runAgentLoop({
           model,
           modelId: modelConfig.modelId,
           systemPrompt,
@@ -916,6 +956,265 @@ app.post("/revise-topic", async (c) => {
   }
 });
 
+// 区間ごとに 1 回だけ抜き出す（トピック段の writeMode "extract"）。
+//   文の番号づけはサーバーが行う（クライアントから番号や文の配列は受け取らない）。
+app.post("/extract-window", async (c) => {
+  const body = await c.req.json<{
+    language?: string;
+    source?: { id?: string; title?: string; text?: unknown; leadingPartial?: unknown };
+    topics?: unknown;
+    model?: string;
+    knowledgeSchema?: string;
+    section?: { index?: unknown; total?: unknown } | null;
+  }>();
+
+  const source = body.source;
+  if (!source || typeof source.text !== "string" || isBlankText(source.text)) {
+    return c.json({ error: "source is required" }, 400);
+  }
+  const tooLong = (v: unknown, max: number) => typeof v === "string" && v.length > max;
+  if (tooLong(source.text, EXTRACT_MAX_TEXT_LENGTH)
+    || tooLong(source.title, EXTRACT_MAX_META_LENGTH) || tooLong(source.id, EXTRACT_MAX_META_LENGTH)) {
+    return c.json({ error: "source is too long" }, 400);
+  }
+  const leadingPartial = source.leadingPartial;
+  if (leadingPartial !== undefined && typeof leadingPartial !== "boolean") {
+    return c.json({ error: "source.leadingPartial must be a boolean" }, 400);
+  }
+  const rawTopics = Array.isArray(body.topics) ? body.topics : [];
+  if (rawTopics.length < 1 || rawTopics.length > EXTRACT_MAX_TOPICS) {
+    return c.json({ error: `topics must have 1 to ${EXTRACT_MAX_TOPICS} items` }, 400);
+  }
+  const topics: ExtractTopicRef[] = [];
+  for (const t of rawTopics as Array<{ title?: unknown; main?: unknown } | null>) {
+    const title = typeof t?.title === "string" ? t.title.replace(/\s+/g, " ").trim() : "";
+    if (!title || title.length > EXTRACT_MAX_TITLE_LENGTH) {
+      return c.json({ error: `each topic title must have 1 to ${EXTRACT_MAX_TITLE_LENGTH} characters` }, 400);
+    }
+    topics.push({ title, ...(t?.main === true ? { main: true } : {}) });
+  }
+  let section: { index: number; total: number } | undefined;
+  if (body.section !== undefined) {
+    const index = body.section?.index;
+    const total = body.section?.total;
+    const ok = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 10000;
+    if (!ok(index) || !ok(total) || index > total) {
+      return c.json({ error: "section must be { index, total } with 1 <= index <= total <= 10000" }, 400);
+    }
+    section = { index, total };
+  }
+  const knowledgeSchema = requiredTrimmedString(body.knowledgeSchema);
+  if (!knowledgeSchema) {
+    return c.json({ error: "knowledgeSchema is required" }, 400);
+  }
+
+  const modelConfig = resolveModelConfig(c, { modelName: body.model });
+
+  if (!modelConfig) {
+    return c.json(noModelRegisteredBody(), 400);
+  }
+
+  let systemPrompt = buildWindowExtractorSystemPrompt(body.language || "en");
+  systemPrompt += buildKnowledgeSchemaPromptSection(knowledgeSchema);
+  const items = splitSourceSentences(source.text, { leadingPartial });
+  const { shown, sentences } = renderNumberedSection(items);
+  const title = typeof source.title === "string" ? source.title : "";
+  const userMessage = buildWindowExtractorUserMessage(title, topics, shown, section);
+  const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+  // 見出しだけの区間は抜き出す文が無いので AI を呼ばない
+  if (sentences.length === 0) {
+    return c.json({ facts: [], sentenceCount: 0, badLines: 0, repaired: 0, followUp: null, tokenUsage: usage, model: null });
+  }
+  // 短い区間は文の数だけ行が取れれば受け取る
+  const minFacts = Math.min(EXTRACT_MIN_FACTS, sentences.length);
+
+  try {
+    const model = await createModel(modelConfig);
+    let effort = await topicExtractEffort(modelConfig);
+    const askOnce = async (content: string, signal: AbortSignal, reasoningEffort: ShortThinkingEffort | undefined) => {
+      const result = await runAgentLoop({
+        model,
+        modelId: modelConfig.modelId,
+        systemPrompt,
+        messages: [{ role: "user" as const, content }],
+        maxSteps: 1,
+        feature: "wiki.extract-window",
+        modelConfig,
+        ...(reasoningEffort ? { reasoningEffort } : {}),
+        abortSignal: signal,
+      });
+      usage.input_tokens += result.tokenUsage?.input_tokens ?? 0;
+      usage.output_tokens += result.tokenUsage?.output_tokens ?? 0;
+      usage.total_tokens += result.tokenUsage?.total_tokens ?? 0;
+      return result;
+    };
+    // 一度切れたら、この区間の残りの呼び出しは初めから考えない指定で送る
+    const ask = async (content: string, signal: AbortSignal = c.req.raw.signal) => {
+      const asked = await askTopicWithCutOffRetry(modelConfig, effort, (e) => askOnce(content, signal, e));
+      effort = asked.effort;
+      return asked.result;
+    };
+    const startedAt = Date.now();
+    // 良い行が少ない（形が崩れた）応答は 1 回だけやり直す
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await ask(attempt === 0 ? userMessage : `${userMessage}\n\n${FORMAT_RETRY_NOTE}`);
+      // 上限で切れた応答は途中までしか無い。行が読めても受け取らない（続きが黙って抜けるため）。
+      // 同じ頼み方でもう一度待つと呼び出し元の待ち時間を超えうるので、ここで失敗として返す
+      if (result.finishReason === "length") break;
+      const parsed = parseWindowExtractorOutput(result.message, topics.length, sentences);
+      // やり直しても行が少ないだけで形は合っていれば受け取る（参考文献だけの区間など）
+      if (parsed.facts.length >= minFacts || (attempt > 0 && parsed.facts.length > parsed.badLines)) {
+        const { facts } = parsed;
+        let { badLines, repaired } = parsed;
+        // 続けて読み飛ばされた文があれば、そこだけを 1 回読ませ直す（失敗しても 1 回目は返す）
+        let followUp: { runs: number; sentences: number; facts: number } | null = null;
+        const runs = findUnusedRuns(sentences, facts);
+        // 1 回目に時間がかかったときは読ませ直さない（呼び出し元の待ち時間を超えると 1 回目も失われる）
+        const limits = runs.length && (await isSelfHostedModel(modelConfig))
+          ? EXTRACT_FOLLOW_UP_LIMITS_SELF_HOSTED : EXTRACT_FOLLOW_UP_LIMITS;
+        if (runs.length && Date.now() - startedAt <= limits.startBy) {
+          const only = new Set(runs.flat());
+          followUp = { runs: runs.length, sentences: only.size, facts: 0 };
+          const deadline = new AbortController();
+          const abort = () => deadline.abort();
+          const timer = setTimeout(abort, limits.timeout);
+          if (c.req.raw.signal.aborted) abort();
+          else c.req.raw.signal.addEventListener("abort", abort, { once: true });
+          try {
+            const part = `${FOLLOW_UP_NOTE}\n${renderNumberedSection(items, { only }).shown}`;
+            const second = await ask(buildWindowExtractorUserMessage(title, topics, part, section), deadline.signal);
+            // 切れた応答は、書きかけかもしれない最後の行を除いて足す
+            const secondText = second.finishReason === "length"
+              ? second.message.slice(0, Math.max(0, second.message.lastIndexOf("\n"))) : second.message;
+            const more = parseWindowExtractorOutput(secondText, topics.length, sentences, only);
+            const texts = new Set(facts.map((f) => f.text));
+            for (const fact of more.facts) {
+              if (texts.has(fact.text)) continue;
+              texts.add(fact.text);
+              facts.push(fact);
+              followUp.facts++;
+            }
+            badLines += more.badLines;
+            repaired += more.repaired;
+          } catch (err) {
+            console.warn("Wiki extract-window follow-up failed:", err);
+          } finally {
+            clearTimeout(timer);
+            c.req.raw.signal.removeEventListener("abort", abort);
+          }
+        }
+        return c.json({
+          facts,
+          sentenceCount: sentences.length,
+          badLines,
+          repaired,
+          followUp,
+          tokenUsage: usage,
+          model: result.model,
+        });
+      }
+    }
+    return c.json(topicOutputUnparseableBody(), 500);
+  } catch (err) {
+    console.error("Wiki extract-window error:", describeErrorForLog(err));
+    return c.json(errorBody(err), 500);
+  }
+});
+
+// 抜き出しで行を足したページの整理。LLM は番号と見出しだけを返し、本文はクライアントが
+// 元の行のまま組み立てる。プロンプトは step ごとにサーバーが持つ。
+app.post("/organize-topic", async (c) => {
+  const body = await c.req.json<{
+    step?: unknown;
+    language?: string;
+    title?: unknown;
+    sentences?: unknown;
+    headings?: unknown;
+    model?: string;
+    knowledgeSchema?: string;
+  }>();
+
+  const step = body.step;
+  if (!isOrganizeStep(step)) {
+    return c.json({ error: "unknown step" }, 400);
+  }
+  const title = requiredTrimmedString(body.title);
+  if (!title || title.length > 200) {
+    return c.json({ error: "title must have 1 to 200 characters" }, 400);
+  }
+  const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= max;
+  const sentences = body.sentences;
+  if (!Array.isArray(sentences) || sentences.length < 1 || sentences.length > ORGANIZE_MAX_SENTENCES
+    || !sentences.every((s) => isText(s, 4000))) {
+    return c.json({ error: `sentences must have 1 to ${ORGANIZE_MAX_SENTENCES} items of 1 to 4000 characters` }, 400);
+  }
+  const headings = body.headings === undefined ? [] : body.headings;
+  if (!Array.isArray(headings) || headings.length > ORGANIZE_MAX_HEADINGS || !headings.every((h) => isText(h, 120))) {
+    return c.json({ error: `headings must have 0 to ${ORGANIZE_MAX_HEADINGS} items of 1 to 120 characters` }, 400);
+  }
+  if (step === "assign" && headings.length === 0) {
+    return c.json({ error: "headings are required for assign" }, 400);
+  }
+  const knowledgeSchema = requiredTrimmedString(body.knowledgeSchema);
+  if (!knowledgeSchema) {
+    return c.json({ error: "knowledgeSchema is required" }, 400);
+  }
+
+  const modelConfig = resolveModelConfig(c, { modelName: body.model });
+
+  if (!modelConfig) {
+    return c.json(noModelRegisteredBody(), 400);
+  }
+
+  let systemPrompt = buildOrganizeSystemPrompt(step, body.language || "en");
+  systemPrompt += buildKnowledgeSchemaPromptSection(knowledgeSchema);
+  const userMessage = buildOrganizeUserMessage(step, title, sentences as string[], headings as string[]);
+
+  try {
+    const model = await createModel(modelConfig);
+    let effort = await topicExtractEffort(modelConfig);
+    const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+    let capped = true;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const asked = await askTopicWithCutOffRetry(modelConfig, effort, async (reasoningEffort) => {
+        const answer = await runAgentLoop({
+          model,
+          modelId: modelConfig.modelId,
+          systemPrompt,
+          messages: [{ role: "user" as const, content: userMessage }],
+          maxSteps: 1,
+          feature: "wiki.organize-topic",
+          modelConfig,
+          ...(reasoningEffort ? { reasoningEffort } : {}),
+          ...(reasoningEffort === "none" && capped ? { maxOutputTokens: ORGANIZE_NO_THINKING_MAX_OUTPUT_TOKENS } : {}),
+          abortSignal: c.req.raw.signal,
+        });
+        usage.input_tokens += answer.tokenUsage?.input_tokens ?? 0;
+        usage.output_tokens += answer.tokenUsage?.output_tokens ?? 0;
+        usage.total_tokens += answer.tokenUsage?.total_tokens ?? 0;
+        return answer;
+      });
+      const { result } = asked;
+      effort = asked.effort;
+      // 答えが 1 文字も無いまま短い上限に当たったのは、考えない指定が効かないサーバー。上限を外して聞き直す
+      if (result.finishReason === "length" && effort === "none" && capped && !result.message.trim()) {
+        capped = false;
+        continue;
+      }
+      // 上限で切れた応答は途中までしか無いので、読めても受け取らず、失敗として返す
+      if (result.finishReason === "length") break;
+      const parsed = parseOrganizeOutput(step, result.message, sentences.length, headings.length);
+      if (parsed) {
+        return c.json({ ...parsed, tokenUsage: usage, model: result.model });
+      }
+    }
+    return c.json(topicOutputUnparseableBody(), 500);
+  } catch (err) {
+    console.error("Wiki organize-topic error:", describeErrorForLog(err));
+    return c.json(errorBody(err), 500);
+  }
+});
+
 // 資料どうしの食い違い・別ページとの矛盾を、どちらが正しいかを決めずに両方の側を出典つきで
 // 本文に書く（併記）。/revise-topic と同じ作り。knowledgeSchema は必須にしない。
 app.post("/reconcile", async (c) => {
@@ -1007,7 +1306,8 @@ app.post("/survey-source", async (c) => {
 
   try {
     const model = await createModel(modelConfig);
-    const { result } = await askWithCutOffRetryAddingUsage(modelConfig, (reasoningEffort) => runAgentLoop({
+    const effort = await topicExtractEffort(modelConfig);
+    const { result } = await askTopicWithCutOffRetry(modelConfig, effort, (reasoningEffort) => runAgentLoop({
       model,
       modelId: modelConfig.modelId,
       systemPrompt,

@@ -3,6 +3,8 @@
 // 実測（窓 4,000 字・重ね 400 字）で裏づけのある文が大幅に増えたため、値は固定する
 // （設定項目にはしない）。
 
+import { firstPieceEnd } from "../../lib/source-sentences";
+
 /** 窓の大きさ・重なりは固定値。実測結果に基づくため設定項目にはしない */
 export const WINDOW_SIZE = 4000;
 export const WINDOW_OVERLAP = 400;
@@ -36,6 +38,29 @@ function findBoundary(text: string, from: number, upperBound: number, slack: num
     if (endPos >= lowerBound) best = endPos;
   }
   return best;
+}
+
+/** text の pos が文の始まりか（直前が文末の記号・改行。欧文は `. ` の前後どちらでも） */
+function isSentenceStart(text: string, pos: number): boolean {
+  if (pos <= 0 || pos >= text.length) return true;
+  const prev = text[pos - 1];
+  if ("。．！？!?\n".includes(prev) || text[pos] === "\n") return true;
+  if (prev === "." && /\s/.test(text[pos])) return true;
+  return (prev === " " || prev === "\t") && text[pos - 2] === ".";
+}
+
+/**
+ * 窓が文の途中から始まり、その文の全体が前の窓に入っているか。true なら窓の先頭の切れ端は
+ * 根拠にしなくてよい（前の窓で読める）。前の窓にも全文が無い長い文は false（切れ端でも根拠に残す）
+ */
+export function hasLeadingPartial(text: string, window: SourceWindow, previous: SourceWindow | undefined): boolean {
+  if (!previous || isSentenceStart(text, window.start)) return false;
+  const end = window.start + firstPieceEnd(window.text);
+  if (end > previous.end || (end === previous.end && !isSentenceStart(text, end))) return false;
+  for (let pos = window.start - 1; pos >= previous.start; pos--) {
+    if (isSentenceStart(text, pos)) return true;
+  }
+  return false;
 }
 
 /**

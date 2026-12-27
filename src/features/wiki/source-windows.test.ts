@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { splitIntoWindows, WINDOW_SIZE, WINDOW_OVERLAP } from "./source-windows";
+import { hasLeadingPartial, splitIntoWindows, WINDOW_SIZE, WINDOW_OVERLAP } from "./source-windows";
+import { renderNumberedSection, splitSourceSentences } from "../../lib/source-sentences";
 
 describe("splitIntoWindows", () => {
   it("短文は窓 1 枚（全文そのまま）", () => {
@@ -61,5 +62,41 @@ describe("splitIntoWindows", () => {
 
   it("overlap が size 以上は例外", () => {
     expect(() => splitIntoWindows("x".repeat(10), { size: 5, overlap: 5 })).toThrow();
+  });
+});
+
+describe("hasLeadingPartial", () => {
+  const sentence = (i: number) => `これは資料の ${i} 番目の文で、重なりより短い長さがある。`;
+  const text = Array.from({ length: 30 }, (_, i) => sentence(i + 1)).join("");
+  const options = { size: 200, overlap: 50 };
+
+  it("重なりで切れた先頭の文は、前の窓の番号つきの文に全文で入っている", () => {
+    const windows = splitIntoWindows(text, options);
+    const [first, second] = windows;
+    expect(hasLeadingPartial(text, first, undefined)).toBe(false);
+    expect(hasLeadingPartial(text, second, first)).toBe(true);
+    const numbered = (w: typeof first, partial: boolean) =>
+      renderNumberedSection(splitSourceSentences(w.text, { leadingPartial: partial })).sentences;
+    const fragment = splitSourceSentences(second.text)[0].text;
+    const whole = numbered(first, false).find((s) => s.endsWith(fragment))!;
+    expect(whole.startsWith("これは資料の")).toBe(true);
+    expect(numbered(second, true)).not.toContain(fragment);
+    expect(numbered(second, true)).toEqual(numbered(second, false).slice(1));
+  });
+
+  it("文の始まりから始まる窓は false（欧文は . の前後どちらでも）", () => {
+    const english = "First sentence here. Second sentence here. Third one.";
+    const previous = { index: 0, start: 0, end: english.length, text: english };
+    for (const start of [english.indexOf(" Second"), english.indexOf("Second")]) {
+      expect(hasLeadingPartial(english, { index: 1, start, end: english.length, text: english.slice(start) }, previous)).toBe(false);
+    }
+    const mid = english.indexOf("cond");
+    expect(hasLeadingPartial(english, { index: 1, start: mid, end: english.length, text: english.slice(mid) }, previous)).toBe(true);
+  });
+
+  it("前の窓にも全文が無い長い文は false（切れ端でも根拠に残す）", () => {
+    const long = `最初の短い文である。${"長".repeat(600)}。おわりの文である。`;
+    const windows = splitIntoWindows(long, options);
+    expect(windows.slice(1).some((w, i) => hasLeadingPartial(long, w, windows[i]))).toBe(false);
   });
 });
