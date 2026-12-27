@@ -28,6 +28,7 @@ Newest month first. Tinted chips are that month's highlights. Pick an area to se
 
 | Version | Date | Milestone |
 |---|---|---|
+| **v0.234.10** | 2026-12-26 | [Edit a chart by clicking it](/notes-and-editor#editing-on-the-chart). Click a label, axis, point, legend entry or caption, and change it in a small window beside it. |
 | **v0.234.7** | 2026-12-26 | [Reorder steps from the graph](/labels-and-provenance#editing-from-the-graph). Click a line to add a step in between, move one there with its contents, or unlink. |
 | **v0.234.6** | 2026-12-26 | [From an image back to its conditions](/materials-and-citations#material-steps). Open a photo and see the steps and conditions behind it, without looking for the note. |
 | **v0.234.3** | 2026-12-25 | [Compare notes side by side](/labels-and-provenance#compare-notes). Line up notes from repeated work and see which conditions you changed and how the results moved, in one table. |
