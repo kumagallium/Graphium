@@ -23,6 +23,7 @@ import { hiddenRefs } from "./trashed-links";
 import { trustStateKey } from "./trust";
 import { conversationTextFile } from "./source-text";
 import { readMediaIndex } from "./sources";
+import { materialOcrText } from "./page-text";
 import { appDataDir, resolveGraphiumRoot } from "./vault";
 
 export const MEDIA_TYPES = ["image", "video", "audio", "pdf", "url", "document", "data", "memo", "conversation", "other"] as const satisfies readonly MediaType[];
@@ -148,7 +149,7 @@ function getIndex(root: string): Cache {
     docs.push({
       id,
       name: m.name ?? "",
-      ocrText: sanitizeOcrText(m.ocrText) ?? "",
+      ocrText: materialOcrText(m, root) ?? "",
       ocrAltText: sanitizeAltText(m.ocrAltText) ?? "",
       description: m.urlMeta?.description ?? "",
       excerpt: m.urlMeta?.excerpt ?? "",

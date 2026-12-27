@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import { buildProvZipFiles, PROV_ZIP_INDEX } from "./bulk-export";
-import { MATERIAL_MAX_BYTES, materialExtension, type MaterialReader } from "./bulk-materials";
+import { collectMaterialFiles, MATERIAL_MAX_BYTES, materialExtension, type MaterialReader } from "./bulk-materials";
 
 const media = (fileId: string, extra: Partial<MediaIndexEntry> = {}): MediaIndexEntry => ({
   fileId,
@@ -237,6 +237,21 @@ describe("rewriteMaterialLinks", () => {
 });
 
 // ── place（書き出し先へ直接置く。フォルダへの書き出し用）──
+
+describe("綴じた PDF のページの文字", () => {
+  const book = media("book", { type: "pdf", mimeType: "application/pdf", ocrText: "[p. 1]\n一", ocrTextBy: "m", booklet: { pages: 200 } });
+  const run = (readText: MaterialReader["readText"]) =>
+    collectMaterialFiles(new Map([["book", { entry: book, noteIds: new Set(["a"]) }]]), { ...reader(), readText });
+
+  it("索引の写しでなく、全ページを書き出す", async () => {
+    const out = await run(async () => "[p. 1]\n一\n\n[p. 200]\n二百");
+    expect(out.texts.get("materials/book.extracted.txt")).toContain("二百");
+  });
+  it("全ページを読めないときは、索引の写しを書き出す", async () => {
+    const out = await run(async () => { throw new Error("io"); });
+    expect(out.texts.get("materials/book.extracted.txt")).toBe("[p. 1]\n一");
+  });
+});
 
 describe("collectMaterialFiles with place", () => {
   const pdfs = Array.from({ length: 5 }, (_, i) => media(`m${i}`, { name: `m${i}.pdf`, type: "pdf" }));

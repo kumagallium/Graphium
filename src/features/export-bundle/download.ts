@@ -7,6 +7,7 @@
 // 何を入れるかは選べる（BundleOptions）: 来歴（PROV-JSON-LD）・Markdown・素材（実体と読み取った文字）。
 // 素材の実体はすでに圧縮された形式が多いので、圧縮せずに入れる。
 
+import { loadJoinedPageText } from "../booklet/page-text-store";
 import { zipSync, strToU8, type Zippable } from "fflate";
 import type { StorageProvider } from "../../lib/storage/types";
 import { downloadBlob } from "../../lib/download-file";
@@ -115,6 +116,7 @@ function materialReaderFor(provider: StorageProvider): MaterialReader {
       return provider.readMediaBytes(fileId, maxBytes);
     },
     async readText(entry: MediaIndexEntry) {
+      if (entry.booklet) return (await loadJoinedPageText(entry)) ?? null;
       if (entry.type === "audio" && isTauri()) {
         const { loadTranscriptText } = await import("../meeting-recorder/transcript-text");
         const text = await loadTranscriptText(entry.fileId).catch(() => null);

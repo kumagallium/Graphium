@@ -23,6 +23,8 @@ import { getDemoId } from "../../lib/demo/demo-mode";
 import { chunkNoteDocument, chunkPlainText } from "./chunk";
 import { conversationSearchChunks } from "./conversation-chunks";
 import { extractWikiSections } from "../wiki/section-extract";
+import { joinPageTexts } from "../booklet/page-text-format";
+import { loadPageTextsStrict } from "../booklet/page-text-store";
 import { ALT_CHUNK_PREFIX, desiredAssetSources, desiredNoteSources } from "./sources";
 import { lexicalSearch, type DesiredSource, type LexicalStatus, type SourceLoader } from "./service";
 
@@ -327,6 +329,14 @@ export function useLexicalIndexSync(params: LexicalSyncParams): void {
           }
           return { kind: "asset", sourceId: d.sourceId, title: name, fingerprint: d.fingerprint, chunks: chunkPlainText(transcript) };
         }
+        if (plan.mode === "pageText") {
+          const entry = mediaIndexRef.current?.media.find((m) => m.fileId === d.sourceId);
+          const pages = entry ? await loadPageTextsStrict(entry).catch(() => null) : null;
+          // 読めなかったときは索引に残さない（欠けたまま「索引済み」にせず、次の同期で読み直す）
+          if (!pages) return null;
+          const text = joinPageTexts(pages);
+          return { kind: "asset", sourceId: d.sourceId, title: name, fingerprint: d.fingerprint, chunks: text ? chunkPlainText(text) : [] };
+        }
         if (plan.mode === "conversation") {
           const body = await getActiveProvider().loadMediaText?.(d.sourceId).catch(() => undefined);
           // 本文の無い端末（一覧だけ同期された場合など）では索引に残さない。取り込み直すと本文が戻る
@@ -352,7 +362,7 @@ export function useLexicalIndexSync(params: LexicalSyncParams): void {
       const sizes = new Map((mediaIndexRef.current?.media ?? []).map((m) => [m.fileId, m.link?.size] as const));
       const weightOf = (d: DesiredSource) => {
         const mode = plans.get(d.sourceId)?.mode;
-        if (mode === "inline" || mode === "transcript" || mode === "conversation") return 0;
+        if (mode === "inline" || mode === "transcript" || mode === "conversation" || mode === "pageText") return 0;
         return sizes.get(d.sourceId) ?? ASSET_UNKNOWN_SIZE_WEIGHT;
       };
       try {

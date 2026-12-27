@@ -866,7 +866,8 @@ import { PaperNotesDialog } from "./features/paper-notes/PaperNotesDialog";
 import { VideoPhotosDialog } from "./features/video-photos/VideoPhotosDialog";
 import { appendableVersion, listBooklets } from "./features/booklet/booklet-list";
 import { bookletFileName, bookletTitle } from "./features/booklet/booklet-name";
-import { readingsOf } from "./features/booklet/page-reading";
+import { loadJoinedPageText, loadPageReadings, loadPageTextsStrict, writePageTexts } from "./features/booklet/page-text-store";
+import { pageTextsInIndex } from "./features/booklet/page-text-format";
 import { revisionPatch } from "./features/asset-browser/opened-copy-sync";
 import { readMediaIndex } from "./features/asset-browser/media-index";
 import { carryMediaTrust } from "./features/source-trust/copy-mark";
@@ -18249,7 +18250,7 @@ export function NoteApp() {
             showStep(tStatic("ingest.stepOcrPages", { done: String(done), total: String(total) }));
             if (done === total) showStep(readingStep);
           };
-          const pdfResult = await ingestFromPdf(blob, entry.name || "document.pdf", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"), onOcrProgress, readingsOf((await readMediaIndex())?.media.find((m) => m.fileId === fileId)));
+          const pdfResult = await ingestFromPdf(blob, entry.name || "document.pdf", sourceNoteId, existingWikis, getGenerationLanguage(), knowledgeSchema, claimsOn, signal, pickExplicitSkills("knowledge"), onOcrProgress, await loadPageReadings((await readMediaIndex())?.media.find((m) => m.fileId === fileId)));
           // OCR で読んだ文字は素材の索引に残す。出典照合・トピックの作り直し・検索が、
           // スキャン PDF を読み直さずにこの文字を使う（resolve-source-text / lexical-search）
           if (pdfResult.ocrPages) {
@@ -20300,7 +20301,7 @@ export function NoteApp() {
               const mediaEntry = fm.mediaIndex?.media?.find((e) => e.fileId === fileId);
               // スキャン PDF（文字の層が無い）は、取り込みで OCR して素材に残した文字を使う
               if (visibleTextLength(extracted.text ?? "") < 50) {
-                const ocrText = sanitizeOcrText(mediaEntry?.ocrText);
+                const ocrText = (await loadJoinedPageText(mediaEntry)) ?? sanitizeOcrText(mediaEntry?.ocrText);
                 if (ocrText) extracted.text = ocrText;
               }
               // 50 文字の下限は不可視文字を除いた「見える文字」の長さで数える
@@ -22479,7 +22480,7 @@ export function NoteApp() {
                     const provider = getActiveProvider();
                     const blobUrl = await provider.getMediaBlobUrl(entry.fileId);
                     const blob = await (await fetch(blobUrl)).blob();
-                    const result = await ingestPdfToProv(blob, entry.name || "document.pdf", getGenerationLanguage(), vocabulary, procedureSkills, readingsOf((await readMediaIndex())?.media.find((m) => m.fileId === entry.fileId)));
+                    const result = await ingestPdfToProv(blob, entry.name || "document.pdf", getGenerationLanguage(), vocabulary, procedureSkills, await loadPageReadings((await readMediaIndex())?.media.find((m) => m.fileId === entry.fileId)));
                     if (!result.blocks || result.blocks.length === 0) {
                       setIngestToast((prev) => ({ items: (prev?.items ?? []).map((i: IngestToastItem) => i.id === jobId ? { ...i, status: "error" as const, result: tStatic("ingest.provFailed") } : i) }));
                       return;
@@ -24203,6 +24204,9 @@ export function NoteApp() {
                 if (appendTo && !previous) throw new Error(`冊子がありません: ${appendTo}`);
                 const file = new File([blob], previous?.name ?? bookletFileName(name), { type: "application/pdf" });
                 const parents = [...(previous ? [previous.fileId] : []), videoPhotosEntry.fileId];
+                const readPrevious = async () => (await readMediaIndex())?.media.find((m) => m.fileId === previous?.fileId) ?? previous!;
+                // 前のページの文字を読めないときは、足す前に止める（文字の欠けた版を作らない）
+                const before = previous ? await loadPageTextsStrict(await readPrevious()) : new Map();
                 const { fileId, entry, duplicate } = await fm.handleUploadAsset(file, {
                   derivedFromAssets: parents,
                   booklet: { pages },
@@ -24212,8 +24216,14 @@ export function NoteApp() {
                 if (!previous || duplicate) return saved;
                 await carryMediaTrust(previous.fileId, fileId);
                 // 前のページの中身は変わらないので、AI の読みも引き継ぐ（読むのは足したページだけで済む）
-                const read = (await readMediaIndex())?.media.find((m) => m.fileId === previous.fileId);
-                const reading = readingsOf(read).size > 0 ? { ocrText: read!.ocrText, ocrTextBy: read!.ocrTextBy } : {};
+                const read = await readPrevious();
+                // 足している間に読み終えたページも写す
+                const texts = await loadPageTextsStrict(read).catch(() => before);
+                // 書けなくても、足した PDF は残す（索引の写しに入っている分は読める）
+                const copied = texts.size > 0 && await writePageTexts(fileId, texts).then(() => true, (err) => { console.warn("ページの文字を写せませんでした:", err); return false; });
+                const reading = pageTextsInIndex(read).size > 0
+                  ? { ocrText: read.ocrText, ocrTextBy: read.ocrTextBy, ...(copied ? { booklet: { pages, textAt: new Date().toISOString() } } : {}) }
+                  : {};
                 await fm.patchMediaEntry(fileId, { ...revisionPatch(previous), derivedFromAssets: parents, ...reading });
                 return { ...saved, ...reading };
               }}

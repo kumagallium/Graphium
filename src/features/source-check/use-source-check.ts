@@ -34,6 +34,7 @@ import { loadUrlText } from "../ai-assistant/url-text-loader";
 import { getGenerationLanguage } from "../../i18n";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { sanitizeOcrText } from "../../lib/ocr-text";
+import { loadJoinedPageText } from "../booklet/page-text-store";
 import { ensureAiGate, isExcludedFromAi } from "../source-trust/ai-gate";
 import { ownGet, ownSet } from "../../lib/own-table";
 
@@ -113,7 +114,10 @@ export function buildResolveDeps(deps: UseSourceCheckDeps): ResolveSourceTextDep
     },
     isTrashedSource: (sourceId) => isTrashedSource(deps.mediaIndex?.media, sourceId),
     findMediaName: (fileId) => deps.mediaIndex?.media.find((m) => m.fileId === fileId)?.name,
-    findMediaOcrText: (fileId) => sanitizeOcrText(deps.mediaIndex?.media.find((m) => m.fileId === fileId)?.ocrText),
+    findMediaOcrText: async (fileId) => {
+      const entry = deps.mediaIndex?.media.find((m) => m.fileId === fileId);
+      return (await loadJoinedPageText(entry)) ?? sanitizeOcrText(entry?.ocrText);
+    },
     // loadStoredUrlText: URL から「その URL を原文として保存しているノート」を引く既存の
     // 索引が無い（sourceTextFileId はノート個別のフィールドで、mediaIndex には mirror されて
     // いない）。実装せず undefined のままにして再取得（fetchUrlText）にフォールバックする

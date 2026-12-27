@@ -138,7 +138,9 @@ export async function collectMaterialFiles(
     const base = uniqueBase(entry.fileId);
 
     // 読み取った文字（実体の有無と関係なく添える）
-    let text: string | null | undefined = entry.ocrText?.trim() || undefined;
+    const inIndex = entry.ocrText?.trim() || undefined;
+    // 綴じた PDF の ocrText は、上限までの写し。全ページは readText が返す
+    let text: string | null | undefined = entry.booklet ? undefined : inIndex;
     if (!text && reader.readText) {
       try {
         text = (await reader.readText(entry))?.trim() || undefined;
@@ -146,6 +148,7 @@ export async function collectMaterialFiles(
         text = undefined;
       }
     }
+    text ||= inIndex;
     if (text) {
       row.textFile = `materials/${base}.extracted.txt`;
       texts.set(row.textFile, text);

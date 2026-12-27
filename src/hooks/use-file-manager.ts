@@ -188,6 +188,8 @@ import { allSettledWithLimit, FILE_LOAD_CONCURRENCY } from "../lib/async-pool";
 import { createKeyedSerial } from "../lib/keyed-serial";
 import { ownGet } from "../lib/own-table";
 import { deleteSavedPreview } from "../blocks/chart/data-preview-persist";
+import { deletePageTexts } from "../features/booklet/page-text-store";
+import { cancelAiReads } from "../features/media-ocr/ai-read-queue";
 import { kindBeforeFolderChange, stampNewNoteKind } from "../features/note-context/reserved-folders";
 
 /**
@@ -3597,6 +3599,11 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     mediaIndexRef.current = updated;
     setMediaIndex(updated);
     saveMediaIndex(updated).catch((err) => console.warn("メディアインデックス保存失敗:", err));
+    // 綴じた PDF は、文字にしたページも残さない。索引から外したあとに消す（読んでいる途中の返事が書き戻さない）
+    if (entry.booklet) {
+      cancelAiReads(entry.fileId);
+      await deletePageTexts(entry.fileId).catch((err) => console.warn("ページの文字の削除に失敗:", err));
+    }
   }, []);
 
   // メディアをアーカイブ（一覧・ピッカーから隠すが、バイナリと既存ノート・版の中の

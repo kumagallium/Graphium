@@ -14,7 +14,7 @@
 
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Network, Info, StickyNote, Bot } from "lucide-react";
+import { Network, Info, StickyNote, Bot, ScanText } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useT } from "../../i18n";
 import type { EditMediaContexts, MediaIndex, MediaIndexEntry, MediaSharedRef } from "./media-index";
@@ -28,6 +28,7 @@ import { AssetGraphPanel, shouldShowAssetGraph, type KnowledgeKindLookup } from 
 import { MaterialDetailHeader } from "./material-detail-header";
 import { MaterialMetadataSection } from "./material-metadata-section";
 import { MaterialVersionsSection } from "./MaterialVersionsSection";
+import { BookletPageText } from "../booklet/BookletPageText";
 import { ResizeHandle } from "../../components/ResizeHandle";
 import {
   RIGHT_PANEL_DEFAULT_WIDTH_CAPPED,
@@ -56,7 +57,7 @@ import { DEFAULT_GROUNDING_SCOPE } from "../../lib/grounding-scope";
 import type { ExcelToCalcResult } from "../excel-calc/types";
 
 /** 全画面の右パネルの面（素材ピークの印から、どの面で開くかを指すのにも使う） */
-export type MaterialFullTab = "graph" | "metadata" | "memos" | "chat";
+export type MaterialFullTab = "graph" | "metadata" | "pageText" | "memos" | "chat";
 type RightTab = MaterialFullTab | null;
 
 export type MaterialFullViewProps = {
@@ -293,9 +294,13 @@ export function MaterialFullView({
   const [rightTab, setRightTab] = useState<RightTab>(() => {
     if (initialRightTab === "chat" && chatAvailable) return "chat";
     if (initialRightTab === "memos" && captureIndex) return "memos";
+    if (initialRightTab === "pageText" && entry.booklet) return "pageText";
     if (initialRightTab === "metadata") return "metadata";
     return graphAvailable ? "graph" : "metadata";
   });
+
+  // 左の PDF でいま見ているページ（右パネルの「ページの文字」に出す）
+  const [pdfPage, setPdfPage] = useState(1);
 
   const toggleRight = (tab: RightTab) => {
     setRightTab((cur) => (cur === tab ? null : tab));
@@ -303,10 +308,10 @@ export function MaterialFullView({
 
   // entry / mediaIndex が変わって graph 可能性が変化したとき、整合させる
   useEffect(() => {
-    if (rightTab === "graph" && !graphAvailable) {
+    if ((rightTab === "graph" && !graphAvailable) || (rightTab === "pageText" && !entry.booklet)) {
       setRightTab("metadata");
     }
-  }, [graphAvailable, rightTab]);
+  }, [graphAvailable, rightTab, entry.booklet]);
 
   // Quote→Memo の保存をラップする。保存ハンドラを呼んだ直後に右パネルを
   // Memos へ切り替えて、ユーザーが「保存されたメモが今ここに並んだ」ことを
@@ -384,6 +389,7 @@ export function MaterialFullView({
                 onSaveSelectionAsMemo ? handleSaveSelectionAsMemo : undefined
               }
               onSaveImageAsAsset={onSaveImageAsAsset}
+              onPageChange={setPdfPage}
               onOpenNote={onOpenNoteInSidePeek ?? onNavigateNote}
             noteTitleOf={noteTitleOf}
             />
@@ -417,6 +423,8 @@ export function MaterialFullView({
                   ? t("asset.rightPanel.metadata")
                   : rightTab === "chat"
                   ? t("asset.askAi")
+                  : rightTab === "pageText"
+                  ? t("booklet.pageText")
                   : t("asset.rightPanel.memos")}
               </span>
             </div>
@@ -452,6 +460,9 @@ export function MaterialFullView({
                   </div>
                 </div>
               )}
+              {rightTab === "pageText" && entry.booklet && (
+                <BookletPageText entry={{ ...entry, booklet: entry.booklet }} page={pdfPage} />
+              )}
               {rightTab === "metadata" && (
                 <MaterialVersionsSection entry={entry} mediaIndex={mediaIndex} onSwitchAsset={onSwitchAsset} variant="plain" />
               )}
@@ -463,6 +474,7 @@ export function MaterialFullView({
                   variant="plain"
                   mediaIndex={mediaIndex}
                   onSwitchAsset={onSwitchAsset}
+                  onOpenPageText={() => setRightTab("pageText")}
                 />
               )}
               {rightTab === "memos" && (
@@ -514,6 +526,21 @@ export function MaterialFullView({
           >
             <Info size={18} />
           </button>
+          {entry.booklet && (
+            <button
+              onClick={() => toggleRight("pageText")}
+              data-tooltip={t("booklet.pageText")}
+              aria-label={t("booklet.pageText")}
+              className={cn(
+                "flex items-center justify-center rounded-md transition-colors w-8 h-8",
+                rightTab === "pageText"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground hover:bg-background/50",
+              )}
+            >
+              <ScanText size={18} />
+            </button>
+          )}
           {captureIndex && (
             <button
               onClick={() => toggleRight("memos")}

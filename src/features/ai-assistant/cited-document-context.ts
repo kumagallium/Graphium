@@ -32,6 +32,7 @@ import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store
 import { formatMemoEdgeLabel } from "../mobile-capture/memo-edge";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
 import { wrapMaterialFrame } from "../wiki/retriever";
+import { loadJoinedPageText } from "../booklet/page-text-store";
 import { MIN_SELECT_BUDGET_CHARS, selectPassages } from "./select-passages";
 import { isExcludedFromAi, isMemoExcludedFromAi, isNoteExcludedFromAi, isSourceIdTrusted, isSourceRefTrusted, maskKnowledgeText } from "../source-trust/ai-gate";
 import { markTrustedSection } from "../source-trust/trusted-mark";
@@ -272,7 +273,8 @@ async function loadPdfFullText(
     // 読みはあとから増えるので、覚えておかずに毎回引く
     if (visibleTextLength(text) < 50) {
       const read = await readMediaIndex().catch(() => null);
-      return sanitizeOcrText(read?.media.find((m) => m.fileId === mediaFileId)?.ocrText) ?? text;
+      const entry = read?.media.find((m) => m.fileId === mediaFileId);
+      return (await loadJoinedPageText(entry)) ?? sanitizeOcrText(entry?.ocrText) ?? text;
     }
     pdfTextCache.set(mediaFileId, text);
     return text;
