@@ -70,7 +70,7 @@ export const LEVEL_7_FEATURES = [
   { id: "mcpApp.serverReport", since: "v0.222.0 の次", level: 11, loss: "図を描いたサーバーの名前と版の記録が消える" },
   { id: "block.python", since: "v0.213.0", level: 7, loss: "Python のブロックが丸ごと消える（古い版は種類を知らない）" },
   { id: "python.output", since: "v0.219.0", level: 8, loss: "Python ブロックに残した実行結果（出力・図の参照）が消える" },
-  { id: "python.caption", since: "v0.234.10 の次", level: 14, loss: "Python ブロックの結果に書いたキャプションが消える" },
+  { id: "python.caption", since: "v0.234.11", level: 14, loss: "Python ブロックの結果に書いたキャプションが消える" },
   { id: "calc.scope", since: "v0.221.7 の次", level: 10, loss: "計算ブロックの間の変数の受け渡しが切れ、下の計算がエラーになる" },
   { id: "calc.units", since: "v0.232.2", level: 13, loss: "表の見出しの単位を付けずに計算し直され、値が変わる" },
   { id: "block.pageBreak", since: "v0.214.2", level: 7, loss: "改ページが消える（古い版は種類を知らない）" },
