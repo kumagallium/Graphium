@@ -1790,6 +1790,19 @@ type ScopeChat = {
       mimeType: string;
       name?: string;
     }[];
+    // User messages only: sent from a `python` block's "Ask AI". `content`
+    // holds only what the user typed; `context` is the text that was put in
+    // front of it for the model (the conditions the code runs under, the
+    // names of the note's tables and columns, and the block's code at that
+    // moment). It is sent again with the history, when the message is edited &
+    // resent, and when the response is regenerated. `blockId` is the block the
+    // returned code goes back to as a draft. On an assistant message the field
+    // is ignored: it is never shown nor sent. Messages sent before this field
+    // carry the same text inside `content`.
+    pythonAsk?: {
+      blockId: string;
+      context: string;
+    };
     // Assistant messages only, and only when the AI called tools on its own
     // (experimental agentic search): one entry per tool call, in order. Shown
     // collapsed under the reply as "How the AI looked it up". `input` is the
@@ -2582,7 +2595,8 @@ two or more stages) is not a collection: its caption goes to the parent
 Activity as `graphium:tableCaption`.
 
 **AI chats.** `doc.chats` (§2.5) are exported only on request. Each chat is a
-collection of message `Entity` nodes with their text, role and order; an
+collection of message `Entity` nodes with their text (for a request from a
+`python` block, including its `pythonAsk.context`), role and order; an
 assistant message is attributed to the model's AI agent.
 
 ### 2.8 MCP Apps panel block (`mcpApp`)

@@ -21,6 +21,7 @@ import { useAiAssistant, type AiErrorInfo } from "./store";
 import { ChatFailureNotice } from "../standalone-chat/ChatFailureNotice";
 import { classifyChatFailure } from "../standalone-chat/chat-failure";
 import { ThinkingIndicator, ToolStepsDetails } from "./agent-progress";
+import { PythonAskChip, PythonAskSent, type PythonAskTarget } from "./python-ask";
 import { EditProposalList } from "./edit-proposal/EditProposalList";
 import { McpAppPanel } from "../mcp-apps/McpAppPanel";
 import { KeepPanelButton } from "../mcp-apps/KeepPanelButton";
@@ -80,6 +81,15 @@ export type AttachedNote = {
   htmlSource?: boolean;
 };
 
+/** 送信の添え物。画像も Python ブロックの頼みも無ければ undefined */
+function submitOptsOf(refs: ChatMessage["images"], ask?: { blockId: string; context?: string }) {
+  const images = refs && refs.length > 0 ? { refs } : undefined;
+  // 保存された発言の印は、届け先のブロックが読めるものだけ使う
+  const pythonAsk = ask?.blockId ? ask : undefined;
+  if (!images && !pythonAsk) return undefined;
+  return { ...(images ? { images } : {}), ...(pythonAsk ? { pythonAsk } : {}) };
+}
+
 type AiAssistantPanelProps = {
   /** AI にメッセージを送信する。rewindIndex 指定時はその位置以降を破棄して再実行する */
   onSubmit: (
@@ -88,7 +98,7 @@ type AiAssistantPanelProps = {
     scope?: GroundingScope,
     rewindIndex?: number,
     /** 添える画像の参照（入力欄が送る直前に保存したもの、または送り直す元メッセージのもの） */
-    opts?: { images?: { refs?: ChatMessage["images"] } },
+    opts?: { images?: { refs?: ChatMessage["images"] }; pythonAsk?: { blockId: string; context?: string } },
   ) => void;
   /** 実行中の AI 応答を中断する（Stop ボタン）。未指定なら停止 UI は出さない */
   onStop?: () => void;
@@ -151,6 +161,8 @@ type AiAssistantPanelProps = {
    * 入力欄に文字があれば上書きせず、空のときだけ入れる。入れたら onPendingDraftConsumed で親に消費を通知する
    */
   pendingDraft?: string | null;
+  /** Python ブロックの「AI に頼む」の札。付いている間に送ると、そのブロックの頼みになる（ノートの横のチャットだけが渡す） */
+  pythonAsk?: PythonAskTarget;
   onPendingDraftConsumed?: () => void;
   /** 外部（空ノートの「AI に頼む」）から入力欄にカーソルを置く。置いたら onPendingFocusConsumed で親に消費を通知する */
   pendingFocus?: boolean;
@@ -229,6 +241,7 @@ export function AiAssistantPanel({
   htmlDraft,
   pendingDraft,
   onPendingDraftConsumed,
+  pythonAsk,
   pendingFocus,
   onPendingFocusConsumed,
   citationCount,
@@ -287,6 +300,16 @@ export function AiAssistantPanel({
   const imagesAccepted = useChatModelAcceptsImages(imageInput.images.length > 0);
   // grounding スコープ（外部参照/内部参照/ノート内参照）。Composer と共通のチップで切り替える。
   const [scope, setScope] = useState<GroundingScope>(DEFAULT_GROUNDING_SCOPE);
+  // 頼む先の Python ブロックが消えていて送らなかった（書き直すか、次に送るまで出す）
+  const [pythonAskGone, setPythonAskGone] = useState(false);
+  const pythonAskRef = useRef(pythonAsk);
+  pythonAskRef.current = pythonAsk;
+  // 別のブロックから頼み直した・会話を替えたら、前の知らせは出さない
+  const pythonAskBlockId = pythonAsk?.blockId;
+  useEffect(() => {
+    if (pythonAskBlockId) setPythonAskGone(false);
+  }, [pythonAskBlockId]);
+  useEffect(() => setPythonAskGone(false), [activeChatId]);
   // 外部参照を選んだのに Web 検索手段（サブスクモデル/検索 MCP）が無い構成なら警告を出す。
   // × で閉じたらこのマウント中は再表示しない（構成を直せば条件ごと消える）。
   const webSearch = useWebSearchAvailability(scope === "external");
@@ -420,21 +443,30 @@ export function AiAssistantPanel({
     // モデル未登録なら送信せず設定へ誘導する（生の 400 / 接続エラーを UI に出さない）。
     if (aiStatus === "no-models") { openAiSettings(); return; }
     if (aiStatus === "no-backend") return; // 診断バナーが既に出ている
+    // 頼む先のブロックが消えていたら、文を残したまま札だけ外す（黙ってふつうの質問として送らない）
+    if (pythonAsk && !pythonAsk.read(pythonAsk.blockId)) {
+      pythonAsk.onRemove();
+      setPythonAskGone(true);
+      return;
+    }
+    setPythonAskGone(false);
     // 画像は送る前に保存する。失敗したら文章も画像も入力欄に残す（エラーは入力欄の上に出る）
     const refs = await imageInput.commit();
     if (refs === null) return;
     setInput("");
+    // 画像の保存を待つ間に札を外した・付け替えたときは、いまの札に従う。札を外すのは送る側（断られたら残す）
+    const ask = pythonAskRef.current;
     onSubmit(
       trimmed,
       attachedNotes.length > 0 ? attachedNotes : undefined,
       scope,
       undefined,
-      refs.length > 0 ? { images: { refs } } : undefined,
+      submitOptsOf(refs, ask && { blockId: ask.blockId }),
     );
     setAttachedNotes([]);
     imageInput.clear();
     mention.close();
-  }, [input, loading, onSubmit, attachedNotes, scope, aiStatus, openAiSettings, imageInput, mention.close]);
+  }, [input, loading, onSubmit, attachedNotes, scope, aiStatus, openAiSettings, imageInput, mention.close, pythonAsk]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -479,6 +511,7 @@ export function AiAssistantPanel({
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       const value = e.target.value;
       setInput(value);
+      setPythonAskGone(false);
 
       mention.onTextChange(value, e.target.selectionStart);
     },
@@ -639,7 +672,7 @@ export function AiAssistantPanel({
                 onReplace={canReplace ? onReplaceBlocks : undefined}
                 onEditResend={
                   msg.role === "user"
-                    ? (newText) => onSubmit(newText, msg.attachments, scope, i, msg.images ? { images: { refs: msg.images } } : undefined)
+                    ? (newText) => onSubmit(newText, msg.attachments, scope, i, submitOptsOf(msg.images, msg.pythonAsk))
                     : undefined
                 }
                 onRegenerate={
@@ -651,7 +684,7 @@ export function AiAssistantPanel({
                         const question = prev.attachments?.length
                           ? stripAttachmentSuffix(prev.content)
                           : prev.content;
-                        onSubmit(question, prev.attachments, scope, i - 1, prev.images ? { images: { refs: prev.images } } : undefined);
+                        onSubmit(question, prev.attachments, scope, i - 1, submitOptsOf(prev.images, prev.pythonAsk));
                       }
                     : undefined
                 }
@@ -712,7 +745,7 @@ export function AiAssistantPanel({
                         const lastIndex = messages.length - 1;
                         const last = messages[lastIndex];
                         const question = last.attachments?.length ? stripAttachmentSuffix(last.content) : last.content;
-                        onSubmit(question, last.attachments, scope, lastIndex, last.images ? { images: { refs: last.images } } : undefined);
+                        onSubmit(question, last.attachments, scope, lastIndex, submitOptsOf(last.images, last.pythonAsk));
                       }
                     : undefined
                 }
@@ -727,6 +760,10 @@ export function AiAssistantPanel({
             <ChatImageDropOverlay visible={imageInput.dragging} withFiles={!!documents} />
             {/* 「参照しない」で AI に渡らない資料があることを、送る前から見えるようにする（0 件なら出ない） */}
             <AiExcludedSourcesNote className="-mt-2 mb-1.5" />
+            {pythonAsk && <PythonAskChip key={pythonAsk.blockId} target={pythonAsk} />}
+            <div role="status">
+              {pythonAskGone && !pythonAsk && <p className="mb-2 text-xs text-muted-foreground">{t("python.askAi.gone")}</p>}
+            </div>
             {/* 添付ノートバッジ */}
             {attachedNotes.length > 0 && (
               <div className="flex flex-wrap gap-1 mb-2">
@@ -779,7 +816,7 @@ export function AiAssistantPanel({
                 {...compositionHandlers}
                 onKeyDown={handleKeyDown}
                 onPaste={imageInput.onPaste}
-                placeholder={noteIndex ? `${t("aiChat.placeholder")}  ${t(mediaIndex ? "aiChat.mentionHintAssets" : "aiChat.mentionHint")}` : t("aiChat.placeholder")}
+                placeholder={pythonAsk ? t(pythonAsk.hasCode ? "python.askAi.placeholder.fix" : "python.askAi.placeholder.write") : noteIndex ? `${t("aiChat.placeholder")}  ${t(mediaIndex ? "aiChat.mentionHintAssets" : "aiChat.mentionHint")}` : t("aiChat.placeholder")}
                 disabled={loading}
                 rows={2}
                 className="flex-1 text-xs resize-none"
@@ -1188,6 +1225,7 @@ export function ChatBubble({
           )}
         </div>
       )}
+      {isUser && !editing && message.pythonAsk?.context && <PythonAskSent context={message.pythonAsk.context} />}
       {!isUser && message.toolSteps && message.toolSteps.length > 0 && (
         <ToolStepsDetails steps={message.toolSteps} />
       )}
