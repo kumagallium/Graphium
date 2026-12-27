@@ -16,16 +16,18 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 function fakeEditor(initial: any[]) {
-  let listener: (() => void) | null = null;
-  const off = vi.fn();
-  const editor = {
-    document: initial,
-    onEditorContentChange: (cb: () => void) => {
-      listener = cb;
-      return off;
-    },
+  // 実物（tiptap の on / off）と同じく、登録した関数を off で外す
+  const listeners = new Set<() => void>();
+  const tiptap = {
+    on: vi.fn((_event: "update", cb: () => void) => {
+      listeners.add(cb);
+    }),
+    off: vi.fn((_event: "update", cb: () => void) => {
+      listeners.delete(cb);
+    }),
   };
-  return { editor, off, fire: () => listener?.() };
+  const editor = { document: initial, _tiptapEditor: tiptap };
+  return { editor, tiptap, listeners, fire: () => listeners.forEach((cb) => cb()) };
 }
 
 describe("useQuoteBlockIds", () => {
@@ -64,16 +66,29 @@ describe("useQuoteBlockIds", () => {
   });
 
   it("enabled=false では空で、購読しない。外すと購読を解く", () => {
-    const { editor, off } = fakeEditor([{ id: "q1", type: "quote" }]);
-    const spy = vi.spyOn(editor, "onEditorContentChange");
+    const { editor, tiptap, listeners } = fakeEditor([{ id: "q1", type: "quote" }]);
     const { result, rerender, unmount } = renderHook(({ on }) => useQuoteBlockIds(editor, on), {
       initialProps: { on: false },
     });
     expect(result.current).toEqual([]);
-    expect(spy).not.toHaveBeenCalled();
+    expect(tiptap.on).not.toHaveBeenCalled();
     rerender({ on: true });
     expect(result.current).toEqual(["q1"]);
     unmount();
-    expect(off).toHaveBeenCalled();
+    expect(listeners.size).toBe(0);
+  });
+
+  it("依存が変わっても、購読は 1 本のまま", () => {
+    const first = fakeEditor([{ id: "q1", type: "quote" }]);
+    const second = fakeEditor([{ id: "q2", type: "quote" }]);
+    const { rerender } = renderHook(({ editor, on }) => useQuoteBlockIds(editor, on), {
+      initialProps: { editor: first.editor, on: true },
+    });
+    rerender({ editor: first.editor, on: false });
+    rerender({ editor: first.editor, on: true });
+    expect(first.listeners.size).toBe(1);
+    rerender({ editor: second.editor, on: true });
+    expect(first.listeners.size).toBe(0);
+    expect(second.listeners.size).toBe(1);
   });
 });

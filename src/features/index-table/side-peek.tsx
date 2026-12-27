@@ -16,6 +16,7 @@ import { displayBlockTypeNames, unknownBlockTypesOf } from "../../blocks/unknown
 import { confirmAction } from "../../ui/confirm-dialog";
 import { isTauri } from "../../lib/platform";
 import { fitTextareaHeight } from "../../lib/fit-textarea-height";
+import { subscribeEditorContentChange } from "../../lib/editor-content-change";
 import { NewerVersionBanner } from "../note-version-gate/NewerVersionBanner";
 import { newerVersionUpdateAction, runNewerVersionUpdate } from "../note-version-gate/update-action";
 import { canOpenViewerWindow, openViewerWindow } from "../../lib/viewer-window";
@@ -1524,13 +1525,10 @@ function SidePeekInner({
         tableMetaStore.calcWritebacks as Record<string, CalcWritebackRequest[]>,
       );
     };
-    const offContentChange =
-      typeof sidePeekEditor.onEditorContentChange === "function"
-        ? sidePeekEditor.onEditorContentChange(() => {
-            if (publishTimer) clearTimeout(publishTimer);
-            publishTimer = setTimeout(publish, 250);
-          })
-        : undefined;
+    const offContentChange = subscribeEditorContentChange(sidePeekEditor, () => {
+      if (publishTimer) clearTimeout(publishTimer);
+      publishTimer = setTimeout(publish, 250);
+    });
     // データ表の素材は本文の変更なしに後から届くので、到着でも配り直す
     const offDataArrived = subscribeDataTableData(() => {
       if (publishTimer) clearTimeout(publishTimer);
@@ -1556,7 +1554,7 @@ function SidePeekInner({
       setChartAssetSourceCallback(sidePeekEditor, null);
       setEditorSidePeekCallback(sidePeekEditor, null);
       if (publishTimer) clearTimeout(publishTimer);
-      if (typeof offContentChange === "function") offContentChange();
+      offContentChange();
       offDataArrived();
     };
   }, [sidePeekEditor, tableMetaStore, leavePeek]);

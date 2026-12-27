@@ -12,6 +12,7 @@ import { pythonExportTexts } from "./to-markdown";
 import { EXTERNAL_BLOCK_BREAK, ExternalCodeBlock } from "../external-code";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Library, Play, Sparkles, Square, Terminal, X } from "lucide-react";
+import { subscribeEditorContentChange } from "../../lib/editor-content-change";
 import { PythonRunFrame, type PythonFrameProblem } from "../../features/python-block/PythonRunFrame";
 import { HighlightedCodeEditor, HighlightedCodeView } from "../../features/python-block/HighlightedCode";
 import { isPythonBundled, usePythonRuntime } from "../../features/python-block/runtime-client";
@@ -236,11 +237,11 @@ export const PythonBlock = createReactBlockSpec(
         };
         compute(0);
         // 表の編集に追従する（少し待って 1 回にまとめる）
-        const off = (props.editor as any).onEditorContentChange?.(() => compute(400));
+        const off = subscribeEditorContentChange(props.editor, () => compute(400));
         return () => {
           cancelled = true;
           if (timer) clearTimeout(timer);
-          if (typeof off === "function") off();
+          off();
         };
         // 表の中身・名前の配り直し（データ表の素材が後から届く・表の改名）でも数え直す
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -280,10 +281,7 @@ export const PythonBlock = createReactBlockSpec(
             return next;
           });
         refresh();
-        const off = (props.editor as any).onEditorContentChange?.(refresh);
-        return () => {
-          if (typeof off === "function") off();
-        };
+        return subscribeEditorContentChange(props.editor, refresh);
         // データ表の素材が後から届いたときも数え直す
         // eslint-disable-next-line react-hooks/exhaustive-deps
       }, [writesKey, tableStore?.tableColumns]);
