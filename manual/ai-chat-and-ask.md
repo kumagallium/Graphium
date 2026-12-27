@@ -185,7 +185,7 @@ Things to know before turning it on:
 
 How much it helps, and with which models, is measured in [Research before answering: does it help?](/evaluations/research-before-answering). How the tools that follow structure handle step and lineage questions is in [Provenance tools: do they answer step and lineage questions?](/evaluations/provenance-tools).
 
-## Checking what an answer cites {#checking-the-sources}
+## Checking what an answer cites <Badge type="tip" text="Added in v0.234.13 (2026-12-27)" /> {#checking-the-sources}
 
 When an answer cites your notes, materials or Knowledge, a small number such as [1] follows the sentence. The same numbers are listed under **Records used** at the end of the answer. A record cited twice keeps one number.
 
