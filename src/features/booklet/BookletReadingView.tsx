@@ -19,11 +19,13 @@ export type BookletReadingViewProps = {
   prominent?: boolean;
   onRead: () => void;
   onStop: () => void;
+  /** 右パネルの「ページの文字」を開く。あるときは、この欄に全文を出さない */
+  onOpenText?: () => void;
 };
 
 const link = "text-[11px] text-muted-foreground underline hover:text-foreground";
 
-export function BookletReadingView({ total, read, pending, text, model, error, canRead, prominent = false, onRead, onStop }: BookletReadingViewProps) {
+export function BookletReadingView({ total, read, pending, text, model, error, canRead, prominent = false, onRead, onStop, onOpenText }: BookletReadingViewProps) {
   const t = useT();
   const rest = total - read;
   const label = read === 0 ? t("booklet.read", { n: String(total) }) : rest > 0 ? t("booklet.readRest", { n: String(rest) }) : t("booklet.readAgain", { n: String(total) });
@@ -38,16 +40,19 @@ export function BookletReadingView({ total, read, pending, text, model, error, c
           {model ? `${t("ocr.readByAi", { model })} · ` : ""}{t("booklet.readCount", { read: String(read), total: String(total) })}
         </span>
       )}
-      {text && !prominent && (
+      {text && !prominent && onOpenText && (
+        <Button variant="outline" size="sm" className="my-1.5" onClick={onOpenText}><ScanText />{t("booklet.openText")}</Button>
+      )}
+      {text && !prominent && !onOpenText && (
         <details>
           <summary className="cursor-pointer text-[11px]">{t("booklet.readText")}</summary>
           <span className="block whitespace-pre-wrap break-words">{text}</span>
         </details>
       )}
       {pending > 0 ? (
-        <span className="mt-1 flex items-center gap-2 text-[11px]">
+        <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px]">
           <span role="status">{t("booklet.reading", { n: String(pending) })}</span>
-          <button onClick={onStop} className={link}>{t("booklet.stopReading")}</button>
+          <button onClick={onStop} className={`shrink-0 whitespace-nowrap ${link}`}>{t("booklet.stopReading")}</button>
         </span>
       ) : !offer ? null : prominent ? (
         <Button variant="outline" size="sm" onClick={onRead}><ScanText />{label}</Button>
