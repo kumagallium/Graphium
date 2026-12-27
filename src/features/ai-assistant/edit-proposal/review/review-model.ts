@@ -11,7 +11,7 @@ import { diffText, type DiffPart } from "./text-diff";
 /** 文字のひとまとまり（太字・コードだけを持ち運ぶ） */
 export type PreviewRun = { text: string; bold?: boolean; code?: boolean };
 /** 足す側のブロックの見本 */
-export type PreviewBlock = { type: string; level?: number; runs: PreviewRun[] };
+export type PreviewBlock = { type: string; level?: number; checked?: boolean; runs: PreviewRun[] };
 
 export type ReviewRow = {
   id: string;
@@ -19,9 +19,9 @@ export type ReviewRow = {
   blockId: string;
   /**
    * inline = 文の中に消す・足すを重ねる / whole = 元の文を消して、下に新しい文を出す /
-   * conflict = 案のあとに自分でも直しているので、2 つを並べる
+   * conflict = 案のあとに自分でも直しているので、2 つを並べる / note = 表・画像など文に重ねられないものの下に、変わる中身の箱を出す
    */
-  mode: "inline" | "whole" | "conflict";
+  mode: "inline" | "whole" | "conflict" | "note";
   /** 重ねるときの、今の本文（文字だけ）。描くときに文書とずれていれば描かない */
   currentText: string;
   /** 利用者が見ている今の本文（Markdown）。反映のときに、見たものから変わっていないかを確かめる */
@@ -29,7 +29,20 @@ export type ReviewRow = {
   parts: DiffPart[];
   /** 本文の下に足して見せるブロック */
   added: PreviewBlock[];
+  /** 足す文を出す場所（blockId のブロックから見て。省略は後ろ） */
+  place?: "after" | "before";
+  /** 同じ所に足すものを、並びの順のまま上から出す（省略時は後の案ほど上） */
+  inOrder?: boolean;
+  /** mode が note のときの箱の中身 */
+  note?: { title: string; lines: { label?: string; parts: DiffPart[] }[]; conflict?: boolean };
+  /** ノートの題の変更（本文には出さず、バーに出す） */
+  title?: { before: string; after: string };
 };
+
+/** 利用者も直しているので、どちらを残すかを選んでもらう行か */
+export function isConflictRow(row: ReviewRow): boolean {
+  return row.mode === "conflict" || !!row.note?.conflict;
+}
 
 export type ReviewModel = {
   rows: ReviewRow[];

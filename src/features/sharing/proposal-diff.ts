@@ -14,6 +14,7 @@
 //     出た文字と読んだ表を比べる（実行し直しただけでは差分にしない。図があるときは、描き直したものを差分にする）
 //   - いま使っていない設定（式から消えた変数の書き戻し先・無くなった枠の軸の名前など）は比べない。共有の写しには
 //     入らないので、比べると、触っていない手元のブロックが「変更」になる
+//   - 文の中の外へのリンク（http・https・mailto）は、文字が同じでも行き先が違えば変更にする
 //   - 表のセルは、文字に加えてリンクの行き先と行内の画像も比べる（どちらも文字に現れないため）
 //   - 行内の中身は、エディタが描く形へそろえてから読む（proposal-normalize。画面に出ない文字を取り込まないため）
 //   - ページ側の注釈（labels / provLinks / knowledgeLinks / tableMeta）は 8a では見ない
@@ -274,6 +275,17 @@ function tableExtraSignature(block: Record<string, any>): [number, number, CellL
   return out;
 }
 
+/**
+ * 文の中の、外へのリンクの行き先（文書順）。文字が同じでも行き先が変われば変更として出す。
+ * アプリの中を指すリンクは比べない（共有の写しでは相手の id が置き換わり、触っていない文まで変更になるため）
+ */
+function externalLinkSignature(content: unknown): string[] {
+  if (!Array.isArray(content)) return [];
+  return content.flatMap((item) =>
+    item?.type === "link" && typeof item.href === "string" && /^(https?|mailto):/i.test(item.href) ? [item.href] : [],
+  );
+}
+
 /** 中身が変わったかを判定するための署名（子ブロックは含めない） */
 function blockSignature(block: Record<string, any>): string {
   const type = typeof block.type === "string" ? block.type : "";
@@ -290,7 +302,7 @@ function blockSignature(block: Record<string, any>): string {
   const content = block.content;
   // content が配列でないブロック（独自の入れ物を持つもの）は中身も署名に入れる
   const extra = content && typeof content === "object" && !Array.isArray(content) ? content : null;
-  return stableStringify([type, extractInlineText(content, { scripts: false }), extra, propsSignature(block)]);
+  return stableStringify([type, extractInlineText(content, { scripts: false }), extra, propsSignature(block), externalLinkSignature(content)]);
 }
 
 // ──────────────────────────────────────────────

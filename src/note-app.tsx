@@ -478,8 +478,9 @@ import { useNoteRevisionOffers } from "./features/note-revision-offer/use-note-r
 import {
   NoteRevisionOffersBadge,
   NoteRevisionOffersPanel,
-  type AdoptRevisionOfferRequest,
 } from "./features/note-revision-offer/NoteRevisionOffersPanel";
+import type { AdoptRevisionOfferRequest } from "./features/note-revision-offer/offer-docs";
+import { startRevisionReview } from "./features/ai-assistant/edit-proposal/review/review-store";
 import { revisionOfferAgentLabel } from "./features/note-revision-offer/offer-file";
 import { loadAuthorIdentity } from "./features/identity";
 import {
@@ -8813,18 +8814,20 @@ function NoteEditorInner({
   // 「版を残す」: いまの編集を通常経路（handleSave）で確定してから、保存済み全文を
   // 版としてコピーする。buildDocument を直接呼ばないことで、recordRevision /
   // prevPageRef 更新の副作用を正規の保存経路にだけ起こさせる。
-  const handleTakeSnapshot = useCallback(async () => {
+  // 返り値は、いまの内容が版として残っているか（前の版と同じで作らなかったときも true）
+  const handleTakeSnapshot = useCallback(async (): Promise<boolean> => {
     // ボタンは条件レンダで守られるが、⌘⇧S ショートカットからも直接呼ばれるため
     // wiki ノートのガードをここにも置く（loadFile が wiki id を解決できない）。
     // スキルは loadSkillFile で読み直して同じ版機構に乗せる（プロンプトの試行錯誤用）。
-    if (!fileId || snapshotBusy || isWikiDoc) return;
-    if (initialDoc?.source === "ai") return;
+    if (!fileId || snapshotBusy || isWikiDoc) return false;
+    if (initialDoc?.source === "ai") return false;
     const isSkill = initialDoc?.source === "skill";
     const provider = getActiveProvider();
-    if (isSkill && !provider.loadSkillFile) return;
+    if (isSkill && !provider.loadSkillFile) return false;
     setSnapshotBusy(true);
     try {
-      await handleSave();
+      // 書けなかったときは、保存先にある古い内容を版にしない
+      if (!(await handleSave())) throw new Error("いまの内容を保存できませんでした");
       const doc = isSkill
         ? await provider.loadSkillFile!(fileId)
         : await provider.loadFile(fileId);
@@ -8835,9 +8838,11 @@ function NoteEditorInner({
           ? t("version.savedToast", { version: String(res.meta.version) })
           : t("version.unchangedToast"),
       );
+      return true;
     } catch (e) {
       console.error("版の作成に失敗:", e);
       showVersionToast(t("version.failedToast"));
+      return false;
     } finally {
       setSnapshotBusy(false);
     }
@@ -8928,7 +8933,10 @@ function NoteEditorInner({
       record: {
         activityType: EditActivityType;
         options: () => Promise<RecordRevisionOptions>;
-        doneToast: (count: number) => string;
+        /** 省くと知らせを出さない（呼び出し側が自分で伝える） */
+        doneToast?: (count: number) => string;
+        /** 呼び出し側が取り込む前の版を残し済み */
+        versionKept?: boolean;
       },
     ) => {
       const editor = editorRef.current;
@@ -8939,7 +8947,7 @@ function NoteEditorInner({
         return { applied: 0, skipped: [] };
       }
       // 1) 取り込む前の版を自動で 1 つ残す（版が作れない種類のノートでは no-op）
-      await handleTakeSnapshot();
+      if (!record.versionKept) await handleTakeSnapshot();
 
       // 2) 選んだ項目だけを適用する（純関数。mine は変更されない）
       const result = applyProposalChanges({
@@ -8982,7 +8990,7 @@ function NoteEditorInner({
 
       // 7) 保存（オートセーブに乗せる）
       markDirty();
-      showVersionToast(record.doneToast(result.applied));
+      if (record.doneToast) showVersionToast(record.doneToast(result.applied));
       return { applied: result.applied, skipped: result.skipped };
     },
     [handleTakeSnapshot, labelStore, linkStore, title, currentProvenance, markDirty, showVersionToast, t],
@@ -9017,22 +9025,39 @@ function NoteEditorInner({
   useEffect(() => {
     if (revisionOfferCount === 0) setRightTab((tab) => (tab === "aiRevisions" ? null : tab));
   }, [revisionOfferCount]);
-  const handleAdoptRevisionOffer = useCallback(
-    async (request: AdoptRevisionOfferRequest) => {
-      const outcome = await adoptSelectedChanges(request, {
+  const adoptRevision = useCallback(
+    (request: AdoptRevisionOfferRequest, how: { doneToast?: (count: number) => string; versionKept?: boolean }) =>
+      adoptSelectedChanges(request, {
         // 本文を書いたのは外の AI。取り込んだのが人であることは、この種類そのものが表す
         activityType: "ai_revision_adopt",
         options: async () => ({
           agentLabel: revisionOfferAgentLabel(request.offer),
           sources: [`ai-revision:${request.offer.id}`],
         }),
-        doneToast: (count) => t("aiRevision.doneToast", { count: String(count) }),
-      });
+        ...how,
+      }),
+    [adoptSelectedChanges],
+  );
+  const handleAdoptRevisionOffer = useCallback(
+    async (request: AdoptRevisionOfferRequest) => {
+      const outcome = await adoptRevision(request, { doneToast: (count) => t("aiRevision.doneToast", { count: String(count) }) });
       // 取り込んだ案は受け取り待ちから消す（残りを取り込みたければ、AI にもう一度出してもらう）
       if (outcome.applied > 0) await removeRevisionOffer(request.offer.id);
       return outcome;
     },
-    [adoptSelectedChanges, removeRevisionOffer, t],
+    [adoptRevision, removeRevisionOffer, t],
+  );
+  // 本文に重ねて 1 件ずつ決めるとき。版は最初の 1 回だけ、案は全部決めてから消す
+  const revisionReview = useMemo(
+    () => ({
+      offers: revisionOffersEnabled ? revisionOffers : [],
+      title,
+      resolveMine: resolveProposalSource,
+      keepVersion: handleTakeSnapshot,
+      onAdopt: (request: AdoptRevisionOfferRequest) => adoptRevision(request, { versionKept: true }),
+      onFinish: removeRevisionOffer,
+    }),
+    [revisionOffersEnabled, revisionOffers, title, resolveProposalSource, handleTakeSnapshot, adoptRevision, removeRevisionOffer],
   );
   const handleDismissRevisionOffer = useCallback(
     async (offerId: string) => {
@@ -10294,6 +10319,7 @@ function NoteEditorInner({
             editor={mainEditor}
             docKey={docKey ?? fileId ?? null}
             paneEl={editorPaneEl}
+            revision={revisionReview}
             onStart={() => {
               // 狭い画面ではチャットが本文を覆うので、閉じて本文を見せる
               if (!isDesktop) setRightTab(null);
@@ -11248,6 +11274,9 @@ function NoteEditorInner({
                     resolveMine={resolveProposalSource}
                     onAdopt={handleAdoptRevisionOffer}
                     onDismiss={handleDismissRevisionOffer}
+                    onReviewInBody={startRevisionReview}
+                    // 狭い画面では、重ねるとこのパネルが閉じる。一覧と見送るに届くよう、押すまで重ねない
+                    autoReview={isDesktop}
                     onHighlightBlock={(blockId) => setHighlightBlockIds(blockId ? [blockId] : [])}
                   />
                 )}

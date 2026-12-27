@@ -258,7 +258,16 @@ A few things to know:
 
 Ask "Fix the second paragraph of the note I just saved" or "Add a baking paragraph to this note", and the assistant does not make a second note. It proposes a **revision** of that note (`propose_note_revision`). At this point the note does not change.
 
-Open the note in Graphium and **AI revisions 1** appears at the top. Click it and the right panel lists each change: the title, rewritten paragraphs, paragraphs to add, paragraphs to remove. Only the changes you check go in with **Adopt selected changes**, as a **new version of the same note**. The state before adopting is kept as a version, so you can go back. If you don't want it, **Dismiss (delete this revision)** deletes it.
+Open the note in Graphium and **AI revisions 1** appears at the top. Click it, and the revision is laid over the note, the same way as [edits from the chat](/ai-chat-and-ask#asking-the-chat-to-edit). Text that goes away is struck through, and new text is underlined. For each edit, **✓** adopts it and **×** skips it. The arrows in the bar at the top move between edits, and **Apply all** adopts them together.
+
+![An AI revision laid over a note: the bar at the top reads AI edit 1 of 6 and shows the new title; in the note, a changed temperature and time, an added line, a line to delete, a box under the table with the cell that changes, and a choice for a paragraph the writer also changed. The panel on the right shows which AI made it, why, and a See in the note button](/screenshots/mcp-revision-in-note.png)
+
+- For **tables, images and text whose links change**, a box under the block lists only what changes. A new title is shown in the bar.
+- On a narrow screen, click **See in the note** in the panel to lay the revision over the note.
+- Where you also changed the note after the revision was made, choose **Keep mine** or **Use AI's version**. **Apply all** leaves these out.
+- The first time you adopt something, the note as it was is kept as a version, so you can go back to it. If that version can't be kept, nothing is adopted. **⌘Z** (**Ctrl+Z** on Windows) also undoes the last adoption, except for the title.
+- Once you have decided on every edit and close the bar, the revision is deleted. If you close it earlier, the revision stays.
+- To compare everything at once, click **List them here** in the right panel. Only the changes you check go in with **Adopt selected changes**, and the revision is deleted. If you don't want any of it, click **Dismiss (delete this revision)**.
 
 - Three things are compared: the note when the revision was made, the note now, and the revision. Whatever you wrote after the revision was made is not offered for adoption, so it is never overwritten.
 - The assistant can rewrite text blocks (paragraphs, headings, list items, quotes, code, tables, math, diagrams). Images, files, steps and the like are never rewritten; they can only be removed, or have text added before or after them. Blocks the assistant doesn't point at stay exactly as they are.

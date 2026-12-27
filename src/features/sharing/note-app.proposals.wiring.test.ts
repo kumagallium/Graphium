@@ -58,7 +58,7 @@ describe("取り込みの手順", () => {
   };
   const steps = sliceFrom("const adoptSelectedChanges = useCallback(", 3200);
   const proposal = sliceFrom("const handleAdoptProposal = useCallback(", 800);
-  const aiRevision = sliceFrom("const handleAdoptRevisionOffer = useCallback(", 1200);
+  const aiRevision = sliceFrom("const adoptRevision = useCallback(", 2600);
 
   it("まず版を残してから適用する（戻る場所を作る）", () => {
     const snapshotAt = steps.indexOf("await handleTakeSnapshot()");
@@ -99,6 +99,12 @@ describe("取り込みの手順", () => {
     expect(aiRevision).toContain("agentLabel: revisionOfferAgentLabel(request.offer)");
     expect(aiRevision).toContain("sources: [`ai-revision:${request.offer.id}`]");
     expect(aiRevision).toContain("if (outcome.applied > 0) await removeRevisionOffer(request.offer.id);");
+  });
+
+  it("本文に重ねて 1 件ずつ取り込むときは、版を重ねて作らず、案は決め終えてから消す", () => {
+    expect(aiRevision).toContain("keepVersion: handleTakeSnapshot,");
+    expect(aiRevision).toContain("adoptRevision(request, { versionKept: true })");
+    expect(aiRevision).toContain("onFinish: removeRevisionOffer,");
   });
 
   it("AI の改訂案は人のノートだけに出す（ナレッジ・AI のページ・スキル・読むだけのノートには出さない）", () => {

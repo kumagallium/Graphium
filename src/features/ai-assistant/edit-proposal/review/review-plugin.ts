@@ -70,6 +70,7 @@ function renderBlocks(blocks: PreviewBlock[]): HTMLElement {
   for (const b of blocks) {
     const line = el("div", "gph-edit-added-line");
     line.dataset.kind = b.type === "heading" ? `heading-${b.level ?? 2}` : b.type;
+    if (b.type === "checkListItem") line.appendChild(el("span", "", b.checked ? "☑ " : "☐ "));
     const body = el("span", "gph-edit-add");
     body.setAttribute("role", "insertion");
     for (const r of b.runs) {
@@ -105,10 +106,36 @@ function renderConflict(row: ReviewRow, forcible: boolean, handlers: ReviewHandl
   ai.appendChild(el("span", "gph-edit-conflict-label", t("editReview.aiVersion")));
   ai.appendChild(row.op === "delete" ? el("span", "", t("editReview.aiDeletes")) : renderBlocks(row.added));
   box.appendChild(ai);
+  box.appendChild(renderChoices(row, forcible, handlers));
+  return box;
+}
+
+function renderChoices(row: ReviewRow, forcible: boolean, handlers: ReviewHandlers): HTMLElement {
   const actions = el("div", "gph-edit-conflict-actions");
   actions.appendChild(button(t("editReview.keepMine"), "edit-review-keep", () => handlers.decline(row.id)));
   if (forcible) actions.appendChild(button(t("editReview.useAi"), "edit-review-use-ai", () => handlers.accept(row.id)));
-  box.appendChild(actions);
+  return actions;
+}
+
+/** 表・画像など、文に重ねられないブロックの下に出す箱。何が変わるかを省かずに並べる */
+function renderNote(row: ReviewRow, note: NonNullable<ReviewRow["note"]>, handlers: ReviewHandlers): HTMLElement {
+  const box = island("div", "gph-edit-note");
+  box.dataset.editChange = row.id;
+  if (note.conflict) box.appendChild(el("p", "gph-edit-conflict-title", t("editReview.conflict")));
+  box.appendChild(el("p", "gph-edit-note-title", note.title));
+  const list = el("div", "gph-edit-note-lines");
+  for (const l of note.lines) {
+    const line = el("p", "gph-edit-note-line");
+    if (l.label) line.appendChild(el("span", "gph-edit-conflict-label", `${l.label}: `));
+    for (const p of l.parts) {
+      const span = el("span", p.kind === "same" ? "" : `gph-edit-${p.kind}`, p.text);
+      if (p.kind !== "same") span.setAttribute("role", p.kind === "del" ? "deletion" : "insertion");
+      line.appendChild(span);
+    }
+    list.appendChild(line);
+  }
+  if (note.lines.length > 0) box.appendChild(list);
+  box.appendChild(note.conflict ? renderChoices(row, true, handlers) : renderControls(row, handlers));
   return box;
 }
 
@@ -143,16 +170,28 @@ function decorateRow(row: ReviewRow, node: any, pos: number, view: ReviewView, o
   const contentPos = pos + 1;
   const innerEnd = pos + node.nodeSize - 1;
   // 足したブロックは、同じ所に 2 つ足す案では後の案ほど上に来る（反映したときの並びと同じ）
-  const side = 1000 - order;
+  // （inOrder の行は、並びの順のまま上から出す）
+  const before = row.place === "before";
+  const side = before ? order - 1000 : row.inOrder ? 1 + order : 1000 - order;
+  const outside = before ? pos : innerEnd;
   // 同じ鍵の印は DOM が使い回される。選択中か・言語が変わったら描き直す
   const key = (what: string) => `gph-edit-${what}-${row.id}-${active ? 1 : 0}-${getLocale()}`;
   const widget = (at: number, render: () => HTMLElement, what: string, s: number) =>
     out.push(Decoration.widget(at, render, { key: key(what), side: s, ignoreSelection: true, stopEvent: () => true }));
   const rowClass = active ? "gph-edit-row gph-edit-row--active" : "gph-edit-row";
 
+  if (row.note) {
+    const note = row.note;
+    widget(outside, () => {
+      const box = renderNote(row, note, view.handlers);
+      if (active) box.classList.add("gph-edit-row--active");
+      return box;
+    }, `note-${JSON.stringify(note)}`, side);
+    return out;
+  }
   if (row.mode === "conflict") {
-    out.push(Decoration.node(contentPos, contentPos + content.nodeSize, { class: "gph-edit-row--conflict" }));
-    widget(innerEnd, () => {
+    if (row.op !== "insert") out.push(Decoration.node(contentPos, contentPos + content.nodeSize, { class: "gph-edit-row--conflict" }));
+    widget(outside, () => {
       const box = renderConflict(row, view.forcible.has(row.id), view.handlers);
       if (active) box.classList.add("gph-edit-row--active");
       return box;
@@ -168,7 +207,7 @@ function decorateRow(row: ReviewRow, node: any, pos: number, view: ReviewView, o
     return box;
   };
   if (row.op === "insert") {
-    widget(innerEnd, addedBox(true), "insert", side);
+    widget(outside, addedBox(true), "insert", side);
     return out;
   }
 

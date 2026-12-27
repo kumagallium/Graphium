@@ -24,6 +24,7 @@ import { useT } from "../../i18n";
 import { cn } from "../../lib/utils";
 import { blockedProposalIds, isChangeSelectable } from "./proposal-selection";
 import type { CellLink } from "../table-meta/table-cells";
+import { blockKindNameKey } from "./block-kind-name";
 import type {
   BlockChange,
   ProposalChangeBy,
@@ -45,7 +46,11 @@ function useDiffT(): (key: string, params?: Record<string, string>) => string {
   const t = useT();
   const overrides = useContext(ProposalDiffTextContext);
   if (!overrides) return t;
-  return (key, params) => ownGet(overrides, key) ?? t(key, params);
+  return (key, params) => {
+    const own = ownGet(overrides, key);
+    if (own === undefined) return t(key, params);
+    return own.replace(/\{(\w+)\}/g, (whole, name) => ownGet(params ?? {}, name) ?? whole);
+  };
 }
 
 /** 「誰が変えたか」の色。基準版が無い（unknown）ときは色を付けない */
@@ -334,7 +339,7 @@ function BlockChangeCard({
             {t("proposal.diff.movedNote")}
           </span>
         )}
-        <span className="text-[9px] text-muted-foreground/70 ml-auto">{change.blockType}</span>
+        <span className="text-[9px] text-muted-foreground/70 ml-auto">{t(blockKindNameKey(change.blockType))}</span>
       </div>
 
       {change.propsOnly ? (

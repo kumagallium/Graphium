@@ -10,7 +10,8 @@ import { applyProposalChanges } from "../sharing/proposal-apply";
 import { computeProposalDiff } from "../sharing/proposal-diff";
 import { defaultProposalSelection } from "../sharing/proposal-selection";
 import { carryOverTableExtras } from "./carry-over-table";
-import { NoteRevisionOffersPanel, type AdoptRevisionOfferRequest } from "./NoteRevisionOffersPanel";
+import { NoteRevisionOffersPanel } from "./NoteRevisionOffersPanel";
+import { type AdoptRevisionOfferRequest } from "./offer-docs";
 import type { NoteRevisionOffer } from "./offer-file";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

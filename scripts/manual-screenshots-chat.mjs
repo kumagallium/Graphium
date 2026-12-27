@@ -11,6 +11,7 @@
  *
  * 出力先: manual/public/screenshots/chat-images.png（画像を添えた会話と、入力欄に添えた画像）
  *         manual/public/screenshots/chat-edits-in-note.png（AI の直しの案を本文に重ねたところ）
+ *         manual/public/screenshots/mcp-revision-in-note.png（外の AI の改訂案を本文に重ねたところ）
  *         manual/public/screenshots/chat-beside-graph.png（左ナビのチャットのタブ・会話・横の全体グラフ。
  *           画面全体を撮る。グラフの配置が終わり、答えの一度きりの火花が消えるまで待ち、触れたページが収まるまで寄せる）
  */
@@ -36,6 +37,8 @@ const shots = [
   { story: "organisms-standalonechatworkspace--manual-english-how-to-chat", file: "chat-how-to.png", waitFor: "text=Ask how to use Graphium" },
   // AI の直しの案を本文に重ねたところ（取り消し線・下線・✓ ×・上のバー・自分でも直した段落）
   { story: "features-aiassistant-editreview--manual-english", file: "chat-edits-in-note.png", waitFor: ".gph-edit-controls" },
+  // 外の AI の改訂案を本文に重ねたところ（題・表の箱・自分でも直した段落・右のパネル）
+  { story: "features-noterevisionoffer-inbody--in-body", file: "mcp-revision-in-note.png", waitFor: ".gph-edit-note" },
 ];
 
 // --only <file,...> で一部だけ撮る
