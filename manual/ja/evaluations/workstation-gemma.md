@@ -1,5 +1,7 @@
 # 研究室の GPU 1 枚で動かす gemma は、API で測った品質を保てるか <Badge type="info" text="2026-11-20 測定 · v0.129" />
 
+いまのまとめ: [AI モデルの選び方](/ja/evaluations/choosing-a-model)。このページは、そのときの測定の記録です。
+
 この後の測定: 世界照合が下がった主な原因は、4 ビットに縮めたことではなく、渡した検索結果の違いでした。[世界照合と検索結果](/ja/evaluations/world-check-search-results)（2026-12-17）にまとめています。
 
 **確かめたこと。** 研究室のワークステーションに AI のモデルを載せて、Graphium から使っています。ノートの中身を研究室の外に出さずに、AI 機能を使うためです。最初は `gpt-oss-120b` を載せていましたが、[前回の測定](/ja/evaluations/cloud-and-local-models-by-feature)で API 経由の `gemma-4-31B-it` の方が多くの作業で良かったので、`gemma-4-31B-it` に替えました。

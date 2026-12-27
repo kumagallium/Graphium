@@ -1,5 +1,7 @@
 # Can a small model on your own computer be the default AI? <Badge type="info" text="Measured 2026-10-20 · v0.90" />
 
+Current summary: [Choosing a model](/evaluations/choosing-a-model). This page is the record of one measurement.
+
 **Question.** Setting up AI is the hardest step for someone who has never used it. If a small model that runs on your own computer were the default, AI would work from the first launch with no account and no key. Are 4B–8B models good enough for summarizing a meeting and turning notes into knowledge?
 
 **Short answer.** Not yet. Only 1–2 of 9 small-model outputs were good enough to show as they were, and the main failure was making up numbers that were not in the source. Graphium's promise is that the AI can always point back to its sources, so I did not make a local model the default. Instead, connecting a GitHub Copilot account became a single button in [v0.92.2](/ai-setup), and **Run it on this computer** stays available for people who want it.

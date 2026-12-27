@@ -10,7 +10,7 @@ Before I change how Graphium's AI works, or decide what is on by default, I meas
 | Why a feature is missing or off by default | [Tried and not adopted](#tried-and-not-adopted) |
 | What was measured, and when | [By date](#by-date) |
 
-What goes here are the measurements that decided the app's defaults or behavior. One measurement is one page. If I measure again, it becomes a new page. Old pages are kept.
+What goes here are the measurements that decided the app's defaults or behavior. Measurements with the same purpose go on one page, which I rewrite each time I measure again. The first one I put together is [Choosing a model](/evaluations/choosing-a-model). For the rest, one measurement is still one page. Old pages are kept.
 
 ## What Graphium does now, and why
 
@@ -50,18 +50,11 @@ What goes here are the measurements that decided the app's defaults or behavior.
 
 ### Choosing a model
 
-The model guide in Settings has been revised each time I measured again. Part of an older measurement's conclusion has been replaced by a later one. The table below is newest first, and where rows disagree, the upper row is what Graphium does now.
+How to choose a model is now on one page. Each time I measure again, I rewrite the conclusion and the tables on that page. You can reach the earlier measurements from the update history at the bottom of it.
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
-| The **What we measured** link opens a page that shows, task by task, how seven open models differ (from v0.234.4). Settings stay as a base model with overrides per feature | Measured on 34 tasks at three levels of difficulty. On average over the 31 tasks without images, the models fell into three groups, and the size of the gap depended on the task. A 31B model was above a 120B one | [How the open models differ](/evaluations/hosted-models-differences) (2026-12-24 to 27) |
-| For voice notes, open large models are "conditional" | On short inputs, all five open large models passed all five voice tasks. On an 18,000-character meeting, two finished and three almost never did. A 31B model passed more tasks than a 120B one | [Hosted open models by name](/evaluations/hosted-models-by-name) (2026-12-23) |
-| The model on the lab workstation (one GPU) stays the 4-bit `gemma-4-31B-it` | It beat `gpt-oss-120b` (API) on 21 of 45 metrics and fell behind on 11. It was about level with gemma through an API. World grounding dropped to .40, and long tasks take more than 4 minutes per call | [gemma on a lab workstation](/evaluations/workstation-gemma) (2026-11-20) |
-| For the light work tier, local ~30B is "conditional". The tier structure stays, and four features were moved (duplicate-insight judging and topic routing to Light, procedure extraction to Standard, translation to Advanced) | The two ~30B models measured on a computer were close to the reference point on only 3 and 4 of the 6 tasks. The differences between models showed up between checking work and writing work, not between tiers by difficulty | [Cloud and local models by feature](/evaluations/cloud-and-local-models-by-feature) (2026-11-14) |
-| For the advanced work tier, open large models are "conditional" | For the three models of 100B and up, the intervals overlapped with the reference point on cross-checking work (such as checking grounds and matching names), and they were far from it on plan drafting and generalizing findings. Overlapping intervals do not prove there is no difference | [Open models by feature](/evaluations/open-models-by-feature) (2026-11-12) |
-| For the standard work tier, open large models are "conditional" | When I measured making claims again on 20 notes, the spread inside this class was wide | [Claims within the note](/evaluations/claim-scope) (2026-11-11; the additional measurement is on 11-12) |
-| AI work is split into three tiers (light, standard, advanced), and a model is chosen per tier. Each tier shows a model guide | The size of model needed differed clearly by feature | [Model size by feature](/evaluations/model-tiers-by-feature) (2026-11-07) |
-| A small model on your own computer is not the default AI. Instead, GitHub Copilot connects with a single button (v0.92.2) | Of 9 small-model outputs, only 1 to 2 were good enough to show as they were | [A local model as the default](/evaluations/local-models-as-default) (2026-10-20) |
+| Settings are a base model with overrides per feature. The **What we measured** link opens a page that shows, task by task, how seven open models differ | Measured on 34 tasks at three levels of difficulty. On average over the 31 tasks without images, the models fell into three groups, and the size of the gap depended on the task. A 31B model was above a 120B one | [Choosing a model](/evaluations/choosing-a-model) (updated 2026-12-27) |
 
 ### Papers and plans
 
@@ -143,7 +136,7 @@ I also keep results that did not work out, points I could not settle, and points
 | Compare like with like | The same questions or sources under each condition, back to back |
 | Hide the condition | When an AI grades answers, it sees them as A / B without knowing which setting produced which |
 | Check against the source | Answers and statements are judged against the original notes and documents, not against what sounds right |
-| Date and version | Every page says when it was measured and on which version. Models and Graphium change; a new measurement gets a new page |
+| Date and version | Every page says when it was measured and on which version. Models and Graphium change; when I measure again, I rewrite the summary page and record in its history what changed and when (areas without a summary page yet get a new page) |
 | Say the limits | Sets are small (9 tasks to 60 questions). Each page says how much a result can move, and what it was not tested on |
 
 Most of these use my own working notes, so the questions and answers themselves are not published. Each page shows the totals, the method and the limits.

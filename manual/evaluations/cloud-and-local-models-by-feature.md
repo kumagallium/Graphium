@@ -1,5 +1,7 @@
 # Adding top cloud models and models on a computer, measured per AI feature <Badge type="info" text="Measured 2026-11-14 · v0.129" />
 
+Current summary: [Choosing a model](/evaluations/choosing-a-model). This page is the record of one measurement.
+
 A later measurement: I measured 11 open models again on 32 tasks, scored by program. See [Hosted open models by name](/evaluations/hosted-models-by-name) (2026-12-23).
 
 **What I wanted to know.** The [previous measurement](/evaluations/open-models-by-feature) measured 9 open models through an API. The reference point (the model used as the yardstick), `gpt-5.6-luna`, ran only once. I did not measure any model running on a computer.
