@@ -13,7 +13,7 @@
 //   選び直した内容は呼び出し側が持ち、反映のときに案の after として渡す（反映の検証はそのまま通る）
 
 import { Check, FileText, Sparkles, Undo2, X } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useT } from "../../../i18n";
 import type { ChatEditChange, ChatEditProposal } from "../../../lib/document-types";
 import { parseChartBlockConfig, serializeChartBlockConfig, type ChartBlockConfig } from "../../../blocks/chart/chart-config";
@@ -22,6 +22,8 @@ import { newChartConfigOf, newChartSourceIds, summarizeChartChange, withNewChart
 import { newBlockLabelKey, newBlockRefs, summarizeNewBlock } from "./new-block";
 import { cleanCalcName, parseCalcRewrite, type CalcCheckSummary, type CalcWriteTo } from "./calc-proposal";
 import { ownGet } from "../../../lib/own-table";
+import { isTextChange } from "./review/review-model";
+import { DiffText } from "./review/DiffText";
 
 /** busy = サイドピーク・別ウィンドウの未保存の編集を書き出せず、書かなかった。もう一度押せる */
 export type EditProposalStatus = "pending" | "applied" | "declined" | "stale" | "failed" | "busy";
@@ -39,6 +41,8 @@ export type EditProposalCardProps = {
   onUndo?: (changeIds: string[]) => void;
   /** 対象を開く */
   onOpenTarget?: () => void;
+  /** 文字の直しを、本文に重ねて見る。渡すと、文字の直しの一覧は畳んで出す */
+  onReviewInBody?: () => void;
   /** 反映中（ボタンを止める） */
   busy?: boolean;
   /** チャートの案を実物の図で描くための表（対象の文書から集めたもの）。無ければ文字の要約だけ */
@@ -56,6 +60,7 @@ export function EditProposalCard({
   onDecline,
   onUndo,
   onOpenTarget,
+  onReviewInBody,
   busy,
   chartTables,
   afterOverrides,
@@ -70,6 +75,13 @@ export function EditProposalCard({
   };
   const pendingIds = proposal.changes.filter((c) => c.status === "pending" || c.status === "busy").map((c) => c.id);
   const appliedIds = proposal.changes.filter((c) => c.status === "applied").map((c) => c.id);
+  // 文字の直しは本文に重ねて見るのが主。ここでの一覧は、押したときだけ開く
+  const [listOpen, setListOpen] = useState(false);
+  const canReview = !!onReviewInBody && proposal.changes.some((c) => isTextChange(c) && (c.status === "pending" || c.status === "busy" || c.status === "stale"));
+  const folded = canReview && !listOpen;
+  const shown = folded ? proposal.changes.filter((c) => !isTextChange(c)) : proposal.changes;
+  // まとめてのボタンは、ここに並んでいる案だけに効く（畳んでいる文字の直しは、本文の側のバーで扱う）
+  const shownPending = shown.filter((c) => pendingIds.includes(c.id)).map((c) => c.id);
   const Icon = proposal.target.kind === "skill" ? Sparkles : FileText;
 
   return (
@@ -102,8 +114,29 @@ export function EditProposalCard({
 
       {proposal.reason && <p className="px-3 pt-2 text-xs text-muted-foreground">{proposal.reason}</p>}
 
-      <ol className="space-y-2 px-3 py-2">
-        {proposal.changes.map((c) => (
+      {canReview && (
+        <div className="flex flex-wrap items-center gap-2 px-3 pt-2 last:pb-2">
+          <button
+            type="button"
+            className="rounded-md bg-primary px-2.5 py-1 text-xs text-primary-foreground hover:opacity-90"
+            onClick={onReviewInBody}
+            data-test="edit-proposal-review"
+          >
+            {t("editReview.open")}
+          </button>
+          <button
+            type="button"
+            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
+            onClick={() => setListOpen((v) => !v)}
+            aria-expanded={listOpen}
+          >
+            {t(listOpen ? "editReview.hideList" : "editReview.showList")}
+          </button>
+        </div>
+      )}
+
+      <ol className={shown.length > 0 ? "space-y-2 px-3 py-2" : "pb-2"}>
+        {shown.map((c) => (
           <li key={c.id}>
             <ChangeRow
               change={c}
@@ -117,7 +150,7 @@ export function EditProposalCard({
         ))}
       </ol>
 
-      {(pendingIds.length > 1 || (appliedIds.length > 0 && onUndo)) && (
+      {(shownPending.length > 1 || (appliedIds.length > 0 && onUndo)) && (
         <footer className="flex items-center justify-end gap-2 border-t border-border px-3 py-2">
           {appliedIds.length > 0 && onUndo && (
             <button
@@ -130,12 +163,12 @@ export function EditProposalCard({
               {t("editProposal.undo")}
             </button>
           )}
-          {pendingIds.length > 1 && (
+          {shownPending.length > 1 && (
             <>
               <button
                 type="button"
                 className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
-                onClick={() => onDecline(pendingIds)}
+                onClick={() => onDecline(shownPending)}
                 disabled={busy}
               >
                 {t("editProposal.declineAll")}
@@ -143,10 +176,10 @@ export function EditProposalCard({
               <button
                 type="button"
                 className="rounded-md bg-primary px-2 py-1 text-xs text-primary-foreground hover:opacity-90 disabled:opacity-50"
-                onClick={() => onApply(pendingIds)}
+                onClick={() => onApply(shownPending)}
                 disabled={busy}
               >
-                {t("editProposal.applyAll", { count: String(pendingIds.length) })}
+                {t("editProposal.applyAll", { count: String(shownPending.length) })}
               </button>
             </>
           )}
@@ -218,17 +251,15 @@ function ChangeRow({
       {change.op === "block" && (
         <NewBlockBody after={change.after} blockId={change.blockId} before={change.before} withPreview={withPreview} />
       )}
-      {change.op !== "insert" && change.op !== "chart" && change.op !== "block" && change.op !== "calc" && change.before !== undefined && (
-        <Block tone="before" label={t("editProposal.before")} text={change.before} strike={change.op === "delete"} />
+      {(change.op === "replace" || change.op === "delete") && change.before !== undefined && (
+        <DiffText before={change.before} after={change.op === "delete" ? "" : (change.after ?? "")} />
       )}
       {change.op === "insert" && change.before !== undefined && (
         <p className="truncate px-2 pb-1 text-xs text-muted-foreground" title={change.before}>
           {t("editProposal.insertAfter", { text: oneLine(change.before) })}
         </p>
       )}
-      {change.op !== "delete" && change.op !== "chart" && change.op !== "block" && change.op !== "calc" && change.after !== undefined && (
-        <Block tone="after" label={t("editProposal.after")} text={change.after} />
-      )}
+      {change.op === "insert" && change.after !== undefined && <DiffText before="" after={change.after} />}
     </div>
   );
 }
@@ -545,17 +576,6 @@ function StatusOrActions({
           : "editProposal.statusFailed";
   const tone = status === "stale" || status === "failed" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground";
   return <span className={`text-xs ${tone}`}>{t(key)}</span>;
-}
-
-function Block({ tone, label, text, strike }: { tone: "before" | "after"; label: string; text: string; strike?: boolean }) {
-  // 前は赤み、後は緑みの薄い地。色だけに頼らないよう、左に「前」「後」の字を置く
-  const bg = tone === "before" ? "bg-red-50 dark:bg-red-950/30" : "bg-emerald-50 dark:bg-emerald-950/30";
-  return (
-    <div className={`flex gap-2 px-2 py-1.5 ${bg}`}>
-      <span className="w-6 shrink-0 pt-px text-[11px] text-muted-foreground">{label}</span>
-      <p className={`min-w-0 flex-1 whitespace-pre-wrap break-words text-xs text-foreground ${strike ? "line-through" : ""}`}>{text}</p>
-    </div>
-  );
 }
 
 function oneLine(s: string): string {

@@ -9,11 +9,13 @@
 import { useEffect, useState } from "react";
 import type { ChatEditProposal } from "../../../lib/document-types";
 import { getActiveProvider } from "../../../lib/storage/registry";
-import { applyEditChange } from "./edit-ops";
+import { applyEditChange, findBlockMarkdown, normalizeForCompare } from "./edit-ops";
 import type { EditProposalStatus } from "./EditProposalCard";
 import { ownGet, ownSet } from "../../../lib/own-table";
 
 export type EditTarget = ChatEditProposal["target"];
+
+const isTextOp = (op: string) => op === "replace" || op === "insert" || op === "delete";
 
 /** ファイルとして読み書きする口（NoteApp が登録する） */
 export type EditFileHost = {
@@ -208,7 +210,15 @@ export function useEditProposalStatuses(): Readonly<Record<string, EditProposalS
 
 // ── 元に戻す（この起動の中だけ） ───────────────────────
 
-type UndoEntry = { target: EditTarget; changeIds: string[]; beforeBlocks: any[]; afterPrint: string };
+type UndoEntry = {
+  target: EditTarget;
+  changeIds: string[];
+  beforeBlocks: any[];
+  beforePrint: string;
+  afterPrint: string;
+  /** 「元に戻す」かエディタの ⌘Z で、反映の前に戻っている。⌘Z で反映の後へ進めるので、控えは残す */
+  undone?: boolean;
+};
 const undoStack: UndoEntry[] = [];
 
 /**
@@ -228,13 +238,53 @@ function fingerprint(blocks: any[]): string {
 }
 
 export function canUndo(changeIds: string[]): boolean {
-  return undoStack.some((e) => e.changeIds.some((id) => changeIds.includes(id)));
+  return undoStack.some((e) => !e.undone && e.changeIds.some((id) => changeIds.includes(id)));
+}
+
+/** この文書に、⌘Z・やり直しと合わせる控えがあるか */
+export function hasProposalHistory(docKey: string): boolean {
+  return undoStack.some((e) => docKeyOf(e.target) === docKey);
+}
+
+/**
+ * エディタの ⌘Z / やり直しで、本文が反映の前・後とまったく同じ中身に戻ったら、状態も合わせる。
+ * 開いているあいだ、本文が変わるたびに呼ぶ（バーを閉じていても）
+ */
+export function syncProposalHistory(docKey: string, blocks: any[]): void {
+  const entries = undoStack.filter((e) => docKeyOf(e.target) === docKey);
+  if (entries.length === 0) return;
+  const now = fingerprint(blocks);
+  // 控えどおりの姿なら何もしない（別の反映で、たまたま前と同じ中身になったときに取り違えない）
+  const lastIndex = (match: (e: UndoEntry) => boolean) => entries.map(match).lastIndexOf(true);
+  if (entries[lastIndex((e) => !e.undone)]?.afterPrint === now) return;
+  const back = lastIndex((e) => !e.undone && e.beforePrint === now);
+  if (back >= 0) {
+    // 続けて反映したものは ⌘Z 1 回でまとめて戻ることがある。その反映より後のものも戻っている
+    const undone = entries.slice(back).filter((e) => !e.undone);
+    for (const e of undone) e.undone = true;
+    setStatuses(undone.flatMap((e) => e.changeIds), "pending");
+    return;
+  }
+  const forward = lastIndex((e) => !!e.undone && e.afterPrint === now);
+  if (forward < 0) return;
+  const redone = [entries[forward]];
+  for (let i = forward - 1; i >= 0 && entries[i].undone && entries[i].afterPrint === redone[0].beforePrint; i--) redone.unshift(entries[i]);
+  for (const e of redone) e.undone = false;
+  setStatuses(redone.flatMap((e) => e.changeIds), "applied");
 }
 
 // ── 操作 ──────────────────────────────────────────
 
-/** 選んだ変更を順に当てて 1 回で保存する。当てられなかった変更は stale / failed にする */
-export async function applyProposal(stored: ChatEditProposal, changeIds: string[]): Promise<void> {
+/**
+ * 選んだ変更を順に当てて 1 回で保存する。当てられなかった変更は stale / failed にする。
+ * opts.seen は、本文に重ねて見せたときの今の本文（変更 ID → Markdown）。案を出したときの本文の代わりに
+ * これと照らす（自分でも直した所で「AI の案にする」を選んだとき。見たあとに変わっていれば当てない）
+ */
+export async function applyProposal(
+  stored: ChatEditProposal,
+  changeIds: string[],
+  opts: { seen?: Readonly<Record<string, string>> } = {},
+): Promise<void> {
   await ensureLoaded();
   // カードで選び直したチャートの案は、その内容で反映する（声での反映も同じ。検証は案のときと同じく今の文書と照らす）
   const proposal = withEditedAfters(stored);
@@ -254,9 +304,20 @@ export async function applyProposal(stored: ChatEditProposal, changeIds: string[
   const applied: string[] = [];
   const stale: string[] = [];
   const failed: string[] = [];
-  for (const change of proposal.changes) {
+  // 削除は最後に当てる（同じ段落の後ろへの追加が、相手を失って入らなくなるため）
+  const ordered = [...proposal.changes.filter((c) => c.op !== "delete"), ...proposal.changes.filter((c) => c.op === "delete")];
+  for (const change of ordered) {
     if (!changeIds.includes(change.id)) continue;
-    const r = applyEditChange(blocks, change);
+    const seen = isTextOp(change.op) ? ownGet(opts.seen ?? {}, change.id) : undefined;
+    const checked = seen === undefined ? change : { ...change, before: seen };
+    // 同じ案の書き換えで直前のブロックが先に変わっていても、その後ろへの追加は当てる
+    // （照らす相手は、案を当て始める前の本文）
+    const anchor = change.op === "insert" ? findBlockMarkdown(current, change.blockId) : null;
+    const rebased =
+      anchor !== null && typeof checked.before === "string" && normalizeForCompare(anchor) === normalizeForCompare(checked.before)
+        ? { ...checked, before: findBlockMarkdown(blocks, change.blockId) ?? checked.before }
+        : checked;
+    const r = applyEditChange(blocks, rebased);
     if (r.ok) {
       blocks = r.blocks;
       applied.push(change.id);
@@ -285,7 +346,13 @@ export async function applyProposal(stored: ChatEditProposal, changeIds: string[
       return;
     }
     const written = (await readTargetBlocks(proposal.target)) ?? blocks;
-    undoStack.push({ target: proposal.target, changeIds: applied, beforeBlocks: current, afterPrint: fingerprint(written) });
+    undoStack.push({
+      target: proposal.target,
+      changeIds: applied,
+      beforeBlocks: current,
+      beforePrint: fingerprint(current),
+      afterPrint: fingerprint(written),
+    });
     setStatuses(applied, "applied");
   }
   if (stale.length > 0) setStatuses(stale, "stale");
@@ -303,7 +370,7 @@ export function declineProposal(changeIds: string[]): void {
 export async function undoProposal(changeIds: string[]): Promise<boolean> {
   for (let i = undoStack.length - 1; i >= 0; i--) {
     const entry = undoStack[i];
-    if (!entry.changeIds.some((id) => changeIds.includes(id))) continue;
+    if (entry.undone || !entry.changeIds.some((id) => changeIds.includes(id))) continue;
     const now = await readTargetBlocks(entry.target);
     if (!now || fingerprint(now) !== entry.afterPrint) return false;
     let ok: boolean | "busy";
@@ -314,11 +381,16 @@ export async function undoProposal(changeIds: string[]): Promise<boolean> {
       ok = false;
     }
     if (ok !== true) return false;
-    undoStack.splice(i, 1);
+    entry.undone = true;
     setStatuses(entry.changeIds, "pending");
     return true;
   }
   return false;
+}
+
+/** 対象がこの画面のエディタで開いているか（開いていれば、そのまま本文に重ねられる） */
+export function isEditTargetOpen(target: EditTarget): boolean {
+  return liveEditors.has(docKeyOf(target));
 }
 
 export function openEditTarget(target: EditTarget): void {

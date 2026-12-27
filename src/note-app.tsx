@@ -435,6 +435,7 @@ import { migrateToLatest } from "./lib/document-migration";
 import { registerEditFileHost, registerLiveEditor } from "./features/ai-assistant/edit-proposal/controller";
 import { diffBlocksToOps } from "./features/ai-assistant/edit-proposal/edit-ops";
 import { createEditFileHost } from "./features/ai-assistant/edit-proposal/file-host";
+import { EditReview } from "./features/ai-assistant/edit-proposal/review/EditReview";
 import { createAppUsageRecorder } from "./features/ai-usage/app-recorder";
 import { refsFromCitedTitles } from "./features/ai-usage/usage-log";
 import { contextTitles } from "./features/standalone-chat/used-pages";
@@ -7826,20 +7827,23 @@ function NoteEditorInner({
         // AI の修正案に含まれる外部画像は、自動では取り込まない（押すまで読み込まない枠のまま）
         holdRemoteImages(blocks);
         const ops = diffBlocksToOps(editor.document, blocks);
-        for (const op of ops) {
-          if (op.kind === "remove") {
-            editWriterDepsRef.current.removeBlockMetadata(op.ids);
-            editor.removeBlocks(op.ids);
-          } else if (op.kind === "update") {
-            editor.updateBlock(op.id, op.block);
-          } else if (op.kind === "setChildren") {
-            editor.updateBlock(op.parentId, { children: op.children });
-          } else {
-            const doc = editor.document;
-            const ref = op.refId || doc[doc.length - 1]?.id;
-            if (ref) editor.insertBlocks(op.blocks, ref, op.placement);
+        // 何件反映しても、⌘Z は 1 回で戻る（件数ぶん押す・画面の外の直しだけが戻る、を防ぐ）
+        editor.transact(() => {
+          for (const op of ops) {
+            if (op.kind === "remove") {
+              editWriterDepsRef.current.removeBlockMetadata(op.ids);
+              editor.removeBlocks(op.ids);
+            } else if (op.kind === "update") {
+              editor.updateBlock(op.id, op.block);
+            } else if (op.kind === "setChildren") {
+              editor.updateBlock(op.parentId, { children: op.children });
+            } else {
+              const doc = editor.document;
+              const ref = op.refId || doc[doc.length - 1]?.id;
+              if (ref) editor.insertBlocks(op.blocks, ref, op.placement);
+            }
           }
-        }
+        });
         lastAiInsertRef.current = true;
         editWriterDepsRef.current.markDirty();
       },
@@ -10285,6 +10289,16 @@ function NoteEditorInner({
             ["--gph-gutter-right" as string]: `${editorGutterRight}px`,
           }}
         >
+          {/* AI の直しの案を本文に重ねているあいだの、上のバー（チャットの「本文で見る」で始まる） */}
+          <EditReview
+            editor={mainEditor}
+            docKey={docKey ?? fileId ?? null}
+            paneEl={editorPaneEl}
+            onStart={() => {
+              // 狭い画面ではチャットが本文を覆うので、閉じて本文を見せる
+              if (!isDesktop) setRightTab(null);
+            }}
+          />
           {/* 目次（features/note-toc）。見出しが 3 つ以上で、本文の枠が狭くないデスクトップだけ */}
           <NoteToc editor={mainEditor} paneEl={editorPaneEl} enabled={isDesktop && !paneNarrow} />
           {/* 左右の枠: 旧ブロックラベル UI 用に 100px 取っていた名残を撤去し、

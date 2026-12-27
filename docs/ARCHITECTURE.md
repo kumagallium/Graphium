@@ -3678,9 +3678,15 @@ Notes:
   rewritten or deleted, only added after) and `propose_edit`
   (replace / insert after / delete by handle). Neither writes anything:
   the proposals are attached to the reply (`ChatMessage.editProposals`,
-  DATA_MODEL §2.5) and shown as before/after cards, and a change is saved
-  only when the user presses Apply
-  (`src/features/ai-assistant/edit-proposal/`). Targets are the user's
+  DATA_MODEL §2.5) and a change is saved only when the user applies it
+  (`src/features/ai-assistant/edit-proposal/`). Text changes are reviewed
+  over the note itself (`edit-proposal/review/`): ProseMirror decorations
+  strike out what goes and underline what comes in, so the document, its
+  saved file and its exports do not change until a change is applied. If a
+  block changed after the suggestion, both versions are shown and "Use AI's
+  version" applies against the text the user was looking at (`seen`), not
+  the older text the model saw. The card under the reply opens this view
+  and can also list the changes in the chat. Targets are the user's
   own notes and skills; AI-made knowledge pages and built-in skills are
   refused, other people's shared notes are not in the local index, and in
   a standalone chat limited to a folder only that folder's notes can be
@@ -3698,7 +3704,9 @@ Notes:
   writes use; if the edits cannot be flushed, nothing is written and the
   card lets the user try again.
   Undo restores the earlier blocks within the same session, and only if
-  no block's type, props or content changed after the apply.
+  no block's type, props or content changed after the apply. One apply is
+  one undo step in the editor, and while the note is open the statuses
+  follow the editor's own undo and redo.
   A third tool, `propose_chart_style`, suggests a new look for a chart
   block. `read_for_edit` lists a chart with its current settings in the
   figure-type shape and the column names of the tables its series read —

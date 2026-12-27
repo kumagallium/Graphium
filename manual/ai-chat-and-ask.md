@@ -469,14 +469,17 @@ Check the first two before you run the experiment. If the check fails, the plan 
 
 Ask in chat, for example "fix this condition to match the table" or "make the citation style in this skill consistent", and the AI suggests edits. It works in the chat beside a note and in the chat without a note open.
 
-- The AI does not change anything on its own. Under its reply, a card lists each change as **Old** and **New**, block by block
-- Choose **Apply** or **Skip** for each change. With two or more, **Apply all** is there too
-- After applying, **Undo** brings the old text back, as long as nobody has edited the text since. Undo is not available after the app is reopened; use the version history then
-- If the text changed after the edit was suggested, the card says it can't be applied and nothing is written, so an old suggestion never overwrites what you wrote later
+- The AI does not change anything on its own. Under its reply, a card shows how many edits it suggests and why
+- **See in the note** opens the note and lays the edits over its text: what goes away is struck through, what comes in is underlined. The note itself stays as it is until you apply
+- Press ✓ to apply an edit or × to skip it. The bar at the top moves between edits with the arrows, and has **Apply all** and **Skip all**
+- You can keep writing while the edits are shown. If you also changed a paragraph the AI wanted to change, both versions appear; choose **Keep mine** or **Use AI's version**. **Apply all** leaves those out
+- **List them here** on the card shows the same edits in the chat, with **Apply** and **Skip** for each
+- After applying, **Undo** (or ⌘Z / Ctrl+Z in the note) brings the old text back. **Undo** works as long as nobody has edited the text since. Undo is not available after the app is reopened; use the version history then
+- If you apply from the list and the text changed after the edit was suggested, the card says it can't be applied and nothing is written, so an old suggestion never overwrites what you wrote later
 - A note that is open changes in place, including one open in a side peek or another window. A note or skill that is not open is saved to its file. Either way, the history records it as an AI edit
 - Click the title on the card to open the note in a side peek, or the skill full screen
 
-![A card of suggested edits under the chat reply: the note's title, the number of changes and the reason, then a rewrite (Old and New) and an addition (New), each with Skip and Apply, and Skip all and Apply all (2) at the bottom](/screenshots/chat-edit-suggestions.png)
+![Edits suggested by AI laid over a note: in one line the old temperature and time are struck through with the new ones underlined beside them, below it an added line, a line to delete, and a paragraph the writer also changed with Keep mine and Use AI's version. Each edit has ✓ and × on the right, and a bar at the top reads AI edit 1 of 4 with arrows, Skip all and Apply all](/screenshots/chat-edits-in-note.png)
 
 What can be edited:
 

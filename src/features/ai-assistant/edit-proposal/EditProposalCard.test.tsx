@@ -151,3 +151,49 @@ describe("Python ブロックの提案のカード", () => {
     expect(container.querySelector('[data-test="edit-proposal-python-note"]')?.textContent).toMatch(/does not run it/);
   });
 });
+
+describe("文字の直しのカード", () => {
+  const p: ChatEditProposal = {
+    id: "p",
+    target: { kind: "note", id: "n1", title: "ノート" },
+    changes: [
+      { id: "t1", op: "replace", blockId: "a", before: "温度は 30 ℃", after: "温度は 28 ℃" },
+      { id: "t2", op: "delete", blockId: "b", before: "消す文" },
+    ],
+  };
+  const show = (statuses: Record<string, "applied" | "declined">, onReviewInBody?: () => void) =>
+    render(
+      <LocaleProvider>
+        <EditProposalCard proposal={p} statuses={statuses} onApply={() => {}} onDecline={() => {}} onReviewInBody={onReviewInBody} />
+      </LocaleProvider>,
+    );
+
+  it("一覧は畳んで「本文で見る」を出し、押せばここにも並ぶ", () => {
+    const onReview = vi.fn();
+    show({}, onReview);
+    expect(screen.queryByText("消す文")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "See in the note" }));
+    expect(onReview).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "List them here" }));
+    expect(screen.getByText("消す文")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Apply all/ })).toBeTruthy();
+  });
+
+  it("全部決めたら、結果の一覧を出す", () => {
+    show({ t1: "applied", t2: "declined" }, () => {});
+    expect(screen.queryByRole("button", { name: "See in the note" })).toBeNull();
+    expect(screen.getByText("消す文")).toBeTruthy();
+  });
+
+  it("文字以外の案が 2 件以上あれば、畳んでいてもそれだけをまとめて反映できる", () => {
+    const onApply = vi.fn();
+    const calc = (id: string) => ({ id, op: "calc" as const, blockId: id, before: "a = 1", after: "a = 2" });
+    render(
+      <LocaleProvider>
+        <EditProposalCard proposal={{ ...p, changes: [...p.changes, calc("c1"), calc("c2")] }} statuses={{}} onApply={onApply} onDecline={() => {}} onReviewInBody={() => {}} />
+      </LocaleProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Apply all/ }));
+    expect(onApply).toHaveBeenCalledWith(["c1", "c2"]);
+  });
+});

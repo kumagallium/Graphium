@@ -111,6 +111,7 @@ import { blockUnderlayExtension } from "@/features/context-label/block-underlay-
 import { stepHiddenTablesExtension } from "@/blocks/step/step-fields-hidden-plugin";
 import { stepContinuationExtension } from "@/blocks/step/step-continuation-plugin";
 import { citationNumberExtension } from "@/features/wiki/citation-number-plugin";
+import { editReviewExtension } from "@/features/ai-assistant/edit-proposal/review/review-plugin";
 import { voiceAskMarkExtension } from "@/features/voice-writing/ask-mark";
 import { collapsibleHeadingExtension } from "@/features/collapsible-heading/collapse-plugin";
 import { t, useLocaleSubscription } from "../i18n";
@@ -1534,6 +1535,8 @@ function SandboxEditorInner({
       stepContinuationExtension,
       // ナレッジページの引用を番号で見せる（見た目は入れ物の data-numbered-citations で切り替え）
       citationNumberExtension,
+      // AI の直しの案を本文に重ねる（装飾で出す。反映を押すまで文書は変えない）
+      editReviewExtension,
       // 声で書く: チャットへ移した文の元の場所に出す目印（文書には入らない）
       voiceAskMarkExtension(),
       // 見出しの折りたたみ。ラベルは getter で遅らせる（拡張はエディタ生成時に

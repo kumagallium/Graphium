@@ -8,6 +8,7 @@ import {
   applyProposal,
   canUndo,
   declineProposal,
+  isEditTargetOpen,
   openEditTarget,
   readTargetBlocks,
   setEditedAfter,
@@ -16,6 +17,7 @@ import {
   useEditProposalStatuses,
 } from "./controller";
 import { EditProposalCard } from "./EditProposalCard";
+import { startEditReview } from "./review/review-store";
 import { ownGet } from "../../../lib/own-table";
 
 /** 案の中のチャートの設定（新しいチャート・見た目の変更）。図を描く表を集めるのに使う */
@@ -97,6 +99,11 @@ export function EditProposalList({
             onApply={(ids) => void run(p.id, () => applyProposal(p, ids))}
             onDecline={(ids) => declineProposal(ids)}
             onUndo={appliedIds.length > 0 && canUndo(appliedIds) ? (ids) => void run(p.id, () => undoProposal(ids)) : undefined}
+            onReviewInBody={() => {
+              startEditReview(p);
+              // 開いていないノート・スキルは、開いてから重ねる
+              if (!isEditTargetOpen(p.target)) openEditTarget(p.target);
+            }}
             onOpenTarget={() =>
               p.target.kind === "note" && onOpenNote ? onOpenNote(p.target.id) : openEditTarget(p.target)
             }

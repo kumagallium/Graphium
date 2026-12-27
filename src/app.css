@@ -1734,6 +1734,170 @@ body[data-prov-labels-off="true"] [data-inline-label] {
     display: none;
   }
 }
+/* AI の直しの案を本文に重ねる（features/ai-assistant/edit-proposal/review）。文書には入らない。
+   色だけに頼らない: 消す所は取り消し線、足す所は下線 */
+.gph-edit-del {
+  color: var(--rose-ink);
+  background: var(--rose-soft);
+  text-decoration: line-through;
+}
+.gph-edit-add {
+  color: var(--forest-ink);
+  background: var(--forest-soft);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bn-editor .gph-edit-row,
+.bn-editor .gph-edit-conflict {
+  position: relative;
+  border-radius: 6px;
+}
+/* 右端に ✓ と × を置く場所を空ける */
+.bn-editor .gph-edit-row {
+  padding-right: 68px;
+}
+.bn-editor .gph-edit-row--active {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--forest) 45%, transparent);
+}
+.gph-edit-controls {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: inline-flex;
+  gap: 4px;
+  user-select: none;
+}
+.gph-edit-icon,
+.gph-edit-choice {
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.gph-edit-icon {
+  width: 28px;
+  height: 24px;
+}
+.gph-edit-choice {
+  padding: 2px 10px;
+}
+.gph-edit-icon:hover,
+.gph-edit-choice:hover {
+  background: var(--color-muted);
+}
+.gph-edit-row > .gph-edit-added,
+.gph-edit-extra {
+  padding: 3px 0;
+}
+.gph-edit-added-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.gph-edit-added-line[data-kind^="heading"] {
+  font-weight: 700;
+  font-size: 1.2em;
+}
+.gph-edit-added-line:is([data-kind="bulletListItem"], [data-kind="numberedListItem"]) {
+  position: relative;
+  padding-left: 24px;
+}
+.gph-edit-added-line:is([data-kind="bulletListItem"], [data-kind="numberedListItem"])::before {
+  content: "•";
+  position: absolute;
+  left: 0;
+  width: 20px;
+  text-align: center;
+}
+.gph-edit-added-line[data-kind="numberedListItem"]::before {
+  content: "1.";
+}
+.gph-edit-added-line[data-kind="quote"] {
+  border-left: 2px solid var(--color-border);
+  padding-left: 12px;
+}
+.bn-editor .gph-edit-conflict {
+  margin: 4px 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  font-size: 13px;
+}
+.gph-edit-conflict-title {
+  margin: 0 0 6px;
+  color: var(--amber-ink);
+}
+.gph-edit-conflict-label {
+  color: var(--color-muted-foreground);
+  font-size: 12px;
+}
+.gph-edit-conflict-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gph-edit-conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+@media (pointer: coarse) {
+  .bn-editor .gph-edit-row {
+    padding-right: 88px;
+  }
+  .gph-edit-icon {
+    width: 38px;
+    height: 36px;
+  }
+  .gph-edit-choice {
+    padding: 7px 12px;
+  }
+}
+/* 狭い画面では文の幅を削らず、✓ と × を文の下の行に置く */
+@media (max-width: 767px) {
+  .bn-editor .gph-edit-row {
+    padding-right: 0;
+  }
+  .gph-edit-controls {
+    position: static;
+    display: flex;
+    justify-content: flex-end;
+    padding: 4px 2px;
+  }
+  .bn-editor .gph-edit-row > .bn-inline-content {
+    flex: 1;
+    min-width: 0;
+  }
+  /* 印のあとに ProseMirror が置く改行で、空の行が 1 つ増えないように */
+  .gph-edit-controls ~ .ProseMirror-trailingBreak {
+    display: none;
+  }
+}
+/* 印刷・PDF は、いまの本文だけを出す（案はまだノートの中身ではない） */
+@media print {
+  .gph-edit-bar,
+  .bn-editor .gph-edit-add,
+  .bn-editor .gph-edit-extra,
+  .bn-editor .gph-edit-conflict,
+  .bn-editor .gph-edit-insert,
+  .gph-edit-controls {
+    display: none !important;
+  }
+  /* 直しの相手の本文は残す。印だけを外す */
+  .bn-editor .gph-edit-row {
+    padding-right: 0;
+    outline: none;
+    box-shadow: none;
+  }
+  .bn-editor .gph-edit-del {
+    color: inherit;
+    background: none;
+    text-decoration: none;
+  }
+}
 /* ステップの始まりの目印。右のフロー図の「ステップ」と同じ青 */
 .gph-step-band {
   display: flex;
