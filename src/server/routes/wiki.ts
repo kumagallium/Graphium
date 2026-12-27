@@ -181,6 +181,11 @@ const EXTRACT_MIN_FACTS = 3;
 const EXTRACT_FOLLOW_UP_LIMITS = { startBy: 120_000, timeout: 120_000 };
 const EXTRACT_FOLLOW_UP_LIMITS_SELF_HOSTED = { startBy: 9 * 60_000, timeout: 5 * 60_000 };
 // 窓は 4,000 字なので十分な上限
+/**
+ * 整理の返答（番号と見出しだけ）に、考えない指定のとき許す長さ。ふだんは 1 回 100〜1,000 トークンで終わるが、
+ * 小さいモデルは同じ番号を出し続けて、サーバーの上限（測定では 16,384・約 4 分）まで止まらないことがある
+ */
+const ORGANIZE_NO_THINKING_MAX_OUTPUT_TOKENS = 4096;
 const EXTRACT_MAX_TEXT_LENGTH = 20000;
 const EXTRACT_MAX_META_LENGTH = 2000;
 // organize-topic の入力の上限
@@ -1168,6 +1173,7 @@ app.post("/organize-topic", async (c) => {
     const model = await createModel(modelConfig);
     let effort = await topicExtractEffort(modelConfig);
     const usage: TokenUsage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+    let capped = true;
     for (let attempt = 0; attempt < 2; attempt++) {
       const asked = await askTopicWithCutOffRetry(modelConfig, effort, async (reasoningEffort) => {
         const answer = await runAgentLoop({
@@ -1179,6 +1185,7 @@ app.post("/organize-topic", async (c) => {
           feature: "wiki.organize-topic",
           modelConfig,
           ...(reasoningEffort ? { reasoningEffort } : {}),
+          ...(reasoningEffort === "none" && capped ? { maxOutputTokens: ORGANIZE_NO_THINKING_MAX_OUTPUT_TOKENS } : {}),
           abortSignal: c.req.raw.signal,
         });
         usage.input_tokens += answer.tokenUsage?.input_tokens ?? 0;
@@ -1188,6 +1195,11 @@ app.post("/organize-topic", async (c) => {
       });
       const { result } = asked;
       effort = asked.effort;
+      // 答えが 1 文字も無いまま短い上限に当たったのは、考えない指定が効かないサーバー。上限を外して聞き直す
+      if (result.finishReason === "length" && effort === "none" && capped && !result.message.trim()) {
+        capped = false;
+        continue;
+      }
       // 上限で切れた応答は途中までしか無いので、読めても受け取らず、失敗として返す
       if (result.finishReason === "length") break;
       const parsed = parseOrganizeOutput(step, result.message, sentences.length, headings.length);

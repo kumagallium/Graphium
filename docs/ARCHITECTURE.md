@@ -2842,7 +2842,10 @@ Notes:
   (`askTopicWithCutOffRetry`), because a model that spends the whole limit on
   thinking is cut off again if asked the same way. Extract and organize never
   accept a cut-off reply, on any model, even when its lines can be read; a
-  window that is still cut off falls back as above. Sentences no line used are
+  window that is still cut off falls back as above. With thinking off, an
+  organize reply (numbers and headings only) is capped at 4,096 tokens, because
+  a small model can repeat numbers until the server's own limit; a reply that
+  hits the cap with no text at all is asked again without it. Sentences no line used are
   asked for once more when the window has taken up to 9 minutes on a
   self-hosted server (2 minutes elsewhere). `revise-topic` and the calls to
   cloud models keep their own thinking settings.

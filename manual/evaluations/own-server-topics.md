@@ -25,7 +25,7 @@ Based on this, extracting is now the default for models on your own server. Clou
 | Language of the pages | Japanese, for both sources. I have not measured pages written in English |
 | Source recovered | The share of the source's sentences that some page cites |
 | Correctness | For the 12B model, 40 sentences from each condition, checked against the source by an AI grader (Claude Sonnet) that did not know how they were made |
-| Runs | One each, except two for the 12B model without thinking |
+| Runs | One each, except the 12B model without thinking: five in Japanese and three in English |
 
 ## Results
 
@@ -44,6 +44,8 @@ Based on this, extracting is now the default for models on your own server. Clou
 | Extracting, thinking on | 4,446 s / 2,241 s | 83% / 98% | 0 / 0 | 0 / 2 | 0 / 2 |
 | **Extracting, thinking off** (first run) | **526 s / 146 s** | **97% / 98%** | 0 / 0 | 0 / 0 | 1 / 4 |
 | **Extracting, thinking off** (second run) | **286 s / 119 s** | **90% / 98%** | 0 / 0 | Not graded | Not graded |
+| **Extracting, thinking off** (third run) | **819 s / 128 s** | **90% / 98%** | 0 / 0 | Not graded | Not graded |
+| **Extracting, thinking off** (after capping the arranging replies, Japanese only, two runs) | **363 s and 340 s / –** | **95% and 93% / –** | 0 / – | Not graded | Not graded |
 
 When the 12B model rewrote pages, 15 of 235 cited passages (Japanese) and 10 of 132 (English) were not found in the source. When it extracted, 0 or 1 were not found in every run.
 
@@ -53,6 +55,8 @@ When the 12B model rewrote pages, 15 of 235 cited passages (Japanese) and 10 of 
 - **Most of the difference in speed was thinking.** With thinking on, the 12B model spent several times as much on thinking as on the answer.
 - **Too much thinking cuts the answer short.** The 12B model sometimes used up everything it was allowed to write on thinking alone. At first Graphium accepted the cut-off answer as it was. For the first window in Japanese, only 25% was recovered, and nothing was reported as failed. Now, when the first answer is cut off, it is not accepted, and the model is asked again without thinking. Measured again with thinking on after this fix, every window reached at least 67%. The totals were 82% in Japanese, about the same as before the fix, and 92% in English, down from 98%.
 
+- **Even without thinking, a model can repeat the same numbers without stopping.** In the third Japanese run, two of the calls that arrange sentences kept writing until the limit. Each took about 4 minutes, and the whole run took 819 seconds. A reply with only numbers and headings is short, so it is now cut at 4,096 tokens.
+
 ## What I decided
 
 - Models on your own server extract when they read a source for the first time.
@@ -61,7 +65,7 @@ When the 12B model rewrote pages, 15 of 235 cited passages (Japanese) and 10 of 
 
 ## Limits
 
-- Two sources, and one run for most conditions. With the same settings, the Japanese result was 97% once and 90% the other time.
+- Two sources, and one run for most conditions. Even with the 12B model not thinking, the Japanese result ranged from 90% to 97% between runs.
 - Citations can point at the wrong sentence. Check important numbers and causes with [source check](/ai-grounding#source-check-does-the-source-actually-say-it).
 - The gain is smaller when you already have many topics. When the 31B model added a source to existing topics on the same subject, 25 to 30 of the 80 added lines repeated what was already there. I have not measured this with the 12B model.
 - I tried only two gemma models. I do not know whether other families behave the same way.
