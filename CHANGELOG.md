@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.234.15](https://github.com/kumagallium/Graphium/compare/v0.234.14...v0.234.15) - 2026-12-27
+
+- [feat] Review assistant note revisions in the note body by @kumagallium in https://github.com/kumagallium/Graphium/pull/2725
+
 ## [v0.234.14](https://github.com/kumagallium/Graphium/compare/v0.234.13...v0.234.14) - 2026-12-27
 
 - [docs] Mark numbered citations as added in v0.234.13 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2721
