@@ -103,6 +103,7 @@ const enSidebar = [
         text: 'Knowledge',
         collapsed: true,
         items: [
+          { text: 'Topics with a model on your own server', link: '/evaluations/own-server-topics' },
           { text: 'World grounding and search results', link: '/evaluations/world-check-search-results' },
           { text: 'The value of claims and insights', link: '/evaluations/claims-and-insights-value' },
           { text: 'Observation conditions', link: '/evaluations/observation-conditions' },
@@ -272,6 +273,7 @@ const jaSidebar = [
         text: 'ナレッジ',
         collapsed: true,
         items: [
+          { text: '自分で動かす LLM でトピックを作る', link: '/ja/evaluations/own-server-topics' },
           { text: '世界照合と検索結果', link: '/ja/evaluations/world-check-search-results' },
           { text: '知見と洞察の値打ち', link: '/ja/evaluations/claims-and-insights-value' },
           { text: '観測の条件', link: '/ja/evaluations/observation-conditions' },

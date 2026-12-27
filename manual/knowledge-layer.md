@@ -49,6 +49,15 @@ For **new topics**, the AI is told to name them after the thing itself (a materi
 
 Reading every window costs AI calls roughly in proportion to the source's length, so a book-length PDF takes noticeably longer (and costs more) than a note — the window count in the toast is your warning, and **Stop** takes effect at the next window boundary, keeping whatever has been written so far. <Badge type="tip" text="Added in v0.89.4 (2026-10-19)" /> Within one window, the topics it touches are revised up to four at a time, so a window that concerns many topics no longer waits for them one by one (a local model that handles one request at a time sees no difference). A long source can also produce more topics than a short one; that is granularity rather than a filter, and any near-duplicates it leaves behind are surfaced by **Organize topics** and the **Check** tab instead of being merged without you.
 
+**A model on your own server reads differently.** This covers models running on this computer or your local network (LM Studio, Ollama and so on), and llama.cpp servers. Graphium extracts the facts of each window once, then the AI decides their order and headings. Pages are not rewritten again and again, so a model that writes slowly gets through more easily. There is nothing to set.
+
+- It applies only when a source is read for the first time. Re-reading a source that topics already cite, or reading with skills selected, works the same way as with a cloud model.
+- A window whose answer could not be read goes back to the way cloud models work.
+- The large gain in speed is confirmed for models whose name contains `gemma-4-31B` or `gemma-4-12B`. A name spelled another way, such as `gemma4:12b`, is not covered yet. With other models that think first, the time may not change much.
+- The central topic tends to grow long, and similar sentences can remain. A citation can also point at the wrong sentence, so check what matters with [source check](/ai-grounding#source-check-does-the-source-actually-say-it).
+
+How this was measured: [Topics with a model on your own server](/evaluations/own-server-topics).
+
 ## Adding a note to knowledge
 
 The main entry point is **Add to Knowledge** in the note's `⋯` menu at the top right (the side peek has it in its `⋯` menu too). Choose it and the AI reads the note, extracts claims from it, and — separately — routes the note's own text into one or more topics. Once the note is in, the header shows an **In Knowledge** chip — click it to open the page.
