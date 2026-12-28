@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.234.19](https://github.com/kumagallium/Graphium/compare/v0.234.18...v0.234.19) - 2026-12-28
+
+- [docs] Mark reading page text beside the page as added in v0.234.17 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2740
+- [feat] Show the kind of Knowledge page beside @ suggestions, not in the note text by @kumagallium in https://github.com/kumagallium/Graphium/pull/2742
+
 ## [v0.234.18](https://github.com/kumagallium/Graphium/compare/v0.234.17...v0.234.18) - 2026-12-27
 
 - [feat] Enter adds a line in memos and comments; ⌘Enter or the button sends by @kumagallium in https://github.com/kumagallium/Graphium/pull/2738
