@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.234.24](https://github.com/kumagallium/Graphium/compare/v0.234.23...v0.234.24) - 2026-12-28
+
+- [feat] Title several notes with AI, and say what the AI reference marks do by @kumagallium in https://github.com/kumagallium/Graphium/pull/2760
+
 ## [v0.234.23](https://github.com/kumagallium/Graphium/compare/v0.234.22...v0.234.23) - 2026-12-28
 
 - [feat] Mark known terms in note text (prototype, off by default) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2751
