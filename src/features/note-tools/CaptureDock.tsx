@@ -46,7 +46,7 @@ export function buildCaptureTools(actions: CaptureActions, t: (key: string) => s
 
 /** ノートの書く道具の左に足すメモ（区切りつき） */
 export function memoNoteTool(t: (key: string) => string): NoteTool {
-  return { id: "memo", icon: <StickyNote size={20} />, label: t("captureDock.memo"), onClick: requestNewMemo, dividerAfter: true };
+  return { id: "memo", icon: <StickyNote size={20} />, label: t("captureDock.memo"), shortLabel: t("mobile.send.kindMemo"), onClick: requestNewMemo, dividerAfter: true };
 }
 
 type Props = CaptureActions & {

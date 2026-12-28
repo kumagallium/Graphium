@@ -616,6 +616,8 @@ export function PaperNotesDialog({ open, onClose, getEditor, noteId, onNotify, u
   return (
     <PaperNotesDialogView
       stage={stage}
+      // 画像ブロックの「テキストにする」から開いたときは、画面に書いた手書きのこともあるので「紙の」を付けない
+      title={fromImage ? t("paperNotes.title") : undefined}
       onClose={close}
       images={images}
       onPickFile={(f) => void pickFile(f)}

@@ -98,6 +98,15 @@ describe("ノートの書く道具に足すメモ", () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
+  it("ノートの道具でも、メモに短い名前が付き、絵の下に見える", () => {
+    const { container } = render(
+      <LocaleProvider>
+        <NoteToolsDockView tools={[memoNoteTool(t)]} open keyboardUp={false} onToggle={() => {}} onPick={() => {}} />
+      </LocaleProvider>,
+    );
+    expect(container.querySelector('[data-test="noteTool-memo"]')?.textContent).toBe("mobile.send.kindMemo");
+  });
+
   it("区切りは、付けた道具のあとにだけ出る", () => {
     const tools = [memoNoteTool(t), { id: "ink", icon: <span>i</span>, label: "Handwriting", onClick: () => {} }];
     const { container } = render(

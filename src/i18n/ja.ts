@@ -6595,7 +6595,7 @@ export const ja: Record<string, string> = {
   "booklet.createFailed": "PDF にできませんでした。もう一度押してください。",
   "booklet.appendFailed": "足せませんでした。元の PDF はそのままです。",
   "paperNotes.title": "手書きを取り込む",
-  "paperNotes.buttonHint": "手書きを取り込む",
+  "paperNotes.buttonHint": "紙の手書きを取り込む",
   "paperNotes.imageToText": "テキストにする（AI が読み、確かめてから下に入れる）",
   "paperNotes.kindQuestion": "どの紙の写真ですか？",
   "paperNotes.kindPrinted": "このノートを印刷した紙",
@@ -6707,6 +6707,12 @@ export const ja: Record<string, string> = {
   "noteTools.open": "道具を開く",
   "noteTools.close": "道具を閉じる",
   "noteTools.more": "ブロックを入れる",
+  // 右下の道具の絵の下に添える短い名前
+  "noteTools.short.paper": "紙を読む",
+  "noteTools.short.voice": "声で書く",
+  "noteTools.short.voiceStop": "終える",
+  "noteTools.short.recording": "録音から",
+  "noteTools.short.more": "ブロック",
   "noteTools.photo": "写真を入れる",
   "noteTools.photoFailed": "写真を入れられませんでした。もう一度お試しください",
   // どの画面からでもメモ・素材に入れる入口（右下の丸）

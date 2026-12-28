@@ -87,6 +87,8 @@ export type PaperNotesDialogViewProps = {
   // error
   errorMessage?: string;
   onRetry?: () => void;
+  /** 窓の題。ノートの中の画像から開いたときは、紙とは限らないので呼び出し側が替える */
+  title?: string;
 };
 
 const ghostBtn =
@@ -102,7 +104,7 @@ const ZOOM = 2.5;
 
 export function PaperNotesDialogView(props: PaperNotesDialogViewProps) {
   const t = useT();
-  const { stage, onClose } = props;
+  const { stage, onClose, title = t("paperNotes.buttonHint") } = props;
   return (
     <div
       className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}
@@ -114,14 +116,14 @@ export function PaperNotesDialogView(props: PaperNotesDialogViewProps) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={t("paperNotes.title")}
+        aria-label={title}
         // 写真を選ぶ段（と紙の種類を選ぶ段）は、画像ブロックの素材ピッカーと同じ幅（600px）で同じ並びを見せる。確かめる段は写真と一覧を横に並べるので広く
         className={`bg-background border border-border rounded-lg shadow-2xl w-[calc(100%-2rem)] ${
           stage === "pick" || stage === "kind" ? "max-w-[600px]" : "max-w-5xl"
         } max-h-[85vh] flex flex-col overflow-hidden`}
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
-          <h2 className="text-sm font-semibold text-foreground">{t("paperNotes.title")}</h2>
+          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
           <button
             type="button"
             onClick={onClose}
