@@ -2569,6 +2569,22 @@ div.gph-step-chip {
   --graphium-image-max-h-sized: 100000px;
 }
 
+/* 素材のファイルの行は、名前を押すと横に開く（features/asset-browser/file-row-open） */
+.bn-block-content[data-content-type="file"]:is(
+  [data-url^="local-media:"],
+  [data-url^="file-media:"],
+  [data-url^="media-server:"]
+) :is(.bn-file-name, .bn-file-icon) {
+  cursor: pointer;
+}
+.bn-block-content[data-content-type="file"]:is(
+  [data-url^="local-media:"],
+  [data-url^="file-media:"],
+  [data-url^="media-server:"]
+) .bn-file-name:hover {
+  text-decoration: underline;
+}
+
 .bn-block-content[data-content-type="image"] > .bn-file-block-content-wrapper {
   max-width: min(
     100%,

@@ -92,6 +92,7 @@ import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuF
 import { holdRemoteImages, parseAiMarkdownToBlocks } from "./blocks/remote-content/ai-insert";
 import { classifyEditorLink } from "./base/open-link-in-side-peek";
 import { insertMediaBlock } from "./base/caret-after-media";
+import { fileRowEntryAt } from "./features/asset-browser/file-row-open";
 import {
   hasStructuredHtml,
   pasteMultilineIntoEmptyListItem,
@@ -8203,6 +8204,14 @@ function NoteEditorInner({
       // サイドピーク内のメンションは、そのピーク自身の linkStore で解決する必要があるため
       // ここでは扱わない（side-peek.tsx の専用ハンドラが処理する）。
       if (target.closest("[data-side-peek]")) return;
+      // ファイルの行の名前 → 素材を横に開く（@素材 と同じ）。選択は mousedown で済んでいる
+      const fileEntry = fileRowEntryAt(e, getLatestMediaIndex() ?? mediaIndex);
+      if (fileEntry) {
+        e.preventDefault();
+        e.stopPropagation();
+        openMaterialPeekAt(fileEntry);
+        return;
+      }
       // 本文内の通常リンク（http(s)）はサイドピークのリーダーで開く。
       // アプリ chrome の <a> を誤爆しないよう、編集領域（contenteditable）内に限定する。
       const linkEl = target.closest("a[href]") as HTMLAnchorElement | null;
@@ -8278,7 +8287,7 @@ function NoteEditorInner({
       setParamLinkResolver(null);
       setParamLinkSuggestions(null);
     };
-  }, [noteIndex, files, mediaIndex, initialDoc, linkStore, openPeekTargetId]);
+  }, [noteIndex, files, mediaIndex, initialDoc, linkStore, openPeekTargetId, openMaterialPeekAt]);
 
   // 日時が入る列を持つテーブルの行数を、このエディタの分として先に記録しておく
   // （開いて最初の行追加から日時が入るように）。記録はエディタ単位なので、

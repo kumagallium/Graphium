@@ -105,6 +105,8 @@ import {
 } from "@features/asset-browser";
 import type { MediaIndex, MediaIndexEntry, MediaType, AssetDisplayMode } from "@features/asset-browser";
 import type { MaterialFocus } from "@features/asset-browser/pdf-quote-anchor";
+import { getLatestMediaIndex } from "@features/asset-browser/media-index";
+import { fileRowEntryAt } from "@features/asset-browser/file-row-open";
 import { parseExternalSource } from "@features/network-graph/external-source";
 import { openExternalUrl } from "../../lib/external-link";
 import { classifyEditorLink } from "../../base/open-link-in-side-peek";
@@ -1390,6 +1392,14 @@ function SidePeekInner({
     if (!root) return;
     const onClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
+      // ファイルの行の名前 → 素材ピークへ（@素材 と同じ）
+      const fileEntry = onOpenMaterialPeek ? fileRowEntryAt(e, getLatestMediaIndex() ?? mediaIndex) : null;
+      if (fileEntry) {
+        e.preventDefault();
+        e.stopPropagation();
+        leavePeek(() => onOpenMaterialPeek!(fileEntry));
+        return;
+      }
       // ピーク本文内の通常リンク（http(s)）は URL リーダーのピークで開き直す。
       // note-app の document ハンドラはピーク内をスキップするので、ここで拾わないと
       // クリックが無反応（Web）／外部ブラウザ直行（旧 Tauri 挙動）になる。
