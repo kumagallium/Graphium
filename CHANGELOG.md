@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.234.23](https://github.com/kumagallium/Graphium/compare/v0.234.22...v0.234.23) - 2026-12-28
+
+- [feat] Mark known terms in note text (prototype, off by default) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2751
+- docs(manual): say what the model scores do and do not measure by @kumagallium in https://github.com/kumagallium/Graphium/pull/2756
+- docs(manual): add how much GPU memory the local model takes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2758
+
 ## [v0.234.22](https://github.com/kumagallium/Graphium/compare/v0.234.21...v0.234.22) - 2026-12-28
 
 - [fix] Stop re-reading every Knowledge page each time a note is saved by @kumagallium in https://github.com/kumagallium/Graphium/pull/2747
