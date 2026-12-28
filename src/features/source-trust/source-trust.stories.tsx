@@ -119,7 +119,7 @@ export const InFolderTree: Story = {
           />
         )}
         <p className="text-[11px] text-muted-foreground mt-4 leading-relaxed max-w-[420px]">
-          フォルダを右クリック →「AI の扱い」の 2 行から選ぶ。付いている行をもう一度押すと印なしに戻る。
+          フォルダを右クリック →「AI の参照設定」の 2 行から選ぶ。付いている行をもう一度押すと印なしに戻る。
           確認の画面は出ない。「過去の記録」に印を付けると、中の 3 つに薄い印が出る（子に自分の印があれば、そちらが勝つ）。
         </p>
       </div>
@@ -129,7 +129,7 @@ export const InFolderTree: Story = {
 
 // ── メニューを開いた姿 ──────────────────────────────────
 export const MenuOpen: Story = {
-  name: "メニュー（AI の扱いの 2 行）",
+  name: "メニュー（AI の参照設定の 2 行）",
   render: () => {
     const [trust, setTrust] = useState<SourceTrust | null>("excluded");
     const [open, setOpen] = useState(true);
@@ -238,7 +238,7 @@ export const InBulkBar: Story = {
           />
         )}
         <p className="text-[11px] text-muted-foreground mt-4 leading-relaxed">
-          「その他」→「AI の扱い…」→ 2 行から選ぶ。選んだ全部に付く。選択は付けたあとも残る（続けて別の操作ができる）。
+          「その他」→「AI の参照設定…」→ 2 行から選ぶ。選んだ全部に付く。選択は付けたあとも残る（続けて別の操作ができる）。
           選んだ全部が同じ印ならチェックが付き、もう一度押すと印なしに戻る。印が混ざっているときはチェックを出さず、押した印にそろえる。
           一覧の行はこのストーリーだけの枠（実物の一覧への印は、つなぎ込みのときに入れる）。
         </p>

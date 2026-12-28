@@ -20,10 +20,13 @@ export type TrustBulkMenuProps = {
   onClose: () => void;
 };
 
+/** 小窓の幅。説明の 1 行が折り返しすぎない広さ */
+export const TRUST_BULK_MENU_WIDTH = 300;
+
 export function TrustBulkMenu({ trust, position, anchorRect, onChange, onClose }: TrustBulkMenuProps) {
   return (
-    <Dropdown position={position} anchorRect={anchorRect} onClose={onClose} minWidth={200}>
-      <div className="py-1" data-testid="trust-bulk-menu">
+    <Dropdown position={position} anchorRect={anchorRect} onClose={onClose} minWidth={TRUST_BULK_MENU_WIDTH}>
+      <div className="py-1 max-w-[300px]" data-testid="trust-bulk-menu">
         <TrustMenuItems
           trust={trust}
           onChange={(next) => {

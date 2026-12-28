@@ -121,10 +121,10 @@ When you bring in a large set of past files, AI is handed a published paper and 
 
 You can set a mark in two places:
 
-- **Folders**: right-click a folder in the sidebar and choose under **For AI**. It also applies to the folders, notes and materials inside, unless a folder inside has its own mark. Choose the same mark again to clear it.
-- **Notes and materials**: select one or more in a list and choose **More → For AI…**.
+- **Folders**: right-click a folder in the sidebar and choose under **How AI uses this**. It also applies to the folders, notes and materials inside, unless a folder inside has its own mark. Choose the same mark again to clear it.
+- **Notes and materials**: select one or more in a list and choose **More → How AI uses these…**.
 
-![The folder right-click menu, with Trusted and Don't reference under For AI](/screenshots/source-trust-folder-menu.png)
+![The folder right-click menu, with Trusted and Don't reference under How AI uses this, each with a line saying what it does](/screenshots/source-trust-folder-menu.png)
 
 **Trusted** applies to chat <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> (except the chat beside a material, which looks only at that material). When a trusted source and an unmarked one give different values, chat is told to lead with the trusted one and report the other as a difference. No mark means "not judged yet", so unmarked sources are still used, and a record that only exists in an unmarked note is still found. The mark does not check whether a source is right, and how closely the AI follows it depends on the model ([what I measured](/evaluations/trusted-sources-in-chat)).
 

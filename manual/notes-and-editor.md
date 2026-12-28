@@ -22,7 +22,8 @@ The title field of a new note is empty and shows "New note" in grey; a note you 
 
 - After the swap, "Title updated" appears at the bottom right. **Undo** there brings the previous title back (`⌘Z` in the title field does not).
 - If you change the title yourself while the AI is still working, your title stays.
-- If the note has no body yet, you see "Write something in the note first to get a title" and the title is left alone.
+- In a [voice note](/voice-notes) with almost no text, the title comes from the **summary** of the recording. The summary goes to the model set under **AI model for voice records**, the same setting that made it. If there is no summary yet, you are asked to press **Summarize** first.
+- If there is nothing to read, you see "Write something in the note first to get a title" and the title is left alone.
 - The item appears only on ordinary notes, and only when an AI model is set up ([Settings](/settings) → **AI**). Knowledge and topic pages, skills, and archived or trashed notes do not have it.
 
 ## The notes list

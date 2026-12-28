@@ -5,7 +5,7 @@ import { labelInk } from "../../lib/label-ink";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MAX_COMPARE_NOTES } from "../compare";
-import { BookOpen, Filter, Archive, Image as ImageIcon, FileText, Share2, Plus, FolderInput, Download, Folder, Bot, Table2 } from "lucide-react";
+import { BookOpen, Filter, Archive, Image as ImageIcon, FileText, Share2, Plus, FolderInput, Download, Folder, Bot, Table2, Sparkles } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
 import {
@@ -86,6 +86,7 @@ export function NoteListView({
   onArchiveNotes,
   onNoteArchived,
   onExportNotes,
+  onGenerateTitles,
   onOpenWikiPeek,
   onIngestNotes,
   onSetNoteContexts,
@@ -130,6 +131,8 @@ export function NoteListView({
    * 書き出してもノートは変わらないので、選択は残す（書き出してからアーカイブする、のように続けられる）
    */
   onExportNotes?: (noteIds: string[]) => void;
+  /** 選んだノートに AI でタイトルを付ける（確かめる画面を開く）。AI を使わないときは渡さない */
+  onGenerateTitles?: (noteIds: string[]) => void;
   /** Knowledge アイコン押下で対応 wiki エントリをサイドピークで開くコールバック */
   onOpenWikiPeek?: (wikiNoteId: string) => void;
   /** 選択中ノートを Knowledge 化（既存トーストキューに登録） */
@@ -770,6 +773,13 @@ export function NoteListView({
           ]}
           more={[
             ...(canCompare ? knowledgeAction : []),
+            ...(onGenerateTitles ? [{
+              id: "ai-title",
+              label: t("noteTitle.bulk.menu"),
+              icon: <Sparkles size={12} />,
+              tooltip: t("noteTitle.bulk.tooltip"),
+              onClick: () => onGenerateTitles([...selectedIds]),
+            } satisfies BulkAction] : []),
             ...(onExportNotes ? [{
               id: "export",
               label: t("bulk.export"),

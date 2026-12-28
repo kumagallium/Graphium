@@ -118,7 +118,7 @@ export function FolderMenu({
           )}
           {onSetTrust && (
             // 押したら閉じる（確認は出さない。いつでも付け直せるので、迷わず押せることを優先）
-            <div className="my-1 py-1 border-y border-border">
+            <div className="my-1 py-1 max-w-[300px] border-y border-border">
               <TrustMenuItems
                 trust={trust}
                 onChange={(next) => {

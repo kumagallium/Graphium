@@ -7,7 +7,7 @@ import type { GroundingScope } from "../../lib/grounding-scope";
 import type { ChatAppPanel } from "../../lib/document-types";
 import { aiErrorFromResponse } from "../../lib/ai-error";
 import { clipText } from "../../lib/normalize-text";
-import { getEnabledMcpServers, getDefaultLLMModel, getSelectedModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, setMcpServerSkipApproval, getDisabledTools } from "../settings/store";
+import { getEnabledMcpServers, getDefaultLLMModel, getSelectedModel, getMeetingAiModelName, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, setMcpServerSkipApproval, getDisabledTools } from "../settings/store";
 import { buildChatMcpHeaderValue } from "../settings/mcp-servers-header";
 import { requestToolApproval, type ToolApprovalAnswer, type ToolApprovalRequest } from "./tool-approval";
 import { canRememberApproval } from "./approval-remember";
@@ -287,13 +287,16 @@ export const NOTE_TITLE_MAX_INPUT = 6000;
 export async function generateNoteTitle(
   bodyText: string,
   signal?: AbortSignal,
+  /** voice: 録音のまとめを読ませるとき。「声の記録に使う AI モデル」で付ける（デスクトップ版だけ） */
+  use: "base" | "voice" = "base",
 ): Promise<string> {
+  const model = use === "voice" ? getMeetingAiModelName() : getSelectedModel();
   const res = await fetch(`${apiBase()}/agent/notes/title`, {
     method: "POST",
     headers: apiHeaders(),
     body: JSON.stringify({
       text: bodyText.slice(0, NOTE_TITLE_MAX_INPUT),
-      ...(getSelectedModel() ? { model: getSelectedModel() } : {}),
+      ...(model ? { model } : {}),
     }),
     signal,
   });

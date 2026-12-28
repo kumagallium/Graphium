@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { markDuplicates, type RowState } from "./bulk-title-rename-dialog";
+import { markDuplicates, type RowState } from "./rename-review-dialog";
 
 describe("markDuplicates", () => {
   it("同じ新しい名前が 2 行以上に出たら、どれもチェックを外して印を付ける", () => {

@@ -130,9 +130,9 @@ Choose one **Base model**, and pick another only for the features you want to ch
 
 | Heading | Field | What runs on it |
 |---|---|---|
-| **Model assignment** | **Base model** | The default for every AI feature. Lint (AI analysis), source checks, topic merging and routing, chat and note titles, and world grounding always use it |
+| **Model assignment** | **Base model** | The default for every AI feature. Lint (AI analysis), source checks, topic merging and routing, chat and note titles (except titles made from a recording summary), and world grounding always use it |
 | **Chat** | **Chat model** | Chat answers, the rewrite when you keep an answer as a page, and answers with **Research before answering** |
-| **Voice notes** | **AI model for voice records** | Clean up, Summarize, shaping in Write by voice, sorting into steps, and AI for related memos |
+| **Voice notes** | **AI model for voice records** | Clean up, Summarize, shaping in Write by voice, sorting into steps, AI for related memos, and titles made from a recording summary |
 | **Knowledge** | **Knowledge model** | Knowledge building (writing topic pages from what you ingest, revising, overviews, merging, updating related pages) and topic-type tagging |
 | **From your documents** | **Translation, procedure and plan model** | Translating PDFs and web pages, extracting and name-aligning procedures from URLs, PDFs and Word files, experiment plans from answers and checking what they rest on, reading handwritten notes, and insights (prototype) |
 
