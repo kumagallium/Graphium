@@ -179,7 +179,7 @@ After picking up the turned pages, you can make one PDF with the pages in order 
 <Badge type="tip" text="Added in v0.234.6 (2026-12-26)" /> **To turn the handwriting in the PDF into text**, connect an AI model and press **Turn … pages into text with AI** on the screen that appears when the PDF is made. You can also press it later, in the **Text on pages** row of the PDF's details. The pages are sent one at a time to the model that [turns images into text](#reading-text-from-images-ocr), and nothing is sent until you press it.
 
 - You can close the screen while it works. **Stop** ends it right away, dropping the page being read. Pages already read are kept, and the next press reads only the rest.
-- You can read the text beside the page. Open the PDF in full view and press **Text on pages** at the right edge. As you move through the PDF, the text follows the page. There is no limit on the number of pages.
+- <Badge type="tip" text="Added in v0.234.17 (2026-12-27)" /> You can read the text beside the page. Open the PDF in full view and press **Text on pages** at the right edge. As you move through the PDF, the text follows the page. There is no limit on the number of pages.
 - On a page that has not been turned into text yet, **Turn this page into text with AI** sends only that page.
 - After you add pages to the end, the earlier pages keep their text. Only the new pages are left to read.
 - Search, **Add to Knowledge**, **Extract steps into a note**, AI chat and source check use the text. Pages the AI has not read are read on this computer when you add the PDF to Knowledge, up to 30 pages, and handwriting mostly cannot be read that way.
