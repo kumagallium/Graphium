@@ -18,7 +18,9 @@ export const GROUP_HUES = [150, 30, 275, 200, 340, 80];
 
 export function groupNodeColors(index: number): { fill: string; stroke: string; ink: string } {
   const h = GROUP_HUES[index % GROUP_HUES.length];
-  return { fill: `hsl(${h}, 45%, 95%)`, stroke: `hsl(${h}, 35%, 62%)`, ink: `hsl(${h}, 40%, 32%)` };
+  // 色相は帯ごと、彩度と明度は表示の明暗で替える（値は app.css の --flow-band-*）
+  const tone = (part: "fill" | "stroke" | "ink") => `hsl(${h}, var(--flow-band-${part}-s), var(--flow-band-${part}-l))`;
+  return { fill: tone("fill"), stroke: tone("stroke"), ink: tone("ink") };
 }
 
 export type GroupNodeData = {
