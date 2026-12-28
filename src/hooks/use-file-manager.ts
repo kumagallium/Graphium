@@ -117,6 +117,7 @@ import {
   type GraphiumIndex,
   type NoteIndexEntry,
 } from "../features/navigation";
+import { INDEX_SCHEMA_VERSION } from "../features/navigation/index-file";
 import {
   saveMediaIndex,
   setMediaEntryContexts,
@@ -1157,7 +1158,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       // ノートのインデックスを構築
       const ensuredIndex = files.length > 0
         ? await ensureIndex(files, docCacheRef.current, baseIndex)
-        : { version: 4, updatedAt: new Date().toISOString(), notes: [] } as GraphiumIndex;
+        // 版は今の版にする。古い番号のままだと、ノートが 0 件の書庫では Wiki の行をいつまでも
+        // 使い回せず、一覧が変わるたびに全件を読み直す（行はすべて下で今の形に作る）
+        : { version: INDEX_SCHEMA_VERSION, updatedAt: new Date().toISOString(), notes: [] } as GraphiumIndex;
       // ensureIndex は渡した索引をそのまま返すことがある。下で notes を差し替えるので写しを使う
       // （そのまま書き換えると、Wiki を読み直すあいだセッション中の索引から Wiki の行が消える）
       const index: GraphiumIndex = { ...ensuredIndex };

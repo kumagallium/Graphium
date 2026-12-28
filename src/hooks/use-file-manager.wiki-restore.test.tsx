@@ -358,6 +358,20 @@ describe("useFileManager: Wiki の取り消し用ヘルパー", () => {
     expect(result.current.getWikiIndexFlags("w2")?.archivedAt).toBeFalsy();
   });
 
+  it("ノートが 0 件の書庫でも、変わっていない Wiki は読み直さない", async () => {
+    const { loadWikiFile } = setupProvider({ "w1": wikiDoc("知見A"), "w2": wikiDoc("知見B") });
+    const { result } = await renderFileManager(["w1", "w2"]);
+    await waitFor(() => expect(result.current.noteIndex?.notes.map((n) => n.noteId)).toContain("w2"));
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+
+    loadWikiFile.mockClear();
+    await act(async () => { await result.current.refreshFiles(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+
+    expect(loadWikiFile).not.toHaveBeenCalled();
+    expect(result.current.noteIndex?.notes.map((n) => n.noteId).sort()).toEqual(["w1", "w2"]);
+  });
+
   it("handleRestoreMany: 何件戻しても索引の保存は 1 回", async () => {
     const { saves } = setupIndexedVault(INDEX_SCHEMA_VERSION);
     const { result } = await renderFileManager(["w1", "w2"]);
