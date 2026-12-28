@@ -2365,7 +2365,8 @@ describe("useFileManager: ブロックからの派生は元のノートを保存
     expect(source.doc.noteLinks).toEqual([{ targetNoteId: derivedId, sourceBlockId: "b1", type: "derived_from" }]);
   });
 
-  it("元を保存できなければ派生を作らない", async () => {
+  it("元を保存できなければ派生を作らず、伝える", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     const mock = setupProvider();
     const { result } = await renderFileManager();
     await act(async () => {
@@ -2376,6 +2377,28 @@ describe("useFileManager: ブロックからの派生は元のノートを保存
       await result.current.handleDeriveNote("派生", "b1", undefined, { target, save: async () => false });
     });
     expect(mock.calls.createFile).toEqual([]);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("保存の失敗を保存側が知らせたときは、重ねて出さない", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const mock = setupProvider();
+    mock.provider.createFile = async () => {
+      throw new Error("offline");
+    };
+    const { result } = await renderFileManager();
+    await act(async () => {
+      result.current.handleNewNote();
+    });
+    const target = targetOf(null, result.current.editorKey);
+    await act(async () => {
+      await result.current.handleDeriveNote("派生", "b1", undefined, {
+        target,
+        save: () => result.current.saveEditorDoc(target, mockDoc("元")),
+      });
+    });
+    expect(alertSpy).toHaveBeenCalledTimes(1);
   });
 
   it("保存を待つあいだに別のノートへ移っても、線は元のノートに付き、移った先は差し替えない", async () => {

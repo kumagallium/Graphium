@@ -229,6 +229,7 @@ export const en: Record<string, string> = ownTable({
   "editor.superscript": "Superscript",
   "editor.subscript": "Subscript",
   "editor.derivedNote": "Derived note",
+  "editor.deriveFailed": "Couldn't create the new note.",
   // ── ドキュメント内検索（Cmd+F） ──
   "docSearch.placeholder": "Find in note",
   "docSearch.count": "{current}/{total}",

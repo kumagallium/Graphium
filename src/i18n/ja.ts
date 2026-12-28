@@ -227,6 +227,7 @@ export const ja: Record<string, string> = {
   "editor.superscript": "上付き文字",
   "editor.subscript": "下付き文字",
   "editor.derivedNote": "新しいノート",
+  "editor.deriveFailed": "新しいノートを作れませんでした。",
   // ── ドキュメント内検索（Cmd+F） ──
   "docSearch.placeholder": "ノート内を検索",
   "docSearch.count": "{current}/{total}",

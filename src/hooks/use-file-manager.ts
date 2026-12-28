@@ -1714,6 +1714,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // 新規ノート（key が null）は、その回（session）で最初の保存が作ったノートへ書き続ける。
   // 作成中に次の保存が来たら、作成が終わるのを待ってから同じノートへ書く（二重に作らない）
   const createdIdBySessionRef = useRef(new Map<number, string>());
+  // 保存の失敗を知らせた回数。派生の知らせを重ねて出さないために見る
+  const saveFailureNoticesRef = useRef(0);
   const creatingBySessionRef = useRef(new Map<number, Promise<string | null>>());
   // いま画面にあるエディタの回。描画の時点で進めておく（古いエディタの後片付けはその後に走る）
   const editorKeyRef = useRef(editorKey);
@@ -1834,6 +1836,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         return true;
       } catch (err) {
         console.error("保存に失敗:", err);
+        saveFailureNoticesRef.current += 1;
         alert(tStatic("editor.saveFailed"));
         return false;
       } finally {
@@ -1881,10 +1884,14 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           while (savingRef.current) {
             await new Promise<void>((resolve) => savingReleaseWaitersRef.current.add(resolve));
           }
-          // 書けなかったときの知らせは、保存（saveEditorDoc）が出す
-          if (!(await from.save())) return null;
-          sourceId = resolveEditorTargetKey(from.target);
-          if (!sourceId) return null;
+          const noticesBefore = saveFailureNoticesRef.current;
+          const saved = await from.save();
+          sourceId = saved ? resolveEditorTargetKey(from.target) : null;
+          if (!sourceId) {
+            // 保存の失敗は saveEditorDoc が知らせている。それ以外（待つあいだに移った等）はここで伝える
+            if (saveFailureNoticesRef.current === noticesBefore) alert(tStatic("editor.deriveFailed"));
+            return null;
+          }
         }
         // 新しい版のアプリが保存した元からは派生しない（元へ派生の印を書けず、孤児のノートが残るため）
         if (sourceId) {
@@ -1955,6 +1962,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         return updatedSource ? { link, documentProvenance: updatedSource.documentProvenance } : null;
       } catch (err) {
         console.error("派生ノートの作成に失敗:", err);
+        alert(tStatic("editor.deriveFailed"));
         return null;
       } finally {
         setDeriving(false);
