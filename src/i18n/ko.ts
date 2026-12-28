@@ -6303,6 +6303,8 @@ export const ko: Record<string, string> = {
   "videoPhotos.trashAskSize": "원본 동영상({size})을 휴지통으로 옮길까요?",
   "videoPhotos.trash": "휴지통으로 이동",
   "videoPhotos.keep": "동영상 유지",
+  "videoPhotos.discardConfirm": "{n}장을 버리고 닫을까요?",
+  "videoPhotos.discard": "버리고 닫기",
   "paperNotes.title": "손글씨 가져오기",
   "paperNotes.buttonHint": "손글씨 가져오기",
   "paperNotes.imageToText": "텍스트로 바꾸기(AI가 읽고, 확인한 뒤 아래에 넣기)",
