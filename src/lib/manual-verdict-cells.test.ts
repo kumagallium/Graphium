@@ -1,7 +1,7 @@
 // マニュアルの検証の記録の表に色を付ける規則（manual/.vitepress/verdict-cells.ts）
 import { createMarkdownRenderer } from "vitepress";
 import { beforeAll, describe, expect, it } from "vitest";
-import { countClass, verdictCells, verdictClass } from "../../manual/.vitepress/verdict-cells";
+import { countClass, scoreClass, verdictCells, verdictClass } from "../../manual/.vitepress/verdict-cells";
 
 // マニュアルと同じ描き手（VitePress）で確かめる
 let md: Awaited<ReturnType<typeof createMarkdownRenderer>>;
@@ -41,5 +41,22 @@ describe("検証の記録の表の色", () => {
     const html = render(`<!-- eval-counts -->\n\n${table}\n${table}`, "evaluations/x.md");
     expect(html.match(/<td class="eval-good">3 \/ 3<\/td>/g)).toHaveLength(1);
     expect(render(`<!-- eval-counts -->\n\n## 見出し\n\n${table}`, "evaluations/x.md")).toContain("<td>3 / 3</td>");
+  });
+  it("数字だけのマスは、印を書いた表だけ点の帯で塗る", () => {
+    expect(scoreClass("1.00")).toBe("eval-good");
+    expect(scoreClass(".90")).toBe("eval-good");
+    expect(scoreClass(".89")).toBe("eval-ok");
+    expect(scoreClass(".80")).toBe("eval-ok");
+    expect(scoreClass(".79")).toBe("eval-partial");
+    expect(scoreClass(".60")).toBe("eval-partial");
+    expect(scoreClass(".59")).toBe("eval-poor");
+    expect(scoreClass("—")).toBeNull();
+    expect(scoreClass("24")).toBeNull();
+    expect(scoreClass(".9")).toBeNull();
+    const scored = "| 作業 | A | B |\n|---|---|---|\n| 質問（24） | .94 | .38 |\n";
+    expect(render(scored, "ja/evaluations/a.md")).not.toContain("eval-");
+    const html = render(`<!-- eval-scores -->\n\n${scored}\n${scored}`, "ja/evaluations/a.md");
+    expect(html.match(/eval-good/g)).toHaveLength(1);
+    expect(html.match(/eval-poor/g)).toHaveLength(1);
   });
 });

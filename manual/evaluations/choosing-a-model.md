@@ -1,4 +1,4 @@
-# Choosing a model <Badge type="info" text="Updated 2026-12-27" />
+# Choosing a model <Badge type="info" text="Updated 2026-12-28" />
 
 What happens when you run Graphium’s AI features on a given model? This page puts my measurements so far in one place. Each time I measure again, I rewrite the conclusion and the tables here. What I changed, and when, is in the [update history](#history) at the bottom.
 
@@ -159,9 +159,11 @@ On some tasks the models differ a lot, and on others only a little. The number i
 
 ### Scores for all 34 tasks {#all-tasks}
 
-Scores are averages from 0 to 1, and a failure counts as 0. The number in parentheses is the number of items. ¹ marks a task measured in the first half (12-24 to 25), ² a feature that is off by default, and ³ a task measured again after I changed the instructions to the AI. ⁴ is the landmark, `claude-opus-5-6`, run on about one item in three with the difficulty levels kept even (6 to 12 items per task), and is not ranked (see [the gap to the landmark](#landmark)). “Summary” means the meeting summary.
+Scores are averages from 0 to 1, and a failure counts as 0. The number in parentheses is the number of items. ¹ marks a task measured in the first half (12-24 to 25), ² a feature that is off by default, and ³ a task measured again after I changed the instructions to the AI. ⁴ is the landmark, `claude-opus-5-6`, run on about one item in three with the difficulty levels kept even (6 to 12 items per task), and is not ranked (see [the gap to the landmark](#landmark)). “Summary” means the meeting summary. The colors are score bands: two greens for .90 or higher and .80 or higher, yellow for .60 or higher, and red below that. They are not pass or fail.
 
 <div class="lv-all">
+
+<!-- eval-scores -->
 
 | Task (items) | DeepSeek | GLM | Kimi | gemma | Qwen | gpt-oss | MedLLM | Opus 5.6 ⁴<br>(landmark) |
 |---|---|---|---|---|---|---|---|---|
@@ -263,6 +265,89 @@ Things to keep in mind when reading:
 - **About one item in three.** With 6 to 12 items per task, small differences on one task cannot be claimed.
 - **There are two run dates.** The first nine tasks are from the run on 12-24. Meeting summaries and the later 24 tasks ran on 12-27 with v0.234.10. That is not the build the open models ran on, and I have not checked whether the difference changes the scores.
 
+## The same model on a machine of your own {#on-your-own-machine}
+
+gemma, in the middle group, can also run on a machine of your own, so the AI features work without your notes leaving that machine. Does the quality change? I put a 4-bit version on one lab GPU workstation (one GPU, 48 GB) and ran the same items as the [landmark](#landmark), about one in three: 31 tasks and 285 items, leaving out the three image tasks. **It is not part of the ranking or the groups.** The conditions differ: a reduced version, a setting that reads about 32 thousand tokens at once, and a single machine. The model also seems to have been thinking before answering on the workstation only (see "Things to keep in mind" below).
+
+The colors are the same score bands as in the [table of 34 tasks](#all-tasks).
+
+<!-- eval-scores -->
+
+| | gemma on the workstation | gemma over the API | DeepSeek | GLM | Kimi | Qwen | gpt-oss | MedLLM |
+|---|---|---|---|---|---|---|---|---|
+| Average on the same items (31 tasks) | .85 | .81 | .92 | .90 | .89 | .78 | .66 | .63 |
+
+- **The scores were at the same level as the same model over the API.** Going by the values in the table, it matched or exceeded the API value on 23 of the 31 tasks. With 6 to 12 items per task, though, that is not enough to say the workstation is better.
+- **It took about ten times as long.** The median was 112 seconds per item, against 11 seconds for the same items on the same model over the API. The workstation ran one item at a time. The longest item that came back took about 21 minutes.
+- **273 of the 285 items came back with a reply.** The 12 that did not are all in the four tasks below. Over the API, the same model returned all 285.
+- **I did not run the three image tasks.** This machine's setup could not read images.
+
+Four tasks scored lower by .10 or more. Items with no reply are counted as 0. For three of them, comparing only the items that came back, the workstation matched or exceeded the API value. The meeting summary is the exception: on the four items that came back, it is still lower than the API by about .2.
+
+| Task | Workstation | API | Items with no reply |
+|---|---|---|---|
+| Clean up (meeting record) | .52 | .77 | 5 of 12. The reply was cut off at the length limit |
+| Meeting summary | .36 | .55 | 2 of 6. Same reason, at the longest level |
+| Checking a plan’s grounds | .59 | .79 | 3 of 9. The input did not fit in what the model reads at once, at the hardest level |
+| Revising a topic | .76 | .87 | 2 of 9. One was cut off, and one came back in a broken format |
+
+::: details Scores for all 31 tasks (the workstation, and the API value on the same items)
+
+The colors are the same score bands as in the [table of 34 tasks](#all-tasks).
+
+<div class="lv-all">
+
+<!-- eval-scores -->
+
+| Task | gemma on the workstation | gemma over the API (same items) |
+|---|---|---|
+| Question about a note | .92 | .92 |
+| Explaining the history or reason in a note | .72 | .74 |
+| Research before answering | .92 | .67 |
+| Editing a note from chat | .98 | .86 |
+| Writing an answer up as a page | .98 | .97 |
+| Clean up | .52 | .77 |
+| Summary | .36 | .55 |
+| Merging summaries | .77 | .77 |
+| Writing by voice | .96 | .92 |
+| Routing speech to steps | .98 | .96 |
+| Related memos | .94 | .80 |
+| Writing a topic page from a source | .86 | .81 |
+| Revising a topic | .76 | .87 |
+| Merging topics | .92 | .76 |
+| Noting conflicting sources | .93 | .82 |
+| Surveying a long source | .89 | .88 |
+| Assigning topic types | .94 | .94 |
+| Translation | .98 | .99 |
+| Glossary for translation | .91 | .91 |
+| Procedure extraction | .72 | .81 |
+| Plan from an answer | 1.00 | .65 |
+| Checking a plan’s grounds | .59 | .79 |
+| Matching names | .99 | .81 |
+| Source check | .98 | .84 |
+| Lint | .88 | .56 |
+| Topic routing | .91 | .86 |
+| Tidying topics | .95 | .97 |
+| Note titles | .44 | .44 |
+| World grounding | .78 | .67 |
+| Filling in a tool’s form | .97 | .91 |
+| Finding an MCP server by description | 1.00 | .97 |
+
+</div>
+
+:::
+
+Things to keep in mind when reading:
+
+- **Thinking seems to differ between the two.** The workstation's replies used about four times as many output tokens at the median (3,952 against 895). The gap is there even where the visible answers are about the same length, and the notice on the cut-off items said the limit was reached while the model was still thinking. I have not checked the setting on the machine. The 10 tasks where the workstation scored higher by .10 or more, the longer times, and the cut-off replies could all come from this difference.
+- **There are 6 to 12 items per task.** Small differences between tasks cannot be claimed.
+- **The dates and versions differ.** The API values come from runs on 12-24 to 27.
+- **The effects of the reduction, of thinking, and of where it runs cannot be separated**, because I did not change them one at a time.
+- **This is one machine and one model.** It says nothing about a PC without a GPU, or about smaller models.
+- **The machine is shared.** Times may be longer in the hours that overlapped with daytime use.
+
+The earlier measurement (2026-11-20) is in [gemma on one lab GPU](/evaluations/workstation-gemma). The inputs differ, so the scores cannot be compared.
+
 ## How to choose in Settings {#in-settings}
 
 In Settings → **AI**, you choose one **Base model**, and pick another under a heading only for the features you want to change. The fields, and what runs on each, are on the [Settings page](/settings#model-by-feature).
@@ -334,6 +419,7 @@ Newest first. The inputs, counts and detailed results of each round are in the l
 
 | Date | What changed | The record from then |
 |---|---|---|
+| 2026-12-28 | I ran gemma, from the middle group, on one lab GPU workstation over the same items (31 tasks, 285 items). Its average on the same items is .85, the same level as the same model over the API (.81). It took about ten times as long, and 12 items had no reply, all in four tasks. Thinking seems to differ between the two. It is not part of the ranking. I also colored the table of 34 tasks by score band. | [On a machine of your own](#on-your-own-machine) |
 | 2026-12-27 | I ran `claude-opus-5-6` on the same 34 tasks as a landmark (about one item in three). On 30 of the 34, its value in the table is .99 or higher. The gap to the top group differs by task. It is not part of the ranking or the groups | [The gap to the landmark](#landmark) |
 | 2026-12-27 | I measured meeting summaries and topic merges again with the new instructions. The average of the seven models went from .47 to .56 and from .53 to .76. The grouping did not change | [The two tasks I replaced](/evaluations/hosted-models-differences#remeasured), [the change in how I ask](/evaluations/summary-and-merge-prompts) |
 | 2026-12-24 to 26 | I measured again on 34 tasks at three levels of difficulty. The seven that had all passed fell into three groups. I fixed three problems in the app along the way, and GLM’s rank went up | [How the open models differ](/evaluations/hosted-models-differences) |
@@ -411,6 +497,7 @@ Newest first. The inputs, counts and detailed results of each round are in the l
 .lv-all td:first-child { min-width: 11em; }
 .lv-all td:last-child, .lv-all th:last-child { border-left: 2px solid var(--vp-c-divider); font-weight: 600; }
 .lv-all tr:has(td:first-child > strong:only-child) td { background: var(--vp-c-bg-soft); }
+.vp-doc .lv-all td[class^='eval-'] { text-align: right; }
 .lv-fig line, .lv-fig polyline { stroke-width: 2.5; stroke-linecap: round; fill: none; }
 .lv-fig .lv-grid line { stroke-width: 1; }
 .lv-line polyline { stroke-width: 2; }
