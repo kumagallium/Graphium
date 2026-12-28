@@ -1256,7 +1256,12 @@ export async function ensureIndex(
         if (prior?.deletedAt) entry.deletedAt = prior.deletedAt;
       }
       // 既存の Wiki エントリを保持（Wiki は別管理のため再構築対象外）
-      const wikiEntries = existing.notes.filter((n) => n.source === "ai");
+      // 古い版の形の行なので、ファイルの更新時刻は外す。付けたままだと、この索引は今の版として
+      // 保存されるので、Wiki の読み直しが終わる前にアプリが終わると、次の起動で
+      // partitionWikiFilesForIndex が古い形の行を「変わっていない」として使い回してしまう
+      const wikiEntries = existing.notes
+        .filter((n) => n.source === "ai")
+        .map(({ fileModifiedAt: _fileModifiedAt, ...rest }) => rest);
       rebuilt.notes.push(...wikiEntries);
     }
     // 保存はフラグと Wiki エントリを引き継いだあとの 1 回だけ。組み立ての途中で保存すると、
@@ -1521,6 +1526,46 @@ export function restoreFromArchive(
       return rest;
     }),
   };
+}
+
+/**
+ * Wiki ファイルを「前の索引の行をそのまま使えるもの」と「読み直すもの」に分ける。
+ *
+ * 索引の組み直しはノートを 1 件保存するたびに走る。そのたびに Wiki を全件読み直すと、
+ * 数千ページの書庫では保存 1 回が数十 MB の読み込みになり、続けて保存すると重なって
+ * 画面が止まる（実機: 約 4,800 ページ・86 MB で発生）。ノート側（ensureIndex）と同じく、
+ * ファイルの更新時刻が索引の行より新しいものだけを読み直す。
+ *
+ * - 使い回すのは、索引の版が今の版と同じで、行がファイルの更新時刻（fileModifiedAt）を
+ *   持っているときだけ。版が違う索引の行は形が古いので、全件読み直す
+ * - 返す行は写し。ゴミ箱・アーカイブのフラグは外してある（呼び出し側が付け直す）
+ */
+export function partitionWikiFilesForIndex(
+  wikiFiles: GraphiumFile[],
+  base: GraphiumIndex | null | undefined,
+): { reusable: Map<string, NoteIndexEntry>; toLoad: GraphiumFile[] } {
+  const reusable = new Map<string, NoteIndexEntry>();
+  if (!base || base.version !== INDEX_SCHEMA_VERSION) {
+    return { reusable, toLoad: [...wikiFiles] };
+  }
+  const prior = new Map<string, NoteIndexEntry>();
+  for (const n of base.notes) {
+    if (n.source === "ai" && n.fileModifiedAt) prior.set(n.noteId, n);
+  }
+  const toLoad: GraphiumFile[] = [];
+  for (const file of wikiFiles) {
+    const entry = prior.get(file.id);
+    const fileMs = new Date(file.modifiedTime).getTime();
+    const entryMs = entry ? new Date(entry.fileModifiedAt as string).getTime() : NaN;
+    // 時刻が読めないものは読み直す側に倒す。1 秒の幅は ensureIndex と同じ
+    if (!entry || !Number.isFinite(fileMs) || !Number.isFinite(entryMs) || fileMs > entryMs + 1000) {
+      toLoad.push(file);
+      continue;
+    }
+    const { archivedAt: _archivedAt, deletedAt: _deletedAt, ...rest } = entry;
+    reusable.set(file.id, rest);
+  }
+  return { reusable, toLoad };
 }
 
 /**

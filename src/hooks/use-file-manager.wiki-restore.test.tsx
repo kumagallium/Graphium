@@ -126,6 +126,12 @@ function setupIndexedVault(version: number) {
   return { ...setup, saves };
 }
 
+/** Wiki が外で書き換わった状況を作る（更新時刻を進める）。組み直しは、索引より新しいページだけ読み直す */
+function touchWikiFiles(wikiFiles: Map<string, GraphiumDocument>) {
+  const later = new Date(Date.now() + 60_000).toISOString();
+  for (const [id, doc] of wikiFiles) wikiFiles.set(id, { ...doc, modifiedAt: later });
+}
+
 async function renderFileManager(ids: string[]) {
   const hook = renderHook(() => useFileManager(true));
   await waitFor(() => {
@@ -315,6 +321,7 @@ describe("useFileManager: Wiki の取り消し用ヘルパー", () => {
     const { result } = await renderFileManager(["w1", "w2"]);
     await waitFor(() => expect(result.current.trashedNotes.map((n) => n.noteId)).toContain("n1"));
 
+    touchWikiFiles(wikiFiles);
     let release = () => {};
     const gate = new Promise<void>((resolve) => { release = resolve; });
     loadWikiFile.mockClear();
@@ -331,6 +338,38 @@ describe("useFileManager: Wiki の取り消し用ヘルパー", () => {
 
     expect(result.current.trashedNotes.map((n) => n.noteId)).not.toContain("n1");
     expect(result.current.noteIndex?.notes.map((n) => n.noteId)).toContain("n1");
+  });
+
+  it("変わっていない Wiki は、一覧の取り直しで読み直さない（行とフラグは残る）", async () => {
+    // ノートを 1 件保存するたびに Wiki を全件読み直していて、数千ページの書庫で画面が止まった
+    const { loadWikiFile } = setupIndexedVault(INDEX_SCHEMA_VERSION);
+    const { result } = await renderFileManager(["w1", "w2"]);
+    await waitFor(() => expect(result.current.getWikiIndexFlags("w1")?.archivedAt).toBe(AT));
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+
+    loadWikiFile.mockClear();
+    await act(async () => { await result.current.refreshFiles(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+
+    expect(loadWikiFile).not.toHaveBeenCalled();
+    // w2 は一覧に残り、w1 はアーカイブのまま（noteIndex はアーカイブ・ゴミ箱を除いた索引）
+    expect(result.current.noteIndex?.notes.map((n) => n.noteId)).toContain("w2");
+    expect(result.current.getWikiIndexFlags("w1")?.archivedAt).toBe(AT);
+    expect(result.current.getWikiIndexFlags("w2")?.archivedAt).toBeFalsy();
+  });
+
+  it("ノートが 0 件の書庫でも、変わっていない Wiki は読み直さない", async () => {
+    const { loadWikiFile } = setupProvider({ "w1": wikiDoc("知見A"), "w2": wikiDoc("知見B") });
+    const { result } = await renderFileManager(["w1", "w2"]);
+    await waitFor(() => expect(result.current.noteIndex?.notes.map((n) => n.noteId)).toContain("w2"));
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+
+    loadWikiFile.mockClear();
+    await act(async () => { await result.current.refreshFiles(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+
+    expect(loadWikiFile).not.toHaveBeenCalled();
+    expect(result.current.noteIndex?.notes.map((n) => n.noteId).sort()).toEqual(["w1", "w2"]);
   });
 
   it("handleRestoreMany: 何件戻しても索引の保存は 1 回", async () => {
@@ -353,6 +392,7 @@ describe("useFileManager: Wiki の取り消し用ヘルパー", () => {
     await waitFor(() => expect(result.current.getWikiIndexFlags("w1")?.archivedAt).toBe(AT));
 
     // 読み直しを途中で止め、その間にページをゴミ箱へ送る
+    touchWikiFiles(wikiFiles);
     let release = () => {};
     const gate = new Promise<void>((resolve) => { release = resolve; });
     loadWikiFile.mockClear();

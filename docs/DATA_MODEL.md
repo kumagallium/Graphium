@@ -4791,7 +4791,9 @@ type NoteIndexEntry = {
   title: string;
   modifiedAt: string;   // the note's own modifiedAt (v30), else the storage file's modified time
   fileModifiedAt?: string; // the storage file's modified time when the entry was built (v30);
-                           // staleness check only — never shown or sorted. Absent → modifiedAt
+                           // staleness check only — never shown or sorted. Absent → modifiedAt.
+                           // Wiki entries are re-read only when the file is newer than this;
+                           // a Wiki entry without it (carried over a version bump) is always re-read
   createdAt: string;    // the note's own createdAt (v29), else the file's created time
   // v40: for each local calendar day a person changed the note, the last save time
   // that day (oldest first). Read from documentProvenance: revisions whose activity
