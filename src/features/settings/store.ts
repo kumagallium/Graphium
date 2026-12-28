@@ -440,6 +440,8 @@ export type FeatureFlags = {
    *  ノート・メモには作らない（本人が書いた一次資料） */
   sourceSummaries?: boolean;
   asterism?: boolean;
+  /** 本文に出てくるトピックの題に下線を付ける（試作機能）。オプトイン（既定オフ。既存ユーザーも含む） */
+  termMentions?: boolean;
 };
 
 /** Asterism 連携の設定。既定は Asterism 側の推奨値（ASTERISM_RECOMMENDED）。
@@ -712,6 +714,7 @@ const DEFAULT_SETTINGS: Settings = {
     autoFullCheck: false,
     asterism: false,
     sourceSummaries: false,
+    termMentions: false,
   },
   displayCurrency: "usd",
   usdJpyRate: 150,
@@ -1187,6 +1190,8 @@ function loadStoredSettings(): Settings {
           asterism: typeof feat?.asterism === "boolean" ? feat.asterism : false,
           // sourceSummaries も同じオプトイン型（取り込みの AI 呼び出しが増えるため）
           sourceSummaries: typeof feat?.sourceSummaries === "boolean" ? feat.sourceSummaries : false,
+          // termMentions もオプトイン型（試作機能。欄の無い保存済み設定は false）
+          termMentions: typeof feat?.termMentions === "boolean" ? feat.termMentions : false,
         };
       })(),
       atomizeIngestBudget: normalizeAtomizeIngestBudget(parsed.atomizeIngestBudget),

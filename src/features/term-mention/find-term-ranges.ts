@@ -13,7 +13,10 @@ import { normalizeNfkc } from "../../lib/normalize-text";
 export type Term = { id: string; title: string; excerpt?: string };
 export type TermRange = { start: number; end: number; termId: string };
 
-type Matcher = { id: string; length: number; re: RegExp };
+type Matcher = { id: string; length: number; lower: string; re: RegExp };
+
+/** 語の正規化・重複除外・正規表現の用意を済ませた照合器（compileTerms で作る） */
+export type CompiledTerms = { matchers: readonly Matcher[] };
 
 const MIN_BASE_LENGTH = 3;
 /** 語がカタカナ（長音を含む）だけでできているか */
@@ -37,9 +40,9 @@ function patternOf(base: string): string {
 }
 
 // 段落ごとに呼ばれるので、同じ語の一覧からは照合器を 1 回だけ作る（一覧は書き換えずに渡し直す前提）
-const cache = new WeakMap<Term[], Matcher[]>();
+const cache = new WeakMap<Term[], CompiledTerms>();
 
-function buildMatchers(terms: Term[]): Matcher[] {
+export function compileTerms(terms: Term[]): CompiledTerms {
   const cached = cache.get(terms);
   if (cached) return cached;
   const entries = terms.map((t) => {
@@ -48,27 +51,43 @@ function buildMatchers(terms: Term[]): Matcher[] {
   });
   const count = new Map<string, number>();
   for (const e of entries) count.set(e.key, (count.get(e.key) ?? 0) + 1);
-  const out: Matcher[] = [];
+  const matchers: Matcher[] = [];
   for (const e of entries) {
     const length = [...e.base].length;
     if (length < MIN_BASE_LENGTH) continue;
     if ((count.get(e.key) ?? 0) > 1) continue;
-    out.push({ id: e.id, length, re: new RegExp(patternOf(e.base), "giu") });
+    matchers.push({ id: e.id, length, lower: e.base.toLowerCase(), re: new RegExp(patternOf(e.base), "giu") });
   }
+  const out = { matchers };
   cache.set(terms, out);
   return out;
 }
 
-export function findTermRanges(
+/**
+ * 文書全体の文字に 1 回でも出うる語だけに絞る（大小無視の部分一致）。
+ * 語が多くても、ブロックごとの照合は絞った少数で済ませるため。
+ */
+export function candidateTerms(fullText: string, compiled: CompiledTerms): CompiledTerms {
+  const lower = fullText.toLowerCase();
+  return { matchers: compiled.matchers.filter((m) => lower.includes(m.lower)) };
+}
+
+type FindOptions = { excludeIds?: ReadonlySet<string>; firstOnly?: boolean };
+
+export function findTermRanges(text: string, terms: Term[], options: FindOptions = {}): TermRange[] {
+  return findTermRangesCompiled(text, compileTerms(terms), options);
+}
+
+export function findTermRangesCompiled(
   text: string,
-  terms: Term[],
-  options: { excludeIds?: ReadonlySet<string>; firstOnly?: boolean } = {},
+  compiled: CompiledTerms,
+  options: FindOptions = {},
 ): TermRange[] {
   const { excludeIds, firstOnly = true } = options;
   if (!text) return [];
 
   const found: (TermRange & { length: number })[] = [];
-  for (const m of buildMatchers(terms)) {
+  for (const m of compiled.matchers) {
     // 重複の判定のあとで外す（外したことで、同じ語のもう一方が使えるようにならないように）
     if (excludeIds?.has(m.id)) continue;
     for (const hit of text.matchAll(m.re)) {

@@ -753,6 +753,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     features.claims ? t("settings.features.claims.short") : "",
     features.claims && features.insights ? t("settings.features.insights.short") : "",
     features.asterism ? t("settings.features.asterism.short") : "",
+    features.termMentions ? t("settings.features.termMentions.title") : "",
   ].filter(Boolean);
   const experimentalGroupSummary =
     experimentalOn.length > 0
@@ -3945,6 +3946,17 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               title={t("settings.group.experimental.title")}
               summary={experimentalGroupSummary}
             >
+            {/* 本文の用語の印 — AI を使わないので、モデルが無くても出す。ノートの中身は変えない */}
+            <SettingToggle
+              checked={!!features.termMentions}
+              onChange={() => {
+                changeFeatures({ ...features, termMentions: !features.termMentions });
+              }}
+              label={t("settings.features.termMentions.title")}
+              experimental
+              summary={t("settings.features.termMentions.summary")}
+              details={<p>{t("settings.features.termMentions.help")}</p>}
+            />
             {models.length > 0 && (
               <>
             {/* 世界照合 — マスタースイッチ + 自動照合トグルと専用モデル */}

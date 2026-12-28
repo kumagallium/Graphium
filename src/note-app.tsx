@@ -390,6 +390,8 @@ import type { MaintenanceListBinding } from "./features/knowledge-maintenance/Ma
 import { useAppHeartbeat } from "./features/app-heartbeat/use-app-heartbeat";
 import { recordMemoBacklinks, requireMemoIndexLoaded, shouldRetryFailedPages, useMcpNotices, useOpenPagesBeacon } from "./features/mcp-live";
 import { useFeatureFlagsMirror } from "./features/mcp-bridge/feature-flags-mirror";
+import { useTermMentions } from "./features/term-mention/use-term-mentions";
+import { TermMentionHoverLayer } from "./features/term-mention/term-mention-hover";
 import { useEmbeddingBackfill } from "./features/wiki/embedding-backfill";
 import { refreshEmbeddingDefaultProbe } from "./features/embedding/default-probe";
 import { EMBEDDING_MODEL_DOWNLOADING_EVENT } from "./features/embedding/client";
@@ -3588,6 +3590,14 @@ function NoteEditorInner({
       }, focus),
     [mediaIndex, onOpenMemoSource, openMaterialPeekAt]
   );
+
+  // 本文に出てくるトピックの題に下線を付け、マウスを載せると説明を出す（試作機能・既定オフ）
+  const termMentions = useTermMentions({
+    editor: mainEditor,
+    noteIndex,
+    active: !isWikiDoc && !templateEditing,
+    loadTopic: (id) => loadNoteDocByFullKey(`wiki:${id}`, getCachedDoc),
+  });
 
   // 本文の画像ブロック（ツールバーのボタン・ダブルクリック）→ 素材のサイドピークで開く。
   // 表のセル内の画像と同じ `image:<fileId>` の ID で振り分けに乗せる。
@@ -10530,6 +10540,13 @@ function NoteEditorInner({
             <PrintToast visible={printPreparing} />
             {/* 外部画像のローカル取り込みの進行トースト（OCR の 1 段上） */}
             <RemoteImportToast state={remoteImport.toast} />
+            {/* 用語の印の説明の小窓 */}
+            <TermMentionHoverLayer
+              root={editorPaneEl}
+              terms={termMentions.terms}
+              loadExcerpt={termMentions.loadExcerpt}
+              onOpenTerm={(id) => void openPeekTargetId(`wiki:${id}`)}
+            />
             <SandboxEditor
               // 鍵は付けない。fileId 由来の鍵だと、最初の保存で作り直されて保存の最中の編集が
               // 消える。ノートの切り替えは、外側の key={fm.editorKey} が NoteEditor ごと作り直す

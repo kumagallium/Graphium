@@ -112,6 +112,7 @@ import { stepHiddenTablesExtension } from "@/blocks/step/step-fields-hidden-plug
 import { stepContinuationExtension } from "@/blocks/step/step-continuation-plugin";
 import { citationNumberExtension } from "@/features/wiki/citation-number-plugin";
 import { mentionKindExtension } from "@features/block-link/mention-kind-plugin";
+import { termMentionExtension } from "@features/term-mention/term-mention-plugin";
 import { editReviewExtension } from "@/features/ai-assistant/edit-proposal/review/review-plugin";
 import { voiceAskMarkExtension } from "@/features/voice-writing/ask-mark";
 import { collapsibleHeadingExtension } from "@/features/collapsible-heading/collapse-plugin";
@@ -1538,6 +1539,8 @@ function SandboxEditorInner({
       citationNumberExtension,
       // 以前に入れた「@🤖 Topic: 題」の、種類の英語を隠す（装飾で付ける。文書は変えない）
       mentionKindExtension,
+      // 本文に出てくる用語に下線を付ける（装飾。語を渡すまで何も出ない）
+      termMentionExtension,
       // AI の直しの案を本文に重ねる（装飾で出す。反映を押すまで文書は変えない）
       editReviewExtension,
       // 声で書く: チャットへ移した文の元の場所に出す目印（文書には入らない）

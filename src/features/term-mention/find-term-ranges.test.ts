@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { findTermRanges, type Term } from "./find-term-ranges";
+import {
+  candidateTerms,
+  compileTerms,
+  findTermRanges,
+  findTermRangesCompiled,
+  type Term,
+} from "./find-term-ranges";
 
 const terms = (...titles: string[]): Term[] => titles.map((title) => ({ id: title, title }));
 /** 当たった本文の切り出し */
@@ -119,5 +125,29 @@ describe("findTermRanges: 重なりと件数", () => {
   it("語や本文が空なら何も返さない", () => {
     expect(findTermRanges("", terms("ライ麦"))).toEqual([]);
     expect(findTermRanges("ライ麦", [])).toEqual([]);
+  });
+});
+
+describe("compileTerms / candidateTerms", () => {
+  it("compiled 版は findTermRanges と同じ結果を返す", () => {
+    const list = terms("Poolish", "サワー種", "生地");
+    const text = "サワー種と Poolish、もう一度 poolish";
+    expect(findTermRangesCompiled(text, compileTerms(list))).toEqual(findTermRanges(text, list));
+    expect(findTermRangesCompiled(text, compileTerms(list), { firstOnly: false })).toEqual(
+      findTermRanges(text, list, { firstOnly: false }),
+    );
+  });
+
+  it("文書に出うる語だけに絞る（大小は無視）", () => {
+    const compiled = compileTerms(terms("Poolish", "サワー種", "オートリーズ"));
+    expect(candidateTerms("POOLISH を仕込む", compiled).matchers.map((m) => m.id)).toEqual(["Poolish"]);
+  });
+
+  it("重複の判定は絞る前の一覧で行う", () => {
+    const compiled = compileTerms([
+      { id: "a", title: "Bench rest" },
+      { id: "b", title: "benchrest" },
+    ]);
+    expect(candidateTerms("Bench rest", compiled).matchers).toEqual([]);
   });
 });

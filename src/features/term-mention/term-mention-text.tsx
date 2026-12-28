@@ -1,6 +1,6 @@
-// 本文に出てくる用語に薄い印を付け、押すと説明の小窓を出す（試作。エディタにはまだつないでいない）。
-// 印の置き方は Storybook で見比べて決める。
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+// 本文に出てくる用語に薄い印を付け、押すと説明の小窓を出す（Storybook で見比べた試作）。
+// エディタの中は term-mention-plugin と term-mention-hover で出し、小窓だけをここから使う。
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { useT } from "../../i18n";
 import { cn } from "../../lib/utils";
 import { AnchoredPortal } from "../../ui/anchored-portal";
@@ -48,24 +48,34 @@ function useTermPopover(terms: Term[], onOpenTerm?: (termId: string) => void) {
   return { openAnchor: open?.anchor ?? null, toggle, popover };
 }
 
-function TermPopover({
+export function TermPopover({
   term,
   anchor,
   onOpenTerm,
   onClose,
+  hover,
 }: {
   term: Term;
   anchor: Element;
   onOpenTerm?: (termId: string) => void;
   onClose: () => void;
+  /** マウスを載せて出すとき（エディタ内）。閉じ方は呼ぶ側が持ち、フォーカスは移さない */
+  hover?: {
+    boxRef: MutableRefObject<HTMLDivElement | null>;
+    onPointerEnter: () => void;
+    onPointerLeave: () => void;
+  };
 }) {
   const t = useT();
-  const boxRef = useRef<HTMLDivElement | null>(null);
+  const ownBoxRef = useRef<HTMLDivElement | null>(null);
+  const boxRef = hover?.boxRef ?? ownBoxRef;
+  const passive = !!hover;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   // 閉じ方は MemoPopover に合わせる（Esc・外側クリック。起点の押下は起点側が開閉する）
   useEffect(() => {
+    if (passive) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.isComposing) return;
       onCloseRef.current();
@@ -86,7 +96,7 @@ function TermPopover({
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("mousedown", onPointerDown);
     };
-  }, [anchor]);
+  }, [anchor, passive, boxRef]);
 
   return (
     <AnchoredPortal
@@ -97,6 +107,10 @@ function TermPopover({
       aria-label={term.title}
       tabIndex={-1}
       data-test="termPopover"
+      onPointerEnter={hover?.onPointerEnter}
+      onPointerLeave={hover?.onPointerLeave}
+      // 中を押してもエディタのカーソルを動かさない
+      onMouseDown={hover ? (e) => e.preventDefault() : undefined}
       className="rounded-lg border border-border bg-popover text-popover-foreground shadow-lg outline-none"
       style={{ width: TERM_POPOVER_WIDTH }}
     >
