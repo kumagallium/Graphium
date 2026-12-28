@@ -36,7 +36,15 @@ import { sliceView, type CalcView } from "./table-view";
 import { CalcStoppedError, evaluateCalcView } from "./eval-client";
 import { calcExportText } from "./to-markdown";
 import { ExternalCode } from "../external-code";
-import { calcInputsChanged, noteCalcInputs, readCalcInputs, unseenCalcInputs, type CalcInputs } from "./stale-results";
+import {
+  calcInputsChanged,
+  noteCalcInputs,
+  pendingDataTableNames,
+  readCalcInputs,
+  shouldWaitForTables,
+  unseenCalcInputs,
+  type CalcInputs,
+} from "./stale-results";
 import { CalcTableView } from "./calc-table-view";
 import { CalcLineageRow } from "./calc-lineage-row";
 import { calcLineageOf } from "./provenance";
@@ -84,6 +92,7 @@ import {
 } from "./functions";
 import { openExternalUrl } from "../../lib/external-link";
 import { buildTableIndex, collectTableColumns, collectTableRowNames } from "./table-scope";
+import { dataTableLoadState, subscribeDataTableData } from "../data-table/data";
 import { computeTableDisplayNames } from "../../features/table-meta/auto-name";
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 // BlockNote の render は React ツリー外でも呼ばれ得るため Context 不要の t を使う
@@ -185,6 +194,19 @@ export const CalcBlock = createReactBlockSpec(
       const resultsInputs = useRef<CalcInputs>(unseenCalcInputs(source));
       // 自分が最後に書いた（または受け取った）results。違えば外から届いたもの
       const seenResults = useRef(savedResults);
+      // 開いたときの式と、それから式が一度も変わっていないか（データ表の到着を待つ判定に使う）
+      const openedSource = useRef(source);
+      const untouchedSinceOpen = useRef(true);
+      // データ表の到着を待って評価を見送っているか。待っているあいだだけ、到着・失敗の知らせで評価をやり直す
+      const waitingForTables = useRef(false);
+      const [tableLoadTick, setTableLoadTick] = useState(0);
+      useEffect(
+        () =>
+          subscribeDataTableData(() => {
+            if (waitingForTables.current) setTableLoadTick((n) => n + 1);
+          }),
+        [],
+      );
 
       // 外部（undo・別ペイン編集）で source が変わったら下書きも追従させる
       const lastCommitted = useRef(source);
@@ -549,9 +571,28 @@ export const CalcBlock = createReactBlockSpec(
           publishChart(null);
           return;
         }
+        if (draft !== openedSource.current || source !== openedSource.current) untouchedSinceOpen.current = false;
         const gen = ++evalGen.current;
         const inputs = readCalcInputs(draft, JSON.stringify([borrowedSignature, linked, headerUnits]), fullSource, tableIndex, rowNames);
         noteCalcInputs(resultsInputs.current, inputs);
+        // 開いただけで、式が読むデータ表の中身がまだ届いていないうちは評価しない。評価すると
+        //「表が見つかりません」を答えとして保存し、届いたあとにもう一度保存することになる。
+        // 届くと tableSignature が変わって、ここへ戻ってくる。読み込みに失敗した表は待たない
+        // （知らせで tableLoadTick が進み、ここへ戻って評価する）
+        const tableIds = tableStore?.tableBlockIds ?? {};
+        waitingForTables.current =
+          editable &&
+          shouldWaitForTables({
+            // 上の計算やほかの表が変わったあとも待たない（前の入力の答えを見せ続けない）
+            untouched: untouchedSinceOpen.current && !calcInputsChanged(resultsInputs.current, inputs),
+            hasSavedResults: parseCalcResults(savedResults).length > 0,
+            manualRun: manualRun.current,
+            fullSource,
+            pendingTables: pendingDataTableNames(tableStore?.tableBlockIds, tableStore?.dataTableBlockIds, tableIndex).filter(
+              (name) => fullSource.includes(name) && dataTableLoadState((props.editor as any).getBlock(tableIds[name])) !== "failed",
+            ),
+          });
+        if (waitingForTables.current) return;
         const key = JSON.stringify([fullSource, tableSignature, linked, unitOptions.headerUnitLines ?? null]);
         if (stoppedKey.current === key) return;
         stoppedKey.current = null;
@@ -667,7 +708,7 @@ export const CalcBlock = createReactBlockSpec(
           abort.abort();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-      }, [draft, editable, mayEvaluate, linked, headerUnits, borrowedSignature, tableSignature, tableIdsSignature, savedTargets, calcName, retry]);
+      }, [draft, editable, mayEvaluate, linked, headerUnits, borrowedSignature, tableSignature, tableIdsSignature, savedTargets, calcName, retry, tableLoadTick]);
 
       const retryEvaluation = () => {
         manualRun.current = true;
