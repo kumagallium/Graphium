@@ -618,6 +618,8 @@ export type ResolveAttachedNoteContentsDeps = {
   scope?: GroundingScope;
   loadUrlText?: (url: string) => Promise<string | undefined>;
   loadMediaText?: (fileId: string) => Promise<string | undefined>;
+  /** 読めたが本文が空のノートも、題と空であることを返す（ノートに紐づかないチャット用） */
+  includeEmpty?: boolean;
 };
 
 /**
@@ -665,8 +667,10 @@ export async function resolveAttachedNoteContents(
       // 中にあるノートが空扱いになり context から丸ごと落ちる。
       const plain = blocksToPlainText(doc);
       const content = attached.isWiki ? maskKnowledgeText(plain) : plain;
-      if (content.trim()) {
-        noteContents.push(markTrustedSection(`## ${attached.title}\n${content.trim()}`, isSourceRefTrusted(attached.id)));
+      // 「読めたが空」は「読めない」と分ける（空のノートを添えただけで送れなくならないように）
+      const body = content.trim() || (deps.includeEmpty ? "（このノートの本文は空です）" : "");
+      if (body) {
+        noteContents.push(markTrustedSection(`## ${attached.title}\n${body}`, isSourceRefTrusted(attached.id)));
       }
     } catch {
       // ロード失敗（削除済み等）は該当の 1 件だけ読み飛ばして続行する

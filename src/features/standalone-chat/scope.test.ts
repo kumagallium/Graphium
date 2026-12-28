@@ -66,7 +66,7 @@ describe("crossSearchContext", () => {
 });
 
 describe("askAttachableNoteId", () => {
-  const base = { editorVisible: true, activeFileId: "abc", hasActiveDoc: true, isExcluded: () => false };
+  const base = { editorVisible: true, activeFileId: "abc", hasActiveDoc: true, hasBody: true, isExcluded: () => false };
 
   it("開いているノートを返す（ナレッジは接頭辞を外す）", () => {
     expect(askAttachableNoteId(base)).toBe("abc");
@@ -80,6 +80,10 @@ describe("askAttachableNoteId", () => {
   it("「参照しない」のノートは添えない（ナレッジのページも同じ）", () => {
     expect(askAttachableNoteId({ ...base, isExcluded: (id) => id === "abc" })).toBeUndefined();
     expect(askAttachableNoteId({ ...base, activeFileId: "wiki:w1", isExcluded: (id) => id === "w1" })).toBeUndefined();
+  });
+
+  it("本文が空のノートは添えない（新しいノートを作ってすぐ聞ける）", () => {
+    expect(askAttachableNoteId({ ...base, hasBody: false })).toBeUndefined();
   });
 
   it("本文が無い・保存前・スキルのページでは添えない", () => {
@@ -122,9 +126,9 @@ describe("createStandaloneSendPlan（送信で使う道具はここからだけ�
     expect(r.editTools!.onlyListed).toBe(true);
   });
 
-  it("フォルダを選んでいれば、添えたノートとフォルダの両方を満たすものだけ", async () => {
-    const r = await run({ scope: "notes", attachedNoteIds: ["a", "b"], folderIds: new Set(["b", "c"]) });
-    expect([...r.editTools!.onlyIds!]).toEqual(["b"]);
+  it("「このノート」はフォルダの選択を無視し、添えたノートそのものを対象にする", async () => {
+    const r = await run({ scope: "notes", attachedNoteIds: ["a", "b"], folderIds: new Set(["c"]) });
+    expect([...r.editTools!.onlyIds!]).toEqual(["a", "b"]);
   });
 
   it("内部参照は横断検索し、直せる範囲はフォルダだけ", async () => {

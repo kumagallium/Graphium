@@ -67,12 +67,11 @@ export function createStandaloneSendPlan(input: {
     agentic<T>(enabled: boolean, create: () => T): T | null {
       return enabled && includesCrossSearch(scope) ? create() : null;
     },
-    /** 「このノート」では添えたノートだけ。空の集合は「どれも読めない」で、制限なしではない */
+    /** 「このノート」では添えたノートそのもの（フォルダの選択は使わない）。空の集合は「どれも読めない」で、制限なしではない */
     editTools<T>(create: (options: { onlyIds?: ReadonlySet<string>; onlyListed?: boolean }) => T): T | null {
       if (scope === "help") return null;
       if (scope !== "notes") return create({ onlyIds: folderIds });
-      const onlyIds = new Set(attachedNoteIds.filter((id) => !folderIds || folderIds.has(id)));
-      return create({ onlyIds, onlyListed: true });
+      return create({ onlyIds: new Set(attachedNoteIds), onlyListed: true });
     },
     /** 「このノート」で添えたものの本文が 1 つも読めないときは、質問だけを送らない */
     lacksMaterial(readCount: number): boolean {
@@ -85,16 +84,19 @@ export function createStandaloneSendPlan(input: {
  * ⌘K の「AI に聞く」で添えるノートの id。箱の選択肢（このノート）と実際に添えるものを同じ判定にする。
  * ノートの画面が出ていなければ、直前に開いたノートが残っていても添えない。
  * スキルは別の保存場所にあって本文を添えられないので、対象にしない。「参照しない」のノートは
- * 本文を渡せないので、添えない（「このノート」も出さない）。
+ * 本文を渡せないので、添えない（「このノート」も出さない）。本文が空のノートも同じで、
+ * 新しいノートを作ってすぐ聞く一般の質問が「このノート」にならないようにする。
  */
 export function askAttachableNoteId(open: {
   editorVisible: boolean;
   activeFileId: string | null | undefined;
   hasActiveDoc: boolean;
+  /** 本文に文字があるか。資料から作ったノートは、本文が空でも元の資料があるので true */
+  hasBody: boolean;
   isExcluded: (noteId: string) => boolean;
 }): string | undefined {
-  const { editorVisible, activeFileId, hasActiveDoc, isExcluded } = open;
-  if (!editorVisible || !activeFileId || !hasActiveDoc || activeFileId.startsWith("skill:")) return undefined;
+  const { editorVisible, activeFileId, hasActiveDoc, hasBody, isExcluded } = open;
+  if (!editorVisible || !activeFileId || !hasActiveDoc || !hasBody || activeFileId.startsWith("skill:")) return undefined;
   const noteId = activeFileId.replace(/^wiki:/, "");
   return isExcluded(noteId) ? undefined : noteId;
 }

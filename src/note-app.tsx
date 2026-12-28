@@ -430,7 +430,7 @@ import {
 import { needsReadConfirm, recordLinkedImport } from "./features/linked-files/linked-import-ledger";
 import { readErrorMessageKey } from "./features/linked-files/places";
 import { displayTypeOf, resolvePickerDisplayMode } from "./features/linked-files/display-type";
-import { appendAttachedAssetContents, gatherDerivedKnowledge, resolveAttachedAssetContents, resolveAttachedNoteContents, type GroundingScope } from "./features/ai-assistant/cited-document-context";
+import { appendAttachedAssetContents, gatherDerivedKnowledge, resolveAttachedAssetContents, resolveAttachedNoteContents, blocksToPlainText, isDocumentNote, type GroundingScope } from "./features/ai-assistant/cited-document-context";
 import { passageQueryOf } from "./features/ai-assistant/select-passages";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, isHelpScope } from "./lib/grounding-scope";
 import { SettingsModal, isAgentConfigured, setAiModelsAvailable, getLLMModels, getSelectedModel, getDisabledTools, getChatSynthesisModelName, getStandardModelName, getPreciseModelName, loadSettings, isAtomLayerEnabled, isClaimsEnabled, hiddenKnowledgeKinds, claimsTurnedOffByDefaultChange, saveSettings, isStandardTierEnabled, isPreciseTierEnabled, isSourceSummariesEnabled, isAutoFullCheckEnabled, isAgenticSearchEnabled, isNewNotesOnA4, isSynthesisEnabled, getAtomizeIngestBudget, type ExperimentalSettings, type FeatureFlags } from "./features/settings";
@@ -1608,6 +1608,8 @@ type NoteEditorProps = {
    *  Composer は NoteApp 直下にあってエディタ実体に触れないので、
    *  composerCitationRef と同じ流儀でここに橋渡しする。エディタ非表示時は null。 */
   composerInsertSharedRef?: React.MutableRefObject<((entries: SharedEntry[]) => void) | null>;
+  /** ⌘K を開いた時点で、画面の本文に文字があるかを聞く口（保存前の入力も数える） */
+  openNoteHasTextRef?: React.MutableRefObject<(() => boolean) | null>;
   /** 会議の録音を始めたとき、いま画面にあるエディタへ文字起こしブロックを差し込む命令口。
    *  MeetingRecorderMount は NoteApp 直下にあるので、composerInsertSharedRef と同じ流儀で橋渡しする。
    *  エディタ非表示時は null（呼び出し側が新規ノートに倒す）。 */
@@ -2141,6 +2143,7 @@ function NoteEditorInner({
   onSidePeekChange,
   composerCitationRef,
   composerInsertSharedRef,
+  openNoteHasTextRef,
   insertMeetingBlockRef,
   chatRunApplyRef,
   openProposalRequest,
@@ -6833,6 +6836,17 @@ function NoteEditorInner({
       if (composerInsertSharedRef.current) composerInsertSharedRef.current = null;
     };
   }, [composerInsertSharedRef]);
+
+  useEffect(() => {
+    if (!openNoteHasTextRef) return;
+    openNoteHasTextRef.current = () => {
+      const editor = liveEditor(editorRef.current) ?? editorRef.current;
+      return blocksToPlainText({ pages: [{ blocks: editor?.document ?? [] }] } as unknown as GraphiumDocument) !== "";
+    };
+    return () => {
+      openNoteHasTextRef.current = null;
+    };
+  }, [openNoteHasTextRef]);
 
   // 会議の録音開始時に文字起こしブロックを差し込む命令口を登録する。
   // 非同期（start 応答の後）に呼ばれるので editorRef ではなく liveEditorRef を使う
@@ -11969,6 +11983,7 @@ export function NoteApp() {
   const composerCitationRef = useRef<(() => number) | null>(null);
   // ⌘K の共有欄から引用カードを挿す命令口。NoteEditorInner が登録する（同じ流儀）。
   const composerInsertSharedRef = useRef<((entries: SharedEntry[]) => void) | null>(null);
+  const openNoteHasTextRef = useRef<(() => boolean) | null>(null);
   // 会議の録音開始時の文字起こしブロック差し込み口。NoteEditorInner が登録する
   const insertMeetingBlockRef = useRef<((props: MeetingBlockInsertProps) => boolean) | null>(null);
   // 実行中チャット run（chat-run-manager）の完了をライブ store に反映するための ref。
@@ -13308,6 +13323,7 @@ export function NoteApp() {
             passageQuery: passageQueryOf(text, baseMessages),
             loadUrlText,
             loadMediaText,
+            includeEmpty: true,
           });
           readCount += noteContents.length;
           if (noteContents.length > 0) {
@@ -14417,8 +14433,13 @@ export function NoteApp() {
   // AI と無関係に動くので、AI を使わない人の入口を塞がない（AI 導線だけを隠す）。
   // 開いた瞬間の状態を state へ写す — ref の変化では再描画されないため。
   // 開いているノートは ref で読む（本文の保存のたびに箱を開く関数を作り直さない・古い値を掴ませない）
-  const askOpenNoteRef = useRef({ activeFileId: fm.activeFileId, hasActiveDoc: !!fm.activeDoc });
-  askOpenNoteRef.current = { activeFileId: fm.activeFileId, hasActiveDoc: !!fm.activeDoc };
+  const openNoteNow = {
+    activeFileId: fm.activeFileId,
+    hasActiveDoc: !!fm.activeDoc,
+    hasSourceMaterial: !!fm.activeDoc && isDocumentNote(fm.activeDoc),
+  };
+  const askOpenNoteRef = useRef(openNoteNow);
+  askOpenNoteRef.current = openNoteNow;
   const snapshotComposerContext = useCallback(() => {
     setComposerCanAskAi(aiUiEnabled);
     // 引用カードの挿入はエディタが出ていれば AI 無効でも使える
@@ -14428,6 +14449,7 @@ export function NoteApp() {
       askAttachableNoteId({
         editorVisible: !!openSidePeekRef.current,
         ...askOpenNoteRef.current,
+        hasBody: askOpenNoteRef.current.hasSourceMaterial || !!openNoteHasTextRef.current?.(),
         isExcluded: isNoteExcludedFromAi,
       }),
     );
@@ -24255,6 +24277,7 @@ export function NoteApp() {
             openMaterialPeekRef={openMaterialPeekRef}
             composerCitationRef={composerCitationRef}
             composerInsertSharedRef={composerInsertSharedRef}
+            openNoteHasTextRef={openNoteHasTextRef}
             insertMeetingBlockRef={insertMeetingBlockRef}
             chatRunApplyRef={chatRunApplyRef}
             skillPrompts={getChatSkillPrompts()}

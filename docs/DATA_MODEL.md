@@ -1993,7 +1993,8 @@ type StandaloneChat = {
   // When set, the cross-search only sees notes in that folder (or its
   // child folders) and the knowledge derived from them
   // (`collectFolderScopeIds`, src/features/note-context/folder-scope.ts).
-  // Absent → the whole vault, as before.
+  // Absent → the whole vault, as before. Kept but not applied while the
+  // scope is "notes".
   folder?: string;
   createdAt: string;
   modifiedAt: string;
