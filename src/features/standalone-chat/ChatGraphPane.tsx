@@ -63,7 +63,7 @@ export function ChatGraphPane({
   children,
 }: {
   counts: ChatGraphCounts;
-  /** 会話の渡す範囲（内部参照 / 外部参照） */
+  /** 会話の渡す範囲 */
   scope: GroundingScope;
   /** 探すフォルダ（"親" または "親/子"）。未指定はすべて */
   folder?: string;
@@ -83,9 +83,16 @@ export function ChatGraphPane({
             className="min-w-0 truncate text-[11px] text-muted-foreground"
             data-tooltip={t("standaloneChat.graphScopeHint")}
           >
-            {t(scope === "external" ? "standaloneChat.graphScopeExternal" : "standaloneChat.graphScopeInternal")}
-            {" · "}
-            {folder ? t("standaloneChat.graphScopeFolder", { folder }) : t("standaloneChat.graphScopeAll")}
+            {/* 「このノート」は横断して探さないので、探すフォルダは添えない */}
+            {scope === "notes" ? (
+              t("composer.scope.notes")
+            ) : (
+              <>
+                {t(scope === "external" ? "standaloneChat.graphScopeExternal" : "standaloneChat.graphScopeInternal")}
+                {" · "}
+                {folder ? t("standaloneChat.graphScopeFolder", { folder }) : t("standaloneChat.graphScopeAll")}
+              </>
+            )}
           </span>
           <button
             onClick={onClose}

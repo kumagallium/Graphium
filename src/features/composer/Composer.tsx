@@ -27,6 +27,7 @@
 //   - 候補リスト最下段の「AI に聞く」アクション行を選んで Enter（または ⌘+Enter）
 //   - 一致が無いときの素の Enter は AI に送らない。「記録で探す」行が先に光り、それも無ければ何もしない
 //   - ノート行を選んで Enter ならジャンプ。ジャンプ用のハンドラがなければ AI に倒れる
+//   - 渡す範囲の「このノート」は、ノートを開いているとき（hasOpenNote）だけ出す
 //   - ただしエディタが出ているとき（onNoteOpenInPeek / onMediaOpenInPeek あり）は、ノート・素材行の
 //     Enter・クリックで今のノートを開いたままサイドピークに開く（リンクの無いものを隣に置く。線は張らない）。
 //     そこへ移る（ノートは全画面・素材はギャラリー）のは行の右端のボタンか ⇧+Enter
@@ -130,6 +131,9 @@ type ComposerProps = {
    * 送信先（composerSubmitRef）が開いているノートに紐づくため。
    */
   canAskAi?: boolean;
+  /** AI に添えられるノートを開いているか（箱を開いた時点の値）。
+   *  false なら渡す範囲に「このノート」を出さず、内部参照で送る */
+  hasOpenNote?: boolean;
   /**
    * いまの言葉で「記録」の画面を開く（残した順に並ぶ一覧の中で見る）。
    * ここは行き先へ飛ぶための場所、記録の画面は振り返るための場所で、役割を分けている。
@@ -172,6 +176,7 @@ export function Composer(props: ComposerProps) {
     onNoteOpenInPeek,
     canOpenNoteInPeek,
     canAskAi = true,
+    hasOpenNote = false,
     onSeeInRecords,
   } = props;
 
@@ -187,7 +192,9 @@ export function Composer(props: ComposerProps) {
   // 「さらに N 件を表示」で展開した段。入力が変わる / 閉じるとリセットする
   const [expanded, setExpanded] = useState<ReadonlySet<SectionKey>>(() => new Set());
   // grounding スコープ（外部参照/内部参照/ノート内参照）。AI 送信時に何を根拠として渡すかを切り替える。
-  const [scope, setScope] = useState<GroundingScope>(DEFAULT_GROUNDING_SCOPE);
+  const [pickedScope, setScope] = useState<GroundingScope>(DEFAULT_GROUNDING_SCOPE);
+  // 選んだ値は残したまま、ノートが無いあいだだけ内部参照にする（次にノートから開けば戻る）
+  const scope: GroundingScope = !hasOpenNote && pickedScope === "notes" ? "internal" : pickedScope;
   // 外部参照を選んだのに Web 検索手段（サブスクモデル/検索 MCP）が無い構成なら警告を出す。
   // × で閉じたらこのマウント中は再表示しない（構成を直せば条件ごと消える）。
   const webSearch = useWebSearchAvailability(scope === "external");
@@ -808,7 +815,11 @@ export function Composer(props: ComposerProps) {
                   padding: "0 16px 6px",
                 }}
               >
-                <GroundingScopeChip value={scope} onChange={setScope} />
+                <GroundingScopeChip
+                  value={scope}
+                  onChange={setScope}
+                  scopes={hasOpenNote ? undefined : ["external", "internal"]}
+                />
               </div>
             </div>
           );

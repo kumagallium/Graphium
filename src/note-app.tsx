@@ -779,7 +779,7 @@ import {
   renameStandaloneChat,
 } from "./features/standalone-chat/store";
 import { shouldGenerateChatTitle } from "./features/standalone-chat/title";
-import { toStandaloneChatScope } from "./features/standalone-chat/scope";
+import { askAttachableNoteId, crossSearchContext, toStandaloneChatScope } from "./features/standalone-chat/scope";
 import { collectFolderScopeIds, normalizeFolderScope } from "./features/note-context/folder-scope";
 import type { StandaloneChat, StandaloneChatSummary } from "./features/standalone-chat/types";
 import type { WikiKind } from "./lib/document-types";
@@ -11950,6 +11950,8 @@ export function NoteApp() {
   // 開いた時点でエディタの編集面が出ていたか（＝共有エントリの引用カードを挿せるか）。
   // AI の可否（aiUiEnabled）とは別軸なので canAskAi とは分けて持つ。
   const [composerCanInsertCitation, setComposerCanInsertCitation] = useState(false);
+  // 開いた時点で AI に添えられたノート（無ければ undefined）。箱の「このノート」と送信で同じ値を使う
+  const [composerAskNoteId, setComposerAskNoteId] = useState<string>();
   // 開いた時点でメインエディタが出ていたか（＝ノート・素材行を横のサイドピークで開けるか）。
   // 一覧・テンプレート編集などメインエディタが無い画面では命令口が null のまま
   const [composerCanOpenInPeek, setComposerCanOpenInPeek] = useState(false);
@@ -13210,9 +13212,12 @@ export function NoteApp() {
       // 画面の state は更新しない（保存はこの id 宛てにそのまま行う）。
       const chatId = chat.id;
       // 渡す範囲: 明示指定（⌘K の Ask・点検の「チャットで聞く」）＞ 会話が覚えている値
-      // （チップで選んだ値）＞ 既定の内部参照。このチャットは常に横断検索するので
-      // 「ノート内参照」は内部参照に読み替える（toStandaloneChatScope）。
-      const effectiveScope = toStandaloneChatScope(scope ?? chat.scope);
+      // （チップで選んだ値）＞ 既定の内部参照。「このノート」は添えたものがあるときだけ
+      // 成り立つ（toStandaloneChatScope）。
+      const effectiveScope = toStandaloneChatScope(
+        scope ?? chat.scope,
+        (chat.attachedNoteIds?.length ?? 0) + (chat.attachedAssetIds?.length ?? 0) > 0,
+      );
       // 探すフォルダ: 明示指定（新しいチャットの入力欄のチップ）＞ 会話が覚えている値。
       // 無ければ従来どおりノートとナレッジ全体を探す
       const effectiveFolder = normalizeFolderScope(folder ?? chat.folder);
@@ -13293,8 +13298,7 @@ export function NoteApp() {
             mediaIndex: fm.mediaIndex,
             captureIndex: capture.captureIndex ?? null,
             provider,
-            // 横断検索と同じ読み替え後の範囲で展開する（「ノート内参照」が残った会話で
-            // 添付ノートの派生知識だけが落ちないように）
+            // 横断検索と同じ範囲で展開する（「このノート」では派生知識も足さない）
             scope: effectiveScope,
             passageQuery: passageQueryOf(text, baseMessages),
             loadUrlText,
@@ -13349,12 +13353,10 @@ export function NoteApp() {
             // マニュアルが読めなくても続ける（答えは「マニュアルに無い」になる）
           }
         } else {
-          try {
+          wikiContext = await crossSearchContext(effectiveScope, async () => {
             const { retrieveWikiContext } = await import("./features/wiki/retriever");
-            wikiContext = (await retrieveWikiContext(text, crossExcludeIds, { onlyIds })) ?? undefined;
-          } catch {
-            // Retriever 失敗は無視（embedding が無い場合など）
-          }
+            return retrieveWikiContext(text, crossExcludeIds, { onlyIds });
+          });
         }
         // AI が読むページ（渡す文脈と、道具が返した結果に出てくるページ）を、チャットの横のグラフへ知らせる
         const readRefsOf = (ctx: string) => refsFromCitedTitles(contextTitles(ctx), getSourceTitleToRefMap());
@@ -13389,16 +13391,14 @@ export function NoteApp() {
           // 使い方ではマニュアルの節を同じ口（wiki_context）で渡す。[#N] の出典処理には載せない
           ...(helpContext ? { wiki_context: helpContext } : {}),
           ...(skillPrompts ? { custom_instructions: skillPrompts } : {}),
-          // internal（既定）では forcesWebSearch が false のままなので、従来の送信
-          // （grounding_scope: "notes" を渡していたとき）と挙動は変わらない。
           grounding_scope: effectiveScope,
           knowledge_schema: await fm.getKnowledgeSchemaPrompt(),
           language: getGenerationLanguage(),
           options: { max_turns: 5, ...(selectedModel && { model: selectedModel }) },
         };
-        // agentic search（じっくり調べてから答える・既定 OFF）: ノートなしチャットは常に横断検索するので、
-        // 設定が ON なら AI が自分で検索し直す道具を渡す
-        const agentic = !helpMode && isAgenticSearchEnabled()
+        // agentic search（じっくり調べてから答える・既定 OFF）: 横断検索するスコープでだけ、
+        // AI が自分で検索し直す道具を渡す
+        const agentic = includesCrossSearch(effectiveScope) && isAgenticSearchEnabled()
           ? (await import("./features/ai-assistant/agentic-search")).createAgenticSearchSession({
               initialContext: wikiContext,
               excludeIds: crossExcludeIds,
@@ -13905,8 +13905,7 @@ export function NoteApp() {
   const handleComposerAsk = useCallback(
     async (prompt: string, scope?: GroundingScope) => {
       if (!ensureAgentConfigured()) return;
-      const openNoteId = fm.activeFileId?.replace(/^wiki:/, "").replace(/^skill:/, "");
-      const attachedNoteIds = openNoteId && fm.activeDoc ? [openNoteId] : undefined;
+      const attachedNoteIds = composerAskNoteId ? [composerAskNoteId] : undefined;
       // 先に他の全画面ビューを畳む。本文領域は排他の三項で出し分けているので、
       // 一覧やギャラリーを開いたまま showChatList を立てても、そちらが優先されて
       // 画面が変わらない（会話だけ裏でできる）。closeAllViews は showChatList と
@@ -13923,7 +13922,7 @@ export function NoteApp() {
     // router は本 useCallback より下（8523 行）で宣言されるため、依存配列に入れると
     // TDZ で ReferenceError になる。router.navigate 自体は内部で useCallback([]) の
     // 安定した関数なので、古い router オブジェクト経由でも問題なく呼べる
-    [fm.activeFileId, fm.activeDoc, closeAllViews, handleNewStandaloneChat, sendStandaloneChatMessage],
+    [composerAskNoteId, closeAllViews, handleNewStandaloneChat, sendStandaloneChatMessage],
   );
 
   // チャット一覧の先頭の入力欄から新しい会話を始める。⌘K の Ask と同じ経路だが、
@@ -14405,11 +14404,17 @@ export function NoteApp() {
   // （AI 行・発見カード・grounding チップは出さない） — 本文・素材の検索（語彙インデックス）は
   // AI と無関係に動くので、AI を使わない人の入口を塞がない（AI 導線だけを隠す）。
   // 開いた瞬間の状態を state へ写す — ref の変化では再描画されないため。
+  // 開いているノートは ref で読む（本文の保存のたびに箱を開く関数を作り直さない・古い値を掴ませない）
+  const askOpenNoteRef = useRef({ activeFileId: fm.activeFileId, hasActiveDoc: !!fm.activeDoc });
+  askOpenNoteRef.current = { activeFileId: fm.activeFileId, hasActiveDoc: !!fm.activeDoc };
   const snapshotComposerContext = useCallback(() => {
     setComposerCanAskAi(aiUiEnabled);
     // 引用カードの挿入はエディタが出ていれば AI 無効でも使える
     setComposerCanInsertCitation(!!composerInsertSharedRef.current);
     setComposerCanOpenInPeek(!!openSidePeekRef.current);
+    setComposerAskNoteId(
+      askAttachableNoteId({ editorVisible: !!openSidePeekRef.current, ...askOpenNoteRef.current }),
+    );
   }, [aiUiEnabled]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -24790,6 +24795,7 @@ export function NoteApp() {
         onNoteOpenInPeek={composerCanOpenInPeek ? handleComposerNoteOpenInPeek : undefined}
         canOpenNoteInPeek={canOpenComposerNoteInPeek}
         canAskAi={composerCanAskAi}
+        hasOpenNote={!!composerAskNoteId}
         onSeeInRecords={openRecordsForQuery}
       />
       {showNewSkillDialog && (

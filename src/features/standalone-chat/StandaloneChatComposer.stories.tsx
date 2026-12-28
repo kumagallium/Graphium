@@ -8,6 +8,7 @@ import { userEvent } from "storybook/test";
 import { LocaleProvider, syncLocale } from "../../i18n";
 import type { GroundingScope } from "../../lib/grounding-scope";
 import { StandaloneChatComposer, type ChatAttachControl } from "./StandaloneChatComposer";
+import { standaloneChatScopes } from "./scope";
 import type { FolderNode } from "../note-context/folder-tree-model";
 
 const meta: Meta<typeof StandaloneChatComposer> = {
@@ -18,7 +19,7 @@ const meta: Meta<typeof StandaloneChatComposer> = {
     docs: {
       description: {
         component:
-          "ノートに紐づかないチャットの入力欄。渡す範囲は外部参照 / 内部参照の 2 値（常に横断検索するので「ノート内参照」は無い）。",
+          "ノートに紐づかないチャットの入力欄。渡す範囲は Web / Graphium の記録 / 使い方。ノート・素材を添えたときだけ「このノート」が加わる。",
       },
     },
   },
@@ -60,6 +61,11 @@ export const Default: Story = {
 export const External: Story = {
   name: "外部参照を選んだ状態",
   render: () => <WithScopeState initial="external" />,
+};
+
+export const WithAttachments: Story = {
+  name: "添えたものあり（このノートも選べる）",
+  render: () => <WithScopeState initial="notes" scopes={standaloneChatScopes(true)} />,
 };
 
 export const Loading: Story = {

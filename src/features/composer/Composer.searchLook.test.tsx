@@ -41,6 +41,7 @@ function setup(props: { prompt?: string; canAskAi?: boolean; onSubmit?: () => vo
         noteIndex={index}
         onNoteSelect={() => {}}
         canAskAi={props.canAskAi ?? true}
+        hasOpenNote
       />
     </LocaleProvider>,
   );

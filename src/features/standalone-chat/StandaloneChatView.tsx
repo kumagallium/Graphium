@@ -18,7 +18,7 @@ import { useT } from "../../i18n";
 import type { ChatAppPanel, ChatImageRef, ChatMessage } from "../../lib/document-types";
 import type { GroundingScope } from "../../lib/grounding-scope";
 import { StandaloneChatComposer, type ChatAttachControl, type FolderScopeControl } from "./StandaloneChatComposer";
-import { DEFAULT_STANDALONE_CHAT_SCOPE } from "./scope";
+import { DEFAULT_STANDALONE_CHAT_SCOPE, standaloneChatScopes } from "./scope";
 
 /** 使い方（help）の空の会話に出す、押すとそのまま送れる例 */
 const HELP_EXAMPLE_KEYS = [
@@ -103,8 +103,7 @@ export function StandaloneChatView({
   /** [Source: "title"] 引用のリンク化（Wiki / ノート / 素材）。panel.tsx の useSourceLinks と
    *  同じ組み立て。未指定ならプレーンテキストのまま（panel.tsx 側の従来挙動を変えない） */
   sourceLinks?: SourceLinkHandlers;
-  /** 渡す範囲（外部参照 / 内部参照）。ノート内チャットと違い「ノート内参照」は無い
-   *  （常にノートとナレッジを横断して探すため）。値は呼び出し側が会話ごとに持つ */
+  /** 渡す範囲。「このノート」は添えたノート・素材があるときだけ選べる。値は呼び出し側が会話ごとに持つ */
   scope?: GroundingScope;
   /** チップで渡す範囲を切り替えたとき。未指定ならチップを出さない（旧来の表示） */
   onScopeChange?: (scope: GroundingScope) => void;
@@ -119,6 +118,7 @@ export function StandaloneChatView({
     composeRef.current?.(text);
   }, []);
 
+  const scopeOptions = standaloneChatScopes((attachedNotes?.length ?? 0) + (attachedAssets?.length ?? 0) > 0);
   const firstQuestion = messages.find((m) => m.role === "user")?.content;
   const displayTitle = title || firstQuestion || t("standaloneChat.newChatTitle");
   // まだ何も話していない（読み込み中でもない）= 新しいチャットの空状態
@@ -195,6 +195,7 @@ export function StandaloneChatView({
             failure={failure}
               scope={scope}
               onScopeChange={onScopeChange}
+              scopes={scopeOptions}
               folderScope={folderScope}
               attach={attach}
               autoFocus
@@ -282,6 +283,7 @@ export function StandaloneChatView({
             failure={failure}
             scope={scope}
             onScopeChange={onScopeChange}
+            scopes={scopeOptions}
             folderScope={folderScope}
             attach={attach}
             composeRef={composeRef}

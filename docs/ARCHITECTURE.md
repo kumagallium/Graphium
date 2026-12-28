@@ -3552,13 +3552,17 @@ Notes:
   The `⌘K` Composer's bare "Ask AI" row (`handleComposerAsk` in
   `src/note-app.tsx`) also creates a standalone chat rather than using
   the per-note chat panel, even when a note is open — if one is open at
-  the time, it is attached as that conversation's single note citation,
+  the time (its editor is on screen; skill pages are not attached), it is
+  attached as that conversation's single note citation,
   the same mechanism as an `@` attachment. The grounding scope chosen on
   the Composer's chip (External / Internal / This note) is carried into
   that first message, so an External question searches the web. The
   standalone chat view then shows its own chip (External / Internal /
-  How to — "This note" is folded into Internal, since this chat always
-  cross-searches) next to the input, and remembers the last scope per
+  How to, plus "This note" while something is attached) next to the input.
+  "This note" passes only the attachments: no cross-search and no agentic
+  search tools. With nothing attached it reads as Internal
+  (`toStandaloneChatScope`), and the Composer does not offer it when no
+  note is open. The view remembers the last scope per
   conversation (`StandaloneChat.scope`, DATA_MODEL §2.5) so later turns
   and reopened chats keep it. **How to** (`"help"`, opened from the left
   nav's *Ask how to* or the desktop Help menu) does not read the user's

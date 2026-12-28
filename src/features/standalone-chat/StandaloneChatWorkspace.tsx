@@ -166,7 +166,9 @@ export function StandaloneChatWorkspace({
   useEffect(() => {
     if (draftScopeRequest) setDraftScope(draftScopeRequest.scope);
   }, [draftScopeRequest]);
-  const scope = activeChat ? toStandaloneChatScope(activeChat.scope) : draftScope;
+  // 添えたものを × で外したら「このノート」は成り立たないので、表示も送信もここで読み替える
+  const hasAttachments = (attachedNotes?.length ?? 0) + (attachedAssets?.length ?? 0) > 0;
+  const scope = toStandaloneChatScope(activeChat ? activeChat.scope : draftScope, hasAttachments);
   const handleScopeChange = (next: GroundingScope) => {
     if (activeChat) onScopeChange(next);
     else setDraftScope(next);

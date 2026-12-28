@@ -74,6 +74,7 @@ export function StandaloneChatComposer({
   error,
   failure,
   scope = DEFAULT_STANDALONE_CHAT_SCOPE,
+  scopes = STANDALONE_CHAT_SCOPES,
   onScopeChange,
   folderScope,
   autoFocus = false,
@@ -91,6 +92,8 @@ export function StandaloneChatComposer({
   failure?: ReactNode;
   /** 渡す範囲（外部参照 / 内部参照）。値は呼び出し側が持つ */
   scope?: GroundingScope;
+  /** 渡す範囲チップに出す選択肢（添えたものの有無で変わる） */
+  scopes?: readonly GroundingScope[];
   /** チップで渡す範囲を切り替えたとき。未指定ならチップを出さない */
   onScopeChange?: (scope: GroundingScope) => void;
   /** 探すフォルダ（渡す範囲とは別の軸）。未指定ならチップを出さない */
@@ -280,7 +283,7 @@ export function StandaloneChatComposer({
               <FolderScopeChip value={folderScope.value} onChange={folderScope.onChange} folders={folderScope.folders} />
             )}
             {onScopeChange && (
-              <GroundingScopeChip value={scope} onChange={onScopeChange} scopes={STANDALONE_CHAT_SCOPES} />
+              <GroundingScopeChip value={scope} onChange={onScopeChange} scopes={scopes} />
             )}
           </span>
         )}
