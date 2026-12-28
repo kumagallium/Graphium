@@ -34,7 +34,7 @@ import { Input } from "@ui/form-field";
 import { applyTheme, THEME_SETTINGS, type ThemeSetting } from "../../lib/theme";
 import { ApiKeyInput } from "./ApiKeyInput";
 import { savedPublicValues, secureMcpEntries, secureMcpEntry } from "./secure-mcp-entry";
-import { loadSettings, saveSettings, saveMcpServers, getMeetingSettings, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, getDefaultLLMModel, getSelectedModel, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
+import { loadSettings, saveSettings, saveMcpServers, getMeetingSettings, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, getDefaultLLMModel, getSelectedModel, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR, unmuteTermMention, type MutedTerm } from "./store";
 import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { embeddingStore } from "../../lib/embedding-store";
 import {
@@ -408,6 +408,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     return () => clearInterval(timer);
   }, [insightTestState.status]);
   // Asterism 連携の受け口（既定は Asterism 側の推奨値。空にした欄は型を付けない）
+  // 本文の用語の印で「この語には印を付けない」にした語
+  const [mutedTerms, setMutedTerms] = useState<MutedTerm[]>([]);
   const [asterism, setAsterism] = useState<AsterismSettings>({
     ...ASTERISM_RECOMMENDED,
     typeSlugs: { ...ASTERISM_RECOMMENDED.typeSlugs },
@@ -937,6 +939,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setStandardTierEnabled(settings.standardTierEnabled !== false);
     setPreciseTierEnabled(settings.preciseTierEnabled !== false);
     setAsterism(settings.asterism);
+    setMutedTerms(settings.termMentionsMuted ?? []);
     // 読み込んだ値が画面に入るまで、MCP のその場保存を止める（前回開いたときの古い一覧で上書きしない）
     mcpHydratedRef.current = false;
     setMcpServers(settings.mcpServers ?? []);
@@ -2391,6 +2394,65 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             {/* ステップのあるノートを開いたら右パネルにステップを出すか — 選んだ時点で保存する
                 （自動で開いたパネルを閉じたときにも、この設定がオフになる） */}
             <StepPanelAutoOpenSetting />
+            {/* 本文の用語の印（試作・既定オフ）。AI を使わない見た目の機能なので、AI タブではなくここに置く
+                （AI タブにあると「AI が要る」と読める）。ノートの中身は変えない */}
+            <SettingToggle
+              checked={!!features.termMentions}
+              onChange={() => {
+                changeFeatures({ ...features, termMentions: !features.termMentions });
+              }}
+              label={t("settings.features.termMentions.title")}
+              experimental
+              summary={t("settings.features.termMentions.summary")}
+              details={
+                <div className="space-y-1.5">
+                  <p>{t("settings.features.termMentions.help")}</p>
+                  {mutedTerms.length > 0 && (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>{t("settings.features.termMentions.mutedCount", { count: String(mutedTerms.length) })}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMutedTerms([]);
+                            persist({ termMentionsMuted: [] });
+                          }}
+                          className="gph-touch-inline text-primary hover:underline"
+                        >
+                          {t("settings.features.termMentions.unmuteAll")}
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {mutedTerms.map((term) => {
+                          const label = t("settings.features.termMentions.unmute", { title: term.title });
+                          return (
+                            <span key={term.id} className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-foreground">
+                              <span className="max-w-[200px] truncate">{term.title}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  try {
+                                    unmuteTermMention(term.id);
+                                    setMutedTerms((cur) => cur.filter((m) => m.id !== term.id));
+                                  } catch (e) {
+                                    reportSaveError(e);
+                                  }
+                                }}
+                                aria-label={label}
+                                data-tooltip={label}
+                                className="gph-touch-target shrink-0 text-muted-foreground hover:text-foreground"
+                              >
+                                <X size={11} />
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
+              }
+            />
 
             {/* 新しいノートを A4 の幅で始める — 自分で始めるノート全般に効く。
                 すぐ下に、これまでのノートの幅をまとめて変える 2 つのボタン（押すと確認 → 1 件ずつ実行） */}

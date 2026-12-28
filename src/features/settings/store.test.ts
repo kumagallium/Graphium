@@ -7,7 +7,7 @@
 // 出続け、使うたびに失敗する。
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { applyColorMode, getLLMModels, addLLMModel, loadSettings, saveSettings, saveMcpServers, hiddenKnowledgeKinds, claimsTurnedOffByDefaultChange, normalizeAsterismSettings, fillAsterismRecommendedIfEmpty, DEFAULT_CLAIM_BASE_IRI, ASTERISM_RECOMMENDED, isAtomLayerEnabled, isClaimsEnabled, isStandardTierEnabled, isPreciseTierEnabled, isAgenticSearchEnabled, isWorldGroundingEnabled, isAutoFullCheckEnabled, isAsterismEnabled, getMeetingSettings, setMeetingSettings, getMeetingAiModelName, isAutoGroundingEnabled, getStandardModelName, getPreciseModelName, migrateModelByFeature, isMeetingAiEnabled, getTranslateModelName, getProcedureModelName, isTranslateEnabled, isProcedureExtractionEnabled, migrateModelTiers, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, MODEL_NAME_SETTING_KEYS, DUPLICATE_MODEL_NAME_ERROR, getDefaultLLMModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, getChatSynthesisModelName, getPreciseLLMModel, getStandardLLMModel, getEmbeddingLLMModel, getGroundingLLMModel, type LLMModelConfig } from "./store";
+import { applyColorMode, getLLMModels, addLLMModel, loadSettings, saveSettings, saveMcpServers, hiddenKnowledgeKinds, claimsTurnedOffByDefaultChange, normalizeAsterismSettings, fillAsterismRecommendedIfEmpty, DEFAULT_CLAIM_BASE_IRI, ASTERISM_RECOMMENDED, isAtomLayerEnabled, isClaimsEnabled, isStandardTierEnabled, isPreciseTierEnabled, isAgenticSearchEnabled, isWorldGroundingEnabled, isAutoFullCheckEnabled, isAsterismEnabled, getMeetingSettings, setMeetingSettings, getMeetingAiModelName, isAutoGroundingEnabled, getStandardModelName, getPreciseModelName, migrateModelByFeature, isMeetingAiEnabled, getTranslateModelName, getProcedureModelName, isTranslateEnabled, isProcedureExtractionEnabled, migrateModelTiers, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, MODEL_NAME_SETTING_KEYS, DUPLICATE_MODEL_NAME_ERROR, getDefaultLLMModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, getChatSynthesisModelName, getPreciseLLMModel, getStandardLLMModel, getEmbeddingLLMModel, getGroundingLLMModel, muteTermMention, unmuteTermMention, TERM_MENTIONS_MUTED_MAX,type LLMModelConfig } from "./store";
 
 const LLM_MODELS_KEY = "graphium-llm-models";
 
@@ -101,7 +101,7 @@ describe("features — AI 機能の表示切り替え（知見・洞察は既存
   });
 
   it("保存済み設定が無い（初回起動）場合は claims/insights/worldGrounding/autoFullCheck すべて false になる", () => {
-    expect(loadSettings().features).toEqual({ claims: false, insights: false, worldGrounding: false, autoFullCheck: false, asterism: false, sourceSummaries: false });
+    expect(loadSettings().features).toEqual({ claims: false, insights: false, worldGrounding: false, autoFullCheck: false, asterism: false, sourceSummaries: false, termMentions: false });
     expect(isClaimsEnabled()).toBe(false);
     expect(isAtomLayerEnabled()).toBe(false);
     expect(isWorldGroundingEnabled()).toBe(false);
@@ -110,7 +110,7 @@ describe("features — AI 機能の表示切り替え（知見・洞察は既存
 
   it("保存済み設定はあるが features キーが無い（この版より前から使っているユーザー）場合は世界照合だけ true になる", () => {
     localStorage.setItem("graphium-settings", JSON.stringify({ latinFont: "" }));
-    expect(loadSettings().features).toEqual({ claims: false, insights: false, worldGrounding: true, autoFullCheck: false, asterism: false, sourceSummaries: false });
+    expect(loadSettings().features).toEqual({ claims: false, insights: false, worldGrounding: true, autoFullCheck: false, asterism: false, sourceSummaries: false, termMentions: false });
     expect(isClaimsEnabled()).toBe(false);
     expect(isAtomLayerEnabled()).toBe(false);
     expect(isWorldGroundingEnabled()).toBe(true);
@@ -120,7 +120,7 @@ describe("features — AI 機能の表示切り替え（知見・洞察は既存
 
   it("features が無い（キーごと欠落）場合も同じ既定に倒れる", () => {
     localStorage.setItem("graphium-settings", JSON.stringify({}));
-    expect(loadSettings().features).toEqual({ claims: false, insights: false, worldGrounding: true, autoFullCheck: false, asterism: false, sourceSummaries: false });
+    expect(loadSettings().features).toEqual({ claims: false, insights: false, worldGrounding: true, autoFullCheck: false, asterism: false, sourceSummaries: false, termMentions: false });
   });
 
   it("目印の無い設定に残った claims / insights の true は OFF として読む（以前の既定が保存されただけかもしれない）", () => {
@@ -165,12 +165,12 @@ describe("features — AI 機能の表示切り替え（知見・洞察は既存
       "graphium-settings",
       JSON.stringify({ claimsOptInV1: true, features: { claims: true, insights: false, worldGrounding: false, autoFullCheck: false } }),
     );
-    expect(loadSettings().features).toEqual({ claims: true, insights: false, worldGrounding: false, autoFullCheck: false, asterism: false, sourceSummaries: false });
+    expect(loadSettings().features).toEqual({ claims: true, insights: false, worldGrounding: false, autoFullCheck: false, asterism: false, sourceSummaries: false, termMentions: false });
     localStorage.setItem(
       "graphium-settings",
       JSON.stringify({ claimsOptInV1: true, features: { claims: true, insights: true, worldGrounding: true, autoFullCheck: true } }),
     );
-    expect(loadSettings().features).toEqual({ claims: true, insights: true, worldGrounding: true, autoFullCheck: true, asterism: false, sourceSummaries: false });
+    expect(loadSettings().features).toEqual({ claims: true, insights: true, worldGrounding: true, autoFullCheck: true, asterism: false, sourceSummaries: false, termMentions: false });
   });
 
   it("claims が OFF のときは insights の保存値に関わらず false に倒れる（洞察は知見から作るため）", () => {
@@ -178,7 +178,7 @@ describe("features — AI 機能の表示切り替え（知見・洞察は既存
       "graphium-settings",
       JSON.stringify({ claimsOptInV1: true, features: { claims: false, insights: true, worldGrounding: true } }),
     );
-    expect(loadSettings().features).toEqual({ claims: false, insights: false, worldGrounding: true, autoFullCheck: false, asterism: false, sourceSummaries: false });
+    expect(loadSettings().features).toEqual({ claims: false, insights: false, worldGrounding: true, autoFullCheck: false, asterism: false, sourceSummaries: false, termMentions: false });
     expect(isClaimsEnabled()).toBe(false);
     expect(isAtomLayerEnabled()).toBe(false);
     expect(isWorldGroundingEnabled()).toBe(true);
@@ -1166,5 +1166,57 @@ describe("imageReadModel — 素材の画像を AI で読むときのモデル",
     setImageReadModel("Old");
     saveSettings(mapModelNameSettings(loadSettings(), (v) => (v === "Old" ? "New" : v)));
     expect(getImageReadModel()).toBe("New");
+  });
+});
+
+describe("features.termMentions（本文の用語の印・試作機能）", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("欄の無い保存済み設定では false", () => {
+    localStorage.setItem("graphium-settings", JSON.stringify({ features: { worldGrounding: true } }));
+    expect(loadSettings().features?.termMentions).toBe(false);
+  });
+
+  it("保存した true は読み戻せる。boolean 以外は false", () => {
+    localStorage.setItem("graphium-settings", JSON.stringify({ features: { termMentions: true } }));
+    expect(loadSettings().features?.termMentions).toBe(true);
+    localStorage.setItem("graphium-settings", JSON.stringify({ features: { termMentions: "yes" } }));
+    expect(loadSettings().features?.termMentions).toBe(false);
+  });
+
+  it("印を付けない語は id と title が文字列の要素だけ読む。文字列だけの古い要素と壊れた値は捨てる", () => {
+    const load = (value: unknown) => {
+      localStorage.setItem("graphium-settings", JSON.stringify({ termMentionsMuted: value }));
+      return loadSettings().termMentionsMuted;
+    };
+    expect(loadSettings().termMentionsMuted).toBeUndefined();
+    expect(load("sour")).toBeUndefined();
+    expect(load({ sour: true })).toBeUndefined();
+    expect(load(["sour", 1, null])).toEqual([]);
+    expect(
+      load([{ id: "sour", title: "サワー種", extra: 1 }, "rye", { id: "a" }, { id: 1, title: "x" }]),
+    ).toEqual([{ id: "sour", title: "サワー種" }]);
+  });
+
+  it("印を付けない語は 1 つずつ戻せる。無い id なら変えない", () => {
+    muteTermMention("sour", "サワー種");
+    muteTermMention("rye", "ライ麦パン");
+    unmuteTermMention("none");
+    expect(loadSettings().termMentionsMuted).toHaveLength(2);
+    unmuteTermMention("sour");
+    expect(loadSettings().termMentionsMuted).toEqual([{ id: "rye", title: "ライ麦パン" }]);
+  });
+
+  it("印を付けない語は保存して読み戻せる。重ねて足さず、上限を超えたら古いものから捨てる", () => {
+    muteTermMention("sour", "サワー種");
+    muteTermMention("sour", "別の題");
+    expect(loadSettings().termMentionsMuted).toEqual([{ id: "sour", title: "サワー種" }]);
+    for (let i = 0; i < TERM_MENTIONS_MUTED_MAX; i++) muteTermMention(`t${i}`, `語${i}`);
+    const ids = loadSettings().termMentionsMuted!.map((m) => m.id);
+    expect(ids).toHaveLength(TERM_MENTIONS_MUTED_MAX);
+    expect(ids[0]).toBe("t0");
+    expect(ids[ids.length - 1]).toBe(`t${TERM_MENTIONS_MUTED_MAX - 1}`);
   });
 });

@@ -1069,6 +1069,18 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   display: none;
 }
 
+/* 本文に出てくる用語の印（features/term-mention/term-mention-plugin.ts）。文字色・カーソルは変えない。
+   印刷・PDF（#graphium-print-root は @media print で描く）には出さない。A4 の用紙で書く画面には出す（書く画面なので） */
+.gph-term-mention {
+  text-decoration: underline dotted 1px color-mix(in srgb, var(--color-muted-foreground) 50%, transparent);
+  text-underline-offset: 4px;
+}
+@media print {
+  .gph-term-mention {
+    text-decoration: none;
+  }
+}
+
 /* ナレッジページの引用を References の番号で見せる（features/wiki/citation-number-plugin.ts）。
    文書は「@題」のまま。題の文字は大きさ 0 で隠し、同じ span の ::after に番号を出すので、
    クリックは今までどおり @題 のリンクとして効く。普通のノートでは何も変わらない */

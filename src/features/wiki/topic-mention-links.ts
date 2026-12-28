@@ -14,7 +14,7 @@ type Matcher = { id: string; base: string; ascii: boolean; re: RegExp | null; co
 const MIN_BASE_LENGTH = 3;
 
 /** 出典の印 [[...]]（中身が空でもよい） */
-const WIKI_REF_RE = linearRegExp(/\[\[(?:[^\]]|\](?!\])|\](?=\]\](?!\])))*\]\](?!\])/g, (text) =>
+export const WIKI_REF_RE = linearRegExp(/\[\[(?:[^\]]|\](?!\])|\](?=\]\](?!\])))*\]\](?!\])/g, (text) =>
   bracketRefStarts(text, true),
 );
 

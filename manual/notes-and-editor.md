@@ -203,6 +203,28 @@ The full menu, top to bottom:
 
 Select some text and the formatting toolbar shows a sticky-note button, **Memo on selection**. It opens the memo dialog attached to the block where your selection starts; the chip above the text box shows the words you selected (the first 80 characters). The memo is listed in the note's **Memos** panel with the same **Linked block** chip as a memo added from the drag-handle menu — see [Block-anchored memos](/materials-and-citations#block-anchored-memos). The button appears only in the note you are editing, not in side peeks or shared notes.
 
+### Marks on known terms {#term-marks}
+
+A word in your note that matches the title of a Knowledge topic can get a thin dotted underline. The text color does not change. This is a prototype and is off by default. Turn on **Mark known terms in notes** in [Settings → Display & Language](/settings#display-language).
+
+| Item | Behavior |
+|---|---|
+| How often | Only the first occurrence of each term in the note. |
+| Hover | Rest the mouse on a mark for about half a second. A small window shows **Topic**, the title, the start of the description and **Open**. **Open** shows the topic in a side peek. |
+| Click | Only places the cursor. |
+| Not marked | Links, @ references and code. Knowledge pages, print and PDF. |
+| Side peek | Notes opened in a side peek are marked too. |
+| Touch | Tap a mark to show the small window. The cursor is placed there as well. |
+| Different spellings | Full-width letters and digits, half-width katakana, and a different number of spaces still match. |
+
+Matching is by text only. No AI is used, so unrelated spots may be marked. The marks are not saved, and your note content is not changed.
+
+To stop marking a term, choose **Don't mark this term** in the small window. To bring the marks back, open **Details** under **Mark known terms in notes** in Settings. The terms you excluded are listed there: choose the × on a term to bring back just that one, or **Mark them all again** for all of them.
+
+Some topics are never used: titles shorter than 3 characters, and titles shared by two or more topics. A trailing part in parentheses is ignored when matching. Archived and trashed topics are not used either.
+
+![Marked terms in a note about bread, with the small window open on Bench rest: Topic, the title, a short description and Open](/screenshots/term-marks.png)
+
 ## Slash menu reference
 
 Typing `/` shows the standard blocks and Graphium's own items in one list. Every item has an icon on the left; the smaller grey labels are the group headings. Graphium's items live in these groups:

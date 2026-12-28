@@ -1200,6 +1200,12 @@ export const ja: Record<string, string> = {
   "settings.features.sourceSummaries.title": "資料の要約ページを作る",
   "settings.features.sourceSummaries.summary": "取り込んだ PDF・URL ごとに要約ページを作ります",
   "settings.features.sourceSummaries.help": "ノートと Word には作りません。取り込み 1 件につき AI 呼び出しが 1 回増えます。要約はトピックと同じ決まり（1 文ごとに出典）で書かれ、出典照合にかけられます。同じ資料を取り込み直すと既存の要約ページを書き直します。",
+  "settings.features.termMentions.title": "本文の用語に印を付ける",
+  "settings.features.termMentions.summary": "ノートの本文にトピックの題が出てきたら、薄い下線を付けます。マウスを載せると説明が出ます。",
+  "settings.features.termMentions.help": "AI は使いません。文字の一致だけで探すので、関係の薄い所に付くことがあります。ノートの中身は変わりません。",
+  "settings.features.termMentions.mutedCount": "印を付けない語: {count} 件",
+  "settings.features.termMentions.unmuteAll": "すべて戻す",
+  "settings.features.termMentions.unmute": "{title} に印を付ける",
   "settings.features.insights.title": "洞察を使う",
   "settings.features.insights.help": "洞察は元の知見につながります。洞察は賢いモデルほど質が上がります。オフにすると、サイドバー・一覧・グラフから隠れます。作成済みの洞察は残ります。",
   "settings.features.insights.disabledByClaimsOff": "洞察は知見から作るため、知見がオフの間は使えません。",
@@ -6910,4 +6916,11 @@ export const ja: Record<string, string> = {
   "instrument.settings.nameRequired": "名前を入れてください",
   "instrument.settings.deleteFailed": "消せませんでした: {error}",
   "instrument.settings.registerFailed": "登録できませんでした: {error}",
+
+  // 本文の用語の印（features/term-mention）
+  "termMention.topic": "トピック",
+  "termMention.open": "開く",
+  "termMention.mute": "この語には印を付けない",
+  "termMention.term": "用語: {title}",
+  "termMention.inThisNote": "このノートの用語",
 };

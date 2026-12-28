@@ -440,6 +440,8 @@ export type FeatureFlags = {
    *  ノート・メモには作らない（本人が書いた一次資料） */
   sourceSummaries?: boolean;
   asterism?: boolean;
+  /** 本文に出てくるトピックの題に下線を付ける（試作機能）。オプトイン（既定オフ。既存ユーザーも含む） */
+  termMentions?: boolean;
 };
 
 /** Asterism 連携の設定。既定は Asterism 側の推奨値（ASTERISM_RECOMMENDED）。
@@ -503,6 +505,11 @@ export type Settings = {
    * 自動で開いたパネルを利用者が閉じたら、オフにして覚える（設定で戻せる）。端末ごとの設定
    */
   autoOpenStepPanel?: boolean;
+  /**
+   * 本文の用語の印で「この語には印を付けない」を選んだトピック（古い順。上限 TERM_MENTIONS_MUTED_MAX）。
+   * 設定画面は索引を持たないので、外したときの題も覚える。未保存は空と同じ
+   */
+  termMentionsMuted?: MutedTerm[];
   /** 文字起こしのヒントにする用語（カンマ区切り。既定は空） */
   meetingVocabulary: string;
   /** 録音中に文字起こしを進めるか（既定 ON） */
@@ -712,6 +719,7 @@ const DEFAULT_SETTINGS: Settings = {
     autoFullCheck: false,
     asterism: false,
     sourceSummaries: false,
+    termMentions: false,
   },
   displayCurrency: "usd",
   usdJpyRate: 150,
@@ -1059,7 +1067,26 @@ function dropMistypedSettings(parsed: unknown): void {
     if (tools === undefined) delete parsed.disabledTools;
     else parsed.disabledTools = tools;
   }
+  if (parsed.termMentionsMuted !== undefined) {
+    const muted = parsed.termMentionsMuted;
+    if (!Array.isArray(muted)) delete parsed.termMentionsMuted;
+    else {
+      parsed.termMentionsMuted = muted
+        .flatMap((v: unknown) =>
+          isPlainObject(v) && typeof v.id === "string" && typeof v.title === "string"
+            ? [{ id: v.id, title: v.title }]
+            : [],
+        )
+        .slice(-TERM_MENTIONS_MUTED_MAX);
+    }
+  }
 }
+
+/** 「印を付けない語」の 1 件（title は外したときの題） */
+export type MutedTerm = { id: string; title: string };
+
+/** 「印を付けない語」の上限。超えたら古いものから捨てる */
+export const TERM_MENTIONS_MUTED_MAX = 500;
 
 function loadStoredSettings(): Settings {
   try {
@@ -1187,6 +1214,8 @@ function loadStoredSettings(): Settings {
           asterism: typeof feat?.asterism === "boolean" ? feat.asterism : false,
           // sourceSummaries も同じオプトイン型（取り込みの AI 呼び出しが増えるため）
           sourceSummaries: typeof feat?.sourceSummaries === "boolean" ? feat.sourceSummaries : false,
+          // termMentions もオプトイン型（試作機能。欄の無い保存済み設定は false）
+          termMentions: typeof feat?.termMentions === "boolean" ? feat.termMentions : false,
         };
       })(),
       atomizeIngestBudget: normalizeAtomizeIngestBudget(parsed.atomizeIngestBudget),
@@ -1774,6 +1803,23 @@ export function isAutoOpenStepPanelEnabled(): boolean {
 export function setAutoOpenStepPanelEnabled(on: boolean): void {
   const { autoOpenStepPanel: _old, ...rest } = loadSettings();
   saveSettings({ ...rest, ...(on ? {} : { autoOpenStepPanel: false }) });
+}
+
+/** 本文の用語の印を付けないトピックを 1 つ足す（他の設定は触らない。もうあれば保存しない） */
+export function muteTermMention(id: string, title: string): void {
+  const s = loadSettings();
+  const cur = s.termMentionsMuted ?? [];
+  if (cur.some((m) => m.id === id)) return;
+  saveSettings({ ...s, termMentionsMuted: [...cur, { id, title }].slice(-TERM_MENTIONS_MUTED_MAX) });
+}
+
+/** 印を付けないトピックを 1 つ戻す（他の設定は触らない。無ければ保存しない） */
+export function unmuteTermMention(id: string): void {
+  const s = loadSettings();
+  const cur = s.termMentionsMuted ?? [];
+  const next = cur.filter((m) => m.id !== id);
+  if (next.length === cur.length) return;
+  saveSettings({ ...s, termMentionsMuted: next });
 }
 
 /** 利用者が取り消した・削除した文字起こしモデルか（自動では取得し直さない印） */

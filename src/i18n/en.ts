@@ -1202,6 +1202,12 @@ export const en: Record<string, string> = ownTable({
   "settings.features.sourceSummaries.title": "Write a summary page per source",
   "settings.features.sourceSummaries.summary": "Write a summary page for each ingested PDF or URL",
   "settings.features.sourceSummaries.help": "Not for notes or Word files. Adds one AI call per ingested source. The summary follows the same rules as topics (every sentence cites its source) and can be source-checked. Re-ingesting the same source rewrites its existing summary page.",
+  "settings.features.termMentions.title": "Mark known terms in notes",
+  "settings.features.termMentions.summary": "Underlines topic titles that appear in a note. Hover to see a short description.",
+  "settings.features.termMentions.help": "No AI is used. Matching is by text only, so unrelated spots may be marked. Your note content is not changed.",
+  "settings.features.termMentions.mutedCount": "Terms not marked: {count}",
+  "settings.features.termMentions.unmuteAll": "Mark them all again",
+  "settings.features.termMentions.unmute": "Mark {title} again",
   "settings.features.insights.title": "Use insights",
   "settings.features.insights.help": "Each insight links back to its claims. Insights work better with a smarter model. When off, insights are hidden from the sidebar, lists and graphs. Existing insights are kept.",
   "settings.features.insights.disabledByClaimsOff": "Insights are built from claims, so they're unavailable while claims are off.",
@@ -6908,4 +6914,11 @@ export const en: Record<string, string> = ownTable({
   "instrument.settings.nameRequired": "Enter a name",
   "instrument.settings.deleteFailed": "Could not delete: {error}",
   "instrument.settings.registerFailed": "Could not register: {error}",
+
+  // 本文の用語の印（features/term-mention）
+  "termMention.topic": "Topic",
+  "termMention.open": "Open",
+  "termMention.mute": "Don't mark this term",
+  "termMention.term": "Term: {title}",
+  "termMention.inThisNote": "Terms in this note",
 });
