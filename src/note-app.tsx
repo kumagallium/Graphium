@@ -2592,6 +2592,12 @@ function NoteEditorInner({
       const form = buildOpenedForm(opened, blocks);
       lastSavedFormRef.current = form;
       settledOpenedFormRef.current = form;
+      // 版の差分の相手も、エディタが直した形の本文にする（形を整えただけの差を、
+      // 利用者の最初の編集の「変更」に数えないため。サイドピークと同じ）
+      const openedPage = initialDoc.pages?.[0];
+      if (openedPage && prevPageRef.current === openedPage) {
+        prevPageRef.current = { ...openedPage, blocks: blocks as typeof openedPage.blocks };
+      }
     } catch {
       // 取り直せなければファイルの形の基準のまま（これまでどおり）。あとから読み直さない
       openedEditorBlocksRef.current = false;
@@ -4638,7 +4644,9 @@ function NoteEditorInner({
       title,
       pages: [
         {
-          id: "main",
+          // 開いたノートのページ id を保つ。取り込んだノートなどは "main" でないので、
+          // 書き換えると開いただけで「変わった」と判定される
+          id: initialDoc?.pages?.[0]?.id || "main",
           title,
           blocks,
           labels: labelsObj,

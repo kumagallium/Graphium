@@ -294,8 +294,8 @@ export function carryUnknownFields(
   // エディタが組み立てるのは先頭ページだけ。2 ページ目以降は、あればそのまま残す
   const restPages =
     built.pages.length === 1 && loadedPages.length > 1 ? (loadedPages.slice(1) as GraphiumPage[]) : [];
-  // 2 ページ目以降を残すなら、先頭ページの ID も読み込んだまま保つ（メインエディタは先頭ページを
-  // 決まった ID で組み立てる。書き換えると、ほかのページからの参照が宙に浮き、ID が重なることもある）
+  // 2 ページ目以降を残すなら、先頭ページの ID も読み込んだまま保つ（組み立てる側が先頭ページを
+  // 別の ID で組み立てても同じ。書き換えると、ほかのページからの参照が宙に浮き、ID が重なることもある）
   const loadedFirstId = (loadedPages[0] as { id?: unknown } | null | undefined)?.id;
   const keptFirstId =
     restPages.length > 0 && builtFirst && typeof loadedFirstId === "string" && loadedFirstId !== builtFirst.id
