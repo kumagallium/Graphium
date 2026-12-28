@@ -101,10 +101,12 @@ describe("取り込みの手順", () => {
     expect(aiRevision).toContain("if (outcome.applied > 0) await removeRevisionOffer(request.offer.id);");
   });
 
-  it("本文に重ねて 1 件ずつ取り込むときは、版を重ねて作らず、案は決め終えてから消す", () => {
+  it("本文に重ねて 1 件ずつ取り込むときは、版を重ねて作らず、案は決め終えた時点で消し、戻したら戻す", () => {
     expect(aiRevision).toContain("keepVersion: handleTakeSnapshot,");
     expect(aiRevision).toContain("adoptRevision(request, { versionKept: true })");
-    expect(aiRevision).toContain("onFinish: removeRevisionOffer,");
+    expect(aiRevision).toContain("onSettle: settleRevisionOffer,");
+    expect(aiRevision).toContain("onReopen: reopenRevisionOffer,");
+    expect(aiRevision).toContain("onClose: releaseRevisionOffer,");
   });
 
   it("AI の改訂案は人のノートだけに出す（ナレッジ・AI のページ・スキル・読むだけのノートには出さない）", () => {
