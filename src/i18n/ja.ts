@@ -2726,6 +2726,7 @@ export const ja: Record<string, string> = {
   "sourceDate.short": "資料",
   "sourceDate.fromFile": "（ファイルの中の作成日から）",
   "sourceDate.created": "作成",
+  "sourceDate.modified": "更新",
   "sourceDate.tooltip": "その資料がいつのものか（論文の出版日・ブログの公開日・議事録の日付など）。作成日時とは別に持ちます",
   "sourceDate.editAria": "資料の日付（{value}）を直す",
   "sourceDate.help": "年だけ・年月だけでも書けます。ノートの作成日時は変わりません。",

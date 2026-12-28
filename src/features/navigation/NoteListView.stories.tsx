@@ -349,6 +349,15 @@ export const NarrowScrolls: Story = {
   decorators: [widthDecorator(500)],
 };
 
+export const PhoneTwoLines: Story = {
+  name: "スマホ幅（題と、並べ替えに使っている日付・フォルダの 2 行）",
+  args: narrowArgs,
+  parameters: {
+    viewport: { options: { phone: { name: "390 × 844", styles: { width: "390px", height: "844px" }, type: "mobile" } } },
+  },
+  globals: { viewport: { value: "phone", isRotated: false } },
+};
+
 // ── フォルダを開いたとき ──
 // エクスプローラーと同じく、開いたフォルダ自身のノートだけを並べる。子フォルダは左のナビに並ぶので
 // 一覧には行で出さない。パンくずの親を押すと、そのフォルダを開き直す（本物では note-app が同じことをする）

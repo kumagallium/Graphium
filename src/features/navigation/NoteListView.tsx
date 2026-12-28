@@ -468,9 +468,12 @@ export function NoteListView({
   const hasSourceDateColumn = entries.some((e) => !!e.sourceDate);
   // 参照先・被参照も、どのノートにも値が無いときは列ごと出さない（ナレッジ一覧と同じ規則）。
   // 絞り込む前の全件で決め、読み込み前（0 件）は出しておく（読み込み後に表が動くのを避ける）
-  // スマホ幅では、題と更新日が切れないように参照の列と行の操作ボタンを出さない
-  // （操作はチェックして上の一括の行から。その列で並べ替えている間は残す）
+  // スマホ幅では列をやめ、1 件を「題」と「並べ替えに使っている値・フォルダ」の 2 行で見せる
+  // （並べ替えはツールバー、操作はチェックして上の一括の行から）。
+  // 列の見出しからしか外せない絞り込み・並べ替えが残っている間（画面を回したときなど）は、
+  // 外せなくならないように表のまま出し、題と更新日が切れないよう参照の列と行の操作ボタンだけ省く
   const isDesktop = useIsDesktop();
+  const twoLineRows = !isDesktop && pinnedColumns.size === 0;
   const showOutgoing =
     (entries.length === 0 || entries.some((e) => e.outgoingLinkCount > 0)) &&
     (isDesktop || sortKey === "outgoingLinkCount");
@@ -503,6 +506,22 @@ export function NoteListView({
       return `${t("sourceDate.created")} ${formatDate(entry.createdAt)}`;
     }
     return null;
+  };
+
+  // スマホ幅の 2 行目。並べ替えに使っている値（題の順なら更新日）と、フォルダ
+  const secondLineFor = (entry: (typeof entries)[number]): string => {
+    const value =
+      sortKey === "outgoingLinkCount"
+        ? `${t("nav.outgoing")} ${entry.outgoingLinkCount}`
+        : sortKey === "incomingLinkCount"
+          ? `${t("nav.incoming")} ${entry.incomingLinkCount}`
+          : sortKey === "sourceDate" && entry.sourceDate
+            ? `${t("sourceDate.short")} ${entry.sourceDate}`
+            : sortKey === "sourceDate" || sortKey === "createdAt"
+              ? `${t("sourceDate.created")} ${formatDate(entry.createdAt)}`
+              : `${t("sourceDate.modified")} ${formatDateTime(entry.modifiedAt)}`;
+    // 開いているフォルダの名前は、どの行にも同じ文字が並ぶだけなので出さない
+    return [value, ...entry.noteContexts.filter((c) => c !== selectedFolder)].join(" · ");
   };
 
   // 文脈ラベルの更新（楽観的にローカル entries を先に書き換え、保存を後追いさせる）
@@ -605,6 +624,16 @@ export function NoteListView({
   }, [filtered, selectedIds]);
 
   const allSelected = filtered.length > 0 && filtered.every((e) => selectedIds.has(e.noteId));
+  const selectAllCheckbox = (
+    <input
+      type="checkbox"
+      checked={allSelected}
+      onChange={toggleSelectAll}
+      className="w-3.5 h-3.5 rounded border-border accent-primary cursor-pointer"
+      data-tooltip={allSelected ? t("nav.deselectAll") : t("nav.selectAll")}
+      aria-label={allSelected ? t("nav.deselectAll") : t("nav.selectAll")}
+    />
+  );
   const someSelected = selectedIds.size > 0;
   // 「このフォルダに新規ノート」を出す条件。未分類は付けるタグが無い（作った直後に
   // 一覧から消える）ので除く
@@ -778,6 +807,12 @@ export function NoteListView({
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         searchInputRef={searchInputRef}
+        // 行のチェックと縦にそろえる（行のセルの左余白 px-2 と同じだけ寄せる）
+        leading={
+          twoLineRows && onDeleteNotes && filtered.length > 0 ? (
+            <span className="inline-flex pl-2">{selectAllCheckbox}</span>
+          ) : undefined
+        }
       />
 
       {/* テーブル（↑↓ / Enter はこの器にフォーカスがあるときだけ効く） */}
@@ -809,20 +844,13 @@ export function NoteListView({
             </div>
           )
         ) : (
-          <table ref={cols.tableRef} className="w-full text-sm" style={{ minWidth: tableMinWidth(columnPlan, cols.allHidden) }}>
-            <thead>
+          <table ref={cols.tableRef} className="w-full text-sm" style={{ minWidth: twoLineRows ? undefined : tableMinWidth(columnPlan, cols.allHidden) }}>
+            {!twoLineRows && (<thead>
               <tr className="text-left text-xs font-semibold bg-secondary text-secondary-foreground border-b border-border">
                 {/* チェックボックス列 */}
                 {onDeleteNotes && (
                   <th className="py-2 px-2 w-[36px]">
-                    <input
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={toggleSelectAll}
-                      className="w-3.5 h-3.5 rounded border-border accent-primary cursor-pointer"
-                      data-tooltip={allSelected ? t("nav.deselectAll") : t("nav.selectAll")}
-                      aria-label={allSelected ? t("nav.deselectAll") : t("nav.selectAll")}
-                    />
+                    {selectAllCheckbox}
                   </th>
                 )}
                 <th
@@ -1014,7 +1042,7 @@ export function NoteListView({
                 {/* アクション列（アーカイブ / 削除） */}
                 {showRowActions && <th className="py-2 px-2 w-[72px]" />}
               </tr>
-            </thead>
+            </thead>)}
             <tbody>
               {filtered.map((entry, index) => (
                 <tr
@@ -1063,7 +1091,7 @@ export function NoteListView({
                       />
                     </td>
                   )}
-                  <td className="py-2 px-3">
+                  <td className={cn("py-2 px-3", twoLineRows && "max-w-0 w-full break-words")}>
                     {/* タイトルの文字はサイドバーのフォルダへドラッグできる（Finder と同じく
                         「名前を掴めば移動、余白からなら範囲選択」）。掴めるのを文字だけにして、
                         セルの残りの余白からは範囲選択を始められるようにしている。
@@ -1105,7 +1133,7 @@ export function NoteListView({
                       </span>
                     )}
                     {(() => {
-                      const d = inlineDateFor(entry);
+                      const d = twoLineRows ? null : inlineDateFor(entry);
                       return d ? (
                         <span
                           className="ml-2 text-[11px] text-muted-foreground tabular-nums whitespace-nowrap"
@@ -1139,7 +1167,16 @@ export function NoteListView({
                         {t("search.bodyMatchBadge")}
                       </span>
                     )}
+                    {twoLineRows && (
+                      <div
+                        className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums"
+                        data-testid="note-list-second-line"
+                      >
+                        {secondLineFor(entry)}
+                      </div>
+                    )}
                   </td>
+                  {!twoLineRows && (<>
                   {showOutgoing && (
                     <td className="py-2 px-2 text-center">
                       <LinkCountBadge direction="outgoing" count={entry.outgoingLinkCount} />
@@ -1303,6 +1340,7 @@ export function NoteListView({
                   <td className="py-2 pl-3 text-xs text-muted-foreground tabular-nums whitespace-nowrap">
                     {formatDateTime(entry.modifiedAt)}
                   </td>
+                  </>)}
                   {/* 個別アクション（ホバーで表示: アーカイブ / 削除） */}
                   {showRowActions && (
                     <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
