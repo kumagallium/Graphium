@@ -550,6 +550,10 @@ import {
   getSharedLibraryRoot,
   getSharedEntryRoot,
   resolveShareTarget,
+  resolveSilentUpdateTarget,
+  isSharedCopyGone,
+  useSharedCopyGone,
+  type ShareTarget,
   findOwnCopyByContent,
   isOwnCopyUnplaced,
   readSharedEntryBody,
@@ -606,6 +610,7 @@ import { applyProposalChanges, collectAdoptedProposals } from "./features/sharin
 import { applyAdoptedPageAnnotations } from "./features/sharing/proposal-adopt-stores";
 import { buildNoteSharedGraph } from "./features/sharing/note-shared-graph";
 import { clearForkBase } from "./features/sharing/fork-base";
+import { getOwnCopyRoot } from "./lib/storage/shared/own-copy-root";
 import { LocalFolderBlobProvider, type BlobRef } from "./lib/storage/shared";
 // 共有ノート内の画像・ファイルを自分の素材に取り込むときの mime 判定（fork の materialize と同じ経路）
 import { sniffMimeType, extensionForMime } from "./features/sharing/materialize-blobs";
@@ -5300,7 +5305,17 @@ function NoteEditorInner({
   // sharedRefState は handleSave の上で宣言済み（buildDocument 結果への再注入用）
   const [shareBusy, setShareBusy] = useState(false);
   const isShared = !!sharedRefState;
+  // 共有をやめた後も sharedRef は残す（引用・コメントの id を保つ）。写しがどこにも無いと
+  // 言い切れるときだけ未共有に見せ、もう一度の共有は確認を通す
+  const sharedCopyGone = useSharedCopyGone(sharedRefState?.type === "proposal" ? undefined : sharedRefState?.id);
+  const showAsShared = isShared && !sharedCopyGone;
   const sharedRoot = getSharedRoot();
+  // 一覧を読むまでは判定できないので、まだなら読みに行く
+  useEffect(() => {
+    if (!isShared || !sharedRoot || !isTauri()) return;
+    const snap = getSharedLibrarySnapshot();
+    if (snap.loadedAt === null && !snap.loading) void refreshSharedLibrary();
+  }, [isShared, sharedRoot]);
   const sharedAuthor = loadAuthorIdentity();
   const shareDisabledReason = !isTauri()
     ? t("share.disabled.desktopOnly")
@@ -5380,7 +5395,22 @@ function NoteEditorInner({
       return;
     }
     // 初回は選んだ共有フォルダ（省けば既定の共有先）へ。再共有は自分の共有コピーがあるフォルダへ（届かないときは書かない）
-    const shareTarget = await resolveShareTarget(sharedRefState, chosenRoot);
+    let shareTarget: ShareTarget | null;
+    if (!chosenRoot && sharedRefState) {
+      // 押すだけの更新は、写しが見えているときだけ書く
+      setShareBusy(true);
+      const silent = await resolveSilentUpdateTarget(sharedRefState).finally(() => setShareBusy(false));
+      if (silent === "confirm") {
+        setShareFolderDialogOpen(true);
+        return;
+      }
+      shareTarget = silent;
+    } else if (chosenRoot && sharedRefState && isSharedCopyGone(sharedRefState.id)) {
+      // 写しがどこにも無いものを出し直すときは、画面で選んだフォルダへ（控えより選択を優先する）
+      shareTarget = { root: chosenRoot, blobRoot: getBlobRoot(chosenRoot) };
+    } else {
+      shareTarget = await resolveShareTarget(sharedRefState, chosenRoot);
+    }
     if (!shareTarget) {
       window.alert(t("share.failed") + ": " + shareTargetFailureMessage(sharedRefState?.id));
       return;
@@ -10010,7 +10040,7 @@ function NoteEditorInner({
         {/* 提案として共有しているノートは「共有」ではなく提案の状態を出す
             （このノート自身が共有されているわけではない） */}
         {/* 右上の共有ボタンが出るときは、状態はボタンが見せるのでバッジは出さない */}
-        {isShared && !isProposalShared && !showShareButton && (
+        {showAsShared && !isProposalShared && !showShareButton && (
           <span
             className="text-[10px] px-1.5 py-0.5 rounded-md bg-primary/10 text-primary shrink-0 inline-flex items-center gap-1"
             data-tooltip={t("share.badgeTooltip")}
@@ -10062,10 +10092,16 @@ function NoteEditorInner({
         )}
         {showShareButton && (
           <ShareButton
-            state={!isShared ? "private" : changedSinceShared ? "changed" : "shared"}
+            state={!showAsShared ? "private" : changedSinceShared ? "changed" : "shared"}
             busy={shareBusy}
             folders={getSharedFolders().map((f) => ({ root: f.root, name: sharedFolderLabel(f) }))}
-            folderRoot={sharedRefState ? (ownGet(getSharedLibrarySnapshot().entryRoots, sharedRefState.id) ?? null) : sharedRoot}
+            folderRoot={
+              !sharedRefState
+                ? sharedRoot
+                : sharedCopyGone
+                  ? (getSharedFolders().find((f) => f.root === getOwnCopyRoot(sharedRefState.id))?.root ?? sharedRoot)
+                  : (ownGet(getSharedLibrarySnapshot().entryRoots, sharedRefState.id) ?? null)
+            }
             hint={sharePrivateHistoryHint}
             disabledReason={shareDisabledReason}
             onShare={(root) => void handleShare(root, { quiet: true })}
@@ -10146,7 +10182,7 @@ function NoteEditorInner({
           onMoveShared={
             // 自分の共有コピーがあり、移す先がある（共有フォルダが 2 件以上）ときだけ
             // 表示できないブロックがあって読むだけのあいだは出さない（移すと手元の本文を書き戻すため）
-            !templateEditing && !isSkillDoc && !isProposalShared && !unknownBlocksLocked && sharedRefState && getSharedFolders().length > 1
+            !templateEditing && !isSkillDoc && !isProposalShared && !unknownBlocksLocked && sharedRefState && !sharedCopyGone && getSharedFolders().length > 1
               ? () => void openMoveShared()
               : undefined
           }
@@ -10173,7 +10209,7 @@ function NoteEditorInner({
               ? `${sharePrivateHistoryHint}\n${t("proposal.adopt.shareHint", { count: String(adoptedProposalCount) })}`
               : sharePrivateHistoryHint
           }
-          isShared={isShared}
+          isShared={showAsShared}
           shareBusy={shareBusy}
           fullWidth={fullWidth}
           onToggleFullWidth={

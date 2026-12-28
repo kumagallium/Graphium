@@ -11,9 +11,12 @@ import { getOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
 import {
   decideOwnCopyRoot,
   ensureSharedEntryRoots,
+  getSharedLibrarySnapshot,
+  reloadSharedLibrary,
   sharedRootsHolding,
   type OwnCopyDecision,
 } from "./shared-library-store";
+import { hasListedCopy } from "./folder-share-plan";
 
 export type ShareTarget = {
   root: string;
@@ -86,4 +89,17 @@ export async function resolveShareTarget(
   const root =
     decision.root ?? (needsNewPlace(decision) ? chosenRoot : null) ?? (await findOwnCopyByContent(ref));
   return root ? { root, blobRoot: getBlobRoot(root) } : null;
+}
+
+/**
+ * 確認の小窓を通さない更新（押すだけで書く）の行き先。直前に読み直し、写しが見えないときは
+ * "confirm"（書かずに確かめる）。手元の記録だけを頼りに書くと、やめた共有が黙って戻る。
+ * @returns 行き先が決まらないときは null
+ */
+export async function resolveSilentUpdateTarget(existing: OwnSharedRef): Promise<ShareTarget | "confirm" | null> {
+  await reloadSharedLibrary();
+  if (await isOwnCopyUnplaced(existing.id)) return "confirm";
+  const target = await resolveShareTarget(existing);
+  if (!target) return null;
+  return hasListedCopy(getSharedLibrarySnapshot().entryRoots, existing.id) ? target : "confirm";
 }

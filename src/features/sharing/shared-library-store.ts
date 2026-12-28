@@ -34,6 +34,7 @@ import { __clearOwnCopyRootsForTest, getOwnCopyRoot, rememberOwnCopyRoot } from 
 import { isTauri } from "../../lib/platform";
 import { loadAllSharedEntries, type SharedLibraryLoadResult } from "./shared-library-loader";
 import { extractSharedDerivedMeta, type SharedDerivedMeta } from "./shared-entry-source";
+import { hasListedCopy } from "./folder-share-plan";
 import { parseChecklistCount } from "./checklist-count";
 import { ownGet, ownSet } from "../../lib/own-table";
 
@@ -604,6 +605,28 @@ function isUncertainAbout(snap: SharedLibrarySnapshot, id: string, known: string
 /** 読めないものがあって、この id がほかにも残っているかもしれないか（共有をやめるときの知らせ用） */
 export function mayHaveUnseenCopy(id: string): boolean {
   return isUncertainAbout(store.getSnapshot(), id, undefined);
+}
+
+/**
+ * 写しが登録済みのどの共有フォルダにも無いと言い切れるか（共有をやめた後など）。
+ * 読み込み前・読み込み中・一部でも読めないときは言い切らない（共有済みの見せ方のままにする）
+ */
+export function isSharedCopyGone(id: string): boolean {
+  const snap = store.getSnapshot();
+  const roots = store.currentRoots();
+  if (roots.length === 0 || snap.loadedAt === null || snap.loading) return false;
+  // 登録を変えた直後の古い一覧では決めない
+  if (snap.roots.length !== roots.length || snap.roots.some((r, i) => r !== roots[i])) return false;
+  return !isUncertainAbout(snap, id, undefined) && !hasListedCopy(snap.entryRoots, id);
+}
+
+/** React 用。答えが変わったときだけ描き直す */
+export function useSharedCopyGone(id: string | null | undefined): boolean {
+  return useSyncExternalStore(
+    store.subscribe,
+    () => !!id && isSharedCopyGone(id),
+    () => false,
+  );
 }
 
 /** この id が見えている共有フォルダ */
