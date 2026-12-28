@@ -10,16 +10,13 @@ import { BadgeCheck } from "lucide-react";
 import type { BulkAction } from "@/ui/bulk-action-bar";
 import type { Rect } from "@/ui/floating-position";
 import { t as tStatic, useT } from "../../i18n";
-import { TrustBulkMenu } from "./TrustBulkMenu";
+import { TRUST_BULK_MENU_WIDTH, TrustBulkMenu } from "./TrustBulkMenu";
 import { directMediaTrust, useAiExcluded, withLinkedMediaVersions } from "./ai-gate";
 import { commonTrust, type SourceTrust } from "./trust";
 import { setMediaTrust, setNotesTrust, useTrustFile } from "./trust-store";
 import { ownGet } from "../../lib/own-table";
 
 type MenuState = { top: number; left: number; anchorRect: Rect };
-
-/** 小窓の幅（TrustBulkMenu の minWidth と合わせる） */
-const MENU_WIDTH = 200;
 
 /**
  * 小窓を開く位置。「その他」のメニューの項目は押すと消えるので、
@@ -31,7 +28,7 @@ function menuPositionFrom(e: MouseEvent<HTMLButtonElement>): MenuState {
     e.currentTarget.closest('[role="toolbar"]')?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ??
     document.querySelector<HTMLElement>('[role="toolbar"] [aria-haspopup="menu"][aria-expanded="true"]');
   const rect = (more ?? e.currentTarget).getBoundingClientRect();
-  const left = Math.max(8, rect.right - MENU_WIDTH);
+  const left = Math.max(8, rect.right - TRUST_BULK_MENU_WIDTH);
   return { top: rect.bottom + 4, left, anchorRect: { top: rect.top, bottom: rect.bottom, left, right: left } };
 }
 

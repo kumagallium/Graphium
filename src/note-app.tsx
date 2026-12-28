@@ -355,7 +355,10 @@ import {
   generateTitle,
   buildAiDerivedDocument,
 } from "./features/ai-assistant";
-import { generateNoteTitle, toChatAppPanels } from "./features/ai-assistant/api";
+import { toChatAppPanels } from "./features/ai-assistant/api";
+import { suggestNoteTitle } from "./features/note-title/suggest-title";
+import { BulkNoteTitleDialog } from "./features/note-title/BulkNoteTitleDialog";
+import type { RenameProposal } from "./ui/rename-review-dialog";
 import { useSourceLinks } from "./features/ai-assistant/panel";
 import type { AttachedNote } from "./features/ai-assistant/panel";
 import type { AgentChatMessage, AgentRunRequest } from "./features/ai-assistant";
@@ -632,7 +635,7 @@ import { isMaterialCopySourceExcluded, isSharedCopySourceExcluded } from "./feat
 import { trustKey } from "./features/source-trust/trust";
 import { tableColumnNamesForAi } from "./features/source-trust/excluded-tables";
 import { defuseTrustedMark, markTrustedSection, trustedSuffix } from "./features/source-trust/trusted-mark";
-import { hasTrustedMarks, isSourceRefTrusted, ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, isNoteOrDraftExcludedFromAi, isSourceExcludedNow, isTrashedNow, maskKnowledgeText, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
+import { hasTrustedMarks, isSourceRefTrusted, ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, isNoteOrDraftExcludedFromAi, isSourceExcludedNow, isTrashedNow, maskKnowledgeText, noteAiBlockReason, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
 import { FolderMenu } from "./features/note-context/FolderMenu";
 import { computeFolderDrop } from "./features/note-context/folder-drop";
 import { ContextBadge } from "./features/note-context/ContextBadge";
@@ -8702,11 +8705,6 @@ function NoteEditorInner({
   const handleGenerateTitle = useCallback(async () => {
     if (!ensureAgentConfigured()) return;
     const blocks = editorRef.current?.document ?? [];
-    const bodyText = extractPlainTextFromDoc({ pages: [{ blocks }] } as unknown as GraphiumDocument).trim();
-    if (!bodyText) {
-      showAiTitleToast({ kind: "error", message: tStatic("editor.aiTitle.emptyBody") });
-      return;
-    }
     // 「参照しない」のノートは、本文を AI に送らない
     try {
       await ensureAiGate();
@@ -8724,8 +8722,16 @@ function NoteEditorInner({
     aiTitleAbortRef.current = controller;
     setGeneratingTitle(true);
     try {
-      const next = await generateNoteTitle(bodyText, controller.signal);
+      const suggestion = await suggestNoteTitle({ pages: [{ blocks }] } as unknown as GraphiumDocument, controller.signal);
       if (controller.signal.aborted) return;
+      if (suggestion.status !== "ready") {
+        showAiTitleToast({
+          kind: "error",
+          message: tStatic(suggestion.status === "empty" ? "editor.aiTitle.emptyBody" : "noteTitle.needsSummary"),
+        });
+        return;
+      }
+      const next = suggestion.title;
       // 生成中にユーザーがタイトルを書き換えていたら、そちらを優先して上書きしない
       if (latestTitleRef.current !== prev) return;
       if (next === prev) return;
@@ -12845,6 +12851,89 @@ export function NoteApp() {
       return ok;
     },
     [fm.loadDoc, fm.patchNoteDocument],
+  );
+
+  // ── 一覧で選んだノートに、AI でまとめてタイトルを付ける ──
+  const [bulkTitleNotes, setBulkTitleNotes] = useState<{ id: string; name: string }[] | null>(null);
+  // 案を考えたときの題。付ける前に題が変わっていたら上書きしない
+  const bulkTitleBaseRef = useRef(new Map<string, string>());
+
+  const proposeBulkTitle = useCallback(
+    async (noteId: string, signal: AbortSignal): Promise<RenameProposal> => {
+      try {
+        // 「参照しない」のノートは、本文を AI に送らない
+        const blocked = await noteAiBlockReason(noteId);
+        if (blocked) return { skipped: tStatic(blocked === "excluded" ? "trust.excludedTip" : "trust.loadFailed") };
+        await flushPeekSaves(noteId);
+        const doc = await fm.loadDoc(noteId);
+        if (!doc) return { skipped: tStatic("asset.bulkTitleReadFailed") };
+        bulkTitleBaseRef.current.set(noteId, doc.title);
+        const suggestion = await suggestNoteTitle(doc, signal);
+        return suggestion.status === "ready"
+          ? { name: suggestion.title }
+          : { skipped: tStatic(suggestion.status === "empty" ? "noteTitle.empty" : "noteTitle.needsSummary") };
+      } catch (err) {
+        return { error: localizeAiError(err) };
+      }
+    },
+    [fm.loadDoc],
+  );
+
+  /** 保存されているノートの題だけを変える。題が from でなくなっていたら変えない。変えたら true */
+  const renameSavedNote = useCallback(
+    async (noteId: string, from: string, to: string): Promise<boolean> => {
+      try {
+        // 横のパネルや別ウィンドウに書きかけがあれば先に書き出させる。残るなら書かない
+        await flushPeekSaves(noteId);
+        if (hasPendingPeekEdits(noteId)) return false;
+        // 土台は保存先から読み直す（手元の控えは、別のタブや端末の保存を知らない）
+        const cached = await fm.loadDoc(noteId);
+        const doc = await getActiveProvider().loadFile(noteId);
+        if (!cached || isNewerDocumentVersion(doc) || isTrashedNow(noteId) || doc.title !== from) return false;
+        const next: GraphiumDocument = { ...doc, title: to, modifiedAt: new Date().toISOString() };
+        const ok = await fm.patchNoteDocument(noteId, (current) => {
+          if (current !== cached) throw new Error("note changed while renaming");
+          return next;
+        });
+        if (!ok) return false;
+        applyLiveExternalDocDetailed(noteId, next);
+        // ほかのノートの @ の表示も新しい題にそろえる
+        const renamedFrom = resolveRenameSourceTitle(noteId, from, to);
+        if (renamedFrom) await fm.propagateMentionRename(noteId, renamedFrom, to);
+        return true;
+      } catch (err) {
+        console.warn("タイトルの変更に失敗:", noteId, err);
+        return false;
+      }
+    },
+    [fm.loadDoc, fm.patchNoteDocument, fm.propagateMentionRename],
+  );
+
+  const applyBulkTitles = useCallback(
+    async (renames: { id: string; newName: string }[]) => {
+      const done: { id: string; from: string; to: string }[] = [];
+      // 順に書く（@ の追従が、選んだ別のノートを書き換えることがある）
+      for (const { id, newName } of renames) {
+        const from = bulkTitleBaseRef.current.get(id);
+        if (from !== undefined && (await renameSavedNote(id, from, newName))) done.push({ id, from, to: newName });
+      }
+      const failed = renames.length - done.length;
+      const failedText = failed > 0 ? tStatic("noteTitle.bulk.failed", { count: String(failed) }) : "";
+      if (done.length === 0) {
+        if (failedText) window.alert(failedText);
+        return;
+      }
+      showUndoNotice({
+        message: [tStatic("noteTitle.bulk.done", { count: String(done.length) }), failedText].filter(Boolean).join(" / "),
+        onUndo: () =>
+          void (async () => {
+            let left = 0;
+            for (const { id, from, to } of done) if (!(await renameSavedNote(id, to, from))) left++;
+            if (left > 0) window.alert(tStatic("noteTitle.bulk.failed", { count: String(left) }));
+          })(),
+      });
+    },
+    [renameSavedNote],
   );
 
   const handleQuoteDestination = useCallback(
@@ -22901,6 +22990,16 @@ export function NoteApp() {
               })
             }
             onExportNotes={(ids) => setExportTarget(ids)}
+            onGenerateTitles={
+              aiUiEnabled
+                ? (ids) => {
+                    if (!ensureAgentConfigured()) return;
+                    const titles = new Map((fm.noteIndex?.notes ?? []).map((n) => [n.noteId, n.title]));
+                    bulkTitleBaseRef.current.clear();
+                    setBulkTitleNotes(ids.map((id) => ({ id, name: titles.get(id) ?? "" })));
+                  }
+                : undefined
+            }
             onOpenWikiPeek={(wikiNoteId) => openListPeek(wikiNoteId)}
             onSetNoteContexts={fm.updateNoteContexts}
             onShareSelected={
@@ -24456,6 +24555,14 @@ export function NoteApp() {
             setBulkShareTargets(ids.map((id) => ({ id, kind: "note" as const })));
           }}
           onClose={() => setFolderSharePath(null)}
+        />
+      )}
+      {bulkTitleNotes && (
+        <BulkNoteTitleDialog
+          notes={bulkTitleNotes}
+          propose={proposeBulkTitle}
+          onApply={applyBulkTitles}
+          onClose={() => setBulkTitleNotes(null)}
         />
       )}
       {bulkShareTargets && (() => {
