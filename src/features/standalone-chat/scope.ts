@@ -33,6 +33,23 @@ export function toStandaloneChatScope(scope: GroundingScope | undefined, hasAtta
 }
 
 /**
+ * 送信で使う範囲。利用者が明示で「このノート」を選んだ送信は、添えたものがある限り広げない
+ * （開いた直後は本文の有無がまだ分からず、あとから読んで内部参照に変えると、選んだ範囲の外が渡る）。
+ */
+export function resolveSendScope(input: {
+  /** この送信で指定された範囲（チップ・⌘K） */
+  explicit: GroundingScope | undefined;
+  /** 会話が覚えている範囲 */
+  saved: GroundingScope | undefined;
+  hasMaterial: boolean;
+  attachmentCount: number;
+}): GroundingScope {
+  const { explicit, saved, hasMaterial, attachmentCount } = input;
+  if (explicit === "notes" && attachmentCount > 0) return "notes";
+  return toStandaloneChatScope(explicit ?? saved, hasMaterial);
+}
+
+/**
  * 横断検索の文脈を取る。横断しないスコープでは検索そのものを呼ばない
  * （絞ったつもりの人の記録が、範囲の外から AI に渡らないように）。失敗しても文脈なしで続ける。
  */

@@ -81,6 +81,7 @@ export function StandaloneChatWorkspace({
   onKeepHtml,
   onKeepPython,
   onResend,
+  unsentEdit,
   onFork,
   onOpenWiki,
   sourceLinks,
@@ -136,6 +137,8 @@ export function StandaloneChatWorkspace({
   onKeepHtml?: (source: string, title: string | null) => Promise<void>;
   onKeepPython?: (code: string) => Promise<void>;
   onResend?: (text: string, rewindIndex: number) => void;
+  /** 送れなかった「編集して再実行」の文。同じ会話の入力欄に戻す */
+  unsentEdit?: { chatId: string; text: string };
   onFork?: (index: number) => void;
   onOpenWiki?: (wikiId: string) => void;
   sourceLinks?: SourceLinkHandlers;
@@ -284,6 +287,7 @@ export function StandaloneChatWorkspace({
               onKeepHtml={onKeepHtml}
               onKeepPython={onKeepPython}
               onResend={onResend}
+              unsentEdit={unsentEdit && unsentEdit.chatId === activeChat?.id ? unsentEdit : undefined}
               onFork={onFork}
               onOpenWiki={onOpenWiki}
               sourceLinks={sourceLinks}

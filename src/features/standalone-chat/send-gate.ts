@@ -54,11 +54,23 @@ export function hasAttachedMaterial(
   return assetCount > 0 || noteIds.some((id) => !emptyNoteIds.has(id));
 }
 
+/** 停止されたら、終わりを待たずに中止で抜ける */
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
 /**
  * 送信の順番。ふだんは質問を会話に残してから読む。巻き戻す送信は、読めたと分かるまで
- * 会話を変えない（答えられないまま後ろの答えが消えないように。読み込みの失敗も同じ）。
+ * 会話を変えない（答えられないまま後ろの答えが消えないように。読み込みの失敗・停止も同じ）。
+ * 停止は AbortError で抜ける。ふだんの送信は、準備の途中で止めても質問を残す。
  */
 export async function runStandaloneSendGate<D, M>(steps: {
+  signal: AbortSignal;
   rewinding: boolean;
   settle: () => Promise<void>;
   decide: () => Promise<D>;
@@ -66,11 +78,19 @@ export async function runStandaloneSendGate<D, M>(steps: {
   read: (decision: D) => Promise<M>;
   lacks: (decision: D, material: M) => boolean;
 }): Promise<{ decision: D; material: M; lacking: boolean }> {
-  await steps.settle();
+  const { signal, rewinding } = steps;
+  try {
+    await untilAborted(steps.settle(), signal);
+  } catch (err) {
+    // ふだんの送信は、ここで止められても質問を残してから抜ける
+    if (rewinding || !signal.aborted) throw err;
+  }
   const decision = await steps.decide();
-  if (!steps.rewinding) await steps.commit(decision);
-  const material = await steps.read(decision);
+  if (!rewinding) await steps.commit(decision);
+  signal.throwIfAborted();
+  const material = await untilAborted(steps.read(decision), signal);
   const lacking = steps.lacks(decision, material);
-  if (steps.rewinding && !lacking) await steps.commit(decision);
+  signal.throwIfAborted();
+  if (rewinding && !lacking) await steps.commit(decision);
   return { decision, material, lacking };
 }

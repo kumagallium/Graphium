@@ -3562,7 +3562,9 @@ Notes:
   "This note" passes only the attachments: no cross-search, no agentic
   search tools, edit tools limited to the attached notes (the folder
   choice is ignored), and nothing is sent if none of the attachments can be
-  read (a note without text counts as read and is passed with its title).
+  read (under "This note" a note without text counts as read and is passed
+  with its title; other scopes send only the question). Stop also works
+  while attachments are being prepared.
   Notes marked "Don't reference" are not attached from `⌘K`. A note with no
   body (only empty text blocks) is attached but does not offer "This note".
   Before reading, pending saves of the attached notes are flushed (with a

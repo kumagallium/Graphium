@@ -644,7 +644,7 @@ export type ResolveAttachedNoteContentsDeps = {
   scope?: GroundingScope;
   loadUrlText?: (url: string) => Promise<string | undefined>;
   loadMediaText?: (fileId: string) => Promise<string | undefined>;
-  /** 読めたが本文が空のノートも、題と空であることを返す（ノートに紐づかないチャット用） */
+  /** 読めたが文字の無いノートも、題とそのことを返す（ノートに紐づかないチャット用。効くのは「このノート」だけ） */
   includeEmpty?: boolean;
 };
 
@@ -697,7 +697,10 @@ export async function resolveAttachedNoteContents(
       // 資料のノートがここに来て文字も無いのは、元の資料を読めなかったということなので、読めないに数える
       const body =
         content.trim() ||
-        (deps.includeEmpty && !plain && !isDocumentNote(doc) ? "（このノートには文字の本文はありません）" : "");
+        // 「このノート」以外は探した記録が文脈になるので、空のノートの断りで答えを縛らない（質問だけを送る）
+        (deps.includeEmpty && (deps.scope ?? DEFAULT_GROUNDING_SCOPE) === "notes" && !plain && !isDocumentNote(doc)
+          ? "（このノートには文字の本文はありません）"
+          : "");
       if (body) {
         noteContents.push(markTrustedSection(`## ${attached.title}\n${body}`, isSourceRefTrusted(attached.id)));
       }

@@ -7,7 +7,7 @@
 // 置換・派生・「ナレッジにする」（候補ピッカー）は文書に紐づく／未対応のため渡さない。
 
 import { useDockAvoid } from "../note-tools/NoteToolsDock";
-import { useCallback, useRef, type ReactNode } from "react";
+import { useEffect, useCallback, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { MentionAssetIcon } from "../ai-assistant/chat-mention";
 import { NavBackButton } from "../../components/NavBackButton";
@@ -51,6 +51,7 @@ export function StandaloneChatView({
   onKeepHtml,
   onKeepPython,
   onResend,
+  unsentEdit,
   onFork,
   onOpenWiki,
   sourceLinks,
@@ -96,6 +97,8 @@ export function StandaloneChatView({
   onKeepPython?: (code: string) => Promise<void>;
   /** 「編集&再実行」「回答の再生成」共通の巻き戻し送信。rewindIndex 以降を捨てて text から送り直す */
   onResend?: (text: string, rewindIndex: number) => void;
+  /** 送れなかった「編集して再実行」の文。渡されるたびに下の入力欄へ入れる */
+  unsentEdit?: { text: string };
   /** index までを引き継いだ新しい会話に分岐する */
   onFork?: (index: number) => void;
   /** 保存した回答ページを開く。ChatBubble が保存後の「開く」導線に使う */
@@ -121,6 +124,10 @@ export function StandaloneChatView({
   const scopeOptions = standaloneChatScopes(
     (attachedNotes?.some((n) => !n.empty) ?? false) || (attachedAssets?.length ?? 0) > 0,
   );
+  useEffect(() => {
+    if (unsentEdit) composeRef.current?.(unsentEdit.text);
+  }, [unsentEdit]);
+
   const firstQuestion = messages.find((m) => m.role === "user")?.content;
   const displayTitle = title || firstQuestion || t("standaloneChat.newChatTitle");
   // まだ何も話していない（読み込み中でもない）= 新しいチャットの空状態

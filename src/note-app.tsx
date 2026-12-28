@@ -779,7 +779,7 @@ import {
   renameStandaloneChat,
 } from "./features/standalone-chat/store";
 import { shouldGenerateChatTitle } from "./features/standalone-chat/title";
-import { askAttachableNoteId, createStandaloneSendPlan, toStandaloneChatScope } from "./features/standalone-chat/scope";
+import { askAttachableNoteId, createStandaloneSendPlan, resolveSendScope, toStandaloneChatScope } from "./features/standalone-chat/scope";
 import { findEmptyAttachedNotes, hasAttachedMaterial, runStandaloneSendGate, settleAttachedSaves } from "./features/standalone-chat/send-gate";
 import { collectFolderScopeIds, normalizeFolderScope } from "./features/note-context/folder-scope";
 import type { StandaloneChat, StandaloneChatSummary } from "./features/standalone-chat/types";
@@ -12286,6 +12286,8 @@ export function NoteApp() {
   // 同じ作法で、まずピーク（右から出る細い面）に開く。
   // まだ会話が無い「新しいチャット」で、送る前に添えたノート・素材。最初の送信で会話に移し、
   // 会話を切り替えたら消す（渡す範囲・探すフォルダの下書きと同じ持ち方）
+  // 送れなかった「編集して再実行」の文（その会話の入力欄に戻す）
+  const [standaloneUnsentEdit, setStandaloneUnsentEdit] = useState<{ chatId: string; text: string }>();
   const [standaloneDraftAttach, setStandaloneDraftAttach] = useState<DraftAttach>(EMPTY_DRAFT_ATTACH);
   const standaloneDraftAttachRef = useRef(standaloneDraftAttach);
   standaloneDraftAttachRef.current = standaloneDraftAttach;
@@ -13269,6 +13271,7 @@ export function NoteApp() {
         return;
       }
       setStandaloneChatError(null);
+      setStandaloneUnsentEdit(undefined);
       const imageRefs = images?.refs;
       const now = new Date().toISOString();
       const userMessage = {
@@ -13287,10 +13290,12 @@ export function NoteApp() {
       // （チップで選んだ値）＞ 既定の内部参照。「このノート」は中身のある添付があるときだけ
       // 成り立つ（toStandaloneChatScope）。
       const decideSend = (emptyNoteIds: ReadonlySet<string>) => {
-        const effectiveScope = toStandaloneChatScope(
-          scope ?? chat.scope,
-          hasAttachedMaterial(noteIds, emptyNoteIds, assetCount),
-        );
+        const effectiveScope = resolveSendScope({
+          explicit: scope,
+          saved: chat.scope,
+          hasMaterial: hasAttachedMaterial(noteIds, emptyNoteIds, assetCount),
+          attachmentCount: noteIds.length + assetCount,
+        });
         const chatAfterUser: StandaloneChat = {
           ...chatWithoutFolder,
           messages: [...baseMessages, userMessage],
@@ -13311,12 +13316,14 @@ export function NoteApp() {
       }
       setStandaloneChatLoadingId(chatId);
       const provider = getActiveProvider();
-      // finally で「自分が積んだ AbortController か」を判定するために外へ出しておく。
-      let ownController: AbortController | undefined;
+      // 停止は送る準備（保存待ち・読み込み）の間から効かせる
+      const controller = new AbortController();
+      standaloneChatAbortRef.current.set(chatId, controller);
       try {
         // フォルダを選んでいれば、そのフォルダのノートと派生ナレッジだけを探す
         const onlyIds = collectFolderScopeIds(fm.noteIndex?.notes ?? [], effectiveFolder) ?? undefined;
         const { decision, material, lacking } = await runStandaloneSendGate({
+          signal: controller.signal,
           rewinding: rewindIndex != null,
           settle: () => settleAttachedSaves(noteIds),
           decide: async () => decideSend(await findEmptyAttachedNotes(noteIds, loadAttachedNote)),
@@ -13396,6 +13403,10 @@ export function NoteApp() {
         if (lacking) {
           const unreadable = tStatic("standaloneChat.attachedUnreadable");
           setStandaloneChatError({ id: chatId, message: unreadable, code: "ATTACHMENTS_UNREADABLE", raw: unreadable, query: text });
+          // 編集して再実行は会話を変えていないので、打ち直した文を入力欄に残す
+          if (rewindIndex != null && text !== chat.messages[rewindIndex]?.content) {
+            setStandaloneUnsentEdit({ chatId, text });
+          }
           return;
         }
         const { effectiveScope, chatAfterUser } = decision;
@@ -13440,10 +13451,6 @@ export function NoteApp() {
         const selectedModel = getChatSynthesisModelName();
         const disabledTools = getDisabledTools();
         const skillPrompts = helpMode ? undefined : getChatSkillPrompts();
-        // 停止ボタンは画像の組み立て（読めないモデルでは端末内 OCR）の間から効かせる
-        const controller = new AbortController();
-        ownController = controller;
-        standaloneChatAbortRef.current.set(chatId, controller);
         // 画像を添えたメッセージは画像パート付き（読めないモデルには端末内 OCR の文字）にする
         const modelMessages = await buildChatModelMessages([
           ...baseMessages.map((m) => ({ ...m, content: contentForModel(m, isExcludedFromAi) })),
@@ -13615,7 +13622,7 @@ export function NoteApp() {
         setStandaloneChatLoadingId((prev) => (prev === chatId ? null : prev));
         // 別の会話の送信が既に新しい AbortController を積んでいるかもしれないので、
         // 自分が積んだものだけを外す。
-        if (ownController && standaloneChatAbortRef.current.get(chatId) === ownController) {
+        if (standaloneChatAbortRef.current.get(chatId) === controller) {
           standaloneChatAbortRef.current.delete(chatId);
           clearAgentProgress(chatId);
           // 読んでいる途中の表示は答えの readRefs に移った（失敗・停止なら消える）
@@ -23640,6 +23647,7 @@ export function NoteApp() {
             onKeepPython={handleKeepPythonAsNote}
             onOpenWiki={handleStandaloneChatOpenWiki}
             onResend={handleStandaloneChatResend}
+            unsentEdit={standaloneUnsentEdit}
             onFork={handleForkStandaloneChat}
             sourceLinks={standaloneChatSourceLinks}
             // 会話一覧は左のサイドバーに出す（畳んでいるときはこの画面の中に出す）

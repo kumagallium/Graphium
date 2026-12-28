@@ -58,6 +58,7 @@ describe("runStandaloneSendGate（読めるかを決めてから会話を巻き�
   const run = async (rewinding: boolean, lacking: boolean, readError?: Error) => {
     const calls: string[] = [];
     const result = runStandaloneSendGate({
+      signal: new AbortController().signal,
       rewinding,
       settle: async () => void calls.push("settle"),
       decide: async () => (calls.push("decide"), "d"),
@@ -117,5 +118,41 @@ describe("添えたノートが「このノート」の中身になるか", () =
     expect(hasAttachedMaterial(["blank", "text"], empty, 0)).toBe(true);
     expect(hasAttachedMaterial(["blank"], empty, 1)).toBe(true);
     expect(hasAttachedMaterial([], empty, 0)).toBe(false);
+  });
+});
+
+describe("送る準備の間の停止", () => {
+  const run = async (rewinding: boolean, stopAt: "settle" | "read") => {
+    const calls: string[] = [];
+    const controller = new AbortController();
+    // 停止を押した時点の段は、終わらないまま（待たずに戻ることを確かめる）
+    const step = (name: "settle" | "read") => () => {
+      calls.push(name);
+      if (name !== stopAt) return Promise.resolve();
+      queueMicrotask(() => controller.abort());
+      return new Promise<void>(() => {});
+    };
+    await expect(
+      runStandaloneSendGate({
+        signal: controller.signal,
+        rewinding,
+        settle: step("settle"),
+        decide: async () => "d",
+        commit: async () => void calls.push("commit"),
+        read: step("read"),
+        lacks: () => false,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    return calls;
+  };
+
+  it("再生成・編集して再実行は、止めたら会話を変えない", async () => {
+    expect(await run(true, "settle")).toEqual(["settle"]);
+    expect(await run(true, "read")).toEqual(["settle", "read"]);
+  });
+
+  it("初回・続きの送信は、止めても質問は会話に残る", async () => {
+    expect(await run(false, "settle")).toEqual(["settle", "commit"]);
+    expect(await run(false, "read")).toEqual(["settle", "commit", "read"]);
   });
 });

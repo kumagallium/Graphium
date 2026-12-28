@@ -4,6 +4,7 @@ import {
   STANDALONE_CHAT_SCOPES,
   askAttachableNoteId,
   createStandaloneSendPlan,
+  resolveSendScope,
   crossSearchContext,
   standaloneChatScopes,
   toStandaloneChatScope,
@@ -146,5 +147,22 @@ describe("createStandaloneSendPlan（送信で使う道具はここからだけ�
     expect(notes.lacksMaterial(0)).toBe(true);
     expect(notes.lacksMaterial(1)).toBe(false);
     expect(createStandaloneSendPlan({ scope: "internal", attachedNoteIds: ["a"] }).lacksMaterial(0)).toBe(false);
+  });
+});
+
+describe("resolveSendScope", () => {
+  const base = { saved: undefined, hasMaterial: false, attachmentCount: 1 };
+
+  it("明示で選んだ「このノート」は、本文の判定で広げない", () => {
+    expect(resolveSendScope({ ...base, explicit: "notes" })).toBe("notes");
+  });
+
+  it("明示が無ければ、保存した値を本文の有無で読み替える", () => {
+    expect(resolveSendScope({ ...base, explicit: undefined, saved: "notes" })).toBe("internal");
+    expect(resolveSendScope({ ...base, explicit: undefined, saved: "notes", hasMaterial: true })).toBe("notes");
+  });
+
+  it("添えたものが 1 つも無ければ「このノート」は成り立たない", () => {
+    expect(resolveSendScope({ ...base, explicit: "notes", attachmentCount: 0 })).toBe("internal");
   });
 });

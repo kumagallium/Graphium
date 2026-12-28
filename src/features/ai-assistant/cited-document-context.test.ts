@@ -667,6 +667,19 @@ describe("resolveAttachedNoteContents", () => {
     ]);
   });
 
+  it("「このノート」以外の範囲では、文字の無いノートを送る文に足さない", async () => {
+    for (const scope of ["internal", "external"] as const) {
+      const got = await resolveAttachedNoteContents([{ id: "empty", title: "白紙" }], {
+        noteIndex: null,
+        captureIndex: null,
+        provider: { loadFile: async () => makeDoc({ pages: [makePage([], "空")] }), getMediaBlobUrl: async () => "" },
+        scope,
+        includeEmpty: true,
+      });
+      expect(got).toEqual([]);
+    }
+  });
+
   it("資料のノートで元の資料も本文も読めなければ、空ではなく読めないに数える", async () => {
     const doc = makeDoc({ sourcePdfFileId: "p-broken", pages: [makePage([], "資料")] });
     const got = await resolveAttachedNoteContents([{ id: "d1", title: "壊れた PDF" }], {
