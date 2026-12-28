@@ -3160,6 +3160,21 @@ Notes:
   re-derived by **Tidy up for me** (`relinkTopicMentions`), which replaces
   only the `title-mention` records and saves a page only when the set of
   targets changed. The `via` here is not the index's `outgoingLinks[].via`.
+- **Topic titles in a note's text are only marked on screen (prototype).**
+  `src/features/term-mention/` underlines words in a note that match a Topic
+  title and shows a short popover on mouse hover. It is a ProseMirror
+  decoration: nothing is written to the document, the provenance or the note
+  index, and no model is called. It is gated by `features.termMentions` (off
+  by default) and is not applied to Knowledge pages, skill pages, or while a
+  template is being edited; the terms are the titles
+  of Topics that are neither archived nor trashed. The matching
+  rules follow `title-mention` (NFKC, one trailing parenthetical removed, at
+  least 3 code points, duplicate titles skipped, word boundaries for ASCII)
+  with these differences: only the title is normalized, not the note text;
+  spaces are not stripped; a katakana-only title does not match inside a
+  longer katakana word; the longer title wins on overlap; each Topic is marked
+  once per note, at its first occurrence; links, inline code, code blocks and
+  `@` mentions are skipped.
 - **Merging Topics has four entry points**, all funneling into the same
   pure execution function `applyTopicMerges` (`src/features/wiki/topic-stage.ts`),
   which retargets member Claims (`retargetClaimTopicId`, kept for old-format

@@ -3595,7 +3595,8 @@ function NoteEditorInner({
   const termMentions = useTermMentions({
     editor: mainEditor,
     noteIndex,
-    active: !isWikiDoc && !templateEditing,
+    // ナレッジ・スキルのページとテンプレートの編集中には出さない（サイドピークと同じ線）
+    active: !isWikiDoc && initialDoc?.source !== "skill" && !templateEditing,
     loadTopic: (id) => loadNoteDocByFullKey(`wiki:${id}`, getCachedDoc),
   });
 

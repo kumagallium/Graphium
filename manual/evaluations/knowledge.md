@@ -1,11 +1,11 @@
-# Building knowledge (topics, claims, insights) <Badge type="info" text="Updated 2026-12-27" />
+# Building knowledge (topics, claims, insights) <Badge type="info" text="Updated 2026-12-28" />
 
 How does Graphium build topics, claims and insights from the sources you ingest, and how does it keep them in order? This page puts the evidence behind that behavior in one place. Each time I measure again, I rewrite this page. What I changed, and when, is in the [update history](#history).
 
 <div class="lv-scope">
-<span><b>Covers</b> Creating and merging topics, claims and insights, checks, world grounding</span>
+<span><b>Covers</b> Creating and merging topics, claims and insights, checks, world grounding, term marks</span>
 <span><b>Scope</b> Made-up inputs, published papers, public encyclopedia articles, my own library</span>
-<span><b>As of</b> Measured 2026-11-10 to 12-27 (the latest is 12-27, a v0.232 development build)</span>
+<span><b>As of</b> Measured 2026-11-10 to 12-28 (the latest is 12-28, v0.234)</span>
 </div>
 
 ## The conclusion for now {#now}
@@ -357,6 +357,63 @@ World grounding is a prototype feature. It is off for first-time users and on fo
 - Only general knowledge, in Japanese. On specialist claims or recent findings, a verdict from the AI's own knowledge alone may be wrong more often. I have not measured that.
 - Off-topic papers still come back.
 
+## Marks on terms in your notes {#term-marks}
+
+<Badge type="info" text="Measured 2026-12-28 · v0.234" />
+
+[Term marks](/notes-and-editor#term-marks) underline a word in a note when it matches the title of a topic. Hover over it to see a short explanation.
+
+**What I wanted to know.** I treated topic titles, and the names of labels in the text, as a glossary. How often do they appear in my notes? How often is a match useful?
+
+### How I measured
+
+| | |
+|---|---|
+| Library | My own, read only: 668 notes, 1,497 topics, 273 label names |
+| Matching | By text only, with no AI. The same rule that links topics by their titles |
+| Counting | One pair per note and word. For a label, the note that has the label is left out |
+| Judging | 60 random pairs of each kind, with about 40 characters before and after. Another model (Claude Sonnet) sorted them into A (useful), B (the word matches but is not useful) and C (wrong match) |
+
+The mark in the app follows a slightly different rule. It does not remove spaces, it does not normalize the note text, and it does not match a katakana word inside a longer one. I did not measure again with the app's rule.
+
+### Results
+
+| | Topic titles | Label names |
+|---|---|---|
+| Words usable for matching | 1,462 | 238 |
+| Words that matched at least once | 275 (19%) | 60 (25%) |
+| Notes with a match | 413 of 668 (62%) | 144 of 668 (22%) |
+| Pairs | 1,405 | 256 |
+
+| 60 pairs judged | A | B | C | Share of A |
+|---|---|---|---|---|
+| Topic titles | 33 | 24 | 3 | 55% |
+| Topic titles, without 2 words that appear in many notes (41 pairs) | 26 | 12 | 3 | 63% |
+| Label names | 16 | 38 | 6 | 27% |
+| Label names, without words that are only numbers (26 pairs) | 16 | 8 | 2 | 62% |
+
+- 2 words appeared in more than 10% of the notes (187 and 181 notes). Without them, topics give 1,037 pairs in 341 notes.
+- Of the topic pairs, 172 (12%) were already among the sources of that topic.
+- Wrong matches were few: 5% for topics and 10% for labels. Most misses were B.
+- I had set a mark beforehand: 8 in 10 matches useful. It was not reached.
+
+### What I decided
+
+- Add the marks as a prototype, **off by default**.
+- Mark topic titles only. Label names are not marked.
+- Mark the same word once per note, at its first place.
+- Use no AI. The note is not changed, and nothing is added to its history.
+
+Words that appear in many notes were less useful. I have not added a filter for them.
+
+### Limits
+
+- One judging model, and a short context. It put unsure cases in B.
+- 60 pairs of each kind. The samples lean toward a few words, and the shares move with that.
+- 6 label samples had no context because of a fault in my script. They are counted as B.
+- One person's library, mixing development and research records.
+- I did not measure whether the marks reveal links that search does not find.
+
 ## What I tried and did not adopt {#not-adopted}
 
 | What I tried | What I found | The record from then |
@@ -370,6 +427,7 @@ World grounding is a prototype feature. It is off for first-time users and on fo
 | Adding a field for the property of one thing to the rule frame | Almost none of the errors left after the fix had that shape | [Rule frames](/evaluations/rule-frames) |
 | Shortening the excerpt of the AI's replies in a conversation | No readable difference in how many of the user's points were picked up, and fewer lines could still be understood | [Claims from AI conversations](/evaluations/ai-conversation-claims) |
 | Using closeness of wording as the entry for comparing claims with existing insights | In the 12-bundle test, 0 of 10 candidates got through | [Reinforcing existing insights](/evaluations/insight-reinforcement) |
+| Marking the names of labels as terms too | 16 of 60 matches (27%) were useful. Many were values such as numbers | [Section on this page](#term-marks) |
 
 ## How I measured, and the limits {#method}
 
@@ -394,6 +452,7 @@ Newest first. The inputs, counts and detailed results of each round are in the l
 
 | Date | What changed | The record from then |
 |---|---|---|
+| 2026-12-28 | I added marks on topic titles in notes as a prototype, off by default | [Section on this page](#term-marks) |
 | 2026-12-27 | For models on your own server, extracting the facts once is now the default. `gemma-4-31B` and `gemma-4-12B` answer without thinking | [Section on this page](#own-server) |
 | 2026-12-27 | I put the 12 measurements so far on this page | — |
 | 2026-12-26 | I changed the instructions for merging topics (v0.234.7). The score went from .59 to .80 (6 models) | [Asking for summaries and merges](/evaluations/summary-and-merge-prompts) |

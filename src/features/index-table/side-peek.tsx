@@ -3312,7 +3312,8 @@ function SidePeekInner({
                 root={wrapperEl}
                 terms={termMentions.terms}
                 loadExcerpt={termMentions.loadExcerpt}
-                onOpenTerm={(id) => leavePeek(() => onOpenNoteInPeek?.(`wiki:${id}`))}
+                // 別のページを開く口が無いピーク（テンプレートの一覧など）では「開く」を出さない
+                onOpenTerm={onOpenNoteInPeek ? (id) => leavePeek(() => onOpenNoteInPeek(`wiki:${id}`)) : undefined}
               />
               <PeekContentScope noteId={noteId}>
               <SandboxEditor

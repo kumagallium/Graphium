@@ -75,7 +75,10 @@ export function buildTermDecorations(doc: PMNode, compiled: CompiledTerms | null
   const seen = new Set<string>();
   const decorations: Decoration[] = [];
   for (const run of runs) {
-    for (const r of findTermRangesCompiled(run.text, candidates, { firstOnly: false })) {
+    // この段落に出うる語だけで照合する（語が多く長いノートで、段落 × 全候補の照合を避ける）
+    const inRun = candidateTerms(run.text, candidates);
+    if (inRun.matchers.length === 0) continue;
+    for (const r of findTermRangesCompiled(run.text, inRun, { firstOnly: false })) {
       if (seen.has(r.termId)) continue;
       seen.add(r.termId);
       decorations.push(
@@ -102,12 +105,17 @@ export function setTermMentionTerms(view: EditorView, terms: Term[] | null): voi
   const cur = termMentionPluginKey.getState(view.state);
   if (!cur) return;
   const compiled = terms && terms.length > 0 ? compileTerms(terms) : null;
+  // 語が変わっていなければ何もしない（索引は保存のたびに新しくなる。オフのときは null のまま）。
+  // 変換中に積んだ古い語も捨てる
+  if (cur.compiled === compiled) {
+    pendingTerms.delete(view);
+    return;
+  }
   if (view.composing) {
     pendingTerms.set(view, compiled);
     return;
   }
   pendingTerms.delete(view);
-  if (cur.compiled === compiled) return;
   dispatchMeta(view, { type: "terms", compiled });
 }
 

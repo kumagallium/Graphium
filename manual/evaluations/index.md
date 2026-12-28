@@ -41,10 +41,11 @@ This area is now on one page: [Chat answers and search](/evaluations/answers-and
 
 This area is now on one page: [Building knowledge](/evaluations/knowledge). Each time I measure again, I rewrite the conclusion and the tables on that page.
 
-::: details Records by measurement (13)
+::: details Records by measurement (14)
 
 | What it does now | What it rests on | Measurement |
 |---|---|---|
+| Marks on words in a note that match a topic title are a prototype, off by default. No AI is used, and label names are not marked | Of 60 matches each, 33 (55%) were useful for topic titles and 16 (27%) for label names | [Term marks](/evaluations/knowledge#term-marks) (2026-12-28) |
 | Models on your own server read a new source by extracting the facts of each window once. `gemma-4-31B` and `gemma-4-12B` answer without thinking | On one source each in Japanese and English, the share recovered rose from 57–88% to 90–99%, in an eighth of the time or less. Some citations still do not support their sentence | [Topics with a model on your own server](/evaluations/knowledge#own-server) (2026-12-27) |
 | When merging topics, the AI converts values to one unit before comparing, writes the same content once with both citations, and keeps values for different conditions or samples apart (from v0.234.7) | On 24 new items × 6 models, the score went from .59 to .80, and the share of original facts kept went from .96 to .97 | [Asking for summaries and merges](/evaluations/summary-and-merge-prompts) (2026-12-26) |
 | World grounding asks again without the search results only when those results could not settle the claim. The chip then says "judged from the AI's own knowledge" | With off-topic search results passed in, correct verdicts on 40 general-knowledge claims fell from 38-39 to 19. Asking again brought it to 37, and none of 12 made-up claims was called known | [World grounding and search results](/evaluations/world-check-search-results) (2026-12-17) |
@@ -156,6 +157,7 @@ I also keep results that did not work out, points I could not settle, and points
 
 | What I tried | What I found | Measurement |
 |---|---|---|
+| Marking the names of labels as terms in notes | Not adopted. 16 of 60 matches (27%) were useful | [Term marks](/evaluations/knowledge#term-marks) |
 | Making a small model on your own computer the default AI | Not the default. Of 9 small-model outputs, only 1 to 2 were good enough to show as they were | [A local model as the default](/evaluations/local-models-as-default) (2026-10-20) |
 | Letting the AI merge bodies when merging pages by thing | Not adopted. Of 54 kinds of numbers with units, 22 stayed in the same notation | [Merging pages by thing](/evaluations/merging-pages-by-thing) |
 | Using the "name it after the thing itself" rule when tidying up existing topics | It could not be used. Many titles had no page to merge into | [Topic granularity](/evaluations/topic-granularity) |
@@ -194,6 +196,7 @@ Most of these use my own working notes, so the questions and answers themselves 
 
 | Measured | Question | Area |
 |---|---|---|
+| 2026-12-28 | [How often is a mark on a term in a note useful?](/evaluations/knowledge#term-marks) | Knowledge |
 | 2026-12-27 | [Can a model on your own server turn a long source into topics faster?](/evaluations/knowledge#own-server) | Knowledge |
 | 2026-12-27 | [Measuring the AI features again, with inputs that separate the open models](/evaluations/hosted-models-differences) | Choosing a model |
 | 2026-12-26 | [Do meeting summaries and topic merges improve when I ask for them differently?](/evaluations/summary-and-merge-prompts) | Voice notes, knowledge |
