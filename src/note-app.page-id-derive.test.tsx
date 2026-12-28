@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// 取り込んだノート（ページ id が "main" でない）を開いても書かないことを、アプリ全体を起動して確かめる
+// 取り込んだノート（ページ id が "main" でない）を開いても書かないことと、派生の線が両側に付くことを、
+// アプリ全体を起動して確かめる
 
 import "fake-indexeddb/auto";
 import { afterEach, expect, it, vi } from "vitest";
@@ -28,6 +29,18 @@ vi.hoisted(() => {
 vi.mock("react-pdf", () => ({ Document: () => null, Page: () => null, pdfjs: { GlobalWorkerOptions: {} } }));
 vi.mock("react-pdf/dist/Page/TextLayer.css", () => ({}));
 vi.mock("./lib/pdfjs-config", () => ({}));
+// ⠿ メニューの「ここから新しいノートを作る」を、メニューを開かずに押せるようにする
+const menu = vi.hoisted(() => ({ derive: null as null | ((params: { sourceBlockId: string }) => void) }));
+vi.mock("./components/side-menu", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./components/side-menu")>();
+  return {
+    ...original,
+    setOpenLinkDropdownFn: (fn: Parameters<typeof original.setOpenLinkDropdownFn>[0]) => {
+      menu.derive = fn as typeof menu.derive;
+      original.setOpenLinkDropdownFn(fn);
+    },
+  };
+});
 
 import { LocaleProvider } from "./i18n";
 import { getActiveProvider } from "./lib/storage/registry";
@@ -118,4 +131,28 @@ it("取り込んだノートは開いただけでは書かれず、書くとき�
   expect((await provider.loadFile(a)).pages[0].id).toBe("page-uuid-a");
   expect(save.mock.calls.filter(([id]) => id === a)).toHaveLength(0);
   save.mockRestore();
+});
+
+it("自動保存を待たずに派生しても、元と先の両方に線が付き、直前の書きかけが残る", { timeout: 120_000 }, async () => {
+  const provider = getActiveProvider();
+  const a = await provider.createFile("ONE", imported("ONE", "page-uuid-c", "BODY-C"));
+  const view = renderApp(`#note/${a}`);
+  await vi.waitFor(() => expect(view.container.textContent).toContain("BODY-C"), { timeout: 30_000 });
+  await sleep(500);
+  const create = vi.spyOn(provider, "createFile");
+  // 自動保存（3 秒後）を待たずに派生する
+  expect(typeTitle(view.container, "ONE", "EDITED")).toBe(true);
+  await sleep(50);
+  await act(async () => {
+    menu.derive!({ sourceBlockId: "page-uuid-c-h" });
+  });
+  await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+  await sleep(5500);
+  const derivedId = await create.mock.results[0].value;
+  const source = await provider.loadFile(a);
+  expect(source.title).toBe("EDITED");
+  expect(source.noteLinks).toEqual([{ targetNoteId: derivedId, sourceBlockId: "page-uuid-c-h", type: "derived_from" }]);
+  expect((await provider.loadFile(derivedId)).derivedFromNoteId).toBe(a);
+  expect(source.documentProvenance?.activities.map((x) => x.type)).toContain("derive_source");
+  create.mockRestore();
 });

@@ -938,7 +938,7 @@ import { PlanNoteChip } from "./components/plan-note-mark";
 
 // hooks
 import { useAutoSave } from "./hooks/use-auto-save";
-import type { EditorSaveTarget } from "./hooks/use-file-manager";
+import type { DeriveSource, DerivedLink, EditorSaveTarget } from "./hooks/use-file-manager";
 import { usePeekSettledDoc } from "./hooks/use-peek-settled-doc";
 import { useImeEnterGuard } from "./hooks/use-ime-enter-guard";
 import { useNarrowPane } from "./hooks/use-narrow-pane";
@@ -1332,7 +1332,12 @@ type NoteEditorProps = {
    * （use-file-manager の editorSaveRetrySignal）。エディタはそのあと、もう一度保存する
    */
   saveRetrySignal?: (target: EditorSaveTarget) => Promise<void> | null;
-  onDeriveNote: (title: string, sourceBlockId: string, sourceBodyWidth?: BodyWidth) => void;
+  onDeriveNote: (
+    title: string,
+    sourceBlockId: string,
+    sourceBodyWidth?: BodyWidth,
+    source?: DeriveSource,
+  ) => Promise<DerivedLink | null> | void;
   /** `@` メニューの「新規ノートを作成」用。空ノートを作って ID を返す（ナビゲーションしない） */
   onCreateLinkedNote?: (title: string) => Promise<string | null>;
   /** ステップの続きを書く新しいノートを作る（開かない・元のノートは書き換えない） */
@@ -8310,13 +8315,54 @@ function NoteEditorInner({
   useEffect(() => {
     setOpenLinkDropdownFn((params) => {
       const sourceBlockId = params.sourceBlockId;
-      const block = editorRef.current?.getBlock(sourceBlockId);
-      const derivedTitle = extractBlockTitle(block) || tStatic("editor.derivedNote");
-      // 派生先の幅は元のノート（いま開いているノート）に従う
-      onDeriveNote(derivedTitle, sourceBlockId, { fullWidth: fullWidthRef.current, paperSize: paperSizeRef.current });
+      void (async () => {
+        const editor = editorRef.current;
+        if (!editor || restoreLockRef.current) return;
+        const block = editor.getBlock(sourceBlockId);
+        const derivedTitle = extractBlockTitle(block) || tStatic("editor.derivedNote");
+        // 元を書き切ってから派生する。そのあいだの入力は、読み直して書き足す元の保存と
+        // 食い違って消えうるので、分けるときと同じく止める
+        const wasEditable = editor.isEditable;
+        editor.isEditable = false;
+        restoreLockRef.current = true;
+        setRestoring(true);
+        try {
+          // 派生先の幅は元のノート（いま開いているノート）に従う
+          const linked = await onDeriveNote(
+            derivedTitle,
+            sourceBlockId,
+            { fullWidth: fullWidthRef.current, paperSize: paperSizeRef.current },
+            {
+              target: saveTargetRef.current!,
+              save: async () => {
+                // まだ id の無い新しいノートは、何も変わっていなくても書いて id を付ける
+                if (!fileIdNowRef.current) {
+                  forceFirstWriteRef.current = true;
+                  markDirty();
+                }
+                const saved = await saveAndWait();
+                // このあと元は保存先から読み直して書き足す。このエディタからは書かない
+                if (saved) restoringRef.current = true;
+                else forceFirstWriteRef.current = false;
+                return saved;
+              },
+            },
+          );
+          if (linked) {
+            // エディタが持つ線と来歴にも足す。足さないと、次の保存が派生の線を消す
+            noteLinksRef.current = [...noteLinksRef.current, linked.link];
+            setCurrentProvenance(linked.documentProvenance);
+          }
+        } finally {
+          restoringRef.current = false;
+          editor.isEditable = wasEditable;
+          restoreLockRef.current = false;
+          setRestoring(false);
+        }
+      })();
     });
     return () => { setOpenLinkDropdownFn(null); };
-  }, [onDeriveNote]);
+  }, [onDeriveNote, markDirty, saveAndWait]);
 
   // ── ステップの続きを別のノートへ（提案・試作） ──
   // 入口を出すのは、書ける自分のノートだけ（読むだけ・ゴミ箱・ナレッジ・スキル・テンプレート・

@@ -2333,6 +2333,74 @@ describe("useFileManager: 新しい版のノートからは派生しない（関
 });
 
 // ---------------------------------------------------------------------------
+// ブロックからの派生は、元のノートを保存しきってから作る。保存前の新しいノートには id が無く、
+// 待たずに作ると派生の線が両側とも付かない
+// ---------------------------------------------------------------------------
+
+describe("useFileManager: ブロックからの派生は元のノートを保存してから作る", () => {
+  const targetOf = (key: string | null, session: number): EditorSaveTarget => ({
+    key,
+    kind: "note",
+    session,
+    provider: getActiveProvider(),
+  });
+
+  it("まだ保存していない新しいノートからでも、元と先の両方に線が付く", async () => {
+    const mock = setupProvider();
+    const { result } = await renderFileManager();
+    await act(async () => {
+      result.current.handleNewNote();
+    });
+    const target = targetOf(null, result.current.editorKey);
+    await act(async () => {
+      await result.current.handleDeriveNote("派生", "b1", undefined, {
+        target,
+        save: () => result.current.saveEditorDoc(target, mockDoc("書きかけの元")),
+      });
+    });
+
+    const [sourceId, source] = [...mock.files].find(([, f]) => f.doc.title === "書きかけの元")!;
+    const [derivedId, derived] = [...mock.files].find(([, f]) => f.doc.title === "↳ 派生")!;
+    expect(derived.doc.derivedFromNoteId).toBe(sourceId);
+    expect(source.doc.noteLinks).toEqual([{ targetNoteId: derivedId, sourceBlockId: "b1", type: "derived_from" }]);
+  });
+
+  it("元を保存できなければ派生を作らない", async () => {
+    const mock = setupProvider();
+    const { result } = await renderFileManager();
+    await act(async () => {
+      result.current.handleNewNote();
+    });
+    const target = targetOf(null, result.current.editorKey);
+    await act(async () => {
+      await result.current.handleDeriveNote("派生", "b1", undefined, { target, save: async () => false });
+    });
+    expect(mock.calls.createFile).toEqual([]);
+  });
+
+  it("保存を待つあいだに別のノートへ移っても、線は元のノートに付き、移った先は差し替えない", async () => {
+    const mock = setupProvider({ "note-a": mockDoc("A"), "note-b": mockDoc("B") });
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleOpenFile("note-a");
+    });
+    await waitFor(() => expect(result.current.activeFileId).toBe("note-a"));
+    const target = targetOf("note-a", result.current.editorKey);
+    await act(async () => {
+      await result.current.handleDeriveNote("派生", "b1", undefined, {
+        target,
+        save: async () => {
+          await result.current.handleOpenFile("note-b");
+          return true;
+        },
+      });
+    });
+    expect(mock.files.get("note-a")?.doc.noteLinks).toHaveLength(1);
+    expect(mock.files.get("note-b")?.doc.noteLinks).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 「参照しない」のノートの写し。印はノートの id に付くので、写しにも付けないと、
 // 外したはずの本文が、複製した先から AI に渡る
 // ---------------------------------------------------------------------------
