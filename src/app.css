@@ -1101,6 +1101,15 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   margin-left: 0.1em;
   font-variant-numeric: tabular-nums;
 }
+/* ノートの本文の [1]（features/note-references/reference-marks-plugin.ts）。大きさと位置はナレッジの番号とそろえる */
+.gm-ref-mark {
+  font-size: 0.72rem;
+  vertical-align: super;
+  line-height: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
 /* 資料に見つからなかった一節の注記は、番号表示では隠して番号の「*」と References の下の注釈に畳む */
 .gm-cite-footnote {
   display: none;

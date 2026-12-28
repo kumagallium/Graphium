@@ -85,7 +85,7 @@ describe("create-note", () => {
       );
       const saved = JSON.parse(readFileSync(result.filePath, "utf8"));
       const blocks = saved.pages[0].blocks;
-      expect(blocks.map((b: any) => b.type)).toEqual(["heading", "paragraph", "mcpApp", "heading", "paragraph", "mcpApp", "heading", "bulletListItem"]);
+      expect(blocks.map((b: any) => b.type)).toEqual(["heading", "paragraph", "mcpApp", "heading", "paragraph", "mcpApp", "heading", "paragraph"]);
       expect(blocks[2].props).toMatchObject({ server: "chempane", tool: "show_molecule", input: '{"smiles":"CCO"}' });
       expect(blocks[5].props.tool).toBe("show_spectrum");
     });
@@ -258,7 +258,7 @@ describe("create-note", () => {
       );
       const page = (doc.pages as any[])[0];
       const refBullet = page.blocks.find(
-        (b: any) => b.type === "bulletListItem" && b.content[0]?.text === "@既存ノート",
+        (b: any) => b.type === "paragraph" && b.content[0]?.text === "[1] " && b.content[1]?.text === "@既存ノート",
       );
       expect(refBullet).toBeTruthy();
       expect(page.knowledgeLinks).toHaveLength(1);
@@ -276,11 +276,11 @@ describe("create-note", () => {
       );
       const page = (doc.pages as any[])[0];
       const bullet = page.blocks.find(
-        (b: any) => b.type === "bulletListItem" && b.content[0]?.text === "見出しタイトル",
+        (b: any) => b.type === "paragraph" && b.content[0]?.text === "[1] " && b.content[1]?.text === "見出しタイトル",
       );
       expect(bullet).toBeTruthy();
       // リンクではないので @ プレフィックスは付かない
-      expect(page.blocks.some((b: any) => b.content?.[0]?.text === "@見出しタイトル")).toBe(false);
+      expect(page.blocks.some((b: any) => b.content?.some((c: any) => c.text === "@見出しタイトル"))).toBe(false);
       expect(page.knowledgeLinks).toEqual([]);
     });
 
@@ -288,9 +288,41 @@ describe("create-note", () => {
       const doc = buildNoteDocument({ title: "t", body: "b", citations: [{ id: "missing-id" }] }, dir);
       const page = (doc.pages as any[])[0];
       const bullet = page.blocks.find(
-        (b: any) => b.type === "bulletListItem" && b.content[0]?.text === "missing-id",
+        (b: any) => b.type === "paragraph" && b.content[0]?.text === "[1] " && b.content[1]?.text === "missing-id",
       );
       expect(bullet).toBeTruthy();
+    });
+
+    it("本文の [[cite:N]] を番号にし、外のページはリンクの行にする", () => {
+      const doc = buildNoteDocument(
+        {
+          title: "t",
+          body: "温度は 28 ℃ がよい[[cite:2]]。時間は 60 分[[cite:1]][[cite:2]]。",
+          citations: [{ title: "紙のメモ" }, { url: "https://example.com/dough", title: "生地の温度" }],
+        },
+        dir,
+      );
+      const blocks = (doc.pages as any[])[0].blocks;
+      const text = (b: any) => b.content.map((c: any) => c.text ?? c.content.map((x: any) => x.text).join("")).join("");
+      expect(blocks.map(text)).toEqual([
+        "温度は 28 ℃ がよい[2]。時間は 60 分[1][2]。",
+        "References",
+        "[1] 紙のメモ",
+        "[2] 生地の温度",
+      ]);
+      expect(blocks[3].content[1]).toMatchObject({ type: "link", href: "https://example.com/dough" });
+    });
+
+    it("題の無い出典でも、見えない文字を一覧とアドレスに入れない", () => {
+      const doc = buildNoteDocument({ title: "t", body: "b", citations: [{ id: "\u202Eevil\u200B" }, { url: "https://example.com/\u202Ea" }] }, dir);
+      expect(JSON.stringify(doc.pages)).not.toMatch(/[\u202E\u200B]/);
+    });
+
+    it("無い番号・http 以外のアドレス・中身の無い出典は、ノートを作らずに断る", () => {
+      const build = (body: string, citations: any[]) => () => buildNoteDocument({ title: "t", body, citations }, dir);
+      expect(build("a[[cite:2]]", [{ title: "x" }])).toThrow(/2 番目/);
+      expect(build("a", [{ url: "javascript:alert(1)", title: "x" }])).toThrow(/http/);
+      expect(build("a", [{}])).toThrow(/どれか/);
     });
 
     it("citations が空なら References 見出しを作らない", () => {

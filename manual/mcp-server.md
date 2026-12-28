@@ -304,13 +304,21 @@ When your assistant calls a tool on another MCP server (a molecule viewer, a dia
 
 The body is Markdown: headings, lists, quotes, code blocks, tables, bold, italic, inline code and links, plus formulas and superscript / subscript. These use the notation `get_note` uses when it hands a note to the assistant: `$…$` for a formula inside a sentence, `$$ … $$` on a line of its own for a displayed formula, and `<sup>` / `<sub>` for 10⁵ or H₂O. So when the assistant quotes one of your notes into a new one, `$x$` and `<sup>5</sup>` are saved as a formula and a superscript rather than left as raw text. Prices are left alone: `$100 and $200` or `$50-$75` stay text.
 
-### `create_note`: citations
+### Numbered references {#numbered-references}
 
-`create_note` takes two optional arguments beyond `title` and `body`:
+When your assistant writes a note from sources, it can cite them the way a paper does: a small number after the sentence, and a numbered list under **References** at the end. This works for new notes (`create_note`) and for [revisions of a note you already have](#revise-a-note-from-your-assistant) (`propose_note_revision`).
 
-- **`citations`** — a list of `{ id, title? }` referring to Graphium notes or pages the answer drew on. When present, a References section is appended to the note body: an entry whose `id` matches an existing note becomes an `@`-linked reference (same shape as the References section topics build from their sources); an entry whose `id` does not resolve is kept as plain text instead of being silently dropped.
+![A note about proofing dough: small numbers 1, 2 and 3 follow the sentences, and the References section at the end lists a linked note, a linked web page and a paper notebook with the same numbers](/screenshots/note-references.png)
 
-Both arguments are additive — a call without them behaves exactly as before.
+- **What can be cited.** A note or page in Graphium (it becomes an `@` link), a page elsewhere such as Notion or a journal site (a link to its address), or just a title, for a paper notebook.
+- **Reading.** Rest on a number to see which source it is. Click it to move to that row of the list.
+- **Adding to a note.** A revision continues from the last number used. A source that is already listed keeps its number. The number in the text and the row in the list are separate edits, so adopt both.
+- **It is plain text.** The number is saved as `[1]`, so it stays the same when you copy or export the note. If you delete a row, the other numbers do not move.
+- **Your own notes.** Write `[1]` in the text and a **References** heading with rows that start with `[1]`, and they look the same. A list without numbers is left as it is.
+
+Ask for it if the assistant leaves it out: "cite the pages you used, with numbers".
+
+For people who build on the tool: `citations` is a list of `{ id?, url?, title? }`, and `[[cite:1]]` in the Markdown points at the first item. An `id` that does not exist is kept as text instead of being dropped. Only `http` and `https` addresses are accepted.
 
 ### The date of the source <Badge type="tip" text="Added in v0.155.0 (2026-11-22)" /> {#source-date-from-your-assistant}
 

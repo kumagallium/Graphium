@@ -111,6 +111,7 @@ import { blockUnderlayExtension } from "@/features/context-label/block-underlay-
 import { stepHiddenTablesExtension } from "@/blocks/step/step-fields-hidden-plugin";
 import { stepContinuationExtension } from "@/blocks/step/step-continuation-plugin";
 import { citationNumberExtension } from "@/features/wiki/citation-number-plugin";
+import { referenceMarksExtension } from "@/features/note-references/reference-marks-plugin";
 import { mentionKindExtension } from "@features/block-link/mention-kind-plugin";
 import { termMentionExtension } from "@features/term-mention/term-mention-plugin";
 import { editReviewExtension } from "@/features/ai-assistant/edit-proposal/review/review-plugin";
@@ -1537,6 +1538,8 @@ function SandboxEditorInner({
       stepContinuationExtension,
       // ナレッジページの引用を番号で見せる（見た目は入れ物の data-numbered-citations で切り替え）
       citationNumberExtension,
+      // ノートの本文の [1] を、末尾の参考文献の番号として見せる（装飾。文書は変えない）
+      referenceMarksExtension,
       // 以前に入れた「@🤖 Topic: 題」の、種類の英語を隠す（装飾で付ける。文書は変えない）
       mentionKindExtension,
       // 本文に出てくる用語に下線を付ける（装飾。語を渡すまで何も出ない）
