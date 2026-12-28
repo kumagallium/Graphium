@@ -24,6 +24,7 @@ export {
   archiveIndexEntry,
   restoreFromArchive,
   applyLiveNoteFlags,
+  partitionWikiFilesForIndex,
   getActiveNotes,
   findIncomingReferences,
   buildIndexEntry,

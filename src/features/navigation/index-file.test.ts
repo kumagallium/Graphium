@@ -8,6 +8,7 @@ import {
   updateIndexEntry,
   removeIndexEntry,
   ensureIndex,
+  partitionWikiFilesForIndex,
   extractBlockText,
   hasRecordedTranscript,
   INDEX_SCHEMA_VERSION,
@@ -668,6 +669,33 @@ describe("ensureIndex の archivedAt / deletedAt 保持", () => {
     const result = await ensureIndex([mockFile("file-1")], docCache, existing);
     const entry = result.notes.find((n) => n.noteId === "file-1");
     expect(entry?.archivedAt).toBe("2026-04-01T00:00:00Z");
+  });
+});
+
+describe("版が上がったときの Wiki の行", () => {
+  it("引き継いだ古い形の Wiki の行は、次の組み直しで必ず読み直される", async () => {
+    // 引き継いだ行は今の版の索引として保存される。読み直しが終わる前にアプリが終わっても、
+    // 次の起動で「変わっていない」として使い回されないこと
+    const wikiRow = {
+      ...buildIndexEntry("wiki-1", mockDoc()),
+      source: "ai",
+      fileModifiedAt: "2026-03-31T00:00:00Z",
+    } as NoteIndexEntry;
+    const existing: GraphiumIndex = {
+      version: INDEX_SCHEMA_VERSION - 1,
+      updatedAt: "2026-03-31T00:00:00Z",
+      notes: [buildIndexEntry("file-1", mockDoc()), wikiRow],
+    };
+    const docCache = new Map<string, GraphiumDocument>([["file-1", mockDoc()]]);
+
+    const rebuilt = await ensureIndex([mockFile("file-1")], docCache, existing);
+    expect(rebuilt.version).toBe(INDEX_SCHEMA_VERSION);
+    expect(rebuilt.notes.find((n) => n.noteId === "wiki-1")).toBeTruthy();
+
+    const wikiFile: GraphiumFile = { ...mockFile("wiki-1"), modifiedTime: "2026-03-31T00:00:00Z" };
+    const { reusable, toLoad } = partitionWikiFilesForIndex([wikiFile], rebuilt);
+    expect(reusable.size).toBe(0);
+    expect(toLoad.map((f) => f.id)).toEqual(["wiki-1"]);
   });
 });
 

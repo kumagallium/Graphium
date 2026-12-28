@@ -112,8 +112,10 @@ import {
   restoreFromArchive,
   saveIndexFile,
   tryBuildIndexEntry,
+  partitionWikiFilesForIndex,
   type RecentNote,
   type GraphiumIndex,
+  type NoteIndexEntry,
 } from "../features/navigation";
 import {
   saveMediaIndex,
@@ -1191,27 +1193,42 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         // まず既存の Wiki エントリを除去（ノートエントリだけ残す）
         index.notes = index.notes.filter((n) => n.source !== "ai");
 
-        const wikiDocs = await allSettledWithLimit(wikiFiles, FILE_LOAD_CONCURRENCY, async (f) => {
+        // 読み直すのは、前の索引より新しいページだけ。ノートを 1 件保存するたびにここを通るので、
+        // 全件を読み直すと数千ページの書庫では保存のたびに数十 MB を読み、重なると画面が止まる
+        const { reusable: reusableWikiEntries, toLoad: wikiToLoad } = partitionWikiFilesForIndex(wikiFiles, baseIndex);
+        const wikiDocs = await allSettledWithLimit(wikiToLoad, FILE_LOAD_CONCURRENCY, async (f) => {
           const doc = await loadWikiFile(f.id);
           return { file: f, doc };
         });
         // ここから下（noteIndexRef.current の差し替えまで）は await を挟まない。読んだフラグと
         // 差し替えのあいだに、別のフラグの付け外しが割り込まないようにする
-        const liveWikiEntries = new Map<string, { archivedAt?: string; deletedAt?: string }>();
+        const liveWikiEntries = new Map<string, NoteIndexEntry>();
         for (const n of noteIndexRef.current?.notes ?? []) {
           if (n.source === "ai") liveWikiEntries.set(n.noteId, n);
         }
+        const loadedWikiEntries = new Map<string, NoteIndexEntry>();
         for (const result of wikiDocs) {
           if (result.status === "fulfilled") {
             const { file, doc } = result.value;
             // 壊れた Wiki ページ 1 件で索引全体の組み立てを止めない（飛ばして警告に残す）
             const entry = tryBuildIndexEntry(file.id, doc, file);
-            if (!entry) continue;
-            const flags = liveWikiEntries.get(file.id) ?? startupWikiFlags.get(file.id);
-            if (flags?.archivedAt) entry.archivedAt = flags.archivedAt;
-            if (flags?.deletedAt) entry.deletedAt = flags.deletedAt;
-            index.notes.push(entry);
+            if (entry) loadedWikiEntries.set(file.id, entry);
           }
+        }
+        // 並びは wikiFiles の順のまま（使い回した行と読み直した行が混ざっても順を変えない）
+        for (const file of wikiFiles) {
+          let entry = loadedWikiEntries.get(file.id);
+          if (!entry && reusableWikiEntries.has(file.id)) {
+            // 使い回す行は、待っているあいだに更新された行（別画面での保存・改題の波及）があれば
+            // そちらを取る。待つ前の写しで新しい行を上書きしない
+            const { archivedAt: _a, deletedAt: _d, ...liveRow } = liveWikiEntries.get(file.id) ?? reusableWikiEntries.get(file.id)!;
+            entry = liveRow;
+          }
+          if (!entry) continue;
+          const flags = liveWikiEntries.get(file.id) ?? startupWikiFlags.get(file.id);
+          if (flags?.archivedAt) entry.archivedAt = flags.archivedAt;
+          if (flags?.deletedAt) entry.deletedAt = flags.deletedAt;
+          index.notes.push(entry);
         }
         index.updatedAt = new Date().toISOString();
         // Wiki 込みのインデックスを永続化。フラグの付け外しの保存（queueSaveIndex）と同じ列に並べる。
