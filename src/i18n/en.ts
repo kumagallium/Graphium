@@ -2726,6 +2726,7 @@ export const en: Record<string, string> = ownTable({
   "sourceDate.short": "Source",
   "sourceDate.fromFile": "(from the file's created date)",
   "sourceDate.created": "Created",
+  "sourceDate.modified": "Modified",
   "sourceDate.tooltip": "When the source itself is from (a paper's publication date, a blog post's date, the date of a meeting). Kept separate from the creation date",
   "sourceDate.editAria": "Edit source date ({value})",
   "sourceDate.help": "A year alone or a year and month is fine. The note's creation date stays as it is.",

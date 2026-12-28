@@ -2,7 +2,7 @@
 // 2026-05-22: ラベルフィルタは列ヘッダ filter popup に移行したため、ここからは外した。
 // 単一情報源（列ヘッダ）を維持するため、ツールバー側にラベル選択を残さない。
 
-import { useRef, useState, type Ref } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import { useT } from "../../i18n";
 import { Dropdown } from "@/ui/dropdown";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
@@ -125,6 +125,7 @@ export function NoteListToolbar<K extends string = SortKey>({
   onSearchChange,
   sortOptions,
   searchInputRef,
+  leading,
 }: {
   sortKey: K;
   sortDir: SortDirection;
@@ -135,6 +136,8 @@ export function NoteListToolbar<K extends string = SortKey>({
   sortOptions?: { key: K; labelKey: string }[];
   /** 検索欄に外部からフォーカスを当てるための ref（復元レポートの「ノートを検索する」から使う） */
   searchInputRef?: Ref<HTMLInputElement>;
+  /** 並び替えの左に置くもの（列の見出しを出さないスマホ幅の、全選択のチェック） */
+  leading?: ReactNode;
 }) {
   const t = useT();
   // 省略時のみ既定候補を使う。K は呼び出し元の sortKey から推論されるため、
@@ -143,6 +146,7 @@ export function NoteListToolbar<K extends string = SortKey>({
 
   return (
     <div className="flex items-center gap-2 px-6 py-2 border-b border-border/50">
+      {leading}
       <ListSortMenu sortKey={sortKey} sortDir={sortDir} onSort={onSort} options={options} />
 
       {/* テキスト検索 */}
