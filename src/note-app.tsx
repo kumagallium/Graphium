@@ -16399,16 +16399,17 @@ export function NoteApp() {
     const author = loadAuthorIdentity();
     if (!author || !getSharedLibraryRoot()) {
       alert("Identity not registered or shared root not configured.");
-      return;
+      return false;
     }
     // 出し先が決まらないときは、この id が見えている共有フォルダすべてから外す
     const result = await unshareOwnCopy(entry.id, author);
     if (!result.ok) {
       alert(result.error ? `Unshare failed: ${result.error}` : tStatic("share.failed.folderUnreachable"));
-      return;
+      return false;
     }
     notifySharedLibraryChanged();
     if (result.mayRemain) alert(tStatic("share.unshare.mayRemain"));
+    return true;
   }, []);
 
   // 共有ノート内の画像・ファイル（extra.blobs）を自分の素材として取り込む。
