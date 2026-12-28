@@ -45,6 +45,7 @@ import { getActiveProvider } from "../lib/storage/registry";
 import { withSafeDownloadButton } from "../base/safe-download-button";
 import { withScriptStyleButtons } from "../base/script-style-button";
 import { ownGet } from "../lib/own-table";
+import { withAlignableButtons } from "../base/align-button";
 import { usePeekNoteId } from "../lib/peek-note-id";
 import { quoteSelectedText } from "../features/source-trust/quote-gate";
 import { withLocalizedPreviewButton } from "../base/file-preview-button";
@@ -265,7 +266,7 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
       <div className="flex items-center" style={{ gap: "inherit" }}>
         {/* 上付き・下付きは取り消し線の直後（サイドピークの既定ツールバーと同じ並び） */}
         {/* ダウンロードは開き方を差し替えた版（safe-download-button.tsx）。プレビューの切り替えは訳した版 */}
-        {withSafeDownloadButton(withLocalizedPreviewButton(withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems))))}
+        {withAlignableButtons(withSafeDownloadButton(withLocalizedPreviewButton(withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems)))))}
         {/* 画像から文字を読む / 読んだ文字を見る。画像をクリックすれば必ず目に入るので、
             ドラッグハンドルのメニューより見つけやすい主導線になる。 */}
         {ocrStore && mediaSel?.blockType === "image" && selectedImageUrl && (

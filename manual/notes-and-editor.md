@@ -202,7 +202,7 @@ The full menu, top to bottom:
 | **Duplicate** <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" /> | Copy the block directly below it — see [Duplicating a block](#duplicating-a-block). |
 | **Delete** | Remove the block. While the menu is open, the block it acts on is shaded, and pressing Backspace or Delete removes it too. |
 | **Color** | Text and background color. |
-| **Align** | **Align left** / **Align center** / **Align right** — works even for tables, audio, and file blocks. |
+| **Align** | **Align left** / **Align center** / **Align right** — works even for tables, audio, and file blocks. Not offered for steps, calculation, Python, math, or diagram blocks. |
 | **Label** | Mark a table or media block as an Entity in the provenance graph — see [Labels & provenance](/labels-and-provenance). |
 | **Name this table** | Give a table a name, shown above it where a caption belongs and used as its reference name in charts. Tables only. |
 | **Read text from image** | On-device OCR for image blocks — see [Materials & citations](/materials-and-citations). How other OCR engines compare on handwriting: [Can a downloaded model read handwriting that the built-in OCR cannot?](/evaluations/ocr-engines). |
