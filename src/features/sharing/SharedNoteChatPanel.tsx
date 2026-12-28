@@ -292,13 +292,6 @@ export function SharedNoteChatPanel({
             .join("\n");
           assistantMessage = `${assistantMessage}\n\n---\n**${webHeading}**\n${list}`;
         }
-        const mcpErrors = response.mcp_errors ?? [];
-        if (mcpErrors.length > 0) {
-          const names = mcpErrors.map((e) => e.name).filter(Boolean).join(", ");
-          assistantMessage =
-            `${assistantMessage}\n\n---\n⚠️ ${t("settings.mcp.errorBanner")}` +
-            (names ? `\n\n  - ${names}` : "");
-        }
         const { appendToolChanges, stripWikiWorthyMark } = await import("../ai-assistant/citation-normalize");
         assistantMessage = appendToolChanges(assistantMessage, response.tool_changes, t("toolApproval.changedBanner"));
         const cleanMessage = stripWikiWorthyMark(assistantMessage);

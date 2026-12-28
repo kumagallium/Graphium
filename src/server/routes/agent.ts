@@ -313,7 +313,10 @@ app.post("/run", async (c) => {
   // 接続は永続プールで使い回す（close はプールが管理するのでここでは閉じない）。
   // 繋がらなかったサーバーは mcpErrors に入る。動くサーバーだけで続行しつつ、
   // レスポンスに載せてクライアントに知らせる（黙ってツールが消えるのを避ける）。
-  const { tools, toolInfo, errors: mcpErrors } = await getMCPTools(helpMode ? [] : mcpServers);
+  const triedMcpServers = helpMode ? [] : mcpServers;
+  const { tools, toolInfo, errors: mcpErrors } = await getMCPTools(triedMcpServers);
+  // 接続を試したサーバーの名前。画面はこれで「つながった」も分かり、前回の失敗の記録を消せる
+  const mcpTried = triedMcpServers.map((s) => s.name);
 
   // 画面が確認に答えられるときは、MCP の道具をすべて見張り、呼ぶときの値で確かめるかを決める
   // （書き換えるかもしれない・URL へ送るかもしれない・前回から中身が変わった。tool-approval.ts）。
@@ -380,6 +383,7 @@ app.post("/run", async (c) => {
       ...(result.finishReason ? { finish_reason: result.finishReason } : {}),
       model: result.model,
       mcp_errors: mcpErrors,
+      mcp_tried: mcpTried,
       tool_fingerprints: toolFingerprints,
       ...(appPanels.length > 0 ? { app_panels: appPanels } : {}),
     });
@@ -470,6 +474,7 @@ app.post("/run", async (c) => {
           token_usage: result.tokenUsage,
           model: result.model,
           mcp_errors: mcpErrors,
+          mcp_tried: mcpTried,
           tool_fingerprints: toolFingerprints,
           ...(appPanels.length > 0 ? { app_panels: appPanels } : {}),
         });

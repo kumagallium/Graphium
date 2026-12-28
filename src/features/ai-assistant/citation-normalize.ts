@@ -423,24 +423,6 @@ export function appendWebSources(
 }
 
 /**
- * 繋がらなかった MCP サーバーがあれば、そのことを本文末尾に出す。
- * 黙って落とすと「設定したはずのツールが使われない」理由が分からない。
- *
- * ノート内チャットとノートに紐づかないチャットの両方がこれを通る。
- *
- * @param banner ローカライズ済みの文言（settings.mcp.errorBanner）
- */
-export function appendMcpErrors(
-  message: string,
-  errors: ReadonlyArray<{ name?: string }>,
-  banner: string,
-): string {
-  if (errors.length === 0) return message;
-  const names = errors.map((e) => e.name).filter(Boolean).join(", ");
-  return `${message}\n\n---\n⚠️ ${banner}` + (names ? `\n\n  - ${names}` : "");
-}
-
-/**
  * 前回から中身が変わった・増えた MCP の道具があれば、そのことを本文末尾に出す。
  * 道具の説明や引数は、サーバーの更新で黙って変わることがある。変わった道具は次の 1 回を確かめる。
  *
