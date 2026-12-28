@@ -107,6 +107,7 @@ import type { MediaIndex, MediaIndexEntry, MediaType, AssetDisplayMode } from "@
 import type { MaterialFocus } from "@features/asset-browser/pdf-quote-anchor";
 import { getLatestMediaIndex } from "@features/asset-browser/media-index";
 import { fileRowEntryAt } from "@features/asset-browser/file-row-open";
+import { insertInlineAtSlash, insertMediaBlock } from "../../base/caret-after-media";
 import { parseExternalSource } from "@features/network-graph/external-source";
 import { openExternalUrl } from "../../lib/external-link";
 import { classifyEditorLink } from "../../base/open-link-in-side-peek";
@@ -459,6 +460,16 @@ type SidePeekReopen = {
   /** 開き直しで開くとき true。親のキャッシュより渡された doc を優先する（newest を通さない） */
   forceOpenDoc: boolean;
 };
+
+/** 中身が無いか「/」だけのブロックか（main editor の isSlashOnlyBlock と同じ） */
+function isSlashOnlyBlock(block: any): boolean {
+  const content = block?.content;
+  return (
+    Array.isArray(content) &&
+    content.length <= 1 &&
+    (!content[0] || (content[0].type === "text" && content[0].text.replace("/", "").trim() === ""))
+  );
+}
 
 export function SidePeek(props: SidePeekProps) {
   // 外から内容が書き換わった（保守の取り消し。lib/peek-save-queue の applyExternalDoc）ときは、
@@ -1577,25 +1588,6 @@ function SidePeekInner({
   // currentBlock を都度取り直すと、ピッカーモーダル表示中にフォーカスが移って
   // cursor position が変わる可能性があるので、useState で記憶する。
 
-  // スラッシュ起点で inline コンテンツ（@リンク / ハイパーリンク）を挿入する
-  // （main editor の insertInlineAtSlash と同じ流儀）。
-  const insertInlineAtSlash = useCallback((editor: any, currentBlock: any, inline: any[], onInserted?: () => void) => {
-    const content = currentBlock.content;
-    const isSlashOnly =
-      Array.isArray(content) &&
-      content.length <= 1 &&
-      (!content[0] || (content[0].type === "text" && content[0].text.replace("/", "").trim() === ""));
-    if (isSlashOnly) {
-      editor.updateBlock(currentBlock, { type: "paragraph", content: [] });
-    }
-    const target = editor.getBlock(currentBlock.id) ?? currentBlock;
-    editor.setTextCursorPosition(target, "end");
-    setTimeout(() => {
-      editor.insertInlineContent(inline);
-      onInserted?.();
-    }, 0);
-  }, []);
-
   // 既存メディアから挿入（main editor の handlePickerSelect と同じ挙動）。
   // displayMode:
   //   "embed" → 中身を展開（pdf / file / image / video / audio ブロック）
@@ -1630,12 +1622,15 @@ function SidePeekInner({
           { type: "text", text: `@${entry.name}`, styles: { textColor: "blue" } },
           { type: "text", text: " ", styles: {} },
         ],
-        () => {
-          if (!entry.fileId) return;
-          recordMentionLink(editor, (p) => linkStoreRef.current.addLink(p), {
-            sourceBlockId: currentBlock.id,
-            targetNoteId: `${entry.type}:${entry.fileId}`,
-          });
+        {
+          clearBlock: isSlashOnlyBlock(currentBlock),
+          onInserted: () => {
+            if (!entry.fileId) return;
+            recordMentionLink(editor, (p) => linkStoreRef.current.addLink(p), {
+              sourceBlockId: currentBlock.id,
+              targetNoteId: `${entry.type}:${entry.fileId}`,
+            });
+          },
         },
       );
       setPickerMediaType(null);
@@ -1646,7 +1641,7 @@ function SidePeekInner({
       insertInlineAtSlash(editor, currentBlock, [
         { type: "inlineImage", props: { fileId: entry.fileId, name: entry.name } } as any,
         { type: "text", text: " ", styles: {} },
-      ]);
+      ], { clearBlock: isSlashOnlyBlock(currentBlock) });
       setPickerMediaType(null);
       return;
     }
@@ -1658,17 +1653,10 @@ function SidePeekInner({
             type: entry.type === "video" ? "video" : entry.type === "audio" ? "audio" : "image",
             props: { url: entry.url, name: entry.name },
           };
-    editor.insertBlocks([newBlock], currentBlock, "after");
-    const content = currentBlock.content;
-    if (
-      Array.isArray(content) &&
-      content.length <= 1 &&
-      (!content[0] || (content[0].type === "text" && content[0].text.replace("/", "").trim() === ""))
-    ) {
-      editor.removeBlocks([currentBlock]);
-    }
+    // 「/」だけのブロックは消す。入れた下の段落へカーソルを置く（main editor と同じ関数）
+    insertMediaBlock(editor, currentBlock, newBlock, { removeAnchor: isSlashOnlyBlock(currentBlock) });
     setPickerMediaType(null);
-  }, [insertInlineAtSlash]);
+  }, []);
 
   // /claims, /Insights で選んだ claim / atom ノートを引用挿入。
   // main editor (note-app.tsx handleCitePickerConfirm) と同じ流儀:
@@ -1732,7 +1720,7 @@ function SidePeekInner({
       insertInlineAtSlash(editor, currentBlock, [
         { type: "link", href: entry.url, content: [{ type: "text", text: entry.name, styles: {} }] },
         { type: "text", text: " ", styles: {} },
-      ]);
+      ], { clearBlock: isSlashOnlyBlock(currentBlock) });
       // 既存エントリの usedIn にこのノートをマージする（peek の保存は syncUsedIn を
       // 通らないため。handleAddUrlBookmark は重複 URL のとき usedIn をマージする）
       onAddUrlBookmark?.({
@@ -1767,7 +1755,7 @@ function SidePeekInner({
       editor.removeBlocks([currentBlock]);
     }
     setUrlSlashPickerOpen(false);
-  }, [insertInlineAtSlash, onAddUrlBookmark, noteId]);
+  }, [onAddUrlBookmark, noteId]);
 
   // メモピッカーから挿入。メインのノートと同じ関数で、quote ブロック 1 個として挿入し、
   // 元のメモと紐づけ（ページの memoQuotes）、メモの usedIn も記録する

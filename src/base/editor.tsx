@@ -104,7 +104,7 @@ import { enterInTextContainerExtension } from "./enter-in-text-container";
 import { tableEndKeysExtension } from "./table-end-keys";
 import { selectCellKeysExtension } from "../features/table-meta/select-cell-keys";
 import { mediaBodyDragExtension } from "./media-body-drag";
-import { beginMediaGesture, moveCaretBelowUpload, newMediaGesture } from "./caret-after-media";
+import { beginMediaGesture, moveCaretForUpload, newMediaGesture } from "./caret-after-media";
 import { imeConfirmEnterGuardExtension } from "./ime-confirm-enter-guard";
 import { imeCompositionHealExtension } from "./ime-composition-heal";
 import { documentSearchExtension } from "@/features/document-search/search-plugin";
@@ -1309,7 +1309,9 @@ function SandboxEditorInner({
             return false;
           },
           drop: (view: any, event: any) => {
-            if (event?.dataTransfer?.types?.includes("Files")) mediaGestureRef.current = beginMediaGesture();
+            if (event?.dataTransfer?.types?.includes("Files")) {
+              mediaGestureRef.current = beginMediaGesture(event.dataTransfer.files);
+            }
             // 取り込めないファイルは、ブラウザの既定の動作（そのファイルを開く）にも渡さない。
             // ふつうは dragover で「置けない」と示すので、ここまで来ない（来たときの受け皿）
             if (refusesOutsideFiles(view, event?.dataTransfer, !!uploadFileRef.current)) {
@@ -1400,7 +1402,9 @@ function SandboxEditorInner({
             return handled;
           },
           paste: (view: any, event: any) => {
-            if (event?.clipboardData?.types?.includes("Files")) mediaGestureRef.current = beginMediaGesture();
+            if (event?.clipboardData?.types?.includes("Files")) {
+              mediaGestureRef.current = beginMediaGesture(event.clipboardData.files);
+            }
             // 読み取り専用の画面には入れない
             if (!view.editable) return false;
             const handled = insertCellImagesFromFiles(
@@ -1656,13 +1660,25 @@ function SandboxEditorInner({
   }, [editor, onEditorReady]);
 
   // ドロップ・貼り付け・ブロックの「ファイルを選ぶ」で入れた直後は、下の段落にカーソルを置く
-  useEffect(
-    () =>
-      (editor as any).onUploadStart((blockId?: string) => {
-        if (blockId) moveCaretBelowUpload(editor, blockId, mediaGestureRef.current);
-      }),
-    [editor],
-  );
+  useEffect(() => {
+    const done = new Map<string, () => void>();
+    const offStart = (editor as any).onUploadStart((blockId?: string) => {
+      if (!blockId) return;
+      const after = moveCaretForUpload(editor, blockId, mediaGestureRef.current);
+      if (after) done.set(blockId, after);
+    });
+    // 終わりの知らせは失敗でも来る。成功したかは、url が入ったあとで見る
+    const offEnd = (editor as any).onUploadEnd((blockId?: string) => {
+      const after = blockId ? done.get(blockId) : undefined;
+      if (!after) return;
+      done.delete(blockId!);
+      setTimeout(after, 0);
+    });
+    return () => {
+      offStart();
+      offEnd();
+    };
+  }, [editor]);
 
   // インラインラベル（⌘⇧I/E/P/O）と直前の色（⌘⇧H）のキーボードショートカット。
   // メイン・SidePeek どちらのエディタでも効くよう SandboxEditor で束ねる。

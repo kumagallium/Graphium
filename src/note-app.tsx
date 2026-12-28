@@ -91,7 +91,7 @@ import {
 import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuFront, getSlashMenuGroupOrder } from "./blocks/slash-items";
 import { holdRemoteImages, parseAiMarkdownToBlocks } from "./blocks/remote-content/ai-insert";
 import { classifyEditorLink } from "./base/open-link-in-side-peek";
-import { insertMediaBlock } from "./base/caret-after-media";
+import { insertInlineAtSlash, insertMediaBlock } from "./base/caret-after-media";
 import { fileRowEntryAt } from "./features/asset-browser/file-row-open";
 import {
   hasStructuredHtml,
@@ -3026,20 +3026,6 @@ function NoteEditorInner({
     );
   }, []);
 
-  // スラッシュ起点で inline コンテンツ（@リンク / ハイパーリンク）を挿入する。
-  // スラッシュだけのブロックなら中身を空にしてカーソル位置に差し込み、
-  // 本文があるブロックでは現在のカーソル位置にそのまま挿入する。
-  const insertInlineAtSlash = useCallback((editor: any, currentBlock: any, inline: any[], onInserted?: () => void) => {
-    if (isSlashOnlyBlock(currentBlock)) {
-      editor.updateBlock(currentBlock, { type: "paragraph", content: [] });
-    }
-    const target = editor.getBlock(currentBlock.id) ?? currentBlock;
-    editor.setTextCursorPosition(target, "end");
-    setTimeout(() => {
-      editor.insertInlineContent(inline);
-      onInserted?.();
-    }, 0);
-  }, [isSlashOnlyBlock]);
 
   // ピッカーで選択されたメディアをエディタに挿入
   // ピッカーを開いたエディタ（main / SidePeek）に挿入する。
@@ -3084,12 +3070,15 @@ function NoteEditorInner({
           { type: "text", text: `@${entry.name}`, styles: { textColor: "blue" } },
           { type: "text", text: " ", styles: {} },
         ],
-        () => {
-          if (!entry.fileId) return;
-          recordMentionLink(editor, linkStore.addLink, {
-            sourceBlockId: currentBlock.id,
-            targetNoteId: `${entry.type}:${entry.fileId}`,
-          });
+        {
+          clearBlock: isSlashOnlyBlock(currentBlock),
+          onInserted: () => {
+            if (!entry.fileId) return;
+            recordMentionLink(editor, linkStore.addLink, {
+              sourceBlockId: currentBlock.id,
+              targetNoteId: `${entry.type}:${entry.fileId}`,
+            });
+          },
         },
       );
       return;
@@ -3121,7 +3110,7 @@ function NoteEditorInner({
       insertInlineAtSlash(editor, currentBlock, [
         { type: "inlineImage", props: { fileId: entry.fileId, name: entry.name } } as any,
         { type: "text", text: " ", styles: {} },
-      ]);
+      ], { clearBlock: isSlashOnlyBlock(currentBlock) });
       return;
     }
 
@@ -3142,7 +3131,7 @@ function NoteEditorInner({
     if (removeAnchor) removeBlockMetadata([currentBlock.id]);
     insertMediaBlock(editor, currentBlock, newBlock, { removeAnchor });
     // onChange が自動的にトリガーされるので markDirty() は不要
-  }, [removeBlockMetadata, isSlashOnlyBlock, insertInlineAtSlash, linkStore, startLinkedImport]);
+  }, [removeBlockMetadata, isSlashOnlyBlock, linkStore, startLinkedImport]);
 
   // 確定のときに開いていたノートが、まだ開いているか。新規ノート（fileId が null）は保存で
   // ID が付くので、null → 値は同じノートとみなす（別のノートへ移ったときだけ false）
@@ -4181,7 +4170,7 @@ function NoteEditorInner({
       insertInlineAtSlash(editor, currentBlock, [
         { type: "link", href: entry.url, content: [{ type: "text", text: entry.name, styles: {} }] },
         { type: "text", text: " ", styles: {} },
-      ]);
+      ], { clearBlock: isSlashOnlyBlock(currentBlock) });
       setUrlSlashPickerOpen(false);
       return;
     }
@@ -4208,7 +4197,7 @@ function NoteEditorInner({
       editor.removeBlocks([currentBlock]);
     }
     setUrlSlashPickerOpen(false);
-  }, [removeBlockMetadata, isSlashOnlyBlock, insertInlineAtSlash]);
+  }, [removeBlockMetadata, isSlashOnlyBlock]);
 
   // ラベル自動設定のコールバック
   const labelAutoRef = useRef<(() => void) | null>(null);
