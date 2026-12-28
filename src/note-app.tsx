@@ -550,6 +550,9 @@ import {
   getSharedLibraryRoot,
   getSharedEntryRoot,
   planShare,
+  probeMoveSource,
+  reshareInitialRoot,
+  ownCopyBlockedMessage as copyElsewhereMessage,
   useSharedCopyGone,
   findOwnCopyByContent,
   isOwnCopyUnplaced,
@@ -607,7 +610,6 @@ import { applyProposalChanges, collectAdoptedProposals } from "./features/sharin
 import { applyAdoptedPageAnnotations } from "./features/sharing/proposal-adopt-stores";
 import { buildNoteSharedGraph } from "./features/sharing/note-shared-graph";
 import { clearForkBase } from "./features/sharing/fork-base";
-import { getOwnCopyRoot } from "./lib/storage/shared/own-copy-root";
 import { LocalFolderBlobProvider, type BlobRef } from "./lib/storage/shared";
 // 共有ノート内の画像・ファイルを自分の素材に取り込むときの mime 判定（fork の materialize と同じ経路）
 import { sniffMimeType, extensionForMime } from "./features/sharing/materialize-blobs";
@@ -5330,6 +5332,7 @@ function NoteEditorInner({
     : t("share.privateHistoryExcludedHint");
   // 共有フォルダが 2 件以上で初めて共有するときは、置き場を選ぶダイアログを挟む（§26 PR3）
   const [shareFolderDialogOpen, setShareFolderDialogOpen] = useState(false);
+  const [shareDialogNotice, setShareDialogNotice] = useState<string | null>(null);
   // 本文の `@…` がだれを指すかを引く材料（消した相手の記録を、共有するものに残さないため）
   const knownTargets = useMemo(
     () => ({ noteId: chatStorageId ?? undefined, noteIndex: rawNoteIndex ?? noteIndex ?? null, mediaIndex: mediaIndex?.media ?? null }),
@@ -5385,6 +5388,9 @@ function NoteEditorInner({
     if (sharedRefState) setShareBusy(true);
     const plan = await planShare(sharedRefState, chosenRoot).finally(() => setShareBusy(false));
     if (plan.kind === "confirm") {
+      setShareDialogNotice(
+        plan.foundIn ? copyElsewhereMessage({ root: null, reason: "elsewhere", folders: plan.foundIn }) : null,
+      );
       setShareFolderDialogOpen(true);
       return;
     }
@@ -5527,6 +5533,13 @@ function NoteEditorInner({
       // この版の形の本文を書き、元の本文は消える（移した先には封筒が無いので、共有の関所は見ない）
       if (await isSharedCopyNewer(sharedRefState.id, moveFromRoot)) {
         window.alert(t("share.failed") + ": " + NEWER_SHARED_COPY_ERROR);
+        return;
+      }
+      // 移す元の写しが無くなっていたら移さない（やめた共有を別のフォルダに作らないため）
+      const source = await probeMoveSource(sharedRefState, moveFromRoot);
+      if (source !== "present") {
+        setMoveFolderDialogOpen(false);
+        window.alert(t(source === "absent" ? "share.move.sourceGone" : "share.failed.folderUnreachable"));
         return;
       }
       const baseDoc = await buildDocument();
@@ -9887,6 +9900,7 @@ function NoteEditorInner({
       <ShareToFolderDialog
         open={shareFolderDialogOpen}
         sharedId={sharedRefState?.id}
+        notice={shareDialogNotice}
         itemTitle={title}
         busy={shareBusy}
         onConfirm={(root) => handleShare(root)}
@@ -10079,7 +10093,7 @@ function NoteEditorInner({
               !sharedRefState
                 ? sharedRoot
                 : sharedCopyGone
-                  ? (getSharedFolders().find((f) => f.root === getOwnCopyRoot(sharedRefState.id))?.root ?? sharedRoot)
+                  ? reshareInitialRoot(sharedRefState.id)
                   : (ownGet(getSharedLibrarySnapshot().entryRoots, sharedRefState.id) ?? null)
             }
             hint={sharePrivateHistoryHint}

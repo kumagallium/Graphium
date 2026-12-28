@@ -9,6 +9,7 @@
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §4 / §3 Share アクション
 
+import { noteSharedCopyWritten } from "./shared-library-store";
 import { invoke } from "@tauri-apps/api/core";
 import type { AuthorIdentity } from "../document-provenance/types";
 import type {
@@ -150,6 +151,7 @@ export async function shareMedia(
     const hash = await computeSharedEntryHash(baseSharedEntry, body);
 
     await provider.write(baseSharedEntry, body);
+    noteSharedCopyWritten(id);
     // 出し先を選び直して書いたときは、控えもそこに合わせる
     if (isUpdate) updateOwnCopyRoot(id, options.sharedRoot);
 

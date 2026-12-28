@@ -1,14 +1,32 @@
 // @vitest-environment jsdom
 // 共有をやめた後も手元の記録（sharedRef）は残る。写しがどこにも無いと言い切れるときだけ
 // 未共有に見せ、写しが見えないまま黙って書き直さない
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+// 1 件読み（shared_read）の偽の共有フォルダ: フォルダ → 置いてある id。offline は届かないフォルダ
+const fs = vi.hoisted(() => ({ files: new Map<string, string[]>(), offline: new Set<string>(), reads: [] as string[] }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(async (command: string, args: { root: string; entryType: string; id: string }) => {
+    if (command !== "shared_read") return null;
+    fs.reads.push(`${args.root}/${args.entryType}/${args.id}`);
+    if (fs.offline.has(args.root)) throw "共有フォルダに接続できません: x (No such file or directory (os error 2))";
+    if (args.entryType !== "notes" || !fs.files.get(args.root)?.includes(args.id)) {
+      throw "ファイル読み取り失敗: No such file or directory (os error 2)";
+    }
+    return JSON.stringify({ entry: { id: args.id, type: "note" }, body_base64: "" });
+  }),
+}));
 import {
   __setSharedLibraryLoaderForTest,
+  goneSharedIds,
+  noteSharedCopyWritten,
   groupSharedEntriesByType,
   isSharedCopyGone,
   refreshSharedLibrary,
 } from "./shared-library-store";
-import { planShare } from "./share-target";
+import { planShare, probeMoveSource, reshareInitialRoot } from "./share-target";
+import { resolveBulkTarget } from "./bulk-share-plan";
+import { collectFolderSource } from "../note-context/folder-tree-model";
 import { rememberOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
 import type { SharedLibraryLoadResult } from "./shared-library-loader";
 import type { SharedEntry, SharedEntryType } from "../../lib/storage/shared";
@@ -39,11 +57,40 @@ function folders(...roots: string[]) {
   );
 }
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  fs.files.clear();
+  fs.offline.clear();
+  fs.reads.length = 0;
+});
 afterEach(() => {
   __setSharedLibraryLoaderForTest(null, { root: null });
   localStorage.clear();
 });
+
+// id は 1 件読みで受け付ける形（uuidv7）にする
+const uid = (n: number) => `01900000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const MINE = uid(1);
+const GONE = uid(2);
+const ref = (id: string) => ({ id, type: "note" as const });
+
+/** 共有フォルダの中身を置き、一覧も読んでおく */
+async function place(layout: Record<string, string[]>) {
+  const roots = Object.keys(layout);
+  folders(...roots);
+  for (const root of roots) fs.files.set(root, layout[root]);
+  let loads = 0;
+  __setSharedLibraryLoaderForTest(
+    async (r) => {
+      loads++;
+      if (fs.offline.has(r)) throw new Error("not mounted");
+      return result((fs.files.get(r) ?? []).map(entry));
+    },
+    { roots },
+  );
+  await refreshSharedLibrary();
+  return { loads: () => loads };
+}
 
 describe("isSharedCopyGone", () => {
   it("すべて読めて写しが無ければ true、あれば false", async () => {
@@ -72,44 +119,99 @@ describe("isSharedCopyGone", () => {
   });
 });
 
-describe("planShare（共有ボタン・メニューを押したときの分岐）", () => {
-  const load = async (roots: string[], entries: (root: string) => SharedEntry[]) => {
-    folders(...roots);
-    __setSharedLibraryLoaderForTest(async (r) => result(entries(r)), { roots });
-    await refreshSharedLibrary();
-  };
+describe("見せ方", () => {
+  it("控えが登録を外したフォルダを指すときは「無い」と言わず、押すと選び直しの小窓になる", async () => {
+    await place({ [ORG]: [] });
+    rememberOwnCopyRoot(GONE, "/mnt/removed");
+    expect(isSharedCopyGone(GONE)).toBe(false);
+    expect(await planShare(ref(GONE))).toEqual({ kind: "confirm" });
+  });
 
-  it("写しがあれば押すだけで更新する", async () => {
-    await load([ORG], () => [entry("mine")]);
-    expect(await planShare({ id: "mine" })).toMatchObject({ kind: "write", target: { root: ORG }, asFirst: false });
+  it("読み直しの間も、直前の答えのまま（往復しない）", async () => {
+    folders(ORG);
+    let release = () => {};
+    let slow = false;
+    __setSharedLibraryLoaderForTest(
+      async () => {
+        if (slow) await new Promise<void>((r) => (release = r));
+        return result([]);
+      },
+      { roots: [ORG] },
+    );
+    await refreshSharedLibrary();
+    slow = true;
+    const loading = refreshSharedLibrary();
+    expect(isSharedCopyGone(GONE)).toBe(true);
+    release();
+    await loading;
+    expect(isSharedCopyGone(GONE)).toBe(true);
+  });
+
+  it("書いた直後は、読み直すまで「無い」と言わない", async () => {
+    await place({ [ORG]: [] });
+    noteSharedCopyWritten(GONE);
+    expect(isSharedCopyGone(GONE)).toBe(false);
+    await refreshSharedLibrary();
+    expect(isSharedCopyGone(GONE)).toBe(true);
+  });
+
+  it("一覧の印と左ナビの件数も同じ判定", async () => {
+    await place({ [ORG]: [MINE] });
+    const gone = new Set(goneSharedIds([MINE, GONE]));
+    expect([...gone]).toEqual([GONE]);
+    const notes = [MINE, GONE].map((sharedEntryId) => ({ noteContexts: ["実験"], sharedEntryId }));
+    expect(collectFolderSource(notes, gone).sharedFolders).toEqual([{ value: "実験", count: 1 }]);
+  });
+});
+
+describe("planShare（画面で見えている共有先のほかには書かない）", () => {
+  it("写しがあれば、一覧を読み直さず 1 件だけ読んで更新する", async () => {
+    const library = await place({ [ORG]: [MINE], [DEPT]: [] });
+    const before = library.loads();
+    expect(await planShare(ref(MINE))).toMatchObject({ kind: "write", target: { root: ORG }, asFirst: false });
+    expect(library.loads()).toBe(before);
+    expect(fs.reads).toEqual([`${ORG}/notes/${MINE}`]);
   });
 
   it("前に読んだ後に写しが消えていたら、書かずに確かめる", async () => {
-    let present = [entry("mine")];
-    await load([ORG], () => present);
-    present = [];
-    expect(await planShare({ id: "mine" })).toEqual({ kind: "confirm" });
+    await place({ [ORG]: [MINE] });
+    fs.files.set(ORG, []);
+    expect(await planShare(ref(MINE))).toEqual({ kind: "confirm" });
   });
 
-  it("確かめて押したら、初めての共有として書く", async () => {
-    await load([ORG], () => []);
-    expect(await planShare({ id: "gone" }, ORG)).toMatchObject({ kind: "write", target: { root: ORG }, asFirst: true });
+  it("画面が未共有に見せているときは、1 件が読めなくても確かめる", async () => {
+    await place({ [ORG]: [] });
+    fs.offline.add(ORG);
+    expect(await planShare(ref(GONE))).toEqual({ kind: "confirm" });
   });
 
-  it("写しが無いものは、前の出し先の控えより選んだフォルダへ書く", async () => {
-    await load([ORG, DEPT], () => []);
-    rememberOwnCopyRoot("gone", ORG);
-    expect(await planShare({ id: "gone" }, DEPT)).toMatchObject({ kind: "write", target: { root: DEPT } });
+  it("1 件が読めないときは「無い」とせず、従来どおりの行き先へ", async () => {
+    await place({ [ORG]: [MINE] });
+    fs.offline.add(ORG);
+    expect(await planShare(ref(MINE))).toMatchObject({ kind: "write", target: { root: ORG } });
   });
 
-  it("一部が読めず写しが見えないときも、黙って書かない", async () => {
-    folders(ORG);
-    __setSharedLibraryLoaderForTest(async () => result([], { comment: "broken" }), { roots: [ORG] });
-    expect(await planShare({ id: "mine" })).toEqual({ kind: "confirm" });
+  it("選んで押したら、写しが無ければ初めての共有として書く", async () => {
+    await place({ [ORG]: [], [DEPT]: [] });
+    rememberOwnCopyRoot(GONE, ORG);
+    expect(await planShare(ref(GONE), DEPT)).toMatchObject({ kind: "write", target: { root: DEPT }, asFirst: true });
+  });
+
+  it("B を選んだ後に A の写しが見つかったら、A にも B にも書かず小窓に戻る", async () => {
+    await place({ [ORG]: [], [DEPT]: [] });
+    rememberOwnCopyRoot(MINE, ORG);
+    fs.files.set(ORG, [MINE]);
+    expect(await planShare(ref(MINE), DEPT)).toEqual({ kind: "confirm", foundIn: [ORG] });
+  });
+
+  it("置き場が決まらない再共有は、書く前に選んでもらう", async () => {
+    await place({ [ORG]: [], [DEPT]: [] });
+    expect(await planShare(ref(GONE))).toEqual({ kind: "confirm" });
   });
 
   it("行き先が決まらないときは blocked（従来どおり失敗を知らせる）", async () => {
     folders(ORG, DEPT);
+    fs.offline.add(DEPT);
     __setSharedLibraryLoaderForTest(
       async (r) => {
         if (r === DEPT) throw new Error("not mounted");
@@ -117,18 +219,39 @@ describe("planShare（共有ボタン・メニューを押したときの分岐�
       },
       { roots: [ORG, DEPT] },
     );
-    expect(await planShare({ id: "mine" })).toEqual({ kind: "blocked" });
-  });
-
-  it("置き場が決まらない再共有は、書く前に選んでもらう", async () => {
-    await load([ORG, DEPT], () => []);
-    expect(await planShare({ id: "gone" })).toEqual({ kind: "confirm" });
+    await refreshSharedLibrary();
+    expect(await planShare(ref(GONE))).toEqual({ kind: "blocked" });
   });
 
   it("初めての共有は、フォルダが 1 件ならそのまま、2 件以上なら選んでもらう", async () => {
-    await load([ORG], () => []);
+    await place({ [ORG]: [] });
     expect(await planShare(undefined)).toMatchObject({ kind: "write", asFirst: true });
-    await load([ORG, DEPT], () => []);
+    await place({ [ORG]: [], [DEPT]: [] });
     expect(await planShare(undefined)).toEqual({ kind: "confirm" });
+  });
+});
+
+describe("出し直しの初期選択・一括共有・移動", () => {
+  it("前の出し先が分からなければ、2 件以上では選ばない", async () => {
+    await place({ [ORG]: [], [DEPT]: [] });
+    expect(reshareInitialRoot(GONE)).toBeNull();
+    rememberOwnCopyRoot(GONE, DEPT);
+    expect(reshareInitialRoot(GONE)).toBe(DEPT);
+  });
+
+  it("一括共有: 控えの先に写しが無ければ、画面で選んだ先へ初めての共有として書く", async () => {
+    await place({ [ORG]: [], [DEPT]: [] });
+    rememberOwnCopyRoot(GONE, ORG);
+    expect(await resolveBulkTarget({ root: DEPT, blobRoot: undefined }, ref(GONE))).toMatchObject({
+      root: DEPT,
+      gone: true,
+    });
+  });
+
+  it("移す元の写しが無ければ absent", async () => {
+    await place({ [ORG]: [MINE] });
+    expect(await probeMoveSource(ref(MINE), ORG)).toBe("present");
+    fs.files.set(ORG, []);
+    expect(await probeMoveSource(ref(MINE), ORG)).toBe("absent");
   });
 });

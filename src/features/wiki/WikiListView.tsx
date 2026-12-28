@@ -21,7 +21,7 @@ import type {
   WikiMetaSummary,
 } from "../../lib/document-types";
 import { ownGet } from "../../lib/own-table";
-import { isSharedCopyGone, useSharedLibrary } from "../sharing/shared-library-store";
+import { useGoneSharedIds } from "../sharing/shared-library-store";
 import { isNeedsReviewVerdict } from "../source-check/needs-review";
 import { TOPIC_TYPES, type GraphiumFile, type TopicType } from "../../lib/document-types";
 import { compareKindLabels, kindSortLabel } from "./wiki-list-kind-sort";
@@ -416,16 +416,20 @@ export function WikiListView({
   }, [wikiMetas]);
   const sourceNameOf = useMemo(() => createSourceNameResolver(noteIndex, mediaIndex), [noteIndex, mediaIndex]);
 
-  const sharedLibrary = useSharedLibrary();
+  const sharedEntryIds = useMemo(
+    () => (noteIndex?.notes ?? []).flatMap((n) => (n.sharedEntryId ? [n.sharedEntryId] : [])),
+    [noteIndex],
+  );
+  // 共有をやめて写しがどこにも無いものには印を付けない（ノート右上の共有ボタンと同じ判定）
+  const goneSharedIds = useGoneSharedIds(sharedEntryIds);
   // 共有フォルダに共有しているページ（索引の sharedEntryId から）。題の横に印を出す
   const sharedIds = useMemo(() => {
     const ids = new Set<string>();
     for (const entry of noteIndex?.notes ?? []) {
-      // 共有をやめて写しがどこにも無いものには印を付けない（ノート右上の共有ボタンと同じ判定）
-      if (entry.sharedEntryId && !isSharedCopyGone(entry.sharedEntryId)) ids.add(entry.noteId);
+      if (entry.sharedEntryId && !goneSharedIds.has(entry.sharedEntryId)) ids.add(entry.noteId);
     }
     return ids;
-  }, [noteIndex, sharedLibrary]);
+  }, [noteIndex, goneSharedIds]);
 
   // 作成日は索引（= 知見に書かれた作成日）から引く。ファイルの作成時刻はコピー・同期・
   // 復元でその時刻に変わるので、索引に無いときの補いにだけ使う

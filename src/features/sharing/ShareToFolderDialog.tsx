@@ -9,9 +9,8 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { getSharedFolders, getSharedRoot } from "../../lib/storage/shared";
-import { getOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
 import { SharedFolderPicker } from "./SharedFolderPicker";
-import { isOwnCopyFolderUnregistered } from "./share-target";
+import { isOwnCopyFolderUnregistered, reshareInitialRoot } from "./share-target";
 
 export type ShareToFolderDialogProps = {
   open: boolean;
@@ -30,6 +29,8 @@ export type ShareToFolderDialogProps = {
   excludeRoot?: string | null;
   /** 共有済みのものを出し直すときの共有 id（出した先が登録から外れていれば、そう伝える） */
   sharedId?: string | null;
+  /** 押した後の確認で分かったこと（選んだ先でないフォルダに写しがある等） */
+  notice?: string | null;
 };
 
 export function ShareToFolderDialog({
@@ -41,16 +42,16 @@ export function ShareToFolderDialog({
   mode = "share",
   excludeRoot,
   sharedId,
+  notice,
 }: ShareToFolderDialogProps) {
   const t = useT();
   const isMove = mode === "move";
   // 移すときは、いまのフォルダを選択肢から外す
   const choices = getSharedFolders().filter((f) => f.root !== excludeRoot);
-  // 出し直すときは、前に出していたフォルダが分かればそこから始める（黙って別の範囲にしない）
+  // 出し直すときは、前の出し先が分からなければ選ばせる（reshareInitialRoot）
   const initialRoot = () => {
     if (isMove) return choices[0]?.root ?? "";
-    const previous = sharedId ? getOwnCopyRoot(sharedId) : null;
-    return choices.some((f) => f.root === previous) ? previous! : (getSharedRoot() ?? "");
+    return (sharedId ? reshareInitialRoot(sharedId) : getSharedRoot()) ?? "";
   };
   const [root, setRoot] = useState<string>(initialRoot);
 
@@ -95,6 +96,7 @@ export function ShareToFolderDialog({
           <SharedFolderPicker value={root} onChange={setRoot} disabled={busy} alwaysShow={!!sharedId} />
         )}
         {unregistered && <p className="text-xs text-foreground">{t("share.folder.unregisteredNotice")}</p>}
+        {notice && <p className="text-xs text-foreground">{notice}</p>}
         {isMove && <p className="text-[11px] text-muted-foreground">{t("share.move.note")}</p>}
         <div className="flex justify-end gap-2">
           <button

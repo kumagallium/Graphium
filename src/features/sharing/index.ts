@@ -187,6 +187,8 @@ export { removeFolderShareLinksUnder, renameFolderShareLinks } from "./folder-sh
 export {
   resolveShareTarget,
   planShare,
+  probeMoveSource,
+  reshareInitialRoot,
   type SharePlan,
   type ShareTarget,
   findOwnCopyByContent,
@@ -211,6 +213,7 @@ export {
   useSharedLibrary,
   isSharedCopyGone,
   useSharedCopyGone,
+  useGoneSharedIds,
   groupSharedEntriesByType,
   __setSharedLibraryLoaderForTest,
   type SharedLibrarySnapshot,

@@ -35,6 +35,8 @@ export type NoteListEntry = {
   annotationText?: string;
   /** 共有フォルダに共有しているノートか（索引の sharedEntryId から）。題の横に印を出す */
   shared?: true;
+  /** 上の印の共有 id（写しが無くなっていれば印を出さない） */
+  sharedId?: string;
   /** 計画のノートか（isPlanNote。種類が無い旧ノートは旧「計画」フォルダで読む）。題の横に印を出す */
   plan?: true;
 };
@@ -88,7 +90,7 @@ export class IndexFileNoteListSource implements NoteListSource {
         ocrText: sanitizeOcrText(n.ocrText),
         ocrAltText: sanitizeAltText(n.ocrAltText),
         annotationText: sanitizeOcrText(n.annotationText),
-        ...(n.sharedEntryId ? { shared: true as const } : {}),
+        ...(n.sharedEntryId ? { shared: true as const, sharedId: n.sharedEntryId } : {}),
         ...(isPlanNote(n) ? { plan: true as const } : {}),
       };
     });

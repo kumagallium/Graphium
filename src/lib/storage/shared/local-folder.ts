@@ -45,6 +45,18 @@ export const TYPE_TO_FOLDER: Record<SharedEntryType, string> = {
   proposal: "proposals",
 };
 
+/** 1 件を確かめた結果 */
+export type SharedCopyState = "present" | "absent" | "unreadable";
+
+/**
+ * shared_read の「ファイルが無い」か。共有フォルダに届かないときも OS のエラー番号は同じなので、
+ * ファイルを読みに行って失敗した文言（read_shared_file）に限って見る。2 / 3 は「無い」
+ */
+export function isSharedFileMissing(e: unknown): boolean {
+  const message = e instanceof Error ? e.message : String(e);
+  return message.startsWith("ファイル読み取り失敗") && /\(os error [23]\)/.test(message);
+}
+
 /** ディスクに書き込む JSON のラッパー型。 */
 type StoredEntry = {
   entry: SharedEntry;
@@ -251,6 +263,22 @@ export class LocalFolderSharedProvider implements SharedStorageProvider {
       out.push(c.entry);
     }
     return out;
+  }
+
+  /**
+   * この種類の、この id の 1 件だけを読んで、写しがあるかを返す（一覧は読み直さない）。
+   * 読めないときは「無い」とは言わない
+   */
+  async probe(type: SharedEntryType, id: string): Promise<SharedCopyState> {
+    if (!isValidSharedId(id)) return "unreadable";
+    try {
+      const json = await invoke<string>("shared_read", { root: this.root, entryType: TYPE_TO_FOLDER[type], id });
+      const { entry } = parseStored(json);
+      if (entry.id !== id) return "unreadable";
+      return entry.status === "unshared" ? "absent" : "present";
+    } catch (e) {
+      return isSharedFileMissing(e) ? "absent" : "unreadable";
+    }
   }
 
   async read(id: string): Promise<SharedEntryContent> {

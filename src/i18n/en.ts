@@ -4242,6 +4242,7 @@ export const en: Record<string, string> = ownTable({
   "share.move.note": "It is shared again in the new folder and unshared from the old one. Other people's citations and forks keep working. Comments and proposals stay in the old folder, and the update count starts over in the new one.",
   "share.move.blockedAccepting": "A note that is accepting updates cannot be moved. Turn the switch off first, then move it; the moved copy will contain your local version.",
   "share.move.confirm": "Move",
+  "share.move.sourceGone": "No copy was found in the folder you are moving from, so nothing was moved.",
   "share.move.success": "Moved to the other shared folder.",
   "share.move.oldRemains": "Shared to the new folder, but it could not be unshared from the old one ({error}). Unshare the old copy from the shared folder view.",
   "share.failed.folderUnreachable": "Can't reach the shared folder that holds this note's shared copy, or the same shared item exists in several folders so the destination can't be decided. Check the connection and folder contents, then try again.",

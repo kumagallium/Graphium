@@ -29,7 +29,7 @@ import { loadAuthorIdentity } from "../identity";
 import { getSharedRoot, getBlobRoot, getSharedFolders } from "../../lib/storage/shared";
 import { isPlaceUrl } from "../linked-files/link-url";
 import { displayTypeOf } from "../linked-files/display-type";
-import { notifySharedLibraryChanged, planShare, useSharedCopyGone, shareMedia, shareReference, ShareToFolderDialog, shareTargetFailureMessage } from "../sharing";
+import { notifySharedLibraryChanged, planShare, useSharedCopyGone, ownCopyBlockedMessage, shareMedia, shareReference, ShareToFolderDialog, shareTargetFailureMessage } from "../sharing";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { canExpandOffice, hasExpandedOffice, isFilelessMediaEntry, isPptxEntry, isWordDocxEntry } from "./media-index";
 import { assetFolderValues, type NoteFolderLookup } from "./asset-folders";
@@ -240,6 +240,7 @@ export function MaterialActionsMenu({
   const isShared = !!entry.sharedRef && !sharedCopyGone;
   // 共有フォルダが 2 件以上で初めて共有するときは、置き場を選ぶダイアログを挟む（§26 PR3）
   const [folderDialogOpen, setFolderDialogOpen] = useState(false);
+  const [folderDialogNotice, setFolderDialogNotice] = useState<string | null>(null);
   const shareDisabledReason: string | undefined = !isTauri()
     ? t("share.disabled.desktopOnly")
     : !sharedRoot
@@ -260,6 +261,9 @@ export function MaterialActionsMenu({
     try {
       const plan = await planShare(entry.sharedRef, chosenRoot);
       if (plan.kind === "confirm") {
+        setFolderDialogNotice(
+          plan.foundIn ? ownCopyBlockedMessage({ root: null, reason: "elsewhere", folders: plan.foundIn }) : null,
+        );
         setFolderDialogOpen(true);
         return;
       }
@@ -609,6 +613,7 @@ export function MaterialActionsMenu({
       <ShareToFolderDialog
         open={folderDialogOpen}
         sharedId={entry.sharedRef?.id}
+        notice={folderDialogNotice}
         itemTitle={entry.name}
         busy={shareBusy}
         onConfirm={(root) => handleShare(root)}
