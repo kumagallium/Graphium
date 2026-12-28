@@ -63,6 +63,8 @@ import { drainExternalChanges } from "../../lib/external-changes";
 import { copyBodyWidthFields } from "../paper-mode/bulk-body-width";
 import { isIncomingDocNewer } from "../../hooks/doc-recency";
 import { getActiveProvider } from "../../lib/storage/registry";
+import { useTermMentions } from "../term-mention/use-term-mentions";
+import { TermMentionHoverLayer } from "../term-mention/term-mention-hover";
 import { buildSavedPageFields, buildSavedForm, isFolderOnlyChange, buildOpenedForm, saveNoteDoc } from "@features/note-save";
 import { SandboxEditor } from "../../base/editor";
 import { ContextBadge } from "../note-context/ContextBadge";
@@ -1782,6 +1784,15 @@ function SidePeekInner({
   // （cachedDoc を優先すると title 編集が stale な cachedDoc.title に固定され、
   //  サイドピークで「タイトルが変えられない」不具合になる。）
   const effectiveDoc = doc ?? initialCachedDoc;
+  // 本文に出てくるトピックの題に下線を付け、マウスを載せると説明を出す（試作機能・既定オフ。
+  // メインのノートの画面と同じ。ナレッジ・スキルのページには出さない）
+  const termMentions = useTermMentions({
+    editor: sidePeekEditor,
+    noteIndex,
+    active: !noteId.startsWith("wiki:") && !noteId.startsWith("skill:") && !effectiveDoc?.wikiMeta && !effectiveDoc?.skillMeta,
+    loadTopic: async (id) =>
+      getCachedDocRef.current?.(`wiki:${id}`) ?? (await getActiveProvider().loadWikiFile?.(id)) ?? null,
+  });
   // エディタを作った元の本文を控える（描画の条件は下の SandboxEditor と同じ）。
   // エディタは最初の initialContent しか読まないので、出ている間は最初の値を保つ
   if (loading || error || !effectiveDoc) {
@@ -3296,6 +3307,13 @@ function SidePeekInner({
               <AlignmentStyleLayer />
               {/* 外部画像のローカル取り込みの進行トースト（メインエディタと同じ右下ピル） */}
               <RemoteImportToast state={remoteImportToast} />
+              {/* 用語の印の説明の小窓（メインの画面と同じ） */}
+              <TermMentionHoverLayer
+                root={wrapperEl}
+                terms={termMentions.terms}
+                loadExcerpt={termMentions.loadExcerpt}
+                onOpenTerm={(id) => leavePeek(() => onOpenNoteInPeek?.(`wiki:${id}`))}
+              />
               <PeekContentScope noteId={noteId}>
               <SandboxEditor
                 key={noteId}
