@@ -91,6 +91,7 @@ import {
 import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuFront, getSlashMenuGroupOrder } from "./blocks/slash-items";
 import { holdRemoteImages, parseAiMarkdownToBlocks } from "./blocks/remote-content/ai-insert";
 import { classifyEditorLink } from "./base/open-link-in-side-peek";
+import { insertMediaBlock } from "./base/caret-after-media";
 import {
   hasStructuredHtml,
   pasteMultilineIntoEmptyListItem,
@@ -3135,13 +3136,10 @@ function NoteEditorInner({
             type: entry.type === "video" ? "video" : entry.type === "audio" ? "audio" : "image",
             props: { url: entry.url, name: entry.name },
           };
-    editor.insertBlocks([newBlock], currentBlock, "after");
-
-    // 現在のブロックが空（スラッシュだけ）なら削除
-    if (isSlashOnlyBlock(currentBlock)) {
-      removeBlockMetadata([currentBlock.id]);
-      editor.removeBlocks([currentBlock]);
-    }
+    // 現在のブロックが空（スラッシュだけ）なら削除する。入れた下の段落へカーソルを置く
+    const removeAnchor = isSlashOnlyBlock(currentBlock);
+    if (removeAnchor) removeBlockMetadata([currentBlock.id]);
+    insertMediaBlock(editor, currentBlock, newBlock, { removeAnchor });
     // onChange が自動的にトリガーされるので markDirty() は不要
   }, [removeBlockMetadata, isSlashOnlyBlock, insertInlineAtSlash, linkStore, startLinkedImport]);
 

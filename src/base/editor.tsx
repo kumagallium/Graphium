@@ -104,6 +104,7 @@ import { enterInTextContainerExtension } from "./enter-in-text-container";
 import { tableEndKeysExtension } from "./table-end-keys";
 import { selectCellKeysExtension } from "../features/table-meta/select-cell-keys";
 import { mediaBodyDragExtension } from "./media-body-drag";
+import { beginMediaGesture, moveCaretBelowUpload, newMediaGesture } from "./caret-after-media";
 import { imeConfirmEnterGuardExtension } from "./ime-confirm-enter-guard";
 import { imeCompositionHealExtension } from "./ime-composition-heal";
 import { documentSearchExtension } from "@/features/document-search/search-plugin";
@@ -1079,6 +1080,8 @@ function SandboxEditorInner({
   } | null>(null);
   // そのドロップの行き先が表のセルか（セルにはブロックを置けない）
   const dropIntoCellRef = useRef(false);
+  // ドロップ・貼り付けで入れたファイルの下へカーソルを移すための控え
+  const mediaGestureRef = useRef(newMediaGesture());
   // いま入れている中身の出どころ（処理中のドロップか、自前で処理している貼り付け）。厳しい方を返す。
   // どちらも名乗っていない挿入は、外から来た中身として扱う（入口を足したときに名乗り忘れても、
   // 独自のブロックが入らないだけで済む）
@@ -1306,6 +1309,7 @@ function SandboxEditorInner({
             return false;
           },
           drop: (view: any, event: any) => {
+            if (event?.dataTransfer?.types?.includes("Files")) mediaGestureRef.current = beginMediaGesture();
             // 取り込めないファイルは、ブラウザの既定の動作（そのファイルを開く）にも渡さない。
             // ふつうは dragover で「置けない」と示すので、ここまで来ない（来たときの受け皿）
             if (refusesOutsideFiles(view, event?.dataTransfer, !!uploadFileRef.current)) {
@@ -1396,6 +1400,7 @@ function SandboxEditorInner({
             return handled;
           },
           paste: (view: any, event: any) => {
+            if (event?.clipboardData?.types?.includes("Files")) mediaGestureRef.current = beginMediaGesture();
             // 読み取り専用の画面には入れない
             if (!view.editable) return false;
             const handled = insertCellImagesFromFiles(
@@ -1649,6 +1654,15 @@ function SandboxEditorInner({
   useEffect(() => {
     onEditorReady?.(editor);
   }, [editor, onEditorReady]);
+
+  // ドロップ・貼り付け・ブロックの「ファイルを選ぶ」で入れた直後は、下の段落にカーソルを置く
+  useEffect(
+    () =>
+      (editor as any).onUploadStart((blockId?: string) => {
+        if (blockId) moveCaretBelowUpload(editor, blockId, mediaGestureRef.current);
+      }),
+    [editor],
+  );
 
   // インラインラベル（⌘⇧I/E/P/O）と直前の色（⌘⇧H）のキーボードショートカット。
   // メイン・SidePeek どちらのエディタでも効くよう SandboxEditor で束ねる。
