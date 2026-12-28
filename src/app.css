@@ -278,6 +278,9 @@
   --latin-ui: 'Inter';
   --ui:   var(--latin-ui), system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
+
+  /* 図に重ねる設定パネルの地の濃さ（残りが透ける） */
+  --chart-panel-veil: 85%;
 }
 
 /* ============================================================
@@ -372,6 +375,8 @@
     --plan-chip-bg: var(--amber-soft);
     --plan-chip-text: var(--amber-ink);
     --table-key-bg: var(--paper-3);
+    /* 下の図は白い紙のままなので、85% だと薄い文字が 4.5:1 を割る */
+    --chart-panel-veil: 94%;
 
     --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.2);
     --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.3);

@@ -2624,7 +2624,8 @@ const styles: Record<string, React.CSSProperties> = {
     border: "1px solid var(--color-border-subtle)",
     // すりガラス: パネルはチャートに重なるので、下の図がうっすら透けて
     // 設定変更の結果を追える程度の透明度を持たせる
-    background: "rgba(255, 255, 255, 0.85)",
+    // 濃さは --chart-panel-veil（暗い表示は白い紙の図が透けるので濃くする。app.css）
+    background: "color-mix(in srgb, var(--color-card) var(--chart-panel-veil), transparent)",
     backdropFilter: "blur(10px)",
     WebkitBackdropFilter: "blur(10px)",
     boxShadow: "var(--shadow-2)",
