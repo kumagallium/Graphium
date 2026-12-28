@@ -3162,7 +3162,7 @@ Notes:
   targets changed. The `via` here is not the index's `outgoingLinks[].via`.
 - **Topic titles in a note's text are only marked on screen (prototype).**
   `src/features/term-mention/` underlines words in a note that match a Topic
-  title and shows a short popover on mouse hover. It is a ProseMirror
+  title and shows a short popover on mouse hover (on a tap with touch or pen). It is a ProseMirror
   decoration: nothing is written to the document, the provenance or the note
   index, and no model is called. It is gated by `features.termMentions` (off
   by default) and is not applied to Knowledge pages, skill pages, or while a
@@ -3171,14 +3171,15 @@ Notes:
   rules follow `title-mention` (NFKC, one trailing parenthetical removed, at
   least 3 code points, duplicate titles skipped, word boundaries for ASCII)
   with these differences: the note text is NFKC-folded too, with ranges
-  mapped back to the original characters (`foldText`); spaces are not
-  stripped; a katakana-only title does not match inside a
+  mapped back to the original characters (`foldText`); a space in a title matches any run of white space (and,
+  for non-ASCII titles, none), while white space is otherwise kept; a katakana-only title does not match inside a
   longer katakana word; the longer title wins on overlap; each Topic is marked
   once per note, at its first occurrence; links, inline code, code blocks and
   `@` mentions are skipped. Matches are cached per text-block node, so an
   edit re-matches only the blocks that changed. A Topic the user excluded from the popover is
-  left out of the terms (`Settings.termMentionsMuted`, Topic ids, at most 500,
-  oldest dropped first; Settings can clear the list).
+  left out of the terms (`Settings.termMentionsMuted`, `{ id, title }` of each
+  Topic with the title as it was when excluded, at most 500, oldest dropped
+  first; Settings lists them and can restore one at a time or all at once).
 - **Merging Topics has four entry points**, all funneling into the same
   pure execution function `applyTopicMerges` (`src/features/wiki/topic-stage.ts`),
   which retargets member Claims (`retargetClaimTopicId`, kept for old-format

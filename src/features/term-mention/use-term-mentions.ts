@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorView } from "prosemirror-view";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
-import { loadSettings, muteTermMention, SETTINGS_SAVED_EVENT } from "../settings/store";
+import { loadSettings, muteTermMention, SETTINGS_SAVED_EVENT, type MutedTerm } from "../settings/store";
 import { excerptFromTopicMarkdown } from "./excerpt";
 import type { Term } from "./find-term-ranges";
 import { setTermMentionTerms } from "./term-mention-plugin";
@@ -60,7 +60,7 @@ export function useTermMentions({
   const prevRef = useRef<{ key: string; terms: Term[] }>({ key: "[]", terms: [] });
   const terms = useMemo(() => {
     if (!enabled || !active) return [];
-    const muted = new Set<string>(JSON.parse(mutedKey));
+    const muted = new Set((JSON.parse(mutedKey) as MutedTerm[]).map((m) => m.id));
     const next = topicTermsFromIndex(noteIndex).filter((term) => !muted.has(term.id));
     const key = JSON.stringify(next);
     if (key !== prevRef.current.key) prevRef.current = { key, terms: next };
@@ -91,5 +91,13 @@ export function useTermMentions({
     }
   }, []);
 
-  return { terms, loadExcerpt, muteTerm: muteTermMention };
+  // 設定画面で戻せるように、外すときの題も一緒に保存する
+  const termsRef = useRef(terms);
+  termsRef.current = terms;
+  const muteTerm = useCallback((termId: string) => {
+    const term = termsRef.current.find((t) => t.id === termId);
+    if (term) muteTermMention(term.id, term.title);
+  }, []);
+
+  return { terms, loadExcerpt, muteTerm };
 }

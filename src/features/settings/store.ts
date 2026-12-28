@@ -506,10 +506,10 @@ export type Settings = {
    */
   autoOpenStepPanel?: boolean;
   /**
-   * 本文の用語の印で「この語には印を付けない」を選んだトピックの id（古い順。上限 TERM_MENTIONS_MUTED_MAX）。
-   * 未保存は空と同じ
+   * 本文の用語の印で「この語には印を付けない」を選んだトピック（古い順。上限 TERM_MENTIONS_MUTED_MAX）。
+   * 設定画面は索引を持たないので、外したときの題も覚える。未保存は空と同じ
    */
-  termMentionsMuted?: string[];
+  termMentionsMuted?: MutedTerm[];
   /** 文字起こしのヒントにする用語（カンマ区切り。既定は空） */
   meetingVocabulary: string;
   /** 録音中に文字起こしを進めるか（既定 ON） */
@@ -1068,11 +1068,22 @@ function dropMistypedSettings(parsed: unknown): void {
     else parsed.disabledTools = tools;
   }
   if (parsed.termMentionsMuted !== undefined) {
-    const ids = strArray(parsed.termMentionsMuted);
-    if (ids === undefined) delete parsed.termMentionsMuted;
-    else parsed.termMentionsMuted = ids.slice(-TERM_MENTIONS_MUTED_MAX);
+    const muted = parsed.termMentionsMuted;
+    if (!Array.isArray(muted)) delete parsed.termMentionsMuted;
+    else {
+      parsed.termMentionsMuted = muted
+        .flatMap((v: unknown) =>
+          isPlainObject(v) && typeof v.id === "string" && typeof v.title === "string"
+            ? [{ id: v.id, title: v.title }]
+            : [],
+        )
+        .slice(-TERM_MENTIONS_MUTED_MAX);
+    }
   }
 }
+
+/** 「印を付けない語」の 1 件（title は外したときの題） */
+export type MutedTerm = { id: string; title: string };
 
 /** 「印を付けない語」の上限。超えたら古いものから捨てる */
 export const TERM_MENTIONS_MUTED_MAX = 500;
@@ -1795,11 +1806,20 @@ export function setAutoOpenStepPanelEnabled(on: boolean): void {
 }
 
 /** 本文の用語の印を付けないトピックを 1 つ足す（他の設定は触らない。もうあれば保存しない） */
-export function muteTermMention(id: string): void {
+export function muteTermMention(id: string, title: string): void {
   const s = loadSettings();
   const cur = s.termMentionsMuted ?? [];
-  if (cur.includes(id)) return;
-  saveSettings({ ...s, termMentionsMuted: [...cur, id].slice(-TERM_MENTIONS_MUTED_MAX) });
+  if (cur.some((m) => m.id === id)) return;
+  saveSettings({ ...s, termMentionsMuted: [...cur, { id, title }].slice(-TERM_MENTIONS_MUTED_MAX) });
+}
+
+/** 印を付けないトピックを 1 つ戻す（他の設定は触らない。無ければ保存しない） */
+export function unmuteTermMention(id: string): void {
+  const s = loadSettings();
+  const cur = s.termMentionsMuted ?? [];
+  const next = cur.filter((m) => m.id !== id);
+  if (next.length === cur.length) return;
+  saveSettings({ ...s, termMentionsMuted: next });
 }
 
 /** 利用者が取り消した・削除した文字起こしモデルか（自動では取得し直さない印） */

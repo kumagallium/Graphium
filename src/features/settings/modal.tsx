@@ -34,7 +34,7 @@ import { Input } from "@ui/form-field";
 import { applyTheme, THEME_SETTINGS, type ThemeSetting } from "../../lib/theme";
 import { ApiKeyInput } from "./ApiKeyInput";
 import { savedPublicValues, secureMcpEntries, secureMcpEntry } from "./secure-mcp-entry";
-import { loadSettings, saveSettings, saveMcpServers, getMeetingSettings, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, getDefaultLLMModel, getSelectedModel, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR } from "./store";
+import { loadSettings, saveSettings, saveMcpServers, getMeetingSettings, type Settings, type CustomLabels, type ExperimentalSettings, type FeatureFlags, getLLMModels, getDefaultLLMModel, getSelectedModel, addLLMModel, removeLLMModel, type LLMModelConfig, type LatinFont, type JpFont, type ColorMode, LATIN_FONTS, JP_FONTS, COLOR_MODES, ATOMIZE_INGEST_BUDGET_MAX, applyFontMode, applyColorMode, type McpServerEntry, type McpStdioServer, type McpTransport, type SavedRegistry, type AsterismSettings, ASTERISM_RECOMMENDED, fillAsterismRecommendedIfEmpty, detectMcpTransport, parseMcpServersJson, inheritApprovalFields, keepFormlessStdioFields, uniqueMcpName, toMcpServersJson, getEmbeddingModel, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, DUPLICATE_MODEL_NAME_ERROR, unmuteTermMention, type MutedTerm } from "./store";
 import { isDuplicateModelName } from "../../lib/model-name-rules";
 import { embeddingStore } from "../../lib/embedding-store";
 import {
@@ -403,8 +403,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     return () => clearInterval(timer);
   }, [insightTestState.status]);
   // Asterism 連携の受け口（既定は Asterism 側の推奨値。空にした欄は型を付けない）
-  // 本文の用語の印で「この語には印を付けない」にした語の数
-  const [mutedTermCount, setMutedTermCount] = useState(0);
+  // 本文の用語の印で「この語には印を付けない」にした語
+  const [mutedTerms, setMutedTerms] = useState<MutedTerm[]>([]);
   const [asterism, setAsterism] = useState<AsterismSettings>({
     ...ASTERISM_RECOMMENDED,
     typeSlugs: { ...ASTERISM_RECOMMENDED.typeSlugs },
@@ -924,7 +924,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setStandardTierEnabled(settings.standardTierEnabled !== false);
     setPreciseTierEnabled(settings.preciseTierEnabled !== false);
     setAsterism(settings.asterism);
-    setMutedTermCount(settings.termMentionsMuted?.length ?? 0);
+    setMutedTerms(settings.termMentionsMuted ?? []);
     // 読み込んだ値が画面に入るまで、MCP のその場保存を止める（前回開いたときの古い一覧で上書きしない）
     mcpHydratedRef.current = false;
     setMcpServers(settings.mcpServers ?? []);
@@ -2385,20 +2385,48 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               details={
                 <div className="space-y-1.5">
                   <p>{t("settings.features.termMentions.help")}</p>
-                  {mutedTermCount > 0 && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span>{t("settings.features.termMentions.mutedCount", { count: String(mutedTermCount) })}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMutedTermCount(0);
-                          persist({ termMentionsMuted: [] });
-                        }}
-                        className="gph-touch-inline text-primary hover:underline"
-                      >
-                        {t("settings.features.termMentions.unmuteAll")}
-                      </button>
-                    </div>
+                  {mutedTerms.length > 0 && (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>{t("settings.features.termMentions.mutedCount", { count: String(mutedTerms.length) })}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMutedTerms([]);
+                            persist({ termMentionsMuted: [] });
+                          }}
+                          className="gph-touch-inline text-primary hover:underline"
+                        >
+                          {t("settings.features.termMentions.unmuteAll")}
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {mutedTerms.map((term) => {
+                          const label = t("settings.features.termMentions.unmute", { title: term.title });
+                          return (
+                            <span key={term.id} className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-foreground">
+                              <span className="max-w-[200px] truncate">{term.title}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  try {
+                                    unmuteTermMention(term.id);
+                                    setMutedTerms((cur) => cur.filter((m) => m.id !== term.id));
+                                  } catch (e) {
+                                    reportSaveError(e);
+                                  }
+                                }}
+                                aria-label={label}
+                                data-tooltip={label}
+                                className="gph-touch-target shrink-0 text-muted-foreground hover:text-foreground"
+                              >
+                                <X size={11} />
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </>
                   )}
                 </div>
               }

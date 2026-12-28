@@ -1125,6 +1125,7 @@ export const ko: Record<string, string> = {
   "settings.features.termMentions.help": "AI는 사용하지 않습니다. 글자 일치로만 찾으므로 관련이 적은 곳에 표시될 수 있습니다. 노트 내용은 바뀌지 않습니다.",
   "settings.features.termMentions.mutedCount": "표시하지 않는 용어: {count}개",
   "settings.features.termMentions.unmuteAll": "모두 되돌리기",
+  "settings.features.termMentions.unmute": "{title}에 다시 표시하기",
   "settings.features.insights.title": "인사이트 사용",
   "settings.features.insights.help": "각 인사이트는 원래 지견과 연결됩니다. 인사이트는 성능 좋은 모델일수록 품질이 좋아집니다. 끄면 사이드바, 목록, 그래프에서 숨겨집니다. 기존 인사이트는 남습니다.",
   "settings.features.insights.disabledByClaimsOff": "인사이트는 지견으로 만들기 때문에, 지견이 꺼져 있는 동안에는 쓸 수 없습니다.",

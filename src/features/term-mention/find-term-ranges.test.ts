@@ -169,3 +169,20 @@ describe("本文の字の形をそろえて当てる", () => {
     expect(hits("ＸPoolish", terms("Poolish"))).toEqual([]);
   });
 });
+
+describe("空白の入れ方の違い", () => {
+  it("英数字の題は、空白の数や種類が違っても当たる", () => {
+    expect(hits("after a bench  rest", terms("Bench rest"))).toEqual(["bench  rest"]);
+    expect(hits("after a bench　rest", terms("Bench rest"))).toEqual(["bench　rest"]);
+    expect(hits("after a bench\u00a0rest", terms("Bench rest"))).toEqual(["bench\u00a0rest"]);
+  });
+
+  it("英数字の題は、空白を詰めた語には当てない", () => {
+    expect(hits("the benchrest", terms("Bench rest"))).toEqual([]);
+  });
+
+  it("日本語の題の中の空白は、本文に無くても当たる", () => {
+    expect(hits("ライ麦サワー種を足す", terms("ライ麦 サワー種"))).toEqual(["ライ麦サワー種"]);
+    expect(hits("ライ麦　サワー種を足す", terms("ライ麦 サワー種"))).toEqual(["ライ麦　サワー種"]);
+  });
+});

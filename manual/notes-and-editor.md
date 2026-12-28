@@ -214,11 +214,12 @@ A word in your note that matches the title of a Knowledge topic can get a thin d
 | Click | Only places the cursor. |
 | Not marked | Links, @ references and code. Knowledge pages, print and PDF. |
 | Side peek | Notes opened in a side peek are marked too. |
-| Touch | Without a mouse, the small window does not appear. |
+| Touch | Tap a mark to show the small window. The cursor is placed there as well. |
+| Different spellings | Full-width letters and digits, half-width katakana, and a different number of spaces still match. |
 
 Matching is by text only. No AI is used, so unrelated spots may be marked. The marks are not saved, and your note content is not changed.
 
-To stop marking a term, choose **Don't mark this term** in the small window. To bring the marks back, open **Details** under **Mark known terms in notes** in Settings and choose **Mark them all again**.
+To stop marking a term, choose **Don't mark this term** in the small window. To bring the marks back, open **Details** under **Mark known terms in notes** in Settings. The terms you excluded are listed there: choose the × on a term to bring back just that one, or **Mark them all again** for all of them.
 
 Some topics are never used: titles shorter than 3 characters, and titles shared by two or more topics. A trailing part in parentheses is ignored when matching. Archived and trashed topics are not used either.
 

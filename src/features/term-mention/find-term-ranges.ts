@@ -8,7 +8,8 @@
 // 本文も NFKC にそろえてから照合する（全角英数・半角カタカナで書かれた語にも当てる）。
 // 位置は元の本文の添字に戻して返す（foldText）。
 //
-// 割り切り: 空白は詰めない。題と本文で空白の入れ方が違うと当たらない。
+// 題の中の空白は、本文で数や種類が違っても当てる（半角 2 つ・全角・改行なし空白など）。
+// 英数字の題は空白が 1 つ以上要る（Bench rest は benchrest に当てない）。それ以外の題は空白が無くても当てる。
 import { normalizeNfkc } from "../../lib/normalize-text";
 
 export type Term = { id: string; title: string; excerpt?: string };
@@ -68,8 +69,9 @@ function escapeRegExp(s: string): string {
 }
 
 function patternOf(base: string): string {
-  const escaped = escapeRegExp(base);
-  if (/^[\x20-\x7e]+$/.test(base)) return `(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`;
+  const ascii = /^[\x20-\x7e]+$/.test(base);
+  const escaped = base.split(/\s+/).map(escapeRegExp).join(ascii ? "\\s+" : "\\s*");
+  if (ascii) return `(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`;
   if (KATAKANA_ONLY.test(base)) return `(?<!${KATAKANA_CHAR})${escaped}(?!${KATAKANA_CHAR})`;
   return escaped;
 }
@@ -91,7 +93,8 @@ export function compileTerms(terms: Term[]): CompiledTerms {
     const length = [...e.base].length;
     if (length < MIN_BASE_LENGTH) continue;
     if ((count.get(e.key) ?? 0) > 1) continue;
-    matchers.push({ id: e.id, length, lower: e.base.toLowerCase(), re: new RegExp(patternOf(e.base), "giu") });
+    // lower は絞り込み用。空白を除いて比べる（candidateTerms とペア）
+    matchers.push({ id: e.id, length, lower: e.key, re: new RegExp(patternOf(e.base), "giu") });
   }
   const out = { matchers };
   cache.set(terms, out);
@@ -103,7 +106,7 @@ export function compileTerms(terms: Term[]): CompiledTerms {
  * 語が多くても、ブロックごとの照合は絞った少数で済ませるため。
  */
 export function candidateTerms(fullText: string, compiled: CompiledTerms): CompiledTerms {
-  const lower = foldText(fullText).text.toLowerCase();
+  const lower = foldText(fullText).text.replace(/\s+/g, "").toLowerCase();
   return { matchers: compiled.matchers.filter((m) => lower.includes(m.lower)) };
 }
 

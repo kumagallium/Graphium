@@ -1205,6 +1205,7 @@ export const ja: Record<string, string> = {
   "settings.features.termMentions.help": "AI は使いません。文字の一致だけで探すので、関係の薄い所に付くことがあります。ノートの中身は変わりません。",
   "settings.features.termMentions.mutedCount": "印を付けない語: {count} 件",
   "settings.features.termMentions.unmuteAll": "すべて戻す",
+  "settings.features.termMentions.unmute": "{title} に印を付ける",
   "settings.features.insights.title": "洞察を使う",
   "settings.features.insights.help": "洞察は元の知見につながります。洞察は賢いモデルほど質が上がります。オフにすると、サイドバー・一覧・グラフから隠れます。作成済みの洞察は残ります。",
   "settings.features.insights.disabledByClaimsOff": "洞察は知見から作るため、知見がオフの間は使えません。",

@@ -1,5 +1,6 @@
 // エディタの中の用語の印にマウスを載せると、説明の小窓を出す。
-// 押してもカーソルが置かれるだけ（編集の邪魔をしない）。小窓はフォーカスを奪わない。
+// マウスで押してもカーソルが置かれるだけ（編集の邪魔をしない）。小窓はフォーカスを奪わない。
+// 指・ペンでは載せられないので、印をタップしたときに出す（カーソルはいつもどおり置かれる）。
 import { useEffect, useRef, useState } from "react";
 import type { Term } from "./find-term-ranges";
 import { TERM_MENTION_CLASS } from "./term-mention-plugin";
@@ -9,6 +10,8 @@ import { TermPopover } from "./term-mention-text";
 const OPEN_DELAY_MS = 500;
 /** 印と小窓の間を移る間は閉じない */
 const CLOSE_DELAY_MS = 150;
+/** タップで出した直後は、キーボードが出て画面が動いても閉じない */
+const TOUCH_SCROLL_GRACE_MS = 800;
 const MARK_SELECTOR = `.${TERM_MENTION_CLASS}[data-term-id]`;
 
 type Open = { termId: string; anchor: Element; excerpt?: string };
@@ -31,6 +34,10 @@ export function TermMentionHoverLayer({
   const boxRef = useRef<HTMLDivElement | null>(null);
   const openTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
+  /** 最後に押したのが指・ペンか */
+  const touchRef = useRef(false);
+  /** タップで開いた時刻（その直後のスクロールでは閉じない） */
+  const touchOpenedAt = useRef(0);
   const loadRef = useRef(loadExcerpt);
   loadRef.current = loadExcerpt;
 
@@ -52,7 +59,7 @@ export function TermMentionHoverLayer({
     closeTimer.current = window.setTimeout(() => setOpen(null), CLOSE_DELAY_MS);
   };
 
-  // 印の上の出入り（入れ物で受ける）。マウスだけ（タッチでは出さない）
+  // 印の上の出入り（入れ物で受ける）。載せて出すのはマウスだけ。指・ペンはタップで出す
   useEffect(() => {
     if (!root) return;
     const markOf = (target: EventTarget | null) =>
@@ -77,11 +84,27 @@ export function TermMentionHoverLayer({
       scheduleClose();
     };
     // 押したら（カーソルを置く・選択を始める）出さない
-    const onDown = () => close();
+    const onDown = (e: PointerEvent) => {
+      touchRef.current = e.pointerType === "touch" || e.pointerType === "pen";
+      close();
+    };
+    // 指・ペンのタップ（なぞって選んだときは click が来ない）
+    const onClick = (e: MouseEvent) => {
+      if (!touchRef.current) return;
+      const mark = markOf(e.target);
+      const termId = mark?.getAttribute("data-term-id");
+      if (!mark || !termId) return;
+      cancelClose();
+      cancelOpen();
+      touchOpenedAt.current = Date.now();
+      setOpen({ termId, anchor: mark });
+    };
     root.addEventListener("pointerover", onOver);
     root.addEventListener("pointerout", onOut);
     root.addEventListener("pointerdown", onDown);
+    root.addEventListener("click", onClick);
     return () => {
+      root.removeEventListener("click", onClick);
       root.removeEventListener("pointerover", onOver);
       root.removeEventListener("pointerout", onOut);
       root.removeEventListener("pointerdown", onDown);
@@ -107,6 +130,7 @@ export function TermMentionHoverLayer({
       close();
     };
     const onScroll = (e: Event) => {
+      if (Date.now() - touchOpenedAt.current < TOUCH_SCROLL_GRACE_MS) return;
       if (!inBox(e.target)) close();
     };
     const onDown = (e: Event) => {

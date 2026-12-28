@@ -1207,6 +1207,7 @@ export const en: Record<string, string> = ownTable({
   "settings.features.termMentions.help": "No AI is used. Matching is by text only, so unrelated spots may be marked. Your note content is not changed.",
   "settings.features.termMentions.mutedCount": "Terms not marked: {count}",
   "settings.features.termMentions.unmuteAll": "Mark them all again",
+  "settings.features.termMentions.unmute": "Mark {title} again",
   "settings.features.insights.title": "Use insights",
   "settings.features.insights.help": "Each insight links back to its claims. Insights work better with a smarter model. When off, insights are hidden from the sidebar, lists and graphs. Existing insights are kept.",
   "settings.features.insights.disabledByClaimsOff": "Insights are built from claims, so they're unavailable while claims are off.",

@@ -4,7 +4,7 @@ import { BlockNoteEditor } from "@blocknote/core";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { GraphiumIndex } from "../navigation/index-file";
-import { loadSettings, saveSettings } from "../settings/store";
+import { loadSettings, saveSettings, unmuteTermMention } from "../settings/store";
 import { termMentionExtension } from "./term-mention-plugin";
 import { useTermMentions } from "./use-term-mentions";
 
@@ -72,6 +72,11 @@ describe("useTermMentions", () => {
     act(() => main.result.current.muteTerm("sour"));
     expect(ids(main)).toEqual(["rye"]);
     expect(ids(peek)).toEqual(["rye"]);
-    expect(loadSettings().termMentionsMuted).toEqual(["sour"]);
+    expect(loadSettings().termMentionsMuted).toEqual([{ id: "sour", title: "サワー種" }]);
+
+    // 1 つ戻すと、どちらの呼び出し側にもまた出る
+    act(() => unmuteTermMention("sour"));
+    expect(ids(main)).toEqual(["sour", "rye"]);
+    expect(ids(peek)).toEqual(["sour", "rye"]);
   });
 });
