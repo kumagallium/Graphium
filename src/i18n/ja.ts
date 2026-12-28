@@ -6904,4 +6904,10 @@ export const ja: Record<string, string> = {
   "instrument.settings.nameRequired": "名前を入れてください",
   "instrument.settings.deleteFailed": "消せませんでした: {error}",
   "instrument.settings.registerFailed": "登録できませんでした: {error}",
+
+  // 本文の用語の印（features/term-mention）
+  "termMention.topic": "トピック",
+  "termMention.open": "開く",
+  "termMention.term": "用語: {title}",
+  "termMention.inThisNote": "このノートの用語",
 };

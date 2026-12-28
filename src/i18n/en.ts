@@ -6902,4 +6902,10 @@ export const en: Record<string, string> = ownTable({
   "instrument.settings.nameRequired": "Enter a name",
   "instrument.settings.deleteFailed": "Could not delete: {error}",
   "instrument.settings.registerFailed": "Could not register: {error}",
+
+  // 本文の用語の印（features/term-mention）
+  "termMention.topic": "Topic",
+  "termMention.open": "Open",
+  "termMention.term": "Term: {title}",
+  "termMention.inThisNote": "Terms in this note",
 });
