@@ -60,6 +60,7 @@ import { LocaleProvider } from "./i18n";
 import { getActiveProvider } from "./lib/storage/registry";
 import type { GraphiumDocument } from "./lib/document-types";
 import { NoteApp } from "./note-app";
+import { requestNewMemo } from "./features/note-tools/CaptureDock";
 import { AppErrorBoundary } from "./ui/app-error-boundary";
 
 const T = "2026-01-01T00:00:00Z";
@@ -171,6 +172,22 @@ it("自動保存を待たずに派生しても、元と先の両方に線が付�
   create.mockRestore();
 });
 
+/** 開いているメモの入力欄に書いて残す */
+async function submitMemo(container: HTMLElement, text: string) {
+  const field = await vi.waitFor(() => {
+    const found = [...container.ownerDocument.querySelectorAll("textarea")].find((t) => t.value === "");
+    expect(found).toBeDefined();
+    return found!;
+  });
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
+  });
+}
+
 /** 表の行から作ったノートと同じ形: 本文のブロックに id が無い */
 async function openNoteWithoutBlockIds(marker: string) {
   const provider = getActiveProvider();
@@ -200,14 +217,7 @@ it("id の無いブロックにメモを付けると、その id がファイル
   await act(async () => {
     memoMenu.open!({ blockId, blockText: "BODY-MEMO" });
   });
-  const field = [...view.container.ownerDocument.querySelectorAll("textarea")].find((t) => t.value === "")!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "memo");
-    field.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await act(async () => {
-    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
-  });
+  await submitMemo(view.container, "memo");
   await vi.waitFor(async () => expect(await fileBlockId()).toBe(blockId), { timeout: 10_000 });
 });
 
@@ -271,4 +281,81 @@ it("派生の書き込み中に幅を切り替えて保存しても、消えな�
   const source = await provider.loadFile(a);
   expect(source.fullWidth).toBe(true);
   expect(source.noteLinks).toHaveLength(1);
+});
+
+it("ナレッジのページには、派生の入口を出さない", { timeout: 120_000 }, async () => {
+  const provider = getActiveProvider();
+  const doc = imported("KNOW", "page-know", "BODY-KNOW") as GraphiumDocument & { source?: string };
+  doc.source = "ai";
+  const id = await provider.createFile("KNOW", doc);
+  menu.derive = null;
+  const view = renderApp(`#note/${id}`);
+  await vi.waitFor(() => expect(view.container.textContent).toContain("BODY-KNOW"), { timeout: 30_000 });
+  await sleep(1000);
+  expect(menu.derive).toBeNull();
+});
+
+it("ほかの保存の最中にメモを付けても、ブロックの id はあとでファイルに入る", { timeout: 120_000 }, async () => {
+  const provider = getActiveProvider();
+  const slow = await provider.createFile("SLOWSAVE", imported("SLOWSAVE", "page-slow", "BODY-SLOW"));
+  const doc = imported("BUSY", "page-busy", "BODY-BUSY");
+  delete (doc.pages[0].blocks[0] as { id?: string }).id;
+  const id = await provider.createFile("BUSY", doc);
+  const view = renderApp(`#note/${slow}`);
+  await vi.waitFor(() => expect(view.container.textContent).toContain("BODY-SLOW"), { timeout: 30_000 });
+  await sleep(500);
+  const save = provider.saveFile.bind(provider);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let holding = false;
+  const saveSpy = vi.spyOn(provider, "saveFile").mockImplementation(async (fileId, content) => {
+    if (fileId === slow) {
+      holding = true;
+      await held;
+    }
+    return save(fileId, content);
+  });
+  // 前のノートの保存を書き込みの途中で止めて、次のノートへ移る
+  expect(typeTitle(view.container, "SLOWSAVE", "SLOWSAVE2")).toBe(true);
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true }));
+  });
+  await vi.waitFor(() => expect(holding).toBe(true));
+  await goTo(`#note/${id}`);
+  await vi.waitFor(() => expect(view.container.textContent).toContain("BODY-BUSY"), { timeout: 30_000 });
+  await sleep(1000);
+  const blockId = view.container.querySelector('[data-node-type="blockContainer"][data-id]')!.getAttribute("data-id")!;
+  await act(async () => {
+    memoMenu.open!({ blockId, blockText: "BODY-BUSY" });
+  });
+  await submitMemo(view.container, "memo");
+  await sleep(500);
+  await act(async () => {
+    release();
+  });
+  await vi.waitFor(async () => expect((await provider.loadFile(id)).pages[0].blocks[0]?.id).toBe(blockId), { timeout: 10_000 });
+  saveSpy.mockRestore();
+});
+
+it("⌘⇧M は開いただけでは書かず、メモを残す時点でブロックの id を書く", { timeout: 120_000 }, async () => {
+  const { provider, id, view, blockId, fileBlockId } = await openNoteWithoutBlockIds("BODY-QUICK");
+  const save = vi.spyOn(provider, "saveFile");
+  // jsdom には位置の計算が無い（エディタに焦点を置くと呼ばれる）
+  for (const proto of [Element.prototype, Range.prototype, Text.prototype]) {
+    Object.assign(proto, { getClientRects: () => [], getBoundingClientRect: () => new DOMRect() });
+  }
+  const editorEl = view.container.querySelector<HTMLElement>(".ProseMirror")!;
+  editorEl.tabIndex = 0;
+  await act(async () => {
+    editorEl.focus();
+  });
+  await act(async () => {
+    // ⌘⇧M と同じ入口（書く道具の「メモ」）
+    requestNewMemo();
+  });
+  await sleep(1500);
+  expect(save.mock.calls.filter(([fileId]) => fileId === id)).toHaveLength(0);
+  await submitMemo(view.container, "quick");
+  await vi.waitFor(async () => expect(await fileBlockId()).toBe(blockId), { timeout: 10_000 });
+  save.mockRestore();
 });
