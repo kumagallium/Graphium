@@ -215,6 +215,35 @@ function assert(cond, msg) {
   if (!cond) throw new Error(`assertion failed: ${msg}`);
 }
 
+/**
+ * 段落の末尾に文字を足す。クリックの直後に End を送ると、エディタがクリックの位置を取り込む前に
+ * キーが届き、文の途中へ入ることがある。キャレットが末尾で落ち着いたのを見てから打つ
+ */
+async function typeAtEnd(page, paragraph, text) {
+  await paragraph.click();
+  const atEnd = () =>
+    paragraph.evaluate((el) => {
+      const sel = window.getSelection();
+      if (!sel?.isCollapsed || !sel.anchorNode || !el.contains(sel.anchorNode)) return false;
+      const rest = document.createRange();
+      rest.selectNodeContents(el);
+      rest.setStart(sel.anchorNode, sel.anchorOffset);
+      return rest.toString() === "";
+    });
+  const deadline = Date.now() + 10_000;
+  for (let settled = 0; settled < 3; ) {
+    assert(Date.now() < deadline, `the caret did not settle at the end of the paragraph before typing "${text}"`);
+    if (await atEnd()) {
+      settled++;
+    } else {
+      settled = 0;
+      await page.keyboard.press("End");
+    }
+    await page.waitForTimeout(50);
+  }
+  await page.keyboard.type(text);
+}
+
 // ── シナリオ本体 ─────────────────────────────────────────────
 async function createNoteViaUi(page, title, body) {
   // 「+ Note」で必ず空エディタから始める（初期表示のビューに依存しない）
@@ -415,9 +444,7 @@ async function run() {
     log("note with unknown fields: not rewritten on open");
 
     // 編集して保存しても、足した欄と 2 ページ目は残る
-    await paragraphB.click();
-    await page.keyboard.press("End");
-    await page.keyboard.type(" Charlie 333");
+    await typeAtEnd(page, paragraphB, " Charlie 333");
     await page.keyboard.press("Control+s");
     const savedB = await waitForFileChange(fileB, injected);
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -488,9 +515,7 @@ async function run() {
     }, topicId);
     const paragraphT = page.locator(".bn-editor .bn-inline-content", { hasText: "Echo content 555" }).first();
     await paragraphT.waitFor({ timeout: 30_000 });
-    await paragraphT.click();
-    await page.keyboard.press("End");
-    await page.keyboard.type(" Foxtrot 666");
+    await typeAtEnd(page, paragraphT, " Foxtrot 666");
     await page.keyboard.press("Control+s");
     await waitForCondition(
       () => JSON.stringify(topicOnDisk()?.pages?.[0] ?? null).includes("Foxtrot 666"),
@@ -522,9 +547,7 @@ async function run() {
 
     // (2) もう一度編集して保存し、保存が落ち着いてから種類を変える。古い写しを土台にしていると、
     //     ここで本文が、開いた時点のもの（"Echo content 555" だけ）へ戻る
-    await paragraphT.click();
-    await page.keyboard.press("End");
-    await page.keyboard.type(" Golf 777");
+    await typeAtEnd(page, paragraphT, " Golf 777");
     await page.keyboard.press("Control+s");
     let topicAfterEdit = null;
     await waitForCondition(() => {
@@ -567,9 +590,7 @@ async function run() {
     // ファイルに種類が入った時点で戻る（応答はまだブラウザに返っていない）
     await changeTopicTypeAndRead("concept");
     assert(slowPuts === 1, "the delayed topic save was not the type change");
-    await paragraphT.click();
-    await page.keyboard.press("End");
-    await page.keyboard.type(" Hotel 888");
+    await typeAtEnd(page, paragraphT, " Hotel 888");
     await page.keyboard.press("Control+s");
     let topicAfterSlow = null;
     await waitForCondition(() => {
@@ -618,9 +639,7 @@ async function run() {
     );
     const paragraphB4 = page.locator(".bn-editor .bn-inline-content", { hasText: "Bravo content 222" }).first();
     await paragraphB4.waitFor({ timeout: 15_000 });
-    await paragraphB4.click();
-    await page.keyboard.press("End");
-    await page.keyboard.type(" India 999");
+    await typeAtEnd(page, paragraphB4, " India 999");
     await page.keyboard.press("Control+s");
     assert(outerReleasedAt === 0, "the knowledge-page save finished before the note was saved (the stage did not run in order)");
     await waitForCondition(
@@ -667,9 +686,7 @@ async function run() {
     await page.waitForTimeout(1_500);
     await page.route(notePutPattern, delayNotePut);
     page.on("request", countNotePut);
-    await paragraphB4.click();
-    await page.keyboard.press("End");
-    await page.keyboard.type(" Juliet 000");
+    await typeAtEnd(page, paragraphB4, " Juliet 000");
     await page.keyboard.press("Control+s");
     let noteWhileSaving = null;
     await waitForCondition(() => {
