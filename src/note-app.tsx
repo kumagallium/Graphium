@@ -9392,7 +9392,7 @@ function NoteEditorInner({
     isTauri() && !!sharedRoot && !templateEditing && !isSkillDoc && !isProposalShared;
   const showEmptyNoteGuide = !hasBeenEdited && !isWikiDoc && !isSkillDoc;
 
-  // 画像の「テキストにする」（書式ツールバー）の開き手。出す条件は「手書きを取り込む」のボタンと同じ
+  // 画像の「テキストにする」（書式ツールバー）の開き手。出す条件は「紙の手書きを取り込む」のボタンと同じ
   // （AI が要る・普通のノートだけ・読むだけのページでは出さない）
   // 書くための道具（手書き・写真・紙の写真・声で書く・録音から入れる・「/」の一覧）は、右下にまとめる。
   // iPad は行を選ぶとキーボードが出て画面ごと上へずれ、ノートの上のボタンに届かなくなるため。
@@ -9415,6 +9415,7 @@ function NoteEditorInner({
         id: "ink",
         icon: <PenLine size={20} />,
         label: t("ink.buttonHint"),
+        shortLabel: t("slash.ink"),
         onClick: () => {
           const editor = editorRef.current;
           if (editor) openInkSpace(editor, "auto");
@@ -9427,6 +9428,7 @@ function NoteEditorInner({
         id: "photo",
         icon: <Camera size={20} />,
         label: t("noteTools.photo"),
+        shortLabel: t("mobile.send.addPhoto"),
         onClick: () => {
           void pickImage().then(async (file) => {
             const editor = editorRef.current;
@@ -9452,6 +9454,7 @@ function NoteEditorInner({
         id: "paper",
         icon: <ScanText size={20} />,
         label: t("paperNotes.buttonHint"),
+        shortLabel: t("noteTools.short.paper"),
         onClick: () => {
           void ensureFileId().then(async (id) => {
             if (id && !(await aiBlockedForNote(id))) {
@@ -9468,6 +9471,7 @@ function NoteEditorInner({
         id: "voice",
         icon: <VoiceWritingToolIcon />,
         label: voiceTool.active ? t("voiceWriting.stop") : t("voiceWriting.start"),
+        shortLabel: voiceTool.active ? t("noteTools.short.voiceStop") : t("noteTools.short.voice"),
         // 会議の録音中は始められない。押しても何も起きないままにせず、理由を知らせる
         onClick: voiceTool.meetingBusy
           ? () => showAiTitleToast({ kind: "error", message: t("voiceWriting.meetingBusy") })
@@ -9480,6 +9484,7 @@ function NoteEditorInner({
         id: "recording",
         icon: <FileAudio size={20} />,
         label: t("voiceWriting.importRecording"),
+        shortLabel: t("noteTools.short.recording"),
         onClick: () => {
           void aiBlockedForNote(fileId).then((blocked) => {
             if (!blocked) setVoiceRoutingOpen(true);
@@ -9491,6 +9496,7 @@ function NoteEditorInner({
       id: "more",
       icon: <MoreHorizontal size={20} />,
       label: t("noteTools.more"),
+      shortLabel: t("noteTools.short.more"),
       // 「/」で出るのと同じ一覧を開く（新しい一覧は作らない）。入る場所はカーソルの行のまま、
       // 一覧は押した場所の近く（右下のまとまりのすぐ上）に出す
       onClick: () => {

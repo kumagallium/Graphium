@@ -6705,6 +6705,12 @@ export const en: Record<string, string> = ownTable({
   "noteTools.open": "Open tools",
   "noteTools.close": "Close tools",
   "noteTools.more": "Insert a block",
+  // 右下の道具の絵の下に添える短い名前
+  "noteTools.short.paper": "Read paper",
+  "noteTools.short.voice": "Voice",
+  "noteTools.short.voiceStop": "Stop",
+  "noteTools.short.recording": "From audio",
+  "noteTools.short.more": "Blocks",
   "noteTools.photo": "Add a photo",
   "noteTools.photoFailed": "Couldn't add the photo. Please try again",
   // The entry for adding memos and materials from any screen (the round button at the bottom right)

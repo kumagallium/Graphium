@@ -6396,6 +6396,12 @@ export const ko: Record<string, string> = {
   "noteTools.open": "도구 열기",
   "noteTools.close": "도구 닫기",
   "noteTools.more": "블록 넣기",
+  // 右下の道具の絵の下に添える短い名前
+  "noteTools.short.paper": "종이 읽기",
+  "noteTools.short.voice": "음성",
+  "noteTools.short.voiceStop": "끝내기",
+  "noteTools.short.recording": "녹음에서",
+  "noteTools.short.more": "블록",
   "noteTools.photo": "사진 넣기",
   "noteTools.photoFailed": "사진을 넣지 못했습니다. 다시 시도해 주세요",
   "imageAnnotations.toolbar": "주석",
