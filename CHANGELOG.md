@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.234.22](https://github.com/kumagallium/Graphium/compare/v0.234.21...v0.234.22) - 2026-12-28
+
+- [fix] Stop re-reading every Knowledge page each time a note is saved by @kumagallium in https://github.com/kumagallium/Graphium/pull/2747
+- [fix] Show short names under the writing tools in a note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2753
+- [fix] Do not save a note just because a calc block was opened before its data table loaded by @kumagallium in https://github.com/kumagallium/Graphium/pull/2752
+
 ## [v0.234.21](https://github.com/kumagallium/Graphium/compare/v0.234.20...v0.234.21) - 2026-12-28
 
 - [fix] Use two consistent names for the AI entries in Japanese by @kumagallium in https://github.com/kumagallium/Graphium/pull/2746
