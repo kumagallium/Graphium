@@ -149,7 +149,7 @@ type AiAssistantPanelProps = {
   /** 回答の中の ```python を、Python ブロックとしてノートに入れる（入れても動かさない。渡さない画面では出さない） */
   onKeepPython?: (code: string) => Promise<void>;
   /**
-   * 外部（素材の右パネル「AI に質問」）から添付を注入する。値が変わるたびに
+   * 外部（素材の右パネル「AI に聞く」）から添付を注入する。値が変わるたびに
    * attachedNotes へ取り込み、onPendingAttachmentConsumed で親に消費を通知する。
    */
   pendingAttachment?: AttachedNote | null;
@@ -171,10 +171,10 @@ type AiAssistantPanelProps = {
   onPendingFocusConsumed?: () => void;
   /**
    * このノートが引用している知見・洞察の件数。1 以上で、空のチャットに
-   * 「引用を AI に問う」ボタン（矛盾を探す など）を出す（onVerb も渡したときだけ）
+   * 「引用について AI に聞く」ボタン（矛盾を探す など）を出す（onVerb も渡したときだけ）
    */
   citationCount?: number;
-  /** 「引用を AI に問う」ボタンが押された。プロンプトを新しいチャットとして送る */
+  /** 「引用について AI に聞く」ボタンが押された。プロンプトを新しいチャットとして送る */
   onVerb?: (prompt: string) => void;
   /**
    * 素材の索引。渡すと @ の候補にノート・ナレッジのほかに素材（PDF・Word・Excel・PowerPoint・データ・URL）も出る。
@@ -403,7 +403,7 @@ export function AiAssistantPanel({
     if (messages.length > 0) setShowChatList(false);
   }, [messages.length]);
 
-  // 素材の右パネル「AI に質問」からの添付注入。重複は id で防ぐ。
+  // 素材の右パネル「AI に聞く」からの添付注入。重複は id で防ぐ。
   useEffect(() => {
     if (!pendingAttachment) return;
     setAttachedNotes((prev) =>

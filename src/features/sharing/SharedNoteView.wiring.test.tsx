@@ -6,7 +6,7 @@
 //   そのまま渡すと SharedEntryComments の中でもう一度 useSharedLibrary が走り、
 //   同じストアを 2 本購読して更新のたびに二重で再計算することになる
 // - note-app が全画面へ aiAvailable と onIngestChat を渡す。渡し忘れると
-//   「AI に質問」のタブが永久に出ない（コンポーネント側のテストでは気づけない）
+//   「AI に聞く」のタブが永久に出ない（コンポーネント側のテストでは気づけない）
 
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { readFileSync } from "node:fs";

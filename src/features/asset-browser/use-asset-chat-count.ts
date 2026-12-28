@@ -1,7 +1,7 @@
 // 素材に残っている AI との会話の数（素材ピークの印に使う）。
 //
 // 会話の実体は appData の `asset-chats:<fileId>`（asset-chat-store）。全画面の
-// 「AI に質問」で話した分がここに残る。メッセージが 1 つも無い会話は数えない。
+// 「AI に聞く」で話した分がここに残る。メッセージが 1 つも無い会話は数えない。
 // 読めないとき・保存先が appData に対応していないときは 0（印を出さないだけ）。
 
 import { useEffect, useState } from "react";

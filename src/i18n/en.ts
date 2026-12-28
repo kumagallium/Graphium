@@ -210,7 +210,7 @@ export const en: Record<string, string> = ownTable({
   "editor.deleteNote": "Move to trash",
   "editor.archiveNote": "Archive",
   "editor.archiveNoteHint": "Hidden from the list, but links and citations keep resolving. Restore anytime from Trash & Archive.",
-  "editor.aiAssistant": "🤖 AI Assistant",
+  "editor.aiAssistant": "Ask AI",
   "editor.askAi": "Ask AI about selection",
   // 書式ツールバーの上付き・下付き（base/script-style-button.tsx）
   "editor.superscript": "Superscript",

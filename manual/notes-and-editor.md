@@ -195,7 +195,7 @@ The full menu, top to bottom:
 | **Read text from image** | On-device OCR for image blocks — see [Materials & citations](/materials-and-citations). How other OCR engines compare on handwriting: [Can a downloaded model read handwriting that the built-in OCR cannot?](/evaluations/ocr-engines). |
 | **📝 Add memo** | Attach a memo to this block; it shows up in the Memos panel. |
 | **🔗 Derive new page** | Fork a new note that records where it came from. |
-| **🤖 AI Assistant** | Ask AI about this block (headings and steps pass their whole section). Hidden until AI is set up — see [AI setup](/ai-setup). |
+| **Ask AI** | Ask AI about this block (headings and steps pass their whole section). Hidden until AI is set up — see [AI setup](/ai-setup). |
 
 ![The drag-handle menu on a paragraph](/screenshots/drag-handle-menu.png)
 

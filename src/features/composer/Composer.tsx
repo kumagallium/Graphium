@@ -24,7 +24,7 @@
 //   - 空入力・`#ラベル` / `@作者` 付きのクエリでは出さない（ノートを探す文脈なので）
 //
 // AI 質問:
-//   - 候補リスト最下段の「AI に質問」アクション行を選んで Enter（または ⌘+Enter）
+//   - 候補リスト最下段の「AI に聞く」アクション行を選んで Enter（または ⌘+Enter）
 //   - 一致が無いときの素の Enter は AI に送らない。「記録で探す」行が先に光り、それも無ければ何もしない
 //   - ノート行を選んで Enter ならジャンプ。ジャンプ用のハンドラがなければ AI に倒れる
 //   - ただしエディタが出ているとき（onNoteOpenInPeek / onMediaOpenInPeek あり）は、ノート・素材行の
@@ -310,7 +310,7 @@ export function Composer(props: ComposerProps) {
   const sharedHits = sharedSlice.visible;
   const mediaHits = mediaSlice.visible;
 
-  // 結果行を組み立てる: ノート一覧 + 画像 + 末尾のアクション（記録で探す・AI に質問）
+  // 結果行を組み立てる: ノート一覧 + 画像 + 末尾のアクション（記録で探す・AI に聞く）
   const rows = useMemo<ResultRow[]>(() => {
     // 並び順は描画順と一致させる: ノート → ナレッジ → メモ → 共有 → 素材（各段の末尾に「さらに」）
     const list: ResultRow[] = hits.map((hit) => ({ kind: "note", hit }));
@@ -786,7 +786,7 @@ export function Composer(props: ComposerProps) {
           </div>
         )}
 
-        {/* AI に質問: 結果が多くても流れないよう、箱の下端に固定する（↑↓ の順は rows の末尾のまま） */}
+        {/* AI に聞く: 結果が多くても流れないよう、箱の下端に固定する（↑↓ の順は rows の末尾のまま） */}
         {onNoteSelect && !isEmptyQuery && (() => {
           const askIndex = rows.findIndex((r) => r.kind === "ask-ai");
           if (askIndex < 0) return null;
@@ -1473,7 +1473,7 @@ type AskAiRowProps = {
   onClick: () => void;
 };
 
-/** いまの言葉で記録の画面を開く行（「AI に質問」と同じ並びのアクション） */
+/** いまの言葉で記録の画面を開く行（「AI に聞く」と同じ並びのアクション） */
 function RecordsRow({
   label,
   active,

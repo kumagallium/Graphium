@@ -203,7 +203,7 @@ function DragHandleMenu({
         <MenuItem label="ラベル" hasSubmenu hovered={!!submenu} />
         <MenuDivider />
         <MenuItem label="派生ノートを作成" />
-        <MenuItem label="AI アシスタント" />
+        <MenuItem label="AI に聞く" />
       </MenuPanel>
       {/* サブメニュー flyout（「ラベル」hover 時） */}
       {submenu && (

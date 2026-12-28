@@ -6248,7 +6248,7 @@ function NoteEditorInner({
         }
         // @ メンションで添付されたノートの内容をコンテキストに追加
         // （本文展開はノートに紐づかないチャットと共通の resolveAttachedNoteContents に委ねる。
-        //  素材添付（右パネル「AI に質問」）はノートではないので下の「引用・添付素材」経路
+        //  素材添付（右パネル「AI に聞く」）はノートではないので下の「引用・添付素材」経路
         //  （assembleCitedAssetContext）で本文を組み立てる。resolveAttachedNoteContents 側で
         //  kind === "asset" は読み飛ばす）
         if (attachedNotes && attachedNotes.length > 0) {
@@ -6272,12 +6272,12 @@ function NoteEditorInner({
           }
         }
         // このノートが @ で引用したドキュメント素材（PDF/URL/docx 本体）と、素材の右パネル
-        // 「AI に質問」で添付した素材の中身を AI 文脈に載せる。ノート参照と違い「素材そのもの」を
+        // 「AI に聞く」で添付した素材の中身を AI 文脈に載せる。ノート参照と違い「素材そのもの」を
         // 指すため、fileId から直接解決する。
         const attachedAssetIds = (attachedNotes ?? [])
           .filter((n) => n.kind === "asset")
           .map((n) => n.id);
-        // 自作の HTML を中身ごと渡すのは、「AI に直してもらう」の添付だけ（@ 引用・素材の「AI に質問」は今までどおり）
+        // 自作の HTML を中身ごと渡すのは、「AI に直してもらう」の添付だけ（@ 引用・素材の「AI に聞く」は今までどおり）
         const htmlSourceIds = new Set(
           (attachedNotes ?? []).filter((n) => n.kind === "asset" && n.htmlSource).map((n) => n.id),
         );
@@ -6612,13 +6612,13 @@ function NoteEditorInner({
     return citedNotesFromLinks(readAnswerRefsRef.current(undefined, all).links, noteIndex?.notes ?? [], options);
   }, [linkStore, noteIndex]);
 
-  // 「引用を AI に問う」の件数と送る中身。ナレッジ・スキルのページは参照をすべて数える
+  // 「引用について AI に聞く」の件数と送る中身。ナレッジ・スキルのページは参照をすべて数える
   const collectVerbNotes = useCallback(
     () => collectCitedNotes({ knowledgeOnlyMentions: !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" }),
     [collectCitedNotes, isWikiDoc, initialDoc?.source],
   );
 
-  // 空のチャットの「引用を AI に問う」ボタン。⌘K から移した動詞と同じ動き:
+  // 空のチャットの「引用について AI に聞く」ボタン。⌘K から移した動詞と同じ動き:
   // 既存チャットは履歴へ退避し、新しいチャットとして、引用した知見・洞察を文脈に載せて送る
   const handleChatVerb = useCallback(
     (prompt: string) => {
@@ -23228,7 +23228,7 @@ export function NoteApp() {
             onCreateNoteFromTemplate={handleSharedCreateNoteFromTemplate}
             onUnshare={handleSharedUnshare}
             onImportBlob={getSharedFolders().some((f) => f.blobRoot) ? handleSharedImportBlob : undefined}
-            // AI が使えないときは「AI に質問」のタブごと出さない（素材ビューと同じ扱い）
+            // AI が使えないときは「AI に聞く」のタブごと出さない（素材ビューと同じ扱い）
             aiAvailable={aiUiEnabled}
             onIngestChat={standardUiEnabled ? handleIngestChat : undefined}
             // 提案を読んだその場から取り込みを始める（§25b B-6）。ボタンの出し分け

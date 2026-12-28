@@ -151,7 +151,7 @@ export type SharedNoteViewProps = {
   initialRailTab?: RailTab;
   /**
    * AI バックエンドが使えるか（バックエンド到達 + モデル登録済み）。
-   * false なら「AI に質問」のタブ自体を出さない。押せるのに動かない口を作らない
+   * false なら「AI に聞く」のタブ自体を出さない。押せるのに動かない口を作らない
    * ——素材ビュー（AssetGalleryView の同名 prop）と同じ扱い。
    */
   aiAvailable?: boolean;
@@ -384,7 +384,7 @@ function SharedNoteViewInner({
   // 投影は元にした hash を持っているので、それが変われば作り直す
   const processKey = `${entry.id}:${processProjection?.hash ?? entry.hash}`;
 
-  // 「AI に質問」を出す条件。AI が使えないとき・中身を持たない type
+  // 「AI に聞く」を出す条件。AI が使えないとき・中身を持たない type
   // （素材の manifest / 指摘の封筒）では、タブごと出さない
   const chatAvailable = !!aiAvailable && supportsSharedChat(entry.type);
 

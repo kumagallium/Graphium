@@ -8,8 +8,8 @@
 //
 // 出す条件:
 // - メモ: 呼び出し側が渡したときだけ（0 件でも薄く出す。その場で書けるため）
-// - AI に質問: AI が使えて、中身を読んでいる素材（PDF・文書・置き場でない URL）。
-//   会話があれば「AI との会話 n」、無ければ薄い「AI に質問」
+// - AI に聞く: AI が使えて、中身を読んでいる素材（PDF・文書・置き場でない URL）。
+//   会話があれば「AI との会話 n」、無ければ薄い「AI に聞く」
 // - 画像の文字: 読み取った文字があるときだけ（無いときは自動の読み取りに任せる）
 
 import { Bot, ScanText } from "lucide-react";
@@ -26,13 +26,13 @@ export type MaterialPeekShortcutsProps = {
   entry: MediaIndexEntry;
   /** 全画面をその面で開く。無いとき（全画面へ昇格できない素材）は、メモの印だけを出す */
   onOpenFullAt?: (tab: MaterialFullTab) => void;
-  /** AI が使えるか（使えないときは「AI に質問」を出さない。全画面にもその面が無いため） */
+  /** AI が使えるか（使えないときは「AI に聞く」を出さない。全画面にもその面が無いため） */
   aiAvailable?: boolean;
   /** メモの印（AssetMemoButton の labelled）。列の先頭に置く */
   memo?: ReactNode;
 };
 
-/** 「AI に質問」が使える素材か（全画面の右レールの条件と揃える） */
+/** 「AI に聞く」が使える素材か（全画面の右レールの条件と揃える） */
 export function canAskAiAboutMaterial(entry: Pick<MediaIndexEntry, "type" | "url">): boolean {
   return (
     entry.type === "pdf" ||
