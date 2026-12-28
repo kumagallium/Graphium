@@ -52,12 +52,15 @@ export function TermPopover({
   term,
   anchor,
   onOpenTerm,
+  onMuteTerm,
   onClose,
   hover,
 }: {
   term: Term;
   anchor: Element;
   onOpenTerm?: (termId: string) => void;
+  /** 渡したときだけ「この語には印を付けない」を出す */
+  onMuteTerm?: (termId: string) => void;
   onClose: () => void;
   /** マウスを載せて出すとき（エディタ内）。閉じ方は呼ぶ側が持ち、フォーカスは移さない */
   hover?: {
@@ -118,19 +121,35 @@ export function TermPopover({
         <div className="text-xs text-muted-foreground">{t("termMention.topic")}</div>
         <div className="text-sm font-medium break-words">{term.title}</div>
         {term.excerpt && <p className="m-0 line-clamp-3 text-sm text-foreground">{term.excerpt}</p>}
-        {onOpenTerm && (
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                onOpenTerm(term.id);
-                onClose();
-              }}
-            >
-              {t("termMention.open")}
-            </Button>
+        {(onOpenTerm || onMuteTerm) && (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {onMuteTerm && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="font-normal text-muted-foreground"
+                onClick={() => {
+                  onMuteTerm(term.id);
+                  onClose();
+                }}
+              >
+                {t("termMention.mute")}
+              </Button>
+            )}
+            {onOpenTerm && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  onOpenTerm(term.id);
+                  onClose();
+                }}
+              >
+                {t("termMention.open")}
+              </Button>
+            )}
           </div>
         )}
       </div>

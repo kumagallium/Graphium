@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { EditorView } from "prosemirror-view";
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
-import { loadSettings, SETTINGS_SAVED_EVENT } from "../settings/store";
+import { loadSettings, muteTermMention, SETTINGS_SAVED_EVENT } from "../settings/store";
 import { excerptFromTopicMarkdown } from "./excerpt";
 import type { Term } from "./find-term-ranges";
 import { setTermMentionTerms } from "./term-mention-plugin";
@@ -16,16 +16,18 @@ export function topicTermsFromIndex(index: GraphiumIndex | null | undefined): Te
 }
 
 const readEnabled = () => loadSettings().features?.termMentions === true;
+// 配列は読むたびに作り直されるので、文字列にして持つ（中身が同じなら描き直さない）
+const readMutedKey = () => JSON.stringify(loadSettings().termMentionsMuted ?? []);
 
-/** 設定のオンオフ。保存されたらすぐ追従する */
-function useTermMentionsEnabled(): boolean {
-  const [enabled, setEnabled] = useState(readEnabled);
+/** 設定の値。保存されたらすぐ追従する */
+function useSavedSetting<T>(read: () => T): T {
+  const [value, setValue] = useState(read);
   useEffect(() => {
-    const sync = () => setEnabled(readEnabled());
+    const sync = () => setValue(read());
     window.addEventListener(SETTINGS_SAVED_EVENT, sync);
     return () => window.removeEventListener(SETTINGS_SAVED_EVENT, sync);
-  }, []);
-  return enabled;
+  }, [read]);
+  return value;
 }
 
 /** エディタの view。まだ画面に付いていなければ null（付く前の tiptap の view は触れない） */
@@ -52,16 +54,18 @@ export function useTermMentions({
   /** トピックのページを読む */
   loadTopic: (termId: string) => Promise<GraphiumDocument | null>;
 }) {
-  const enabled = useTermMentionsEnabled();
+  const enabled = useSavedSetting(readEnabled);
+  const mutedKey = useSavedSetting(readMutedKey);
   // 索引は保存のたびに新しくなる。語の中身が同じなら同じ配列を使い続ける（印と小窓を作り直さない）
   const prevRef = useRef<{ key: string; terms: Term[] }>({ key: "[]", terms: [] });
   const terms = useMemo(() => {
     if (!enabled || !active) return [];
-    const next = topicTermsFromIndex(noteIndex);
+    const muted = new Set<string>(JSON.parse(mutedKey));
+    const next = topicTermsFromIndex(noteIndex).filter((term) => !muted.has(term.id));
     const key = JSON.stringify(next);
     if (key !== prevRef.current.key) prevRef.current = { key, terms: next };
     return prevRef.current.terms;
-  }, [enabled, active, noteIndex]);
+  }, [enabled, active, noteIndex, mutedKey]);
 
   useEffect(() => {
     if (!editor) return;
@@ -87,5 +91,5 @@ export function useTermMentions({
     }
   }, []);
 
-  return { terms, loadExcerpt };
+  return { terms, loadExcerpt, muteTerm: muteTermMention };
 }

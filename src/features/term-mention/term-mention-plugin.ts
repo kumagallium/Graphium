@@ -4,6 +4,8 @@
 // 語は外から setTermMentionTerms で渡す。渡さないエディタには何も出ない。
 //
 // 本文が変わっても、打鍵のたびには当て直さない（位置をずらすだけにして、300ms 後にまとめて組み直す）。
+// 組み直しで照合するのは、変わった段落だけ（ProseMirror は変わっていない段落のノードを使い回すので、
+// ノードごとに照合の結果を覚えておく）。長いノートでも、1 か所の編集で全文を照合し直さない。
 // 日本語の変換中に変換中の文字のまわりの DOM を描き直すと変換が壊れるため、変換中は組み直さない。
 
 import { Plugin, PluginKey } from "prosemirror-state";
@@ -43,46 +45,80 @@ const isSkippedText = (node: PMNode): boolean =>
       (m.type.name === "textColor" && m.attrs.stringValue === "blue"),
   );
 
+/** 段落の中の当たり（位置は段落の中身の先頭から） */
+type BlockRange = { from: number; to: number; termId: string };
+
+/** 段落（ノード）ごとの照合の結果。語の一覧が変われば別の表になる。ノードが捨てられれば一緒に消える */
+const blockCache = new WeakMap<CompiledTerms, WeakMap<PMNode, readonly BlockRange[]>>();
+
+/** これより多くの段落を一度に照合するときは、先に文書全体で語を絞る（開いた直後など） */
+const PREFILTER_BLOCKS = 8;
+
+/** 当ててよい文字が続く所を 1 本の文字列にする（start は段落の中身の先頭から） */
+function runsOf(block: PMNode): { text: string; start: number }[] {
+  const runs: { text: string; start: number }[] = [];
+  let text = "";
+  let start = 0;
+  const flush = () => {
+    if (text) runs.push({ text, start });
+    text = "";
+  };
+  block.forEach((child, offset) => {
+    if (!child.isText || isSkippedText(child)) return flush();
+    if (!text) start = offset;
+    text += child.text ?? "";
+  });
+  flush();
+  return runs;
+}
+
+function matchBlock(block: PMNode, terms: CompiledTerms): BlockRange[] {
+  const out: BlockRange[] = [];
+  for (const run of runsOf(block)) {
+    // この段落に出うる語だけで照合する（段落 × 全部の語の正規表現を避ける）
+    const inRun = candidateTerms(run.text, terms);
+    if (inRun.matchers.length === 0) continue;
+    for (const r of findTermRangesCompiled(run.text, inRun, { firstOnly: false })) {
+      out.push({ from: run.start + r.start, to: run.start + r.end, termId: r.termId });
+    }
+  }
+  return out;
+}
+
 /** 文書の decoration を組み立てる（純関数。テストから呼ぶ） */
 export function buildTermDecorations(doc: PMNode, compiled: CompiledTerms | null): DecorationSet {
   if (!compiled || compiled.matchers.length === 0) return DecorationSet.empty;
 
-  // 当ててよい文字が続く所を 1 本の文字列にする（start は先頭の文書内の位置）
-  const runs: { text: string; start: number }[] = [];
+  let cache = blockCache.get(compiled);
+  if (!cache) blockCache.set(compiled, (cache = new WeakMap()));
+
+  const blocks: { node: PMNode; pos: number }[] = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return true;
-    if (node.type.spec.code) return false;
-    let text = "";
-    let start = 0;
-    const flush = () => {
-      if (text) runs.push({ text, start });
-      text = "";
-    };
-    node.forEach((child, offset) => {
-      if (!child.isText || isSkippedText(child)) return flush();
-      if (!text) start = pos + 1 + offset;
-      text += child.text ?? "";
-    });
-    flush();
+    if (!node.type.spec.code && node.content.size > 0) blocks.push({ node, pos });
     return false;
   });
 
-  const candidates = candidateTerms(runs.map((r) => r.text).join("\n"), compiled);
-  if (candidates.matchers.length === 0) return DecorationSet.empty;
+  // まだ照合していない段落だけ照合する。多いときは、先にその全体に出うる語へ絞る
+  const fresh = blocks.filter((b) => !cache.has(b.node));
+  if (fresh.length > 0) {
+    const terms =
+      fresh.length > PREFILTER_BLOCKS
+        ? candidateTerms(fresh.map((b) => b.node.textContent).join("\n"), compiled)
+        : compiled;
+    for (const b of fresh) cache.set(b.node, terms.matchers.length > 0 ? matchBlock(b.node, terms) : []);
+  }
 
   // 同じ語はノート全体で最初の 1 か所だけ。
   // 出した語を照合から外すと、その中の短い語が当たるようになるので、当てた後で捨てる
   const seen = new Set<string>();
   const decorations: Decoration[] = [];
-  for (const run of runs) {
-    // この段落に出うる語だけで照合する（語が多く長いノートで、段落 × 全候補の照合を避ける）
-    const inRun = candidateTerms(run.text, candidates);
-    if (inRun.matchers.length === 0) continue;
-    for (const r of findTermRangesCompiled(run.text, inRun, { firstOnly: false })) {
+  for (const b of blocks) {
+    for (const r of cache.get(b.node) ?? []) {
       if (seen.has(r.termId)) continue;
       seen.add(r.termId);
       decorations.push(
-        Decoration.inline(run.start + r.start, run.start + r.end, {
+        Decoration.inline(b.pos + 1 + r.from, b.pos + 1 + r.to, {
           class: TERM_MENTION_CLASS,
           "data-term-id": r.termId,
         }),

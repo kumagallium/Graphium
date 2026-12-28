@@ -7,7 +7,7 @@
 // 出続け、使うたびに失敗する。
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { applyColorMode, getLLMModels, addLLMModel, loadSettings, saveSettings, saveMcpServers, hiddenKnowledgeKinds, claimsTurnedOffByDefaultChange, normalizeAsterismSettings, fillAsterismRecommendedIfEmpty, DEFAULT_CLAIM_BASE_IRI, ASTERISM_RECOMMENDED, isAtomLayerEnabled, isClaimsEnabled, isStandardTierEnabled, isPreciseTierEnabled, isAgenticSearchEnabled, isWorldGroundingEnabled, isAutoFullCheckEnabled, isAsterismEnabled, getMeetingSettings, setMeetingSettings, getMeetingAiModelName, isAutoGroundingEnabled, getStandardModelName, getPreciseModelName, migrateModelByFeature, isMeetingAiEnabled, getTranslateModelName, getProcedureModelName, isTranslateEnabled, isProcedureExtractionEnabled, migrateModelTiers, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, MODEL_NAME_SETTING_KEYS, DUPLICATE_MODEL_NAME_ERROR, getDefaultLLMModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, getChatSynthesisModelName, getPreciseLLMModel, getStandardLLMModel, getEmbeddingLLMModel, getGroundingLLMModel, type LLMModelConfig } from "./store";
+import { applyColorMode, getLLMModels, addLLMModel, loadSettings, saveSettings, saveMcpServers, hiddenKnowledgeKinds, claimsTurnedOffByDefaultChange, normalizeAsterismSettings, fillAsterismRecommendedIfEmpty, DEFAULT_CLAIM_BASE_IRI, ASTERISM_RECOMMENDED, isAtomLayerEnabled, isClaimsEnabled, isStandardTierEnabled, isPreciseTierEnabled, isAgenticSearchEnabled, isWorldGroundingEnabled, isAutoFullCheckEnabled, isAsterismEnabled, getMeetingSettings, setMeetingSettings, getMeetingAiModelName, isAutoGroundingEnabled, getStandardModelName, getPreciseModelName, migrateModelByFeature, isMeetingAiEnabled, getTranslateModelName, getProcedureModelName, isTranslateEnabled, isProcedureExtractionEnabled, migrateModelTiers, followModelRename, followModelDeletion, mapModelNameSettings, isMissingModelName, isUnsupportedEmbeddingModelName, MODEL_NAME_SETTING_KEYS, DUPLICATE_MODEL_NAME_ERROR, getDefaultLLMModel, getChatSynthesisLLMModel, getAgenticSearchLLMModel, getAgenticSearchModelName, getChatSynthesisModelName, getPreciseLLMModel, getStandardLLMModel, getEmbeddingLLMModel, getGroundingLLMModel, muteTermMention, TERM_MENTIONS_MUTED_MAX, type LLMModelConfig } from "./store";
 
 const LLM_MODELS_KEY = "graphium-llm-models";
 
@@ -1184,5 +1184,27 @@ describe("features.termMentions（本文の用語の印・試作機能）", () =
     expect(loadSettings().features?.termMentions).toBe(true);
     localStorage.setItem("graphium-settings", JSON.stringify({ features: { termMentions: "yes" } }));
     expect(loadSettings().features?.termMentions).toBe(false);
+  });
+
+  it("印を付けない語は文字列の配列だけを読む。壊れた値は捨てる", () => {
+    const load = (value: unknown) => {
+      localStorage.setItem("graphium-settings", JSON.stringify({ termMentionsMuted: value }));
+      return loadSettings().termMentionsMuted;
+    };
+    expect(loadSettings().termMentionsMuted).toBeUndefined();
+    expect(load("sour")).toBeUndefined();
+    expect(load({ sour: true })).toBeUndefined();
+    expect(load(["sour", 1, null])).toEqual(["sour"]);
+  });
+
+  it("印を付けない語は保存して読み戻せる。重ねて足さず、上限を超えたら古いものから捨てる", () => {
+    muteTermMention("sour");
+    muteTermMention("sour");
+    expect(loadSettings().termMentionsMuted).toEqual(["sour"]);
+    for (let i = 0; i < TERM_MENTIONS_MUTED_MAX; i++) muteTermMention(`t${i}`);
+    const ids = loadSettings().termMentionsMuted!;
+    expect(ids).toHaveLength(TERM_MENTIONS_MUTED_MAX);
+    expect(ids[0]).toBe("t0");
+    expect(ids[ids.length - 1]).toBe(`t${TERM_MENTIONS_MUTED_MAX - 1}`);
   });
 });

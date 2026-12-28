@@ -10546,6 +10546,7 @@ function NoteEditorInner({
               root={editorPaneEl}
               terms={termMentions.terms}
               loadExcerpt={termMentions.loadExcerpt}
+              onMuteTerm={termMentions.muteTerm}
               onOpenTerm={(id) => void openPeekTargetId(`wiki:${id}`)}
             />
             <SandboxEditor

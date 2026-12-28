@@ -1123,6 +1123,8 @@ export const ko: Record<string, string> = {
   "settings.features.termMentions.title": "본문의 용어에 표시하기",
   "settings.features.termMentions.summary": "노트 본문에 토픽 제목이 나오면 옅은 밑줄을 긋습니다. 마우스를 올리면 설명이 나옵니다.",
   "settings.features.termMentions.help": "AI는 사용하지 않습니다. 글자 일치로만 찾으므로 관련이 적은 곳에 표시될 수 있습니다. 노트 내용은 바뀌지 않습니다.",
+  "settings.features.termMentions.mutedCount": "표시하지 않는 용어: {count}개",
+  "settings.features.termMentions.unmuteAll": "모두 되돌리기",
   "settings.features.insights.title": "인사이트 사용",
   "settings.features.insights.help": "각 인사이트는 원래 지견과 연결됩니다. 인사이트는 성능 좋은 모델일수록 품질이 좋아집니다. 끄면 사이드바, 목록, 그래프에서 숨겨집니다. 기존 인사이트는 남습니다.",
   "settings.features.insights.disabledByClaimsOff": "인사이트는 지견으로 만들기 때문에, 지견이 꺼져 있는 동안에는 쓸 수 없습니다.",
@@ -6494,6 +6496,7 @@ export const ko: Record<string, string> = {
   "instrument.settings.registerFailed": "등록하지 못했습니다: {error}",
   "termMention.topic": "토픽",
   "termMention.open": "열기",
+  "termMention.mute": "이 용어는 표시하지 않기",
   "termMention.term": "용어: {title}",
   "termMention.inThisNote": "이 노트의 용어",
 };

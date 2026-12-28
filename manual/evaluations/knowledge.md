@@ -374,7 +374,7 @@ World grounding is a prototype feature. It is off for first-time users and on fo
 | Counting | One pair per note and word. For a label, the note that has the label is left out |
 | Judging | 60 random pairs of each kind, with about 40 characters before and after. Another model (Claude Sonnet) sorted them into A (useful), B (the word matches but is not useful) and C (wrong match) |
 
-The mark in the app follows a slightly different rule. It does not remove spaces, it does not normalize the note text, and it does not match a katakana word inside a longer one. I did not measure again with the app's rule.
+The mark in the app follows a slightly different rule. It does not remove spaces, and it does not match a katakana word inside a longer one. I did not measure again with the app's rule.
 
 ### Results
 

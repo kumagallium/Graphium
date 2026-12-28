@@ -18,12 +18,14 @@ export function TermMentionHoverLayer({
   terms,
   loadExcerpt,
   onOpenTerm,
+  onMuteTerm,
 }: {
   /** エディタの入れ物 */
   root: HTMLElement | null;
   terms: Term[];
   loadExcerpt?: (termId: string) => Promise<string | null>;
   onOpenTerm?: (termId: string) => void;
+  onMuteTerm?: (termId: string) => void;
 }) {
   const [open, setOpen] = useState<Open | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -148,6 +150,7 @@ export function TermMentionHoverLayer({
       term={{ ...term, excerpt: open.excerpt }}
       anchor={open.anchor}
       onOpenTerm={onOpenTerm}
+      onMuteTerm={onMuteTerm}
       onClose={close}
       hover={{ boxRef, onPointerEnter: cancelClose, onPointerLeave: scheduleClose }}
     />

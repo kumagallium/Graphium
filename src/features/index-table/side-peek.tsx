@@ -3312,6 +3312,7 @@ function SidePeekInner({
                 root={wrapperEl}
                 terms={termMentions.terms}
                 loadExcerpt={termMentions.loadExcerpt}
+                onMuteTerm={termMentions.muteTerm}
                 // 別のページを開く口が無いピーク（テンプレートの一覧など）では「開く」を出さない
                 onOpenTerm={onOpenNoteInPeek ? (id) => leavePeek(() => onOpenNoteInPeek(`wiki:${id}`)) : undefined}
               />

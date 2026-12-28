@@ -3170,11 +3170,15 @@ Notes:
   of Topics that are neither archived nor trashed. The matching
   rules follow `title-mention` (NFKC, one trailing parenthetical removed, at
   least 3 code points, duplicate titles skipped, word boundaries for ASCII)
-  with these differences: only the title is normalized, not the note text;
-  spaces are not stripped; a katakana-only title does not match inside a
+  with these differences: the note text is NFKC-folded too, with ranges
+  mapped back to the original characters (`foldText`); spaces are not
+  stripped; a katakana-only title does not match inside a
   longer katakana word; the longer title wins on overlap; each Topic is marked
   once per note, at its first occurrence; links, inline code, code blocks and
-  `@` mentions are skipped.
+  `@` mentions are skipped. Matches are cached per text-block node, so an
+  edit re-matches only the blocks that changed. A Topic the user excluded from the popover is
+  left out of the terms (`Settings.termMentionsMuted`, Topic ids, at most 500,
+  oldest dropped first; Settings can clear the list).
 - **Merging Topics has four entry points**, all funneling into the same
   pure execution function `applyTopicMerges` (`src/features/wiki/topic-stage.ts`),
   which retargets member Claims (`retargetClaimTopicId`, kept for old-format

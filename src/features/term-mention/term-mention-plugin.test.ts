@@ -56,4 +56,31 @@ describe("buildTermDecorations", () => {
   it("語が null なら空", () => {
     expect(marked([paragraph(text("サワー種"))], null)).toEqual([]);
   });
+
+  it("全角の英数字で書いた語にも付く", () => {
+    expect(marked([paragraph(text("Ｐｏｏｌｉｓｈを仕込む"))])).toEqual(["Ｐｏｏｌｉｓｈ"]);
+  });
+
+  it("1 段落を書き換えた後も、ほかの段落の印と「最初の 1 か所」が正しい", () => {
+    const editor = BlockNoteEditor.create({
+      initialContent: [paragraph(text("前置き")), paragraph(text("サワー種を足す")), paragraph(text("Poolish とサワー種"))] as any,
+    });
+    const compiled = compileTerms(TERMS);
+    const read = () => {
+      const doc = editor.prosemirrorState.doc;
+      return buildTermDecorations(doc, compiled).find().map((d) => `${d.from}:${doc.textBetween(d.from, d.to)}`);
+    };
+    const before = read();
+    expect(before.map((s) => s.split(":")[1])).toEqual(["サワー種", "Poolish"]);
+    // 先頭の段落に語を足すと、最初の 1 か所が先頭へ移る（変わっていない段落は覚えた結果を使う）
+    editor.updateBlock(editor.document[0], { content: "サワー種の前置き" });
+    const after = read();
+    expect(after.map((s) => s.split(":")[1])).toEqual(["サワー種", "Poolish"]);
+    expect(after[0]).not.toBe(before[0]);
+    // 語の一覧を作り直しても同じ結果になる（覚えた結果に頼らない）
+    const doc = editor.prosemirrorState.doc;
+    expect(
+      buildTermDecorations(doc, compileTerms([...TERMS])).find().map((d) => `${d.from}:${doc.textBetween(d.from, d.to)}`),
+    ).toEqual(after);
+  });
 });

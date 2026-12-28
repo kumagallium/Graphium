@@ -505,6 +505,11 @@ export type Settings = {
    * 自動で開いたパネルを利用者が閉じたら、オフにして覚える（設定で戻せる）。端末ごとの設定
    */
   autoOpenStepPanel?: boolean;
+  /**
+   * 本文の用語の印で「この語には印を付けない」を選んだトピックの id（古い順。上限 TERM_MENTIONS_MUTED_MAX）。
+   * 未保存は空と同じ
+   */
+  termMentionsMuted?: string[];
   /** 文字起こしのヒントにする用語（カンマ区切り。既定は空） */
   meetingVocabulary: string;
   /** 録音中に文字起こしを進めるか（既定 ON） */
@@ -1062,7 +1067,15 @@ function dropMistypedSettings(parsed: unknown): void {
     if (tools === undefined) delete parsed.disabledTools;
     else parsed.disabledTools = tools;
   }
+  if (parsed.termMentionsMuted !== undefined) {
+    const ids = strArray(parsed.termMentionsMuted);
+    if (ids === undefined) delete parsed.termMentionsMuted;
+    else parsed.termMentionsMuted = ids.slice(-TERM_MENTIONS_MUTED_MAX);
+  }
 }
+
+/** 「印を付けない語」の上限。超えたら古いものから捨てる */
+export const TERM_MENTIONS_MUTED_MAX = 500;
 
 function loadStoredSettings(): Settings {
   try {
@@ -1779,6 +1792,14 @@ export function isAutoOpenStepPanelEnabled(): boolean {
 export function setAutoOpenStepPanelEnabled(on: boolean): void {
   const { autoOpenStepPanel: _old, ...rest } = loadSettings();
   saveSettings({ ...rest, ...(on ? {} : { autoOpenStepPanel: false }) });
+}
+
+/** 本文の用語の印を付けないトピックを 1 つ足す（他の設定は触らない。もうあれば保存しない） */
+export function muteTermMention(id: string): void {
+  const s = loadSettings();
+  const cur = s.termMentionsMuted ?? [];
+  if (cur.includes(id)) return;
+  saveSettings({ ...s, termMentionsMuted: [...cur, id].slice(-TERM_MENTIONS_MUTED_MAX) });
 }
 
 /** 利用者が取り消した・削除した文字起こしモデルか（自動では取得し直さない印） */

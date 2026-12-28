@@ -403,6 +403,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     return () => clearInterval(timer);
   }, [insightTestState.status]);
   // Asterism 連携の受け口（既定は Asterism 側の推奨値。空にした欄は型を付けない）
+  // 本文の用語の印で「この語には印を付けない」にした語の数
+  const [mutedTermCount, setMutedTermCount] = useState(0);
   const [asterism, setAsterism] = useState<AsterismSettings>({
     ...ASTERISM_RECOMMENDED,
     typeSlugs: { ...ASTERISM_RECOMMENDED.typeSlugs },
@@ -922,6 +924,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     setStandardTierEnabled(settings.standardTierEnabled !== false);
     setPreciseTierEnabled(settings.preciseTierEnabled !== false);
     setAsterism(settings.asterism);
+    setMutedTermCount(settings.termMentionsMuted?.length ?? 0);
     // 読み込んだ値が画面に入るまで、MCP のその場保存を止める（前回開いたときの古い一覧で上書きしない）
     mcpHydratedRef.current = false;
     setMcpServers(settings.mcpServers ?? []);
@@ -2379,7 +2382,26 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
               label={t("settings.features.termMentions.title")}
               experimental
               summary={t("settings.features.termMentions.summary")}
-              details={<p>{t("settings.features.termMentions.help")}</p>}
+              details={
+                <div className="space-y-1.5">
+                  <p>{t("settings.features.termMentions.help")}</p>
+                  {mutedTermCount > 0 && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>{t("settings.features.termMentions.mutedCount", { count: String(mutedTermCount) })}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMutedTermCount(0);
+                          persist({ termMentionsMuted: [] });
+                        }}
+                        className="gph-touch-inline text-primary hover:underline"
+                      >
+                        {t("settings.features.termMentions.unmuteAll")}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              }
             />
 
             {/* 新しいノートを A4 の幅で始める — 自分で始めるノート全般に効く。

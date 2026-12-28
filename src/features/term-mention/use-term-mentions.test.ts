@@ -53,4 +53,25 @@ describe("useTermMentions", () => {
     act(() => setEnabled(false));
     await waitFor(() => expect(marks()).toEqual([]));
   });
+
+  it("外した語は語から除き、ほかの呼び出し側もすぐ追従する", async () => {
+    setEnabled(true);
+    const two = {
+      notes: [
+        { noteId: "sour", title: "サワー種", source: "ai", wikiKind: "topic" },
+        { noteId: "rye", title: "ライ麦パン", source: "ai", wikiKind: "topic" },
+      ],
+    } as unknown as GraphiumIndex;
+    const use = () =>
+      useTermMentions({ editor: null, noteIndex: two, active: true, loadTopic: async () => null });
+    const main = renderHook(use);
+    const peek = renderHook(use);
+    const ids = (h: typeof main) => h.result.current.terms.map((t) => t.id);
+    expect(ids(main)).toEqual(["sour", "rye"]);
+
+    act(() => main.result.current.muteTerm("sour"));
+    expect(ids(main)).toEqual(["rye"]);
+    expect(ids(peek)).toEqual(["rye"]);
+    expect(loadSettings().termMentionsMuted).toEqual(["sour"]);
+  });
 });

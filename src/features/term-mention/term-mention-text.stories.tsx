@@ -1,8 +1,9 @@
 // 本文の用語の印を見比べるためのストーリー（中身はパン作りの作り話）
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import type { Term } from "./find-term-ranges";
-import { TermMentionChips, TermMentionText, type TermMentionVariant } from "./term-mention-text";
+import { TermMentionChips, TermMentionText, TermPopover, type TermMentionVariant } from "./term-mention-text";
 
 const meta: Meta<typeof TermMentionText> = {
   title: "Features/TermMention/TermMentionText",
@@ -166,4 +167,27 @@ export const FalseMatchGuard: Story = {
       ))}
     </div>
   ),
+};
+
+function PopoverWithMuteDemo() {
+  const [anchor, setAnchor] = useState<HTMLSpanElement | null>(null);
+  return (
+    <div className="h-64 text-sm text-foreground">
+      <span ref={setAnchor}>{TERMS[0].title}</span>
+      {anchor && (
+        <TermPopover
+          term={TERMS[0]}
+          anchor={anchor}
+          onOpenTerm={openTerm}
+          onMuteTerm={(id) => console.log("mute term", id)}
+          onClose={() => {}}
+        />
+      )}
+    </div>
+  );
+}
+
+/** エディタ内の小窓（「この語には印を付けない」あり） */
+export const PopoverWithMute: Story = {
+  render: () => <PopoverWithMuteDemo />,
 };

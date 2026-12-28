@@ -1203,6 +1203,8 @@ export const ja: Record<string, string> = {
   "settings.features.termMentions.title": "本文の用語に印を付ける",
   "settings.features.termMentions.summary": "ノートの本文にトピックの題が出てきたら、薄い下線を付けます。マウスを載せると説明が出ます。",
   "settings.features.termMentions.help": "AI は使いません。文字の一致だけで探すので、関係の薄い所に付くことがあります。ノートの中身は変わりません。",
+  "settings.features.termMentions.mutedCount": "印を付けない語: {count} 件",
+  "settings.features.termMentions.unmuteAll": "すべて戻す",
   "settings.features.insights.title": "洞察を使う",
   "settings.features.insights.help": "洞察は元の知見につながります。洞察は賢いモデルほど質が上がります。オフにすると、サイドバー・一覧・グラフから隠れます。作成済みの洞察は残ります。",
   "settings.features.insights.disabledByClaimsOff": "洞察は知見から作るため、知見がオフの間は使えません。",
@@ -6911,6 +6913,7 @@ export const ja: Record<string, string> = {
   // 本文の用語の印（features/term-mention）
   "termMention.topic": "トピック",
   "termMention.open": "開く",
+  "termMention.mute": "この語には印を付けない",
   "termMention.term": "用語: {title}",
   "termMention.inThisNote": "このノートの用語",
 };

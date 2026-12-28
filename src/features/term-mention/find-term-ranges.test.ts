@@ -44,8 +44,8 @@ describe("findTermRanges: 語の作り方", () => {
     expect(hits("サワー種を継ぐ", list, { excludeIds: new Set(["b"]) })).toEqual([]);
   });
 
-  it("本文の全角英数には当たらない（試作の割り切り）", () => {
-    expect(hits("Ｐｏｏｌｉｓｈ を作る", terms("Poolish"))).toEqual([]);
+  it("本文の全角英数にも当たる", () => {
+    expect(hits("Ｐｏｏｌｉｓｈ を作る", terms("Poolish"))).toEqual(["Ｐｏｏｌｉｓｈ"]);
   });
 });
 
@@ -149,5 +149,23 @@ describe("compileTerms / candidateTerms", () => {
       { id: "b", title: "benchrest" },
     ]);
     expect(candidateTerms("Bench rest", compiled).matchers).toEqual([]);
+  });
+});
+
+describe("本文の字の形をそろえて当てる", () => {
+  it("全角の英数字で書いた語に当たり、元の本文の位置を返す", () => {
+    expect(hits("今日はＰＣＲを回した", terms("PCR"))).toEqual(["ＰＣＲ"]);
+  });
+
+  it("半角カタカナ（濁点つき）で書いた語に当たる", () => {
+    expect(hits("ｸﾞﾙﾃﾝが弱い", terms("グルテン"))).toEqual(["ｸﾞﾙﾃﾝ"]);
+  });
+
+  it("そろえると長さが変わる字の後ろでも、位置がずれない", () => {
+    expect(hits("㍍と①の後のPoolish", terms("Poolish"))).toEqual(["Poolish"]);
+  });
+
+  it("全角の英字に続く語は、英数字の境界の決まりで当てない", () => {
+    expect(hits("ＸPoolish", terms("Poolish"))).toEqual([]);
   });
 });

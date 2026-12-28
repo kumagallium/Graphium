@@ -5,9 +5,10 @@
 //   ASCII は英数字の境界・それ以外は部分一致）
 // 画面に印を出すため、ここではカタカナ語の境界と、元の本文の添字で位置を返す点を足している。
 //
-// 試作の割り切り:
-// - 本文は NFKC にしない（添字がずれるため）。語の側だけ正規化するので、全角英数の本文には当たらない。
-// - 空白は詰めない。題と本文で空白の入れ方が違うと当たらない。
+// 本文も NFKC にそろえてから照合する（全角英数・半角カタカナで書かれた語にも当てる）。
+// 位置は元の本文の添字に戻して返す（foldText）。
+//
+// 割り切り: 空白は詰めない。題と本文で空白の入れ方が違うと当たらない。
 import { normalizeNfkc } from "../../lib/normalize-text";
 
 export type Term = { id: string; title: string; excerpt?: string };
@@ -23,6 +24,40 @@ const MIN_BASE_LENGTH = 3;
 const KATAKANA_ONLY = /^[ァ-ヺー]+$/;
 /** カタカナ語の前後にあってはいけない字（半角カタカナも含める） */
 const KATAKANA_CHAR = "[ァ-ヺーｦ-ﾟ]";
+
+/** 濁点・半濁点（半角・結合）と結合文字。前の字とまとめて正規化する（ｶﾞ → ガ） */
+const TRAILING_MARK = /[\u3099\u309A\uFF9E\uFF9F\p{M}]/u;
+
+type Folded = {
+  text: string;
+  /** そろえた後の各文字（UTF-16 単位）が、元のどこから始まる字のものか。null は「そろえても同じ」 */
+  starts: number[] | null;
+  /** 同じく、元のどこで終わる字のものか */
+  ends: number[] | null;
+};
+
+/** 本文を NFKC にそろえ、元の添字へ戻す表を付ける（ほとんどの本文はそろえても同じで、表は作らない） */
+export function foldText(text: string): Folded {
+  if (normalizeNfkc(text) === text) return { text, starts: null, ends: null };
+  let out = "";
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const cp = text.codePointAt(i) ?? 0;
+    let j = i + (cp > 0xffff ? 2 : 1);
+    // 後ろに付く濁点・結合文字をまとめる
+    while (j < text.length && TRAILING_MARK.test(text[j])) j++;
+    const folded = normalizeNfkc(text.slice(i, j));
+    for (let k = 0; k < folded.length; k++) {
+      starts.push(i);
+      ends.push(j);
+    }
+    out += folded;
+    i = j;
+  }
+  return { text: out, starts, ends };
+}
 
 function baseOfTitle(title: string): string {
   return normalizeNfkc(title).replace(/(?<!\s)\s*\([^()]*\)\s*$/, "").trim();
@@ -68,7 +103,7 @@ export function compileTerms(terms: Term[]): CompiledTerms {
  * 語が多くても、ブロックごとの照合は絞った少数で済ませるため。
  */
 export function candidateTerms(fullText: string, compiled: CompiledTerms): CompiledTerms {
-  const lower = fullText.toLowerCase();
+  const lower = foldText(fullText).text.toLowerCase();
   return { matchers: compiled.matchers.filter((m) => lower.includes(m.lower)) };
 }
 
@@ -85,6 +120,10 @@ export function findTermRangesCompiled(
 ): TermRange[] {
   const { excludeIds, firstOnly = true } = options;
   if (!text) return [];
+  const folded = foldText(text);
+  const { starts, ends } = folded;
+  const original = text;
+  text = folded.text;
 
   const found: (TermRange & { length: number })[] = [];
   for (const m of compiled.matchers) {
@@ -106,6 +145,13 @@ export function findTermRangesCompiled(
     picked.push({ start, end, termId });
   }
   picked.sort((a, b) => a.start - b.start);
+  // そろえた本文の添字を、元の本文の添字へ戻す
+  if (starts && ends) {
+    for (const r of picked) {
+      r.start = starts[r.start] ?? original.length;
+      r.end = ends[r.end - 1] ?? original.length;
+    }
+  }
 
   if (!firstOnly) return picked;
   const seen = new Set<string>();

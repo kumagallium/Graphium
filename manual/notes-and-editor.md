@@ -218,6 +218,8 @@ A word in your note that matches the title of a Knowledge topic can get a thin d
 
 Matching is by text only. No AI is used, so unrelated spots may be marked. The marks are not saved, and your note content is not changed.
 
+To stop marking a term, choose **Don't mark this term** in the small window. To bring the marks back, open **Details** under **Mark known terms in notes** in Settings and choose **Mark them all again**.
+
 Some topics are never used: titles shorter than 3 characters, and titles shared by two or more topics. A trailing part in parentheses is ignored when matching. Archived and trashed topics are not used either.
 
 ![Marked terms in a note about bread, with the small window open on Bench rest: Topic, the title, a short description and Open](/screenshots/term-marks.png)
