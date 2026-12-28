@@ -233,6 +233,7 @@ export const ko: Record<string, string> = {
   "editor.subscript": "아래 첨자",
   "editor.derivedNote": "파생 노트",
   "editor.deriveFailed": "새 노트를 만들지 못했습니다.",
+  "editor.deriveUnlinked": "새 노트는 만들었지만 원래 노트와 연결하지 못했습니다.",
   // ── ドキュメント内検索（Cmd+F） ──
   "docSearch.placeholder": "노트에서 찾기",
   "docSearch.count": "{current}/{total}",  // 영어 유지

@@ -16,6 +16,7 @@
 // save-path-test-polyfills は import チェーン（asset-browser → pdfjs-dist）が
 // 参照する Canvas 系グローバルのスタブ。
 
+import { t as tStatic } from "../i18n";
 import "./save-path-test-polyfills";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
@@ -2399,6 +2400,60 @@ describe("useFileManager: ブロックからの派生は元のノートを保存
       });
     });
     expect(alertSpy).toHaveBeenCalledTimes(1);
+  });
+
+  async function openSource(mock: ReturnType<typeof setupProvider>) {
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleOpenFile("note-a");
+    });
+    await waitFor(() => expect(result.current.activeFileId).toBe("note-a"));
+    const derive = async () => {
+      await act(async () => {
+        await result.current.handleDeriveNote("派生", "b1", undefined, {
+          target: targetOf("note-a", result.current.editorKey),
+          save: async () => true,
+        });
+      });
+    };
+    return { mock, result, derive };
+  }
+
+  it("元を読めなければ、作らずに伝える", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { mock, derive } = await openSource(setupProvider({ "note-a": mockDoc("A") }));
+    mock.provider.loadFile = async () => {
+      throw new Error("offline");
+    };
+    await derive();
+    expect(mock.calls.createFile).toEqual([]);
+    expect(alertSpy.mock.calls).toEqual([[tStatic("editor.deriveFailed")]]);
+  });
+
+  it("作った後で元に線を書けなければ、作ったノートを開いて伝える", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { mock, result, derive } = await openSource(setupProvider({ "note-a": mockDoc("A") }));
+    mock.flags.failSaveFile = true;
+    await derive();
+    await waitFor(() => expect(result.current.activeDoc?.title).toBe("↳ 派生"));
+    expect(result.current.files.map((f) => f.id)).toContain(result.current.activeFileId);
+    expect(alertSpy.mock.calls).toEqual([[tStatic("editor.deriveUnlinked")]]);
+  });
+
+  it("ナレッジのページからは作らない", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const mock = setupProvider();
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleDeriveNote("派生", "b1", undefined, {
+        target: targetOf("wiki:w1", result.current.editorKey),
+        save: async () => true,
+      });
+    });
+    expect(mock.calls.createFile).toEqual([]);
+    expect(alertSpy).not.toHaveBeenCalled();
   });
 
   it("保存を待つあいだに別のノートへ移っても、線は元のノートに付き、移った先は差し替えない", async () => {

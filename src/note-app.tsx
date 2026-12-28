@@ -8350,6 +8350,8 @@ function NoteEditorInner({
 
   // スコープ派生ボタン → 別ノートとして作成
   useEffect(() => {
+    // ナレッジ・スキルのページはノートの保存先に無く、元への線を張れない。登録しなければ項目も出ない
+    if (isWikiDoc || initialDoc?.source === "skill") return;
     setOpenLinkDropdownFn((params) => {
       const sourceBlockId = params.sourceBlockId;
       void (async () => {
@@ -8394,7 +8396,7 @@ function NoteEditorInner({
       })();
     });
     return () => { setOpenLinkDropdownFn(null); };
-  }, [onDeriveNote, writeAsIs]);
+  }, [onDeriveNote, writeAsIs, isWikiDoc, initialDoc?.source]);
 
   // ── ステップの続きを別のノートへ（提案・試作） ──
   // 入口を出すのは、書ける自分のノートだけ（読むだけ・ゴミ箱・ナレッジ・スキル・テンプレート・

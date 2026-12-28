@@ -230,6 +230,7 @@ export const en: Record<string, string> = ownTable({
   "editor.subscript": "Subscript",
   "editor.derivedNote": "Derived note",
   "editor.deriveFailed": "Couldn't create the new note.",
+  "editor.deriveUnlinked": "The new note was created, but it couldn't be linked to the original.",
   // ── ドキュメント内検索（Cmd+F） ──
   "docSearch.placeholder": "Find in note",
   "docSearch.count": "{current}/{total}",

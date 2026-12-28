@@ -1893,10 +1893,14 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
             return null;
           }
         }
-        // 新しい版のアプリが保存した元からは派生しない（元へ派生の印を書けず、孤児のノートが残るため）
+        // ナレッジ・スキルのページはノートの保存先に無く、元への線を張れない（入口も出していない）
+        if (sourceId?.startsWith("wiki:") || sourceId?.startsWith("skill:")) return null;
+        // 元を読めないときは、作る前にやめる（作ってからだと、つながらないノートが残る）。
+        // 書けることは、直前の元の保存（from.save）で確かめてある。
+        // 新しい版のアプリが保存した元からも派生しない（元へ派生の印を書けず、孤児のノートが残るため）
         if (sourceId) {
-          const source = await loadFile(sourceId).catch(() => null);
-          if (source && isNewerDocumentVersion(source)) {
+          const source = await loadFile(sourceId);
+          if (isNewerDocumentVersion(source)) {
             alert(tStatic("noteVersionGate.notChanged"));
             return null;
           }
@@ -1926,18 +1930,25 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         // 元ノートに noteLinks を追加して保存（Drive から最新を読み直して provenance を引き継ぐ）
         const link: NoteLink = { targetNoteId: newFileId, sourceBlockId, type: "derived_from" };
         let updatedSource: GraphiumDocument | null = null;
-        if (sourceId) {
-          const latestDoc = await loadFile(sourceId);
-          const noteLinks = [...(latestDoc.noteLinks ?? []), link];
-          let updatedDoc: GraphiumDocument = { ...latestDoc, noteLinks, modifiedAt: now };
-          // ドキュメント来歴: 派生元として記録
-          updatedDoc = await recordRevision(updatedDoc, latestDoc.pages[0], "derive_source", { force: true });
-          await saveFile(sourceId, updatedDoc);
-          // キャッシュも更新（次回 handleOpenFile でキャッシュから読む際に最新を返すため）
-          docCacheRef.current.set(sourceId, updatedDoc);
-          // 別のノートへ移っていたら、開いているノートは差し替えない
-          if (activeFileIdRef.current === sourceId) setActiveDoc(updatedDoc);
-          updatedSource = updatedDoc;
+        let unlinked = false;
+        try {
+          if (sourceId) {
+            const latestDoc = await loadFile(sourceId);
+            const noteLinks = [...(latestDoc.noteLinks ?? []), link];
+            let updatedDoc: GraphiumDocument = { ...latestDoc, noteLinks, modifiedAt: now };
+            // ドキュメント来歴: 派生元として記録
+            updatedDoc = await recordRevision(updatedDoc, latestDoc.pages[0], "derive_source", { force: true });
+            await saveFile(sourceId, updatedDoc);
+            // キャッシュも更新（次回 handleOpenFile でキャッシュから読む際に最新を返すため）
+            docCacheRef.current.set(sourceId, updatedDoc);
+            // 別のノートへ移っていたら、開いているノートは差し替えない
+            if (activeFileIdRef.current === sourceId) setActiveDoc(updatedDoc);
+            updatedSource = updatedDoc;
+          }
+        } catch (err) {
+          // ノートはもう作ってある。一覧に載せて開き、つながらなかったことを伝える
+          console.error("派生元への線を書けませんでした:", err);
+          unlinked = true;
         }
 
         // ファイル一覧を更新
@@ -1959,6 +1970,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
 
         // 派生先ノートを開く
         handleOpenFile(newFileId);
+        if (unlinked) alert(tStatic("editor.deriveUnlinked"));
         return updatedSource ? { link, documentProvenance: updatedSource.documentProvenance } : null;
       } catch (err) {
         console.error("派生ノートの作成に失敗:", err);
