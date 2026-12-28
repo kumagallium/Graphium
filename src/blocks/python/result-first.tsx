@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../../i18n";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import type { PythonOutput } from "../../features/python-block/python";
+import { FigureCaptionText } from "../../components/FigureCaptionText";
 import { PYTHON_CAPTION_MAX_CHARS } from "./caption";
 
 /**
@@ -70,17 +71,17 @@ export function PythonCaption({
     return <CaptionInput initial={caption} onChange={onChange} onDone={() => onEditing(false)} />;
   }
   if (!caption.trim()) return null;
-  if (!editable) return <div style={styles.caption} data-test="python-caption">{caption}</div>;
+  if (!editable) return <div className="gph-figure-caption" data-test="python-caption"><FigureCaptionText text={caption} /></div>;
   return (
     <button
       type="button"
       onClick={() => onEditing(true)}
       title={t("chart.quickEditCaption")}
-      className="gph-python-caption"
-      style={{ ...styles.caption, ...styles.captionButton }}
+      className="gph-figure-caption gph-python-caption"
+      style={styles.captionButton}
       data-test="python-caption"
     >
-      {caption}
+      <FigureCaptionText text={caption} />
     </button>
   );
 }
@@ -139,36 +140,12 @@ function CaptionInput({
           );
         }
       }}
-      style={styles.captionInput}
+      className="gph-figure-caption-input"
       data-test="python-caption-input"
     />
   );
 }
 
 const styles: Record<string, React.CSSProperties> = {
-  caption: {
-    fontSize: 13,
-    lineHeight: 1.6,
-    color: "var(--color-foreground)",
-    textAlign: "center",
-    whiteSpace: "pre-wrap",
-    overflowWrap: "anywhere",
-  },
   captionButton: { width: "100%", padding: "0 6px", border: 0, borderRadius: 6, background: "transparent", cursor: "text", fontFamily: "inherit" },
-  captionInput: {
-    display: "block",
-    width: "100%",
-    padding: "3px 6px",
-    fontSize: 13,
-    lineHeight: 1.6,
-    fontFamily: "inherit",
-    textAlign: "center",
-    resize: "none",
-    overflow: "hidden",
-    border: "1px solid var(--color-input)",
-    borderRadius: 6,
-    background: "var(--color-card)",
-    color: "var(--color-foreground)",
-    outline: "none",
-  },
 };

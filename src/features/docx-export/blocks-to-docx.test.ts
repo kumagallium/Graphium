@@ -71,6 +71,42 @@ describe("構造（fflate）", () => {
     expect(xml.indexOf("図の説明")).toBeGreaterThan(xml.indexOf("<w:drawing>"));
   });
 
+  describe("図の説明の体裁（論文の組み方）", () => {
+    const captionOf = async (caption: string, props: Record<string, unknown> = {}) => {
+      const { xml } = await build(
+        [{ type: "image", props: { url: "u", name: "a.png", previewWidth: 300, caption, ...props }, children: [] }],
+        { loadMedia: async () => pngImage(2000, 1000) },
+      );
+      const paragraphs = xml.match(/<w:p>.*?<\/w:p>|<w:p .*?<\/w:p>/gs) ?? [];
+      const at = paragraphs.findIndex((p) => p.includes("<w:drawing>"));
+      return { figure: paragraphs[at], line: paragraphs[at + 1] };
+    };
+
+    it("1 行に収まる説明は、図の幅の中央に置く", async () => {
+      const { figure, line } = await captionOf("断面");
+      expect(line).toContain('<w:jc w:val="center"/>');
+      expect(line).toContain(`w:right="${(601 - 300) * 15}"`);
+      expect(figure).toContain("<w:keepNext/>");
+    });
+
+    it("折り返す長さ・改行のある説明は、左でそろえる", async () => {
+      expect((await captionOf("焼き上がりの断面".repeat(8))).line).toContain('<w:jc w:val="left"/>');
+      expect((await captionOf("断面\n5 分後")).line).toContain('<w:jc w:val="left"/>');
+    });
+
+    it("右寄せの写真では、説明も右の図の下に来る", async () => {
+      expect((await captionOf("断面", { textAlignment: "right" })).line).toContain(`w:left="${(601 - 300) * 15}"`);
+    });
+
+    it("手で書いた番号だけが太字になる", async () => {
+      const { line } = await captionOf("図 1. 断面");
+      const runs = line.match(/<w:r>.*?<\/w:r>/gs)!;
+      expect(runs[0]).toContain("<w:b/>");
+      expect(runs[0]).toContain("図 1.");
+      expect(runs[1]).not.toContain("<w:b/>");
+    });
+  });
+
   it("画像が取れなければ差し込み文字（外部 URL はリンク付き）", async () => {
     const { xml, files } = await build([
       { type: "image", props: { url: "https://example.com/a.png", name: "a.png" }, children: [] },
@@ -518,7 +554,8 @@ describe("壊れた入力", () => {
     }];
     const { files, xml } = await build(chart, { captureBlockImage: async () => pngImage() });
     expect(Object.keys(files).some((k) => k.startsWith("word/media/"))).toBe(true);
-    expect(xml).toContain("図1 キャプション");
+    // 番号は太字の別の区切りになるので、文字だけをつないで見る
+    expect(xml.replace(/<[^>]+>/g, "")).toContain("図1 キャプション");
     expect(xml).toContain("子の段落");
   });
 

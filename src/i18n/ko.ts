@@ -5077,6 +5077,7 @@ export const ko: Record<string, string> = {
   "chart.tickInside": "안쪽",
   "chart.tickOutside": "바깥쪽",
   "chart.gridShow": "격자 표시",
+  "image.captionPlaceholder": "사진 설명",
   "chart.caption": "캡션",
   "chart.captionPlaceholder": "차트 아래에 표시할 그림 설명",
   "chart.quickMore": "다른 설정",

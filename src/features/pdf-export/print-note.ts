@@ -105,6 +105,8 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   dropTailParagraph(clone);
   // 声で書く: チャットへ移した文の目印は画面だけのもの
   clone.querySelectorAll(".gm-voice-ask-mark").forEach((el) => el.remove());
+  // 写真の「キャプションを書く」
+  clone.querySelectorAll(".gph-image-add-caption").forEach((el) => el.remove());
   // チャートの設定ボタン
   clone.querySelectorAll("[data-chart-ui]").forEach((el) => el.remove());
   // Python ブロックのボタン（実行・コードを開く など）。紙には、画面で見えている結果とコードだけを残す

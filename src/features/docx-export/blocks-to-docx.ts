@@ -34,6 +34,7 @@ import { latexToOmml } from "./latex-to-omml";
 import type { OmmlNode } from "./mathml-to-omml";
 import type { NormalizedBlock } from "./normalize-blocks";
 import { ownGet } from "../../lib/own-table";
+import { splitFigureLabel } from "../../lib/figure-label";
 
 /** Word に埋め込む画像（width・height は px） */
 export type DocxImage = {
@@ -366,9 +367,13 @@ async function inlinesToChildren(
 type Rendered = Paragraph | Table;
 
 /** 画像 1 枚ぶんの段落（取れたときの形） */
-function imageParagraph(img: DocxImage, desiredWidth: number, name: string, level: number, alignment?: Align): Paragraph {
+function imageParagraph(
+  img: DocxImage, desiredWidth: number, name: string, level: number, alignment?: Align, withCaption = false,
+): Paragraph {
   return new Paragraph({
     alignment,
+    // 図と説明がページの境目で離れないようにする
+    keepNext: withCaption || undefined,
     indent: level > 0 ? { left: indentLevel(level) * INDENT_STEP } : undefined,
     // 図の上は少し空け、下は説明が離れないよう詰める
     spacing: { before: 120, after: 60 },
@@ -376,13 +381,47 @@ function imageParagraph(img: DocxImage, desiredWidth: number, name: string, leve
   });
 }
 
-/** 説明の段落。寄せは画像と揃える（画像は左、グラフは中央が既定）。ずれると説明が画像から離れて見える */
-function captionParagraph(caption: string, level: number, alignment: Align = AlignmentType.LEFT): Paragraph {
+/** 図の形で出せないもの（動画・音声・ファイル・取れなかった画像）の説明の段落 */
+function captionParagraph(caption: string, level: number): Paragraph {
   return new Paragraph({
-    alignment,
+    alignment: AlignmentType.LEFT,
     indent: level > 0 ? { left: indentLevel(level) * INDENT_STEP } : undefined,
     spacing: { before: 0, after: 200 },
     children: textRuns(caption, {}, { size: 18, color: COLOR_MUTED }),
+  });
+}
+
+/** 9pt の文字の並びのおよその幅（px）。全角は 12px、半角はその半分とみる */
+function captionWidthPx(text: string): number {
+  let w = 0;
+  for (const ch of text) w += /[\u0000-\u00ff\uff61-\uff9f]/.test(ch) ? 6 : 12;
+  return w;
+}
+
+/** 図の説明が狭くなりすぎない幅（px）。小さな図では、説明が図より広くなる */
+const CAPTION_MIN_WIDTH_PX = 240;
+
+/**
+ * 図の説明の段落（論文の組み方。画面の .gph-figure-caption と対）。
+ * 図の幅に収め、1 行なら図の中央、2 行以上になるなら左でそろえる。先頭の「図 1.」は太くする
+ */
+function figureCaptionParagraph(caption: string, level: number, alignment: Align | undefined, figureWidthPx: number): Paragraph {
+  const base = level > 0 ? indentLevel(level) * INDENT_STEP : 0;
+  const width = Math.min(BODY_WIDTH_PX, Math.max(figureWidthPx, CAPTION_MIN_WIDTH_PX));
+  // 図の左右に余る幅。1px = 15 twip
+  const slack = Math.max(0, Math.round((BODY_WIDTH_PX - width) * 15) - base);
+  const left = alignment === AlignmentType.CENTER ? Math.round(slack / 2) : alignment === AlignmentType.RIGHT ? slack : 0;
+  const { label, rest } = splitFigureLabel(caption);
+  const oneLine = !/[\r\n]/.test(caption.trim()) && captionWidthPx(caption) < width * 0.95;
+  return new Paragraph({
+    alignment: oneLine ? AlignmentType.CENTER : AlignmentType.LEFT,
+    indent: { left: base + left, right: slack - left },
+    keepLines: true,
+    spacing: { before: 0, after: 200 },
+    children: [
+      ...(label ? textRuns(label, {}, { size: 18, bold: true }) : []),
+      ...(rest ? textRuns(rest, {}, { size: 18 }) : []),
+    ],
   });
 }
 
@@ -418,13 +457,20 @@ async function renderImageBlock(
   const caption = typeof props.caption === "string" ? props.caption : "";
   const out: Rendered[] = [];
   const alignment = alignmentOf(props);
+  const preview = Number(props.previewWidth);
+  const width = img ? (preview > 0 ? preview : img.width) : 0;
   if (img) {
-    const preview = Number(props.previewWidth);
-    out.push(imageParagraph(img, preview > 0 ? preview : img.width, name, level, alignment));
+    out.push(imageParagraph(img, width, name, level, alignment, !!caption.trim()));
   } else {
     out.push(placeholderParagraph("image", name, typeof props.url === "string" ? props.url : "", level));
   }
-  if (caption) out.push(captionParagraph(caption, level, img ? alignment : undefined));
+  if (caption.trim()) {
+    out.push(
+      img
+        ? figureCaptionParagraph(caption, level, alignment, fitSize(img.width, img.height, width).width)
+        : captionParagraph(caption, level),
+    );
+  }
   return out;
 }
 
@@ -482,9 +528,11 @@ async function renderBlock(
       }
       if (img) {
         // グラフは画面でも中央に置くので、図も説明も中央に寄せる
-        out.push(imageParagraph(img, img.width, "chart", level, AlignmentType.CENTER));
         const caption = typeof block.caption === "string" ? block.caption : "";
-        if (caption) out.push(captionParagraph(caption, level, AlignmentType.CENTER));
+        out.push(imageParagraph(img, img.width, "chart", level, AlignmentType.CENTER, !!caption.trim()));
+        if (caption.trim()) {
+          out.push(figureCaptionParagraph(caption, level, AlignmentType.CENTER, fitSize(img.width, img.height, img.width).width));
+        }
         // 子ブロックは画像のあとにそのまま出す
         out.push(...(await renderBlocks(Array.isArray(block.chartChildren) ? block.chartChildren : [], state, level + 1)));
       } else {

@@ -25,6 +25,7 @@ import { ChartSpline, Database, PenLine, SlidersHorizontal } from "lucide-react"
 // BlockNote の render は React ツリー外でも呼ばれ得るため Context 不要の t を使う
 import { getLocale, t, useLocaleSubscription } from "../../i18n";
 import { AnchoredPortal } from "../../ui/anchored-portal";
+import { FigureCaptionText } from "../../components/FigureCaptionText";
 import {
   applyStack,
   buildChartData,
@@ -964,7 +965,7 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
               : t("chart.noNumericSeries")}
         </div>
       )}
-      {result.kind !== "ok" && config.caption.trim() !== "" && <div style={styles.caption}>{config.caption}</div>}
+      {result.kind !== "ok" && config.caption.trim() !== "" && <div className="gph-figure-caption"><FigureCaptionText text={config.caption} /></div>}
     </div>
   );
 }
@@ -1080,8 +1081,8 @@ function ChartResizeFrame({
     >
       {children}
       {caption.trim() !== "" && (
-        <div style={{ ...styles.caption, position: "relative" }}>
-          {caption}
+        <div className="gph-figure-caption" style={{ position: "relative" }}>
+          <FigureCaptionText text={caption} />
           {onEditCaption && (
             <button
               type="button"
@@ -3348,15 +3349,6 @@ const styles: Record<string, React.CSSProperties> = {
     background: "var(--color-primary)",
     color: "var(--color-primary-foreground, #fff)",
     border: "1px solid var(--color-primary)",
-  },
-  caption: {
-    textAlign: "center",
-    fontSize: 14,
-    // 説明文は図の紙の外に置くので、暗い表示では地に合わせる
-    color: `var(--chart-caption-ink, ${CHART_INK})`,
-    padding: "6px 24px 0",
-    maxWidth: 720,
-    margin: "0 auto",
   },
   placeholderShell: {
     display: "flex",
