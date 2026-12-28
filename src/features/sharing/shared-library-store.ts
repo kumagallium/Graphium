@@ -19,7 +19,7 @@
 //     残す。一覧は本文を読まずに描くので、読めた分だけ表に出せるようにする
 //     （新しい読み取りは足さない — 語彙索引レーンが読む経路に相乗りする）
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
   LocalFolderSharedProvider,
   getSharedFolders,
@@ -622,6 +622,11 @@ export function isSharedCopyGone(id: string): boolean {
 
 /** React 用。答えが変わったときだけ描き直す */
 export function useSharedCopyGone(id: string | null | undefined): boolean {
+  // 一覧を読むまでは判定できないので、まだなら読みに行く
+  useEffect(() => {
+    const snap = store.getSnapshot();
+    if (id && store.currentRoot() && snap.loadedAt === null && !snap.loading) void store.refresh();
+  }, [id]);
   return useSyncExternalStore(
     store.subscribe,
     () => !!id && isSharedCopyGone(id),

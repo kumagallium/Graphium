@@ -186,7 +186,8 @@ export { FolderShareHost } from "./FolderShareHost";
 export { removeFolderShareLinksUnder, renameFolderShareLinks } from "./folder-share-link";
 export {
   resolveShareTarget,
-  resolveSilentUpdateTarget,
+  planShare,
+  type SharePlan,
   type ShareTarget,
   findOwnCopyByContent,
   isOwnCopyUnplaced,

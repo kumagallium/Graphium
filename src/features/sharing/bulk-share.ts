@@ -30,7 +30,12 @@ import { shareKnowledge } from "./share-knowledge";
 import { shareMedia } from "./share-media";
 import { shareReference } from "./share-reference";
 import { isPlaceUrl } from "../linked-files/link-url";
-import { ensureSharedEntryRoots, getSharedLibrarySnapshot } from "./shared-library-store";
+import {
+  ensureSharedEntryRoots,
+  getSharedLibrarySnapshot,
+  isSharedCopyGone,
+  refreshSharedLibrary,
+} from "./shared-library-store";
 import { bulkLoadDoc, collectPeerIds, resolveBulkTarget } from "./bulk-share-plan";
 import { shareTargetFailureMessage } from "./own-copy-message";
 import type { ShareTarget } from "./share-target";
@@ -174,6 +179,7 @@ async function shareOneMedia(
       entry,
       deps.noteFolderLookup ?? EMPTY_NOTE_FOLDER_LOOKUP,
     );
+    const gone = !!entry.sharedRef && isSharedCopyGone(entry.sharedRef.id);
     const result = isUrlEntry
       ? await shareReference(entry, {
           sharedRoot: dest.root,
@@ -206,7 +212,7 @@ async function shareOneMedia(
     }
     await deps.saveMediaSharedRef(entry, result.sharedRef);
 
-    return { ...target, title, ok: true, isUpdate: result.isUpdate };
+    return { ...target, title, ok: true, isUpdate: result.isUpdate && !gone };
   } catch (e) {
     return {
       ...target,
@@ -358,6 +364,8 @@ export async function bulkShare(
   let skippedLinked = 0;
   // 再共有の書き込み先（自分の共有コピーがあるフォルダ）を引く前に、一覧を読み終えておく
   await ensureSharedEntryRoots();
+  // 写しがどこにも無いもの（共有をやめた後など）を「更新」と数えないために、未読なら読む
+  if (getSharedLibrarySnapshot().loadedAt === null) await refreshSharedLibrary();
 
   // 計画ノートを先に共有する。行のノートは、計画の共有の id が決まってからでないと
   // 「どの計画のどの行か」を添えられない（計画と行のノートをまとめて共有する場面）。
@@ -441,6 +449,7 @@ export async function bulkShare(
               loadDoc: bulkLoadDoc(deps),
               reloadEntryRoots,
             });
+      const gone = !!doc.sharedRef && isSharedCopyGone(doc.sharedRef.id);
       const result = await shareOneDoc(target, doc, dest, hideSourceIds, deps);
       if (!result.ok) {
         results.push({ ...target, title, ok: false, error: result.error });
@@ -476,7 +485,7 @@ export async function bulkShare(
         ...target,
         title,
         ok: true,
-        isUpdate: result.isUpdate,
+        isUpdate: result.isUpdate && !gone,
         ...(result.readableCopy === "failed" ? { readableCopyFailed: true } : {}),
       };
       results.push(item);

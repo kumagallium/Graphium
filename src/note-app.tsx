@@ -549,11 +549,8 @@ import {
   refreshSharedLibrary,
   getSharedLibraryRoot,
   getSharedEntryRoot,
-  resolveShareTarget,
-  resolveSilentUpdateTarget,
-  isSharedCopyGone,
+  planShare,
   useSharedCopyGone,
-  type ShareTarget,
   findOwnCopyByContent,
   isOwnCopyUnplaced,
   readSharedEntryBody,
@@ -5310,12 +5307,6 @@ function NoteEditorInner({
   const sharedCopyGone = useSharedCopyGone(sharedRefState?.type === "proposal" ? undefined : sharedRefState?.id);
   const showAsShared = isShared && !sharedCopyGone;
   const sharedRoot = getSharedRoot();
-  // 一覧を読むまでは判定できないので、まだなら読みに行く
-  useEffect(() => {
-    if (!isShared || !sharedRoot || !isTauri()) return;
-    const snap = getSharedLibrarySnapshot();
-    if (snap.loadedAt === null && !snap.loading) void refreshSharedLibrary();
-  }, [isShared, sharedRoot]);
   const sharedAuthor = loadAuthorIdentity();
   const shareDisabledReason = !isTauri()
     ? t("share.disabled.desktopOnly")
@@ -5389,32 +5380,19 @@ function NoteEditorInner({
       window.alert(t("noteVersionGate.unknownBlocksNotShared"));
       return;
     }
-    // 初回と、共有コピーがどこにも無い再共有（共有をやめた後など）は、置き場を選んでもらう
-    if (!chosenRoot && (needsSharedFolderChoice(!!sharedRefState) || (await isOwnCopyUnplaced(sharedRefState?.id)))) {
+    // 共有先の小窓を出すか、どこへ書くか（share-target.ts の planShare）。
+    // 再共有は読み直してから決めるので、その間も処理中にする
+    if (sharedRefState) setShareBusy(true);
+    const plan = await planShare(sharedRefState, chosenRoot).finally(() => setShareBusy(false));
+    if (plan.kind === "confirm") {
       setShareFolderDialogOpen(true);
       return;
     }
-    // 初回は選んだ共有フォルダ（省けば既定の共有先）へ。再共有は自分の共有コピーがあるフォルダへ（届かないときは書かない）
-    let shareTarget: ShareTarget | null;
-    if (!chosenRoot && sharedRefState) {
-      // 押すだけの更新は、写しが見えているときだけ書く
-      setShareBusy(true);
-      const silent = await resolveSilentUpdateTarget(sharedRefState).finally(() => setShareBusy(false));
-      if (silent === "confirm") {
-        setShareFolderDialogOpen(true);
-        return;
-      }
-      shareTarget = silent;
-    } else if (chosenRoot && sharedRefState && isSharedCopyGone(sharedRefState.id)) {
-      // 写しがどこにも無いものを出し直すときは、画面で選んだフォルダへ（控えより選択を優先する）
-      shareTarget = { root: chosenRoot, blobRoot: getBlobRoot(chosenRoot) };
-    } else {
-      shareTarget = await resolveShareTarget(sharedRefState, chosenRoot);
-    }
-    if (!shareTarget) {
+    if (plan.kind === "blocked") {
       window.alert(t("share.failed") + ": " + shareTargetFailureMessage(sharedRefState?.id));
       return;
     }
+    const { target: shareTarget, asFirst } = plan;
     setShareBusy(true);
     try {
       // 最新の編集を含めて build。
@@ -5484,14 +5462,16 @@ function NoteEditorInner({
         void saveSharedNoteLink(result.doc.sharedRef.id, fileId);
       }
       setShareFolderDialogOpen(false);
-      const baseMessage = result.isUpdate ? t("share.successReshare") : t("share.successFirst");
+      // 共有をやめた後の出し直しは、記録があっても初回の知らせにする
+      const isUpdate = result.isUpdate && !asFirst;
+      const baseMessage = isUpdate ? t("share.successReshare") : t("share.successFirst");
       // 計画の行の記録として出たときは、どの計画のどの行かを 1 行で伝える（添えたものを隠さない）
       const successMessage = planRow
         ? baseMessage + "\n" + t("share.planRowAttached", { plan: planRow.planTitle || t("library.untitled"), row: planRow.ref.rowName })
         : baseMessage;
       // 読める写しだけ置けなかったときは、共有の成功に 1 行足して知らせる（共有は成功している）
       const readableCopyFailed = "readableCopy" in result && result.readableCopy === "failed";
-      if (options?.quiet && !readableCopyFailed && (!planRow || result.isUpdate)) return;
+      if (options?.quiet && !readableCopyFailed && (!planRow || isUpdate)) return;
       window.alert(readableCopyFailed ? successMessage + "\n" + t("share.readableCopyFailed") : successMessage);
     } finally {
       setShareBusy(false);

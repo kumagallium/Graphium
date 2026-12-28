@@ -5,13 +5,14 @@
 //   行き先が決まらないときは null（書かずに失敗させる。文言は own-copy-message.ts）
 
 import { LocalFolderSharedProvider } from "../../lib/storage/shared";
-import { getBlobRoot, getSharedRoot } from "../../lib/storage/shared/config";
+import { getBlobRoot, getSharedFolders, getSharedRoot } from "../../lib/storage/shared/config";
 import { matchesRecordedShare } from "../../lib/storage/shared/hash";
 import { getOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
 import {
   decideOwnCopyRoot,
   ensureSharedEntryRoots,
   getSharedLibrarySnapshot,
+  isSharedCopyGone,
   reloadSharedLibrary,
   sharedRootsHolding,
   type OwnCopyDecision,
@@ -91,15 +92,35 @@ export async function resolveShareTarget(
   return root ? { root, blobRoot: getBlobRoot(root) } : null;
 }
 
+/** 単発の共有を、押した時点でどう進めるか */
+export type SharePlan =
+  /** 書かずに共有先の小窓を出す */
+  | { kind: "confirm" }
+  /** 行き先が決まらない（理由は shareTargetFailureMessage） */
+  | { kind: "blocked" }
+  /** asFirst: 共有先から見ると初めての共有（知らせも初回の文にする） */
+  | { kind: "write"; target: ShareTarget; asFirst: boolean };
+
 /**
- * 確認の小窓を通さない更新（押すだけで書く）の行き先。直前に読み直し、写しが見えないときは
- * "confirm"（書かずに確かめる）。手元の記録だけを頼りに書くと、やめた共有が黙って戻る。
- * @returns 行き先が決まらないときは null
+ * ノート・ナレッジ・素材の共有の分岐。chosenRoot は小窓で選んで押したときだけ渡す。
+ * 手元の記録だけを頼りに黙って書くと、やめた共有が戻るので、写しが見えないときは確かめる
  */
-export async function resolveSilentUpdateTarget(existing: OwnSharedRef): Promise<ShareTarget | "confirm" | null> {
+export async function planShare(existing: OwnSharedRef | null | undefined, chosenRoot?: string): Promise<SharePlan> {
+  if (!existing) {
+    if (!chosenRoot && getSharedFolders().length > 1) return { kind: "confirm" };
+    const target = await resolveShareTarget(undefined, chosenRoot);
+    return target ? { kind: "write", target, asFirst: true } : { kind: "blocked" };
+  }
+  // 前に読んだ後に外された写しを「ある」と思わないよう、直前に読み直す
   await reloadSharedLibrary();
-  if (await isOwnCopyUnplaced(existing.id)) return "confirm";
-  const target = await resolveShareTarget(existing);
-  if (!target) return null;
-  return hasListedCopy(getSharedLibrarySnapshot().entryRoots, existing.id) ? target : "confirm";
+  const gone = isSharedCopyGone(existing.id);
+  if (!chosenRoot && (await isOwnCopyUnplaced(existing.id))) return { kind: "confirm" };
+  // 写しがどこにも無いものを出し直すときは、画面で選んだフォルダへ（控えより選択を優先する）
+  const target =
+    gone && chosenRoot
+      ? { root: chosenRoot, blobRoot: getBlobRoot(chosenRoot) }
+      : await resolveShareTarget(existing, chosenRoot);
+  if (!target) return { kind: "blocked" };
+  if (!chosenRoot && !hasListedCopy(getSharedLibrarySnapshot().entryRoots, existing.id)) return { kind: "confirm" };
+  return { kind: "write", target, asFirst: gone };
 }
