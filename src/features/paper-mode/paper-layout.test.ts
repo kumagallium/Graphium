@@ -186,8 +186,9 @@ describe("shouldAutoOpenProvPanel", () => {
     expect(shouldAutoOpenProvPanel({ ...base, paperFrameWidth: null })).toBe(true);
     expect(shouldAutoOpenProvPanel({ ...base, paperFrameWidth: null, fitsByWidth: false })).toBe(false);
   });
-  it("モバイルは用紙の有無によらず開く", () => {
-    expect(shouldAutoOpenProvPanel({ ...base, isDesktop: false, fitsByWidth: false, paperFrameWidth: 984 })).toBe(true);
+  it("モバイルはパネルが全画面になるので自動では開かない", () => {
+    expect(shouldAutoOpenProvPanel({ ...base, isDesktop: false, paperFrameWidth: null })).toBe(false);
+    expect(shouldAutoOpenProvPanel({ ...base, isDesktop: false, fitsByWidth: false, paperFrameWidth: 984 })).toBe(false);
   });
 });
 
