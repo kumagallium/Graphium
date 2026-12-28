@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.234.25](https://github.com/kumagallium/Graphium/compare/v0.234.24...v0.234.25) - 2026-12-28
+
+- [docs] Mark term marks as added in v0.234.23 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2761
+- [docs] Manual: title several notes with AI by @kumagallium in https://github.com/kumagallium/Graphium/pull/2763
+- [feat] Write a photo caption in place, and set captions like figures in a paper by @kumagallium in https://github.com/kumagallium/Graphium/pull/2765
+
 ## [v0.234.24](https://github.com/kumagallium/Graphium/compare/v0.234.23...v0.234.24) - 2026-12-28
 
 - [feat] Title several notes with AI, and say what the AI reference marks do by @kumagallium in https://github.com/kumagallium/Graphium/pull/2760
