@@ -36,13 +36,13 @@ export const AllTools: Story = {
   args: {
     open: true,
     tools: [
-      { id: "memo", icon: <StickyNote size={20} />, label: "Write a memo", onClick: () => {}, dividerAfter: true },
-      { id: "ink", icon: <PenLine size={20} />, label: "Handwriting", onClick: () => {} },
-      { id: "photo", icon: <Camera size={20} />, label: "Add a photo", onClick: () => {} },
-      { id: "paper", icon: <ScanText size={20} />, label: "Import handwriting", onClick: () => {} },
-      { id: "voice", icon: <Mic size={20} />, label: "Write by voice", onClick: () => {} },
-      { id: "recording", icon: <FileAudio size={20} />, label: "Add from a recording…", onClick: () => {} },
-      { id: "more", icon: <MoreHorizontal size={20} />, label: "Insert a block", onClick: () => {} },
+      { id: "memo", icon: <StickyNote size={20} />, label: "Write a memo", shortLabel: "Memo", onClick: () => {}, dividerAfter: true },
+      { id: "ink", icon: <PenLine size={20} />, label: "Handwriting", shortLabel: "Handwriting", onClick: () => {} },
+      { id: "photo", icon: <Camera size={20} />, label: "Add a photo", shortLabel: "Photo", onClick: () => {} },
+      { id: "paper", icon: <ScanText size={20} />, label: "Import handwriting", shortLabel: "Read paper", onClick: () => {} },
+      { id: "voice", icon: <Mic size={20} />, label: "Write by voice", shortLabel: "Voice", onClick: () => {} },
+      { id: "recording", icon: <FileAudio size={20} />, label: "Add from a recording…", shortLabel: "From audio", onClick: () => {} },
+      { id: "more", icon: <MoreHorizontal size={20} />, label: "Insert a block", shortLabel: "Blocks", onClick: () => {} },
     ],
   },
 };

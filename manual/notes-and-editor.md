@@ -195,7 +195,7 @@ The full menu, top to bottom:
 | **Read text from image** | On-device OCR for image blocks — see [Materials & citations](/materials-and-citations). How other OCR engines compare on handwriting: [Can a downloaded model read handwriting that the built-in OCR cannot?](/evaluations/ocr-engines). |
 | **📝 Add memo** | Attach a memo to this block; it shows up in the Memos panel. |
 | **🔗 Derive new page** | Fork a new note that records where it came from. |
-| **🤖 AI Assistant** | Ask AI about this block (headings and steps pass their whole section). Hidden until AI is set up — see [AI setup](/ai-setup). |
+| **Ask AI** | Ask AI about this block (headings and steps pass their whole section). Hidden until AI is set up — see [AI setup](/ai-setup). |
 
 ![The drag-handle menu on a paragraph](/screenshots/drag-handle-menu.png)
 
@@ -986,7 +986,7 @@ Select a finished handwriting image and the toolbar shows **Turn into text (AI r
 
 **Tools in the circle at the bottom right**
 
-While a note is open, the writing tools gather in a circle at the bottom right of the screen, in the same place on a computer and on an iPad. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice**, **Add from a recording…** and **Insert a block**. **Insert a block** opens the same list as `/`. On a computer with only a mouse, **Handwriting** is not listed. Once you have written with a pen from the slash menu, it is listed from then on. On a touch device, while the keyboard is up, the tools sit just above it, already open. On a narrow screen they stay folded into the circle while the keyboard is up; press it to list them. **Import handwriting**, **Write by voice** and **Add from a recording…** appear only when they are available. **Write a memo** also sits at the left end, behind a divider. On screens with no note open, the same circle is the [entry for adding memos and materials](/materials-and-citations#add-from-any-screen).
+While a note is open, the writing tools gather in a circle at the bottom right of the screen, in the same place on a computer and on an iPad. Press it to list **Handwriting**, **Add a photo**, **Import handwriting**, **Write by voice**, **Add from a recording…** and **Insert a block**. Each icon has a short name under it: **Handwriting**, **Photo**, **Read paper**, **Voice**, **From audio** and **Blocks**. **Insert a block** opens the same list as `/`. On a computer with only a mouse, **Handwriting** is not listed. Once you have written with a pen from the slash menu, it is listed from then on. On a touch device, while the keyboard is up, the tools sit just above it, already open. On a narrow screen they stay folded into the circle while the keyboard is up; press it to list them. **Import handwriting**, **Write by voice** and **Add from a recording…** appear only when they are available. **Write a memo** also sits at the left end, behind a divider. On screens with no note open, the same circle is the [entry for adding memos and materials](/materials-and-citations#add-from-any-screen).
 
 ## Templates
 

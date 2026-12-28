@@ -18,7 +18,7 @@ Graphium の AI は任意の機能です。AI がなくても、アプリはノ�
 |---|---|
 | [ノートの編集](/ja/notes-and-editor) | [チャットと Composer](/ja/ai-chat-and-ask) |
 | [ステップとラベル](/ja/labels-and-provenance#step-blocks)（Input・Tool・Parameter・Output） | [ナレッジ](/ja/knowledge-layer)（**ナレッジに追加**） |
-| [ステップの一覧](/ja/labels-and-provenance#process-list)と[計画の書き出し](/ja/labels-and-provenance#計画の-prov-を書き出す) | [紙の書き込みの取り込み](/ja/labels-and-provenance#paper-notes)（ノートの右下の丸の **手書きを取り込む**。写真は AI が読みます） |
+| [ステップの一覧](/ja/labels-and-provenance#process-list)と[計画の書き出し](/ja/labels-and-provenance#計画の-prov-を書き出す) | [紙の書き込みの取り込み](/ja/labels-and-provenance#paper-notes)（ノートの右下の丸の **紙の手書きを取り込む**。写真は AI が読みます） |
 | [計算](/ja/notes-and-editor#calculations) | 素材からの[ステップの抽出とノート化](/ja/materials-and-citations)（素材のメニュー） |
 | [表と列の保護](/ja/notes-and-editor#protecting-columns) | [音声ノートの清書と要約](/ja/voice-notes) |
 | [画像の文字読み取り（OCR）](/ja/materials-and-citations) | 声で書くの[録音から入れる…](/ja/voice-notes#route-to-steps) |
@@ -372,6 +372,8 @@ MCP（Model Context Protocol）は、AI チャットが外部のツールを呼�
 **新しい版が出たとき。** <Badge type="tip" text="v0.222.3 (2026-12-18) で追加" /> 版を決めて動かすサーバー（`uvx <名前>==<版>` や `npx -y <名前>@<版>`。公式の一覧から足すとこの形になります）は、その版のまま動きます。新しい版が出ても、勝手には動きません。代わりに、設定を開いたとき、Graphium がパッケージの配布元（PyPI か npm）に最新の版を聞き、そのサーバーの行に **新しい版があります（0.1.0 → 0.2.1）** と出します。**更新** を押すと、新しい版で動かすコマンドが出ます。確かめてから押したときだけ、版が変わります。ほかの引数や設定はそのままです。勧めるのは正式な版だけで（ベータ版や候補版は出しません）、ほかの書き方のサーバーや、パッケージを別の取り先（社内のミラーなど）から取る設定のサーバーには聞きません。配布元に送るのはパッケージの名前だけで、サーバーを起動するときに `uvx` / `npx` が送っているのと同じ名前です。
 
 **つないで確かめる** は、一覧の **接続テスト** と同じ確認をして、応答があったものだけを足します。足したサーバーは、その場で保存されます。消す・オンオフを切り替える操作も、その場で保存されます。
+
+チャットを使ったときにつながらなかったサーバーは、一覧のその行に理由が出ます。チャットの回答には出ません。**接続テスト** が通るか、次のチャットでつながると消えます。
 
 ### 詳しい設定
 

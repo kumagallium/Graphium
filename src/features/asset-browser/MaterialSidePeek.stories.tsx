@@ -511,7 +511,7 @@ export const ShortcutChats: Story = {
   render: () => <ShortcutPeek entry={PDF} memoCount={3} />,
 };
 
-/** まだ何も無い PDF。薄い「メモを書く」「AI に質問」だけが並ぶ */
+/** まだ何も無い PDF。薄い「メモを書く」「AI に聞く」だけが並ぶ */
 export const ShortcutEmpty: Story = {
   name: "近道の印（PDF・まだ何も無い）",
   render: () => <ShortcutPeek entry={{ ...PDF, fileId: "mat-pdf-empty" }} />,

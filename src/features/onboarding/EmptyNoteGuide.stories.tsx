@@ -13,7 +13,7 @@ const meta: Meta<typeof EmptyNoteGuide> = {
     docs: {
       description: {
         component:
-          "新規作成 / 空のノートを開いた直後に、BlockNote エディタ本文の下に表示される始め方の案内。取り込み・AI に頼む（右パネルのチャット）・⌘K 検索を並べる。編集が始まったら呼び出し側で visible=false にする。",
+          "新規作成 / 空のノートを開いた直後に、BlockNote エディタ本文の下に表示される始め方の案内。取り込み・AI に聞く（右パネルのチャット）・⌘K 検索を並べる。編集が始まったら呼び出し側で visible=false にする。",
       },
     },
   },
@@ -91,7 +91,7 @@ export const Hidden: Story = {
 };
 
 export const WithoutAi: Story = {
-  name: "AI 未設定（「AI に頼む」を出さない）",
+  name: "AI 未設定（「AI に聞く」を出さない）",
   render: () => (
     <LocaleProvider>
       <div style={{ background: "var(--paper)", padding: 32, borderRadius: 8 }}>

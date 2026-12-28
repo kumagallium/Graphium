@@ -8,7 +8,7 @@
 //   コメントの入力欄に「この段落に」が出る（部品を共有していることの確認）
 // - パンくずの「ライブラリ」で一覧へ戻れる
 // - 開いた時点で既読（graphium-shared-seen）を記録する ＝ 一覧の印が消える
-// - 「AI に質問」は AI が使えるときだけ・中身を持つ type にだけ出る
+// - 「AI に聞く」は AI が使えるときだけ・中身を持つ type にだけ出る
 // - chat タブを開いている間の段落クリックは、コメントの付け先ではなく
 //   その段落を引用した AI の会話になる
 
@@ -302,7 +302,7 @@ describe("SharedNoteView の段落コメント", () => {
   });
 });
 
-describe("SharedNoteView の「AI に質問」タブ", () => {
+describe("SharedNoteView の「AI に聞く」タブ", () => {
   it("AI が使えないときはタブ自体を出さない", async () => {
     renderView();
     await screen.findByText("1050 ℃ で 2 時間保持した");
@@ -317,7 +317,7 @@ describe("SharedNoteView の「AI に質問」タブ", () => {
     await screen.findByText("1050 ℃ で 2 時間保持した");
 
     expect(screen.getByTestId("shared-note-rail-chat")).toBeTruthy();
-    // レールの並びは コメント / AI に質問 / 版 / プロセス / 逆引き / グラフ
+    // レールの並びは コメント / AI に聞く / 版 / プロセス / 逆引き / グラフ
     const rail = screen
       .getAllByTestId(/^shared-note-rail-/)
       .map((el) => el.getAttribute("data-testid"));

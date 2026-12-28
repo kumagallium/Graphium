@@ -1,7 +1,7 @@
 // ノート本文の外にある「対象」に紐づく AI チャット履歴の永続化（appData 版）。
 //
 // ノートのチャットは GraphiumDocument.chats としてノート JSON に同梱されるが、
-// 素材ビュー（MaterialFullView の「AI に質問」）や共有ライブラリの全画面のように
+// 素材ビュー（MaterialFullView の「AI に聞く」）や共有ライブラリの全画面のように
 // 書き戻す本文が手元に無い／書き戻してはいけない対象には受け皿が無い。
 // ここでは版スナップショット（version-snapshots/snapshot-store.ts）と同じく
 // StorageProvider.readAppData / writeAppData（3 プロバイダ全実装済みの内部チャネル）を

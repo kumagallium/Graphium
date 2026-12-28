@@ -172,8 +172,34 @@ export async function loadDelimitedAsset(
   return parseInto(fileId, options, text);
 }
 
+// 読み込みに失敗した (素材, 読み方)。表の到着を待つ側が、待ち続けないための印。読めたら外す
+const failedKeys = new Set<string>();
+
+/**
+ * 表の到着を待つ側（計算）のための状態。まだ読み始めていなければ、ここで読み始める
+ * （データ表のブロックが画面に無くても、待ったままにならない）。
+ * 失敗したときも subscribeDataTableData の購読者へ知らせる
+ */
+export function dataTableLoadState(block: any): "ready" | "loading" | "failed" {
+  if (!block || block.type !== "dataTable") return "failed";
+  const source = parseDataTableSource(block.props?.source);
+  if (!source?.fileId) return "failed";
+  if (peekDataTable(source)) return "ready";
+  const key = cacheKey(source.fileId, source.options);
+  if (failedKeys.has(key)) return "failed";
+  loadDataTable(source).then(
+    () => void failedKeys.delete(key),
+    () => {
+      failedKeys.add(key);
+      notifyArrived();
+    },
+  );
+  return "loading";
+}
+
 /** テスト・ストーリー用 */
 export function clearDataTableCache(): void {
   parsedCache.clear();
   inflight.clear();
+  failedKeys.clear();
 }

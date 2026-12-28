@@ -1,4 +1,4 @@
-// 共有エントリの全画面「AI に質問」パネル。
+// 共有エントリの全画面「AI に聞く」パネル。
 //
 // なぜノートのチャット経路（handleAiChatSubmit / chat-run-manager）を使わないか:
 //   あちらはノート本文へ書き戻す前提の重い経路で、応答の宛先が「ノート id と
@@ -291,13 +291,6 @@ export function SharedNoteChatPanel({
             .map((s) => `  - [${(s.title ?? s.url).replace(/[[\]]/g, "")}](${s.url})`)
             .join("\n");
           assistantMessage = `${assistantMessage}\n\n---\n**${webHeading}**\n${list}`;
-        }
-        const mcpErrors = response.mcp_errors ?? [];
-        if (mcpErrors.length > 0) {
-          const names = mcpErrors.map((e) => e.name).filter(Boolean).join(", ");
-          assistantMessage =
-            `${assistantMessage}\n\n---\n⚠️ ${t("settings.mcp.errorBanner")}` +
-            (names ? `\n\n  - ${names}` : "");
         }
         const { appendToolChanges, stripWikiWorthyMark } = await import("../ai-assistant/citation-normalize");
         assistantMessage = appendToolChanges(assistantMessage, response.tool_changes, t("toolApproval.changedBanner"));

@@ -217,7 +217,7 @@ SHOTS.chat = async () => {
 
 SHOTS["chat-verbs"] = async () => {
   // 引用のあるノートを開き、右パネルのチャットを開く。会話がまだ無い空の状態に、
-  // 「引用 N 件を AI に問う」の 6 つのボタンが出る。パネルだけを局所クリップで撮る
+  // 「引用 N 件について AI に聞く」の 6 つのボタンが出る。パネルだけを局所クリップで撮る
   const { ctx, page } = await newPage({ viewport: { width: 1280, height: 800 } });
   try {
     await openNote(page, NOTE_TITLE);

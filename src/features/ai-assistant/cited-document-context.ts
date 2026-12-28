@@ -467,7 +467,7 @@ export type CitedAsset = {
   type: string;
   /**
    * 自作の HTML の素材の中身を、切らずに全文で渡す（「AI に直してもらう」の添付だけが立てる）。
-   * 立てなければ、HTML は他の素材と同じくメモだけ（@ 引用や素材の右パネルの「AI に質問」で毎回全文が載らないように）
+   * 立てなければ、HTML は他の素材と同じくメモだけ（@ 引用や素材の右パネルの「AI に聞く」で毎回全文が載らないように）
    */
   includeHtmlSource?: boolean;
   /** 素材の MIME タイプ。自作の HTML（text/html）かどうかの判定に使う（無ければ名前の拡張子で見る） */
@@ -703,7 +703,7 @@ export type ResolveAttachedAssetContentsDeps = {
 /**
  * 添付した素材（fileId の並び）を、AI 文脈に積める Markdown セクション列に展開する。
  * ノートのチャット（handleAiChatSubmit）・ノートなしのチャット（sendStandaloneChatMessage）・
- * 素材の「AI に質問」で共通。
+ * 素材の「AI に聞く」で共通。
  *
  * - 素材ライブラリの素材は索引から CitedAsset を作り、assembleCitedAssetContext で本文にする
  * - "url:" で始まる一時 URL は索引に無いので、fileId から URL を復元して本文を取る

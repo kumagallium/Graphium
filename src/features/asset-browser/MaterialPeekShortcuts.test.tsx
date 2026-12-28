@@ -2,8 +2,8 @@
 // 素材ピークの印の列（MaterialPeekShortcuts）のテスト。
 //
 // 対象の不変条件:
-// - AI が使えて中身を読む素材（PDF・文書・置き場でない URL）には「AI に質問」の印が出る。
-//   会話が残っていれば件数つき（メッセージの無い会話は数えない）、無ければ薄い「AI に質問」
+// - AI が使えて中身を読む素材（PDF・文書・置き場でない URL）には「AI に聞く」の印が出る。
+//   会話が残っていれば件数つき（メッセージの無い会話は数えない）、無ければ薄い「AI に聞く」
 // - AI が使えないとき・画像や置き場の URL には AI の印を出さない（全画面にもその面が無い）
 // - 画像は読み取った文字があるときだけ「画像の文字」の印が出る
 // - 印を押すと、全画面を開く呼び出しに面（chat / metadata）が渡る
@@ -81,7 +81,7 @@ describe("MaterialPeekShortcuts", () => {
     expect(onOpenFullAt).toHaveBeenCalledWith("chat");
   });
 
-  it("会話の無い PDF は薄い「AI に質問」", async () => {
+  it("会話の無い PDF は薄い「AI に聞く」", async () => {
     renderRow({ entry: PDF, onOpenFullAt: vi.fn(), aiAvailable: true });
     await waitFor(() => expect(readAppData).toHaveBeenCalled());
     expect(pill("chat")?.textContent).toBe("Ask AI");

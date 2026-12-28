@@ -52,3 +52,41 @@ export function calcInputsChanged(base: CalcInputs, now: CalcInputs): boolean {
 export function unseenCalcInputs(draft: string): CalcInputs {
   return { draft, borrowed: null, tables: new Map() };
 }
+
+/**
+ * 中身がまだ届いていないデータ表の名前。
+ *
+ * データ表は素材を読み終えるまで「無い表」として配られる（table-scope.ts）。名前とブロック ID は
+ * 先に配られるので、名前はあるのに中身が無いデータ表を「読み込み中」とみなす。
+ * 一覧がまだ配られていないときは分からないので、空を返す
+ */
+export function pendingDataTableNames(
+  tableBlockIds: Record<string, string> | null | undefined,
+  dataTableBlockIds: readonly string[] | null | undefined,
+  tables: TableColumnsIndex | null,
+): string[] {
+  if (!tableBlockIds || !dataTableBlockIds || !tables) return [];
+  const dataTables = new Set(dataTableBlockIds);
+  return Object.entries(tableBlockIds)
+    .filter(([name, blockId]) => dataTables.has(blockId) && ownGet(tables, name) === undefined)
+    .map(([name]) => name);
+}
+
+/**
+ * 開いただけのノートで、式が読むデータ表の到着を待つか。
+ *
+ * 待たずに評価すると「表が見つかりません」が答えとして保存され、表が届くと正しい答えで
+ * もう一度保存される。利用者は何も編集していないのに、ノートが 2 回保存されて版が 2 つ増える。
+ * 記録してある答えがあり、開いてから式が一度も変わっていないときだけ待つ（式を直した・外から式が
+ * 届いた・実行を押したときは待たない。待つと、前の式の答えを新しい式の答えのように見せてしまう）
+ */
+export function shouldWaitForTables(args: {
+  untouched: boolean;
+  hasSavedResults: boolean;
+  manualRun: boolean;
+  fullSource: string;
+  pendingTables: readonly string[];
+}): boolean {
+  if (args.manualRun || !args.hasSavedResults || !args.untouched) return false;
+  return args.pendingTables.some((name) => args.fullSource.includes(name));
+}

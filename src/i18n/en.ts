@@ -210,7 +210,7 @@ export const en: Record<string, string> = ownTable({
   "editor.deleteNote": "Move to trash",
   "editor.archiveNote": "Archive",
   "editor.archiveNoteHint": "Hidden from the list, but links and citations keep resolving. Restore anytime from Trash & Archive.",
-  "editor.aiAssistant": "🤖 AI Assistant",
+  "editor.aiAssistant": "Ask AI",
   "editor.askAi": "Ask AI about selection",
   // 書式ツールバーの上付き・下付き（base/script-style-button.tsx）
   "editor.superscript": "Superscript",
@@ -2065,9 +2065,9 @@ export const en: Record<string, string> = ownTable({
   "settings.mcp.testOk": "Connected — {count} tool(s)",
   "settings.mcp.testOkNoTools": "Connected, but no tools were found.",
   "settings.mcp.testFailed": "Could not connect: {message}",
+  "settings.mcp.chatFailed": "Could not connect in the last chat: {message}",
   "settings.mcp.testHelp": "Checks the MCP handshake (initialize → tools/list). This works the same for any server, but it cannot tell whether the token has the right scopes or points at the right target.",
   "settings.mcp.editJsonHelp": "Edit this server's configuration as JSON. Changing the name makes it a separate server.",
-  "settings.mcp.errorBanner": "Some MCP servers could not be reached. Use \"Test connection\" in Settings to check them.",
   "settings.mcp.update": "Save changes",
   "settings.mcp.registryUrl": "Registry URL",
   "settings.mcp.registryUrlPlaceholder": "http://localhost:8080",
@@ -6711,6 +6711,12 @@ export const en: Record<string, string> = ownTable({
   "noteTools.open": "Open tools",
   "noteTools.close": "Close tools",
   "noteTools.more": "Insert a block",
+  // 右下の道具の絵の下に添える短い名前
+  "noteTools.short.paper": "Read paper",
+  "noteTools.short.voice": "Voice",
+  "noteTools.short.voiceStop": "Stop",
+  "noteTools.short.recording": "From audio",
+  "noteTools.short.more": "Blocks",
   "noteTools.photo": "Add a photo",
   "noteTools.photoFailed": "Couldn't add the photo. Please try again",
   // The entry for adding memos and materials from any screen (the round button at the bottom right)

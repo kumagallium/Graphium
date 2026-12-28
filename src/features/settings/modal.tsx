@@ -41,6 +41,11 @@ import {
   fetchModels,
   type ModelInfo,
 } from "../ai-assistant/api";
+import {
+  clearMcpConnectionFailure,
+  mcpConnectionFailures,
+  type McpConnectionFailure,
+} from "../ai-assistant/mcp-connection-failures";
 import { apiBase, isTauri } from "../../lib/platform";
 import { getFrameTicketIssuer } from "../../lib/isolated-frame-tickets";
 import { toAsciiJson } from "../../lib/ascii-json";
@@ -425,6 +430,16 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   // 登録済みサーバーごとの接続テスト結果。id → 進行中 / 成功（ツール数）/ 失敗（理由）
   type McpTestState = "testing" | { ok: true; count: number } | { ok: false; message: string };
   const [mcpTestResults, setMcpTestResults] = useState<Record<string, McpTestState>>({});
+  // 前回のチャットでつながらなかったサーバー（名前 → 理由）。回答には出さず、ここの一覧の行に出す
+  const [mcpChatFailures, setMcpChatFailures] = useState<Record<string, McpConnectionFailure>>({});
+  useEffect(() => {
+    if (isOpen) setMcpChatFailures(mcpConnectionFailures());
+  }, [isOpen]);
+  // 設定を直した・テストが通った・消したサーバーの記録は、もう今の設定のものではない
+  const forgetMcpChatFailure = useCallback((name: string) => {
+    clearMcpConnectionFailure(name);
+    setMcpChatFailures(mcpConnectionFailures());
+  }, []);
   // 「画面の保存領域を消す」の結果（サーバー id → 数秒だけ出す一言）
   const [panelClearNotes, setPanelClearNotes] = useState<Record<string, string>>({});
   // 「Asterism と連携する」preset の進み具合（候補を順に握手している間は押せない）
@@ -1852,12 +1867,15 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         delete next[mcpEditingId];
         return next;
       });
+      // 前回のチャットの失敗も、直す前の設定のもの
+      const edited = mcpServers.find((s) => s.id === mcpEditingId);
+      if (edited) forgetMcpChatFailure(edited.name);
       if (rest.length > 0) upsertMcpServers(rest);
     } else {
       upsertMcpServers(servers);
     }
     resetMcpForm();
-  }, [mcpJson, mcpEditingId, mcpServers, upsertMcpServers, resetMcpForm, t]);
+  }, [mcpJson, mcpEditingId, mcpServers, upsertMcpServers, resetMcpForm, forgetMcpChatFailure, t]);
 
   /**
    * 1 サーバーに実際に接続してツール一覧が取れるかを確かめる。
@@ -2002,6 +2020,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         | { error: string };
       if ("ok" in data && data.ok) {
         setMcpTestResults((prev) => ({ ...prev, [entry.id]: { ok: true, count: data.tools.length } }));
+        forgetMcpChatFailure(entry.name);
       } else {
         const message = "error" in data && data.error ? data.error : "unknown error";
         setMcpTestResults((prev) => ({ ...prev, [entry.id]: { ok: false, message } }));
@@ -2013,7 +2032,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         [entry.id]: { ok: false, message: err instanceof Error ? err.message : String(err) },
       }));
     }
-  }, []);
+  }, [forgetMcpChatFailure]);
 
   // フォーム入力からエントリを組み立てる（追加・編集共通）。不正なら null。
   const buildMcpEntryFromForm = useCallback((id: string, enabled: boolean): McpServerEntry | null => {
@@ -2159,8 +2178,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
   );
 
   const handleRemoveMcpServer = useCallback((id: string) => {
+    const removed = mcpServers.find((s) => s.id === id);
+    if (removed) forgetMcpChatFailure(removed.name);
     setMcpServers((prev) => prev.filter((s) => s.id !== id));
-  }, []);
+  }, [mcpServers, forgetMcpChatFailure]);
 
   const handleToggleMcpServer = useCallback((id: string) => {
     setMcpServers((prev) => prev.map((s) => (s.id === id ? { ...s, enabled: !s.enabled } : s)));
@@ -2189,8 +2210,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
         const { [id]: _drop, ...rest } = prev;
         return rest;
       });
+      forgetMcpChatFailure(found.name);
     },
-    [mcpServers, mcpPackageUpdates],
+    [mcpServers, mcpPackageUpdates, forgetMcpChatFailure],
   );
 
   const handleToggleMcpApproval = useCallback((id: string) => {
@@ -4609,6 +4631,8 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     {mcpServers.map((s) => {
                       const detail = s.type === "stdio" ? `${s.command} ${s.args.join(" ")}`.trim() : maskUrlQuery(s.url);
                       const test = ownGet(mcpTestResults, s.id)!;
+                      // オフにしたサーバーはチャットで試さないので、前の失敗は出さない
+                      const chatFailure = s.enabled ? ownGet(mcpChatFailures, s.name) : undefined;
                       const badge = s.type === "stdio" ? "local" : s.transport;
                       return (
                         <div key={s.id} className="text-xs text-foreground">
@@ -4666,6 +4690,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                           ) : test ? (
                             <p className="mt-1 ml-10 text-xs text-red-500 break-words">
                               {t("settings.mcp.testFailed", { message: test.message })}
+                            </p>
+                          ) : chatFailure ? (
+                            <p className="mt-1 ml-10 text-xs text-red-500 break-words" data-test="mcpChatFailure">
+                              {t("settings.mcp.chatFailed", { message: chatFailure.message })}
                             </p>
                           ) : null}
                           {/* 版を固定したサーバーの新しい版。押すまでは何も変えない */}

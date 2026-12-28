@@ -19,7 +19,7 @@ By default the chat can see the note you have open. To focus it on a specific pa
 | Starting point | What the conversation is about |
 |---|---|
 | **Chat** tab | The whole current note |
-| Drag handle (⠿) → **🤖 AI Assistant** | That block — for a heading or a step block, everything under it is included as one unit |
+| Drag handle (⠿) → **Ask AI** | That block — for a heading or a step block, everything under it is included as one unit |
 | Select multiple blocks → **Ask AI about selection** | Exactly the blocks you selected |
 | Select text → **Ask AI about selection** in the floating toolbar | The selected text |
 

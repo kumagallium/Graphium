@@ -5,10 +5,10 @@ import type { ComponentType } from "react";
 // （entries / readEntryBody / projection）で差し替えて描く。研究室の場面は
 // SharedLibraryView のストーリーと同じ（先生が学生のノートを読んで返す）。
 //
-// 右レールの各パネル（コメント / AI に質問 / 版 / プロセス / 逆引き / グラフ）を
+// 右レールの各パネル（コメント / AI に聞く / 版 / プロセス / 逆引き / グラフ）を
 // それぞれ開いた状態で 1 本ずつ用意する。パネルは幅を変えられる（左端をドラッグ）。
 //
-// 「AI に質問」だけは aiAvailable を渡したストーリー（Chat）でしか出ない。
+// 「AI に聞く」だけは aiAvailable を渡したストーリー（Chat）でしか出ない。
 // 他のストーリーが渡していないのは手抜きではなく、「AI が使えない環境では
 // タブごと出ない」という既定の見え方そのもの。
 
@@ -329,7 +329,7 @@ const baseArgs = {
   readEntryBody: readerFor(DOC),
 };
 
-// ── 「AI に質問」ストーリーの偽の実行環境 ──
+// ── 「AI に聞く」ストーリーの偽の実行環境 ──
 //
 // Storybook にはバックエンドもストレージも無いので、DI（chatDeps）で差し替える。
 // 会話の保存先はメモリ上の Map（実アプリでは手元の appData `shared-chats:<id>`）。
@@ -387,7 +387,7 @@ const meta: Meta<typeof SharedNoteView> = {
     docs: {
       description: {
         component:
-          "共有エントリの全画面表示。個人のノートと同じ本文カラム幅で読み、右レール（コメント / AI に質問 / 版 / プロセス / 逆引き）を必要なときだけ開く。本文の段落をクリックすると、その段落へのコメントとして書き始められる（「AI に質問」を開いているときは、その段落を引用した会話が始まる）。",
+          "共有エントリの全画面表示。個人のノートと同じ本文カラム幅で読み、右レール（コメント / AI に聞く / 版 / プロセス / 逆引き）を必要なときだけ開く。本文の段落をクリックすると、その段落へのコメントとして書き始められる（「AI に聞く」を開いているときは、その段落を引用した会話が始まる）。",
       },
     },
   },
@@ -520,7 +520,7 @@ const withSeededModel = (Story: ComponentType) => {
 };
 
 export const Chat: Story = {
-  name: "AI に質問",
+  name: "AI に聞く",
   args: {
     ...baseArgs,
     initialRailTab: "chat" as const,
@@ -695,7 +695,7 @@ export const ManualEnglish: Story = {
   ],
 };
 
-// ── マニュアル用スクショ「AI に質問」（英語・パン作りの世界観） ──
+// ── マニュアル用スクショ「AI に聞く」（英語・パン作りの世界観） ──
 //
 // 撮影時に会話が写っている必要がある。手元の appData（`shared-chats:<id>`）に
 // 既存の会話を 1 本入れておき、play で履歴から開く。

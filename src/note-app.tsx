@@ -6259,7 +6259,7 @@ function NoteEditorInner({
         }
         // @ メンションで添付されたノートの内容をコンテキストに追加
         // （本文展開はノートに紐づかないチャットと共通の resolveAttachedNoteContents に委ねる。
-        //  素材添付（右パネル「AI に質問」）はノートではないので下の「引用・添付素材」経路
+        //  素材添付（右パネル「AI に聞く」）はノートではないので下の「引用・添付素材」経路
         //  （assembleCitedAssetContext）で本文を組み立てる。resolveAttachedNoteContents 側で
         //  kind === "asset" は読み飛ばす）
         if (attachedNotes && attachedNotes.length > 0) {
@@ -6283,12 +6283,12 @@ function NoteEditorInner({
           }
         }
         // このノートが @ で引用したドキュメント素材（PDF/URL/docx 本体）と、素材の右パネル
-        // 「AI に質問」で添付した素材の中身を AI 文脈に載せる。ノート参照と違い「素材そのもの」を
+        // 「AI に聞く」で添付した素材の中身を AI 文脈に載せる。ノート参照と違い「素材そのもの」を
         // 指すため、fileId から直接解決する。
         const attachedAssetIds = (attachedNotes ?? [])
           .filter((n) => n.kind === "asset")
           .map((n) => n.id);
-        // 自作の HTML を中身ごと渡すのは、「AI に直してもらう」の添付だけ（@ 引用・素材の「AI に質問」は今までどおり）
+        // 自作の HTML を中身ごと渡すのは、「AI に直してもらう」の添付だけ（@ 引用・素材の「AI に聞く」は今までどおり）
         const htmlSourceIds = new Set(
           (attachedNotes ?? []).filter((n) => n.kind === "asset" && n.htmlSource).map((n) => n.id),
         );
@@ -6493,7 +6493,7 @@ function NoteEditorInner({
               // 検索ツール（検索 MCP / Copilot 内蔵 web_search）の出典はツール結果から
               // 決定論的に拾えている。モデルが散文で出典を出さない取りこぼしを埋めるため
               // ここで明示的に付与する（"Sources:" 見出しの差し替え・二重付与の防止は helper 側）。
-              const { appendWebSources, appendMcpErrors, appendToolChanges } = await import(
+              const { appendWebSources, appendToolChanges } = await import(
                 "./features/ai-assistant/citation-normalize"
               );
               assistantMessage = appendWebSources(
@@ -6501,14 +6501,8 @@ function NoteEditorInner({
                 response.web_sources ?? [],
                 webHeading,
               );
-              // 繋がらなかった MCP サーバーがあれば、そのことを本文末尾に出す。
-              // 出典セクションと同じく、ローカライズ済みの節として追記する。
-              assistantMessage = appendMcpErrors(
-                assistantMessage,
-                response.mcp_errors ?? [],
-                t("settings.mcp.errorBanner"),
-              );
-              // 前回から中身が変わった MCP の道具があれば、そのことも末尾に出す
+              // 繋がらなかった MCP サーバーは本文に書かない（設定画面の一覧に出る）。
+              // 前回から中身が変わった MCP の道具があれば、そのことを末尾に出す
               assistantMessage = appendToolChanges(assistantMessage, response.tool_changes, t("toolApproval.changedBanner"));
               // <!-- wiki_worthy: true/false --> タグは表示には不要なので除去する。
               // 自動 Wiki 保存はユーザーフィードバックを受けて廃止。Wiki 化は明示的なボタン操作で行う。
@@ -6623,13 +6617,13 @@ function NoteEditorInner({
     return citedNotesFromLinks(readAnswerRefsRef.current(undefined, all).links, noteIndex?.notes ?? [], options);
   }, [linkStore, noteIndex]);
 
-  // 「引用を AI に問う」の件数と送る中身。ナレッジ・スキルのページは参照をすべて数える
+  // 「引用について AI に聞く」の件数と送る中身。ナレッジ・スキルのページは参照をすべて数える
   const collectVerbNotes = useCallback(
     () => collectCitedNotes({ knowledgeOnlyMentions: !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" }),
     [collectCitedNotes, isWikiDoc, initialDoc?.source],
   );
 
-  // 空のチャットの「引用を AI に問う」ボタン。⌘K から移した動詞と同じ動き:
+  // 空のチャットの「引用について AI に聞く」ボタン。⌘K から移した動詞と同じ動き:
   // 既存チャットは履歴へ退避し、新しいチャットとして、引用した知見・洞察を文脈に載せて送る
   const handleChatVerb = useCallback(
     (prompt: string) => {
@@ -9403,7 +9397,7 @@ function NoteEditorInner({
     isTauri() && !!sharedRoot && !templateEditing && !isSkillDoc && !isProposalShared;
   const showEmptyNoteGuide = !hasBeenEdited && !isWikiDoc && !isSkillDoc;
 
-  // 画像の「テキストにする」（書式ツールバー）の開き手。出す条件は「手書きを取り込む」のボタンと同じ
+  // 画像の「テキストにする」（書式ツールバー）の開き手。出す条件は「紙の手書きを取り込む」のボタンと同じ
   // （AI が要る・普通のノートだけ・読むだけのページでは出さない）
   // 書くための道具（手書き・写真・紙の写真・声で書く・録音から入れる・「/」の一覧）は、右下にまとめる。
   // iPad は行を選ぶとキーボードが出て画面ごと上へずれ、ノートの上のボタンに届かなくなるため。
@@ -9426,6 +9420,7 @@ function NoteEditorInner({
         id: "ink",
         icon: <PenLine size={20} />,
         label: t("ink.buttonHint"),
+        shortLabel: t("slash.ink"),
         onClick: () => {
           const editor = editorRef.current;
           if (editor) openInkSpace(editor, "auto");
@@ -9438,6 +9433,7 @@ function NoteEditorInner({
         id: "photo",
         icon: <Camera size={20} />,
         label: t("noteTools.photo"),
+        shortLabel: t("mobile.send.addPhoto"),
         onClick: () => {
           void pickImage().then(async (file) => {
             const editor = editorRef.current;
@@ -9463,6 +9459,7 @@ function NoteEditorInner({
         id: "paper",
         icon: <ScanText size={20} />,
         label: t("paperNotes.buttonHint"),
+        shortLabel: t("noteTools.short.paper"),
         onClick: () => {
           void ensureFileId().then(async (id) => {
             if (id && !(await aiBlockedForNote(id))) {
@@ -9479,6 +9476,7 @@ function NoteEditorInner({
         id: "voice",
         icon: <VoiceWritingToolIcon />,
         label: voiceTool.active ? t("voiceWriting.stop") : t("voiceWriting.start"),
+        shortLabel: voiceTool.active ? t("noteTools.short.voiceStop") : t("noteTools.short.voice"),
         // 会議の録音中は始められない。押しても何も起きないままにせず、理由を知らせる
         onClick: voiceTool.meetingBusy
           ? () => showAiTitleToast({ kind: "error", message: t("voiceWriting.meetingBusy") })
@@ -9491,6 +9489,7 @@ function NoteEditorInner({
         id: "recording",
         icon: <FileAudio size={20} />,
         label: t("voiceWriting.importRecording"),
+        shortLabel: t("noteTools.short.recording"),
         onClick: () => {
           void aiBlockedForNote(fileId).then((blocked) => {
             if (!blocked) setVoiceRoutingOpen(true);
@@ -9502,6 +9501,7 @@ function NoteEditorInner({
       id: "more",
       icon: <MoreHorizontal size={20} />,
       label: t("noteTools.more"),
+      shortLabel: t("noteTools.short.more"),
       // 「/」で出るのと同じ一覧を開く（新しい一覧は作らない）。入る場所はカーソルの行のまま、
       // 一覧は押した場所の近く（右下のまとまりのすぐ上）に出す
       onClick: () => {
@@ -13364,17 +13364,13 @@ export function NoteApp() {
         }
         // web 出典（検索 MCP / Copilot 内蔵 web_search）はノート内チャットと同じ付け方で末尾へ。
         // 末尾の wiki_worthy マーカーを先に落としてから付ける（付けた後だとマーカーが末尾でなくなる）。
-        const { appendWebSources, appendMcpErrors, appendToolChanges } = await import("./features/ai-assistant/citation-normalize");
-        // 繋がらなかった MCP サーバー・中身が変わった道具も、ノート内チャットと同じく本文末尾に出す
+        const { appendWebSources, appendToolChanges } = await import("./features/ai-assistant/citation-normalize");
+        // 中身が変わった道具も、ノート内チャットと同じく本文末尾に出す（繋がらなかったサーバーは設定画面に出る）
         const cleanMessage = appendToolChanges(
-          appendMcpErrors(
-            appendWebSources(
-              stripWikiWorthyMark(assistantMessage),
-              response.web_sources ?? [],
-              tStatic("chat.sources.fromWeb"),
-            ),
-            response.mcp_errors ?? [],
-            tStatic("settings.mcp.errorBanner"),
+          appendWebSources(
+            stripWikiWorthyMark(assistantMessage),
+            response.web_sources ?? [],
+            tStatic("chat.sources.fromWeb"),
           ),
           response.tool_changes,
           tStatic("toolApproval.changedBanner"),
@@ -23247,7 +23243,7 @@ export function NoteApp() {
             onCreateNoteFromTemplate={handleSharedCreateNoteFromTemplate}
             onUnshare={handleSharedUnshare}
             onImportBlob={getSharedFolders().some((f) => f.blobRoot) ? handleSharedImportBlob : undefined}
-            // AI が使えないときは「AI に質問」のタブごと出さない（素材ビューと同じ扱い）
+            // AI が使えないときは「AI に聞く」のタブごと出さない（素材ビューと同じ扱い）
             aiAvailable={aiUiEnabled}
             onIngestChat={standardUiEnabled ? handleIngestChat : undefined}
             // 提案を読んだその場から取り込みを始める（§25b B-6）。ボタンの出し分け

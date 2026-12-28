@@ -47,7 +47,7 @@ export type BlockLink = {
   createdBy: CreatedBy;
   /**
    * チャットの回答をノートに反映したときに張った参照の印。"knowledge" はナレッジのページ、
-   * "record" はノート・素材。"record" は「引用 N 件を AI に問う」の件数に数えない。
+   * "record" はノート・素材。"record" は「引用 N 件について AI に聞く」の件数に数えない。
    * 印のある参照は、@ の文字が本文から無くなれば保存しない
    */
   fromAnswer?: "knowledge" | "record";

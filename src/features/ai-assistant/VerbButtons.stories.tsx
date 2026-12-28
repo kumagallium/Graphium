@@ -1,4 +1,4 @@
-// ノートの横のチャットが空のとき、引用つきのノートに出す「引用を AI に問う」ボタン
+// ノートの横のチャットが空のとき、引用つきのノートに出す「引用について AI に聞く」ボタン
 // ⌘K の箱から移した（検索の箱は検索だけにして、AI への問いはチャットの側に置く）
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -44,9 +44,9 @@ const meta: Meta<typeof EmptyPanelFrame> = {
 export default meta;
 type Story = StoryObj<typeof EmptyPanelFrame>;
 
-/** 空の状態・引用つき（AI に問うボタン）。押すとプロンプトが下に出る */
+/** 空の状態・引用つき（AI に聞くボタン）。押すとプロンプトが下に出る */
 export const EmptyWithCitations: Story = {
-  name: "空の状態・引用つき（AI に問うボタン）",
+  name: "空の状態・引用つき（AI に聞くボタン）",
   args: { citationCount: 3 },
 };
 
