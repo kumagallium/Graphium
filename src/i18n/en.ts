@@ -5308,6 +5308,7 @@ export const en: Record<string, string> = ownTable({
   "chart.figureTypeKeepBoth": "Keep both",
   "chart.figureTypeExportNote": "Your column names are included as hints",
   "chart.figureTypeSaveFailed": "Could not save",
+  "image.captionPlaceholder": "Describe the image",
   "chart.caption": "Caption",
   "chart.captionPlaceholder": "Figure caption shown under the chart",
   "chart.quickMore": "More settings",

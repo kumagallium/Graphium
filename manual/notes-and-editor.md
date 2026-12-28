@@ -917,6 +917,10 @@ The code runs in a frame that is kept apart from the rest of the app, inside Pyo
 
 <Badge type="tip" text="Added in v0.84.0 (2026-09-30)" /> A newly inserted image is kept to about half the window height, keeping its proportions, so a single tall or square picture never pushes the text around it off screen. A tall image therefore appears narrower than the text column. Hover an image and drag the handle on its left or right edge to resize it: once you have set a size yourself, the height limit no longer applies and you can enlarge the image up to the full width of the text. When a note is printed or saved as PDF, images are limited to a fixed height that fits the page instead.
 
+To describe an image, select it and press **Add caption** at its bottom edge, then type in place. Enter closes the field and Shift + Enter starts a new line. Click a caption to edit it.
+
+Captions are set the way figures are in a paper: a single line is centered under the figure, and longer text is aligned to the left. Captions of charts and Python results look the same. Figures are not numbered automatically. If you type the number yourself, as in "Figure 1. The crumb after baking", only the number is set in bold.
+
 ### Annotating an image <Badge type="tip" text="Added in v0.215.0 (2026-12-09)" /> {#annotating-an-image}
 
 You can draw text, arrows, rectangles and ellipses on top of an image — to point at a particular grain in a photo or a particular peak in a figure.

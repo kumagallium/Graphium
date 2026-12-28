@@ -113,6 +113,28 @@ function imageContent() {
   ];
 }
 
+// 説明（キャプション）の体裁の見本。1 行は図の中央、2 行以上は左でそろう
+function captionContent() {
+  return [
+    p("説明が無い写真。選ぶと、下に「キャプションを書く」が出る。"),
+    { type: "image", props: { url: WIDE, name: "none", previewWidth: 420 } },
+    p("次の文章。"),
+    { type: "image", props: { url: WIDE, name: "short", previewWidth: 420, caption: "焼き上がりの断面" } },
+    p("番号を書いた説明。"),
+    {
+      type: "image",
+      props: {
+        url: WIDE, name: "long", previewWidth: 420,
+        caption: "図 1. 焼き上がりの断面。発酵を 60 分にしたもの（左）と 90 分にしたもの（右）。90 分では気泡が大きく、上側に寄っている。",
+      },
+    },
+    p("中央寄せと、小さな写真。"),
+    { type: "image", props: { url: WIDE, name: "center", previewWidth: 420, textAlignment: "center", caption: "Fig. 2. Crumb after baking" } },
+    { type: "image", props: { url: SQUARE, name: "small", previewWidth: 120, caption: "図 3. こね上がりの生地（25 °C）" } },
+    p("おしまい。"),
+  ];
+}
+
 /** 上限の見比べ（画面の高さを 660px としたときの割合。0 は上限なし＝従来の見た目） */
 type CapPercent = 0 | 50 | 60 | 70;
 const VIEWPORT_H = 660;
@@ -256,6 +278,17 @@ export const NarrowPane: StoryObj = {
       <Frame percent={50} width={400}>
         <SandboxEditor initialContent={imageContent()} />
       </Frame>
+    </EditorProviders>
+  ),
+};
+
+export const Captions: StoryObj = {
+  name: "説明の体裁",
+  render: () => (
+    <EditorProviders>
+      <div style={{ width: 760, maxWidth: "100%" }}>
+        <SandboxEditor initialContent={captionContent()} />
+      </div>
     </EditorProviders>
   ),
 };

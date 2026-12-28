@@ -351,7 +351,6 @@
     --sky-ink: oklch(0.88 0.05 230);
 
     --label-ink-keep: 65%;
-    --chart-caption-ink: var(--ink-2);
     --ember: var(--amber-ink);
     --notice-ok-text: var(--forest-ink);
     --notice-ok-border: oklch(0.45 0.06 150);
@@ -3013,6 +3012,93 @@ body.gph-col-resizing * {
 .bn-block-content:has([data-chart-quick]) > *::after {
   display: none !important;
 }
+/* 図の説明（キャプション）。写真・チャート・Python の結果で同じ体裁にする。
+   論文の組み方: 本文より一段小さく、色は本文と同じ。1 行なら図の中央、2 行以上なら左でそろえる
+   （中の文字の幅を中身に合わせて中央に置くと、折り返したときは幅いっぱいになって左でそろう）。
+   先頭の番号（図 1.）だけを太くする */
+.gph-figure-caption {
+  margin: 0 auto;
+  /* 図には近く、次の文章からは離す（どの図の説明かが間で分かる） */
+  padding: 8px 0 12px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--color-foreground);
+  text-align: left;
+}
+.gph-figure-caption-text {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.gph-figure-caption strong {
+  font-weight: 700;
+}
+.gph-figure-caption-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--color-input);
+  border-radius: 6px;
+  background: var(--color-card);
+  color: var(--color-foreground);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: center;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+}
+.gph-figure-caption-input:focus-visible {
+  border-color: var(--color-primary);
+}
+/* 写真の説明。長い説明で写真の枠が広がらないよう、幅は写真に従わせる */
+.bn-block-content[data-content-type="image"] .gph-figure-caption {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+}
+.bn-block-content[data-content-type="image"] .gph-figure-caption[hidden],
+.gph-image-add-caption[hidden] {
+  display: none;
+}
+.ProseMirror[contenteditable="true"] .bn-block-content[data-content-type="image"] .gph-figure-caption {
+  cursor: text;
+}
+/* 「キャプションを書く」。写真を選んだときだけ、写真の下端の中央に重ねて出す。
+   行を足すと下の文章が動き、写真の外に置くと、上の帯が写真の下に回ったとき（写真が画面の上端に
+   近いとき）に隠れて押せない */
+.gph-image-add-caption {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: none;
+  padding: 2px 10px;
+  border: 1px solid color-mix(in oklab, var(--color-primary) 35%, transparent);
+  border-radius: 6px;
+  background: var(--color-card);
+  color: var(--color-primary);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ProseMirror[contenteditable="true"] .ProseMirror-selectednode .gph-image-add-caption:not([hidden]) {
+  display: block;
+}
+@media print {
+  .gph-image-add-caption {
+    display: none !important;
+  }
+}
+
 .gph-chart-add-caption {
   position: absolute;
   right: 4px;

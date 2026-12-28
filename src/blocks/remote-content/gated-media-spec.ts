@@ -36,6 +36,7 @@ import type { CustomBlockEntry } from "../../base/schema";
 import { isLocalMediaRef } from "../../features/asset-browser/local-media-ref";
 import { createBlockContentElement } from "./block-structure";
 import { trackImageAspectRatio, trackImageSizing } from "./image-aspect";
+import { attachImageCaption } from "./image-caption";
 import { createBlockedMediaPlaceholder, type BlockedMediaKind } from "./placeholder";
 import {
   allowRemoteContentFor,
@@ -57,6 +58,8 @@ type RenderResult = {
   dom: HTMLElement | DocumentFragment;
   contentDOM?: HTMLElement;
   ignoreMutation?: (mutation: unknown) => boolean;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  update?: (node: any) => boolean;
   destroy?: () => void;
 };
 
@@ -139,6 +142,21 @@ function gateRender(baseRender: BaseRender, kind: BlockedMediaKind, spec: AnyBlo
     if (kind === "image") {
       trackImageAspectRatio(rendered.dom, blockUrl(block));
       trackImageSizing(rendered.dom, block?.props?.previewWidth);
+      // 説明を写真の下で直接書く。画面に出る node view だけ（貼り付け・コピーの HTML は標準のまま）
+      if (ctx?.renderType === "nodeView") {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const caption = attachImageCaption(rendered.dom, block, editor, (ctx.props as any)?.node);
+        if (caption) {
+          return {
+            ...rendered,
+            ...(caption.update && { update: caption.update }),
+            destroy: () => {
+              caption.destroy();
+              rendered.destroy?.();
+            },
+          };
+        }
+      }
     }
     return rendered;
   };

@@ -5310,6 +5310,7 @@ export const ja: Record<string, string> = {
   "chart.figureTypeKeepBoth": "別名で残す",
   "chart.figureTypeExportNote": "列の名前が手がかりとして入ります",
   "chart.figureTypeSaveFailed": "保存できませんでした",
+  "image.captionPlaceholder": "写真の説明",
   "chart.caption": "キャプション",
   "chart.captionPlaceholder": "チャートの下に表示される説明",
   "chart.quickMore": "ほかの設定",
