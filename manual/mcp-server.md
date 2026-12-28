@@ -266,7 +266,7 @@ Open the note in Graphium and **AI revisions 1** appears at the top. Click it, a
 - On a narrow screen, click **See in the note** in the panel to lay the revision over the note.
 - Where you also changed the note after the revision was made, choose **Keep mine** or **Use AI's version**. **Apply all** leaves these out.
 - The first time you adopt something, the note as it was is kept as a version, so you can go back to it. If that version can't be kept, nothing is adopted. **⌘Z** (**Ctrl+Z** on Windows) also undoes the last adoption, except for the title.
-- Once you have decided on every edit and close the bar, the revision is deleted. If you close it earlier, the revision stays.
+- Once you have decided on every edit, the revision is deleted. If you undo an adoption with **⌘Z** before closing the bar, the revision comes back. If you close the bar earlier, the revision stays.
 - To compare everything at once, click **List them here** in the right panel. Only the changes you check go in with **Adopt selected changes**, and the revision is deleted. If you don't want any of it, click **Dismiss (delete this revision)**.
 
 - Three things are compared: the note when the revision was made, the note now, and the revision. Whatever you wrote after the revision was made is not offered for adoption, so it is never overwritten.

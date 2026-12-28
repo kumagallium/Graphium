@@ -4,7 +4,7 @@
 // 見張り、ウィンドウに戻ったときにもすぐ見る。デスクトップ版（filesystem）だけ
 // — MCP が書く場所（vault の appdata）を読めるのはそこだけ。
 //
-// ここは読むのと、案を消す（取り込んだ・見送った）だけ。ノートへの取り込みは呼び出し側（note-app）が行う。
+// ここは読むのと、案を消す（取り込んだ・見送った）・消した案を戻す（取り込みを ⌘Z で戻した）だけ。ノートへの取り込みは呼び出し側（note-app）が行う。
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isTauri } from "../../lib/platform";
@@ -24,7 +24,8 @@ import {
 /** 見張る間隔 */
 export const REVISION_OFFER_POLL_MS = 4000;
 
-type OfferStore = Required<Pick<StorageProvider, "readAppData" | "listAppDataKeys" | "deleteAppData">>;
+type OfferStore = Required<Pick<StorageProvider, "readAppData" | "listAppDataKeys" | "deleteAppData">> &
+  Pick<StorageProvider, "writeAppData">;
 
 function getStore(): OfferStore | null {
   if (!isTauri()) return null;
@@ -50,6 +51,10 @@ export function useNoteRevisionOffers({ noteId, enabled }: { noteId: string | nu
   const cacheRef = useRef(new Map<string, NoteRevisionOffer>());
   /** 取り込んだ・見送った id（消すまでの間に見張りが拾い直して出し直さないように） */
   const settledRef = useRef(new Set<string>());
+  /** 全部決めて受け取り待ちからは消したが、本文の上のバーをまだ閉じていない案（⌘Z で戻せるように中身を持つ） */
+  const [held, setHeld] = useState<NoteRevisionOffer[]>([]);
+  /** 消すのと戻すのが前後しないように、順に行う */
+  const queueRef = useRef<Promise<unknown>>(Promise.resolve());
 
   const refresh = useCallback(async () => {
     const store = getStore();
@@ -94,7 +99,8 @@ export function useNoteRevisionOffers({ noteId, enabled }: { noteId: string | nu
       }
       next.push(offer);
     }
-    const sorted = sortOffers(next);
+    // 読んでいる間に決めた案は、出し直さない
+    const sorted = sortOffers(next.filter((o) => !settledRef.current.has(o.id)));
     setOffers((prev) =>
       prev.length === sorted.length && prev.every((o, i) => o.id === sorted[i].id) ? prev : sorted,
     );
@@ -104,6 +110,7 @@ export function useNoteRevisionOffers({ noteId, enabled }: { noteId: string | nu
     // ノートが変わったら、このノート宛ての中身を持ち直す（ほかのノート宛ての宛先はモジュールで覚えている）
     cacheRef.current = new Map();
     setOffers([]);
+    setHeld([]);
     if (!enabled || !noteId || !getStore()) return;
     let live = true;
     const tick = () => {
@@ -124,8 +131,36 @@ export function useNoteRevisionOffers({ noteId, enabled }: { noteId: string | nu
     settledRef.current.add(id);
     setOffers((prev) => prev.filter((o) => o.id !== id));
     const store = getStore();
-    if (store) await store.deleteAppData(revisionOfferKey(id)).catch(() => undefined);
+    if (!store) return;
+    queueRef.current = queueRef.current.then(() => store.deleteAppData(revisionOfferKey(id)).catch(() => undefined));
+    await queueRef.current;
   }, []);
 
-  return { offers, remove, refresh };
+  /** 本文の側で全部決めた。受け取り待ちからはすぐ消し、バーを閉じるまで中身だけ持つ */
+  const settle = useCallback(
+    async (offer: NoteRevisionOffer) => {
+      setHeld((prev) => [...prev.filter((o) => o.id !== offer.id), offer]);
+      await remove(offer.id);
+    },
+    [remove],
+  );
+
+  /** 取り込みを元に戻して、決めていない変更がまた出た。案を受け取り待ちに戻す */
+  const reopen = useCallback(async (offer: NoteRevisionOffer) => {
+    settledRef.current.delete(offer.id);
+    setOffers((prev) => sortOffers([...prev.filter((o) => o.id !== offer.id), offer]));
+    const store = getStore();
+    if (!store?.writeAppData) return;
+    queueRef.current = queueRef.current.then(() =>
+      store.writeAppData?.(revisionOfferKey(offer.id), offer).catch((err) => console.error("改訂案を戻せませんでした:", err)),
+    );
+    await queueRef.current;
+  }, []);
+
+  /** バーを閉じた */
+  const release = useCallback((id: string) => {
+    setHeld((prev) => (prev.some((o) => o.id === id) ? prev.filter((o) => o.id !== id) : prev));
+  }, []);
+
+  return { offers, held, remove, settle, reopen, release, refresh };
 }

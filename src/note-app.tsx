@@ -9035,7 +9035,14 @@ function NoteEditorInner({
   // 人のノートだけ（ナレッジ・AI のページ・スキル・読むだけのノートには出さない）
   const revisionOffersEnabled =
     !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" && !readOnlyPage;
-  const { offers: revisionOffers, remove: removeRevisionOffer } = useNoteRevisionOffers({
+  const {
+    offers: revisionOffers,
+    held: heldRevisionOffers,
+    remove: removeRevisionOffer,
+    settle: settleRevisionOffer,
+    reopen: reopenRevisionOffer,
+    release: releaseRevisionOffer,
+  } = useNoteRevisionOffers({
     noteId: fileId,
     enabled: revisionOffersEnabled,
   });
@@ -9066,17 +9073,20 @@ function NoteEditorInner({
     },
     [adoptRevision, removeRevisionOffer, t],
   );
-  // 本文に重ねて 1 件ずつ決めるとき。版は最初の 1 回だけ、案は全部決めてから消す
+  // 本文に重ねて 1 件ずつ決めるとき。版は最初の 1 回だけ、案は全部決めた時点で消す
   const revisionReview = useMemo(
     () => ({
-      offers: revisionOffersEnabled ? revisionOffers : [],
+      // 全部決めた案も、バーを閉じるまでは渡す（結果の知らせと ⌘Z のため）
+      offers: revisionOffersEnabled ? [...revisionOffers, ...heldRevisionOffers] : [],
       title,
       resolveMine: resolveProposalSource,
       keepVersion: handleTakeSnapshot,
       onAdopt: (request: AdoptRevisionOfferRequest) => adoptRevision(request, { versionKept: true }),
-      onFinish: removeRevisionOffer,
+      onSettle: settleRevisionOffer,
+      onReopen: reopenRevisionOffer,
+      onClose: releaseRevisionOffer,
     }),
-    [revisionOffersEnabled, revisionOffers, title, resolveProposalSource, handleTakeSnapshot, adoptRevision, removeRevisionOffer],
+    [revisionOffersEnabled, revisionOffers, heldRevisionOffers, title, resolveProposalSource, handleTakeSnapshot, adoptRevision, settleRevisionOffer, reopenRevisionOffer, releaseRevisionOffer],
   );
   const handleDismissRevisionOffer = useCallback(
     async (offerId: string) => {
