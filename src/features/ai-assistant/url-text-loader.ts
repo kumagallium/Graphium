@@ -3,7 +3,7 @@
 // LLM 加工前の原語原文を Reader 経由で取得し、セッション内キャッシュする。
 // PDF を指す URL（arXiv 等）は Reader が本文を返せず {kind:"pdf"} を返すため、
 // 表示系（PdfViewer）と同じ pdf-proxy 経由で PDF 本体を取得してテキスト抽出する。
-// ここを単一チョークポイントにすることで、素材ビューの「AI に質問」・ノート側の
+// ここを単一チョークポイントにすることで、素材ビューの「AI に聞く」・ノート側の
 // @引用素材・URL 由来ドキュメントノートの grounding がすべて同じ経路で本文を得る。
 //
 // 永続保存版（B-persist: sourceTextFileId → loadMediaText）は note-app.tsx 側にあり、

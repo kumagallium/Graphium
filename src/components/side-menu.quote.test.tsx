@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// ⠿ のメニューの「AI アシスタント」で、「参照しない」の素材の中身を引用に入れない
+// ⠿ のメニューの「AI に聞く」で、「参照しない」の素材の中身を引用に入れない
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 

@@ -426,7 +426,7 @@ export const SearchLookTyped: StoryObj<Args> = {
     docs: {
       description: {
         story:
-          "言葉を打つと、検索結果の下のアクションに「記録で探す」「AI に質問」の行が出る。",
+          "言葉を打つと、検索結果の下のアクションに「記録で探す」「AI に聞く」の行が出る。",
       },
     },
   },

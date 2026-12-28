@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 「引用を AI に問う」ボタン: 引用があるときだけ 6 つ出て、押すとそのプロンプトが渡る
+// 「引用について AI に聞く」ボタン: 引用があるときだけ 6 つ出て、押すとそのプロンプトが渡る
 
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { cleanup, render, fireEvent } from "@testing-library/react";

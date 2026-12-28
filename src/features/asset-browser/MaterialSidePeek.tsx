@@ -222,7 +222,7 @@ export type MaterialSidePeekProps = {
    * メモの印つきの入口（押すと素材のメモの小窓）を出す。メモのピーク・未登録 URL には出さない
    */
   captureIndex?: CaptureIndex | null;
-  /** AI が使えるか。使えるとき、PDF・文書・URL の印の列に「AI に質問」を出す */
+  /** AI が使えるか。使えるとき、PDF・文書・URL の印の列に「AI に聞く」を出す */
   aiAvailable?: boolean;
   /** 小窓からメモを書く（親が sourceAsset を付けて保存する。失敗したら reject する）。無ければ読むだけ */
   onCreateMemo?: (entry: MediaIndexEntry, text: string) => MemoCreateResult;

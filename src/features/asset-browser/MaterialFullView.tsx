@@ -557,9 +557,9 @@ export function MaterialFullView({
             </button>
           )}
           {/* AI が使えない（バックエンド未到達 or モデル未登録）ときは
-              「AI に質問」タブごと隠す。Provider の aiAvailable が実体
+              「AI に聞く」タブごと隠す。Provider の aiAvailable が実体
               （AssetGalleryView → note-app の aiUiEnabled）。 */}
-          {/* リンクした素材（置き場のファイル）は中身を読んでいないので「AI に質問」は出さない */}
+          {/* リンクした素材（置き場のファイル）は中身を読んでいないので「AI に聞く」は出さない */}
           {chatAvailable && (
             <button
               onClick={() => toggleRight("chat")}

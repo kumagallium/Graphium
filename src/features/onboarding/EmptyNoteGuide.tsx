@@ -16,11 +16,11 @@ import { formatShortcut } from "@/lib/shortcut-label";
 
 type EmptyNoteGuideProps = {
   visible: boolean;
-  /** 「AI に頼む」チップを押したときのハンドラ（ノートの右パネルのチャットを開く） */
+  /** 「AI に聞く」チップを押したときのハンドラ（ノートの右パネルのチャットを開く） */
   onAskAi?: () => void;
   /** 「⌘K 検索」チップを押したときのハンドラ（検索の箱を開く） */
   onOpenSearch?: () => void;
-  /** AI が使えるか（バックエンド到達 + モデル登録済み）。false なら「AI に頼む」を出さない */
+  /** AI が使えるか（バックエンド到達 + モデル登録済み）。false なら「AI に聞く」を出さない */
   aiEnabled?: boolean;
   /** 投入口（既存資料の一括持ち込み）チップを押したときのハンドラ。未指定なら intake チップ自体を出さない */
   onOpenIntake?: () => void;
