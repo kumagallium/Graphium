@@ -55,7 +55,8 @@ import { decideEdgeMenu, pointToRect, withEdgeMemo, type EdgeMemos, type EdgePop
 import type { StepMemos } from "./step-memo";
 import type { Rect } from "../../ui/floating-position";
 import type { MemoSourceEdge } from "../mobile-capture";
-import { stepFlowFitPadding, stepFlowHintClearance } from "./step-flow-fit";
+import { stepFlowFitPadding, stepFlowHintClearance, stepFlowToolbarClearance } from "./step-flow-fit";
+import { useRevealOnOpen } from "./use-reveal-on-open";
 import { revealViewport, type RevealRect } from "./step-flow-reveal";
 import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { EntityFlowNode } from "./entity-flow-node";
@@ -549,7 +550,6 @@ function StepFlowCanvas({
   const { fitView, getNodes, getViewport, setViewport } = useReactFlow();
   // 枠の高さ（fit の上余白は「従来の割合分」と「ボタン群を避ける分」の大きい方になる）
   const frameHeight = useStore((s) => s.height);
-  const frameWidth = useStore((s) => s.width);
   const storeApi = useStoreApi();
 
   // ── 手動配置の保存（ノート周辺グラフと同じ仕組み・同じ保存先）──
@@ -1368,36 +1368,6 @@ function StepFlowCanvas({
     [onCreateStepFromEntity, onMergeEntities, isValidConnection, handleConnect, showConnectError],
   );
 
-  // 表が開いて（または広げられて）枠が縮んだら、選んだ箱と次の箱を見える位置へ寄せる。
-  // 枠が縮んだときだけ動かすので、箱のクリックやドラッグ中に視点は動かない
-  const prevFrameRef = useRef({ width: 0, height: 0 });
-  useEffect(() => {
-    const prev = prevFrameRef.current;
-    prevFrameRef.current = { width: frameWidth, height: frameHeight };
-    if (frameHeight >= prev.height && frameWidth >= prev.width) return;
-    const id = selectedIdRef.current;
-    if (!id) return;
-    const rects = new Map<string, RevealRect>(
-      getNodes().map((n) => [
-        n.id,
-        { ...n.position, width: n.measured?.width ?? 180, height: n.measured?.height ?? 48 },
-      ]),
-    );
-    const target = rects.get(id);
-    if (!target) return;
-    const next = graphRef.current.edges
-      .filter((e) => e.source === id)
-      .flatMap((e) => rects.get(e.target) ?? []);
-    const moved = revealViewport({
-      viewport: getViewport(),
-      frame: { width: frameWidth, height: frameHeight },
-      target,
-      next,
-      bottomClearance: hintClearanceRef.current,
-    });
-    if (moved) void setViewport(moved, { duration: 200 });
-  }, [frameWidth, frameHeight, getNodes, getViewport, setViewport]);
-
   // 「ノードを選ぶと…」の帯も、右下の丸によけてもらう
   const hintStripDockAvoidRef = useDockAvoid();
 
@@ -1410,6 +1380,34 @@ function StepFlowCanvas({
         return entity ? { kind: "entity" as const, entity } : null;
       })()
     : null;
+
+  // 表が開くと枠が縮み、選んだ箱が隠れることがある。開いたときに 1 回だけ、箱と次の箱へ寄せる
+  const cancelReveal = useRevealOnOpen(selection ? selectedId : null, (id) => {
+    const rects = new Map<string, RevealRect>(
+      getNodes().map((n) => [
+        n.id,
+        { ...n.position, width: n.measured?.width ?? 180, height: n.measured?.height ?? 48 },
+      ]),
+    );
+    const target = rects.get(id);
+    if (!target) return;
+    const next = graphRef.current.edges
+      .filter((e) => e.source === id)
+      .flatMap((e) => rects.get(e.target) ?? []);
+    const { width, height } = storeApi.getState();
+    const moved = revealViewport({
+      viewport: getViewport(),
+      frame: { width, height },
+      target,
+      next,
+      // 上のボタン群の下に潜るのも「見えない」に数える
+      topClearance: toolbarHeightRef.current > 0 ? stepFlowToolbarClearance(toolbarHeightRef.current) : 0,
+      bottomClearance: hintClearanceRef.current,
+    });
+    if (!moved) return;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    void setViewport(moved, { duration: still ? 0 : 200 });
+  });
 
   // 仕切りのドラッグ。下配置は高さ、全画面（右横）は幅。位置は記憶し、
   // ダブルクリックで既定（高さ 45% / 幅 300px）に戻る
@@ -1540,6 +1538,8 @@ function StepFlowCanvas({
         }}
         onPaneClick={() => setEdgeMenu(null)}
         onMove={() => setEdgeMenu(null)}
+        // 利用者が図を動かしたら、寄せるのをやめる（プログラムからの移動は event が無い）
+        onMoveStart={(event) => event && cancelReveal()}
         // ドラッグが終わったら、その時点の全ノード座標を保存する。複数選択して
         // まとめて動かした場合も、動いた分がまとめて 1 回の保存になる
         // DragStart ではなく Drag（実際に動いた）で判定する。DragStart は

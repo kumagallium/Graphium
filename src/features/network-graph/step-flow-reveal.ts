@@ -21,6 +21,7 @@ export function revealViewport(opts: {
   frame: { width: number; height: number };
   target: RevealRect;
   next: RevealRect[];
+  topClearance?: number;
   bottomClearance?: number;
 }): { x: number; y: number; zoom: number } | null {
   const { viewport, frame, target, next } = opts;
@@ -37,8 +38,9 @@ export function revealViewport(opts: {
     return shift(min, max, lo, hi);
   };
   const dx = axis("x", "width", viewport.x, REVEAL_MARGIN, frame.width - REVEAL_MARGIN);
+  const top = Math.max(REVEAL_MARGIN, opts.topClearance ?? 0);
   const bottom = Math.max(REVEAL_MARGIN, opts.bottomClearance ?? 0);
-  const dy = axis("y", "height", viewport.y, REVEAL_MARGIN, frame.height - bottom);
+  const dy = axis("y", "height", viewport.y, top, frame.height - bottom);
   if (dx === 0 && dy === 0) return null;
   return { x: viewport.x + dx, y: viewport.y + dy, zoom };
 }

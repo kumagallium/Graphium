@@ -19,6 +19,10 @@ describe("revealViewport — 表が開いたあと選んだ箱を見せる", () 
     expect(revealViewport({ viewport, frame, target: box(220), next: [box(900)] })).toEqual({ x: 0, y: -78, zoom: 1 });
   });
 
+  it("上のボタン群の下に潜る箱は、その下まで下げる", () => {
+    expect(revealViewport({ viewport, frame, target: box(20), next: [], topClearance: 56 })).toEqual({ x: 0, y: 36, zoom: 1 });
+  });
+
   it("倍率を考えて寄せる（倍率は変えない）", () => {
     expect(revealViewport({ viewport: { x: 0, y: 0, zoom: 0.5 }, frame, target: box(500), next: [] })).toEqual({
       x: 0,
