@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.234.20](https://github.com/kumagallium/Graphium/compare/v0.234.19...v0.234.20) - 2026-12-28
+
+- [fix] Wait for the caret before typing in the save-path smoke test by @kumagallium in https://github.com/kumagallium/Graphium/pull/2743
+- [feat] Show two lines per note in the note list on phones by @kumagallium in https://github.com/kumagallium/Graphium/pull/2744
+
 ## [v0.234.19](https://github.com/kumagallium/Graphium/compare/v0.234.18...v0.234.19) - 2026-12-28
 
 - [docs] Mark reading page text beside the page as added in v0.234.17 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2740
