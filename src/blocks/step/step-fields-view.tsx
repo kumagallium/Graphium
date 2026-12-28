@@ -279,7 +279,10 @@ export function FieldText({
   );
 }
 
-/** 「+」を押すと名前と値を打つ行になる。Enter か、行の外へ出たら足す */
+/**
+ * 「+」を押すと名前と値を打つ行になる。Enter で足すと、続けて次を打てる。
+ * 空のまま確定するか Esc で終わる。行の外へ出たときも足す
+ */
 export function AddRow({
   label,
   namePlaceholder,
@@ -294,8 +297,8 @@ export function AddRow({
   namePlaceholder: string;
   /** 無ければ名前だけを聞く */
   valuePlaceholder?: string;
-  /** false を返すと入力欄を閉じない（同じ名前がある） */
-  onAdd: (name: string, value: string) => void | boolean;
+  /** false は入力を残す（同じ名前がある）。"close" は足したうえで行を閉じる（もう足せない） */
+  onAdd: (name: string, value: string) => void | boolean | "close";
   /** 名前の候補 */
   options?: string[];
   /** 指定すると最初から入力中で、閉じるときに呼ぶ（「+」は出さない） */
@@ -311,10 +314,23 @@ export function AddRow({
   const listId = useId();
   const ime = useImeEnterGuard();
   const done = useRef(false);
+  const adding = useRef(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const valueRef = useRef<HTMLInputElement>(null);
+
+  /** 足している間にフォーカスが動いても二重に足さない */
+  const add = (name: string, value: string) => {
+    adding.current = true;
+    try {
+      return onAdd(name, value);
+    } finally {
+      adding.current = false;
+    }
+  };
 
   const finish = (commit: boolean) => {
-    if (done.current) return false;
-    if (commit && draft?.name.trim() && onAdd(draft.name, draft.value) === false) return false;
+    if (done.current || adding.current) return false;
+    if (commit && draft?.name.trim() && add(draft.name, draft.value) === false) return false;
     done.current = true;
     setDraft(null);
     onClose?.();
@@ -337,8 +353,28 @@ export function AddRow({
       </button>
     );
   }
+  const close = (from: Element) => {
+    finish(false);
+    focusFields(from);
+  };
+  /** Enter: 値の欄へ進むか、今の行を足して次の行を打てるようにする */
+  const enter = (key: "name" | "value", from: Element) => {
+    if (!draft.name.trim()) {
+      if (draft.value.trim()) nameRef.current?.focus();
+      else close(from);
+    } else if (key === "name" && valuePlaceholder !== undefined) {
+      valueRef.current?.focus();
+    } else {
+      const result = add(draft.name, draft.value);
+      if (result === false) return;
+      if (result === "close") return close(from);
+      setDraft({ name: "", value: "" });
+      nameRef.current?.focus();
+    }
+  };
   const input = (key: "name" | "value", placeholder: string) => (
     <input
+      ref={key === "name" ? nameRef : valueRef}
       autoFocus={key === "name"}
       aria-label={`${label} ${placeholder}`}
       placeholder={placeholder}
@@ -352,13 +388,10 @@ export function AddRow({
         if (ime.isImeKey(e)) return;
         if (e.key === "Enter") {
           e.preventDefault();
-          const input = e.currentTarget;
-          if (finish(true)) focusFields(input);
+          enter(key, e.currentTarget);
         } else if (e.key === "Escape") {
           e.preventDefault();
-          const input = e.currentTarget;
-          finish(false);
-          focusFields(input);
+          close(e.currentTarget);
         }
       }}
     />
@@ -846,7 +879,9 @@ function StageActions({
           onAdd={(name, value) => {
             const result = addStageColumn(ctx, stages, name, value);
             notify(name, result);
-            return result !== "exists";
+            if (result === "exists") return false;
+            // 列が上限になったら、次の行は開かない
+            if (stages.headers.length + 1 >= MAX_STAGE_COLUMNS) return "close";
           }}
         />
       )}

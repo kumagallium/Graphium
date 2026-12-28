@@ -80,6 +80,7 @@ Under each step title are three fields: **Used** (materials and tools), **Condit
 - **+ Material or tool** and **+ Output** add a name. For **+ Material or tool**, choose **Material** or **Tool** before you type.
 - **+ Amount, model…** on a row (**+ Amount, etc.** on an output) adds an item as a name and a value. Once a row has an item, a small **+** adds more. A material, tool or output takes up to five items.
 - **+ Condition** adds a name and a value. **+ Next stage** turns the conditions into a small table with numbered stages.
+- After adding with a **+** button, press **Enter** to keep going: the next empty line opens. For a condition, **Enter** on the name moves to the value, and **Enter** on the value moves to the next name. **Enter** on an empty line, or **Esc**, ends.
 - Click a name or a value to edit it. The **×** that appears on a row removes it.
 - If you add a name that is already there, the field says it is already there and nothing changes.
 
