@@ -4,6 +4,7 @@
 
 - [fix] Use two consistent names for the AI entries in Japanese by @kumagallium in https://github.com/kumagallium/Graphium/pull/2746
 - docs(manual): color the 34-task table and add a section on running the same model on your own machine by @kumagallium in https://github.com/kumagallium/Graphium/pull/2748
+- [fix] Show unreachable MCP servers in Settings instead of every chat answer by @kumagallium in https://github.com/kumagallium/Graphium/pull/2749
 
 ## [v0.234.20](https://github.com/kumagallium/Graphium/compare/v0.234.19...v0.234.20) - 2026-12-28
 
