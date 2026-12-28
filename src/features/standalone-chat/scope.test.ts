@@ -3,6 +3,7 @@ import {
   DEFAULT_STANDALONE_CHAT_SCOPE,
   STANDALONE_CHAT_SCOPES,
   askAttachableNoteId,
+  createStandaloneSendPlan,
   crossSearchContext,
   standaloneChatScopes,
   toStandaloneChatScope,
@@ -65,7 +66,7 @@ describe("crossSearchContext", () => {
 });
 
 describe("askAttachableNoteId", () => {
-  const base = { editorVisible: true, activeFileId: "abc", hasActiveDoc: true };
+  const base = { editorVisible: true, activeFileId: "abc", hasActiveDoc: true, isExcluded: () => false };
 
   it("開いているノートを返す（ナレッジは接頭辞を外す）", () => {
     expect(askAttachableNoteId(base)).toBe("abc");
@@ -76,9 +77,74 @@ describe("askAttachableNoteId", () => {
     expect(askAttachableNoteId({ ...base, editorVisible: false })).toBeUndefined();
   });
 
+  it("「参照しない」のノートは添えない（ナレッジのページも同じ）", () => {
+    expect(askAttachableNoteId({ ...base, isExcluded: (id) => id === "abc" })).toBeUndefined();
+    expect(askAttachableNoteId({ ...base, activeFileId: "wiki:w1", isExcluded: (id) => id === "w1" })).toBeUndefined();
+  });
+
   it("本文が無い・保存前・スキルのページでは添えない", () => {
     expect(askAttachableNoteId({ ...base, hasActiveDoc: false })).toBeUndefined();
     expect(askAttachableNoteId({ ...base, activeFileId: null })).toBeUndefined();
     expect(askAttachableNoteId({ ...base, activeFileId: "skill:s1" })).toBeUndefined();
+  });
+});
+
+describe("createStandaloneSendPlan（送信で使う道具はここからだけ作る）", () => {
+  const run = async (input: Parameters<typeof createStandaloneSendPlan>[0]) => {
+    const plan = createStandaloneSendPlan(input);
+    const search = vi.fn(async () => "別のノートの知見");
+    const createAgentic = vi.fn(() => "agentic");
+    const createEditTools = vi.fn((options: unknown) => options);
+    return {
+      wikiContext: await plan.search(search),
+      agentic: plan.agentic(true, createAgentic),
+      editTools: plan.editTools(createEditTools) as { onlyIds?: ReadonlySet<string>; onlyListed?: boolean } | null,
+      search,
+      createAgentic,
+      plan,
+    };
+  };
+
+  it("「このノート」は横断検索もじっくり調べもせず、直せるのは添えたノートだけ", async () => {
+    const r = await run({ scope: "notes", attachedNoteIds: ["a", "b"] });
+    expect(r.search).not.toHaveBeenCalled();
+    expect(r.createAgentic).not.toHaveBeenCalled();
+    expect(r.wikiContext).toBeUndefined();
+    expect(r.agentic).toBeNull();
+    expect([...r.editTools!.onlyIds!]).toEqual(["a", "b"]);
+    expect(r.editTools!.onlyListed).toBe(true);
+  });
+
+  it("素材だけを添えた「このノート」は、どのノートも読めない（空を制限なしにしない）", async () => {
+    const r = await run({ scope: "notes", attachedNoteIds: [] });
+    expect(r.editTools!.onlyIds).toBeInstanceOf(Set);
+    expect(r.editTools!.onlyIds!.size).toBe(0);
+    expect(r.editTools!.onlyListed).toBe(true);
+  });
+
+  it("フォルダを選んでいれば、添えたノートとフォルダの両方を満たすものだけ", async () => {
+    const r = await run({ scope: "notes", attachedNoteIds: ["a", "b"], folderIds: new Set(["b", "c"]) });
+    expect([...r.editTools!.onlyIds!]).toEqual(["b"]);
+  });
+
+  it("内部参照は横断検索し、直せる範囲はフォルダだけ", async () => {
+    const folderIds = new Set(["c"]);
+    const r = await run({ scope: "internal", attachedNoteIds: ["a"], folderIds });
+    expect(r.wikiContext).toBe("別のノートの知見");
+    expect(r.agentic).toBe("agentic");
+    expect(r.editTools).toEqual({ onlyIds: folderIds });
+  });
+
+  it("使い方は道具を作らない", async () => {
+    const r = await run({ scope: "help", attachedNoteIds: ["a"] });
+    expect(r.agentic).toBeNull();
+    expect(r.editTools).toBeNull();
+  });
+
+  it("「このノート」で読めたものが 0 件なら送らない（ほかの範囲は質問だけでも送る）", () => {
+    const notes = createStandaloneSendPlan({ scope: "notes", attachedNoteIds: ["a"] });
+    expect(notes.lacksMaterial(0)).toBe(true);
+    expect(notes.lacksMaterial(1)).toBe(false);
+    expect(createStandaloneSendPlan({ scope: "internal", attachedNoteIds: ["a"] }).lacksMaterial(0)).toBe(false);
   });
 });

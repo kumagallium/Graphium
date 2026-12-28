@@ -50,16 +50,51 @@ export async function crossSearchContext(
 }
 
 /**
+ * この範囲の送信で使ってよい道具。sendStandaloneChatMessage は横断検索・じっくり調べる・
+ * 書き換えの道具をここからだけ作る（1 つでも漏れると、添えたもの以外が AI に渡るため）。
+ */
+export function createStandaloneSendPlan(input: {
+  scope: GroundingScope;
+  attachedNoteIds: readonly string[];
+  /** 探すフォルダに入るノート。選んでいなければ undefined */
+  folderIds?: ReadonlySet<string>;
+}) {
+  const { scope, attachedNoteIds, folderIds } = input;
+  return {
+    search(run: () => Promise<string | null | undefined>) {
+      return crossSearchContext(scope, run);
+    },
+    agentic<T>(enabled: boolean, create: () => T): T | null {
+      return enabled && includesCrossSearch(scope) ? create() : null;
+    },
+    /** 「このノート」では添えたノートだけ。空の集合は「どれも読めない」で、制限なしではない */
+    editTools<T>(create: (options: { onlyIds?: ReadonlySet<string>; onlyListed?: boolean }) => T): T | null {
+      if (scope === "help") return null;
+      if (scope !== "notes") return create({ onlyIds: folderIds });
+      const onlyIds = new Set(attachedNoteIds.filter((id) => !folderIds || folderIds.has(id)));
+      return create({ onlyIds, onlyListed: true });
+    },
+    /** 「このノート」で添えたものの本文が 1 つも読めないときは、質問だけを送らない */
+    lacksMaterial(readCount: number): boolean {
+      return scope === "notes" && readCount === 0;
+    },
+  };
+}
+
+/**
  * ⌘K の「AI に聞く」で添えるノートの id。箱の選択肢（このノート）と実際に添えるものを同じ判定にする。
  * ノートの画面が出ていなければ、直前に開いたノートが残っていても添えない。
- * スキルは別の保存場所にあって本文を添えられないので、対象にしない。
+ * スキルは別の保存場所にあって本文を添えられないので、対象にしない。「参照しない」のノートは
+ * 本文を渡せないので、添えない（「このノート」も出さない）。
  */
 export function askAttachableNoteId(open: {
   editorVisible: boolean;
   activeFileId: string | null | undefined;
   hasActiveDoc: boolean;
+  isExcluded: (noteId: string) => boolean;
 }): string | undefined {
-  const { editorVisible, activeFileId, hasActiveDoc } = open;
+  const { editorVisible, activeFileId, hasActiveDoc, isExcluded } = open;
   if (!editorVisible || !activeFileId || !hasActiveDoc || activeFileId.startsWith("skill:")) return undefined;
-  return activeFileId.replace(/^wiki:/, "");
+  const noteId = activeFileId.replace(/^wiki:/, "");
+  return isExcluded(noteId) ? undefined : noteId;
 }

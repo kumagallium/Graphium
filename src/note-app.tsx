@@ -779,7 +779,7 @@ import {
   renameStandaloneChat,
 } from "./features/standalone-chat/store";
 import { shouldGenerateChatTitle } from "./features/standalone-chat/title";
-import { askAttachableNoteId, crossSearchContext, toStandaloneChatScope } from "./features/standalone-chat/scope";
+import { askAttachableNoteId, createStandaloneSendPlan, toStandaloneChatScope } from "./features/standalone-chat/scope";
 import { collectFolderScopeIds, normalizeFolderScope } from "./features/note-context/folder-scope";
 import type { StandaloneChat, StandaloneChatSummary } from "./features/standalone-chat/types";
 import type { WikiKind } from "./lib/document-types";
@@ -13287,6 +13287,11 @@ export function NoteApp() {
         // 「AI の扱い」の印を読めないうちは送らない（読めなければ下の catch が失敗として出す）
         if (!helpMode) await ensureAiGate();
         const attachedNoteIds = helpMode ? [] : (chat.attachedNoteIds ?? []);
+        // フォルダを選んでいれば、そのフォルダのノートと派生ナレッジだけを探す
+        const onlyIds = collectFolderScopeIds(fm.noteIndex?.notes ?? [], effectiveFolder) ?? undefined;
+        const plan = createStandaloneSendPlan({ scope: effectiveScope, attachedNoteIds, folderIds: onlyIds });
+        // 添えたものから読めた本文の数
+        let readCount = 0;
         let userMessageForModel = text;
         if (attachedNoteIds.length > 0) {
           const attachedNotes = attachedNoteIds.map((id) => {
@@ -13304,6 +13309,7 @@ export function NoteApp() {
             loadUrlText,
             loadMediaText,
           });
+          readCount += noteContents.length;
           if (noteContents.length > 0) {
             userMessageForModel = [
               text,
@@ -13329,7 +13335,14 @@ export function NoteApp() {
               loadUrlText,
             },
           );
+          readCount += assetContents.length;
           userMessageForModel = appendAttachedAssetContents(userMessageForModel, assetContents);
+        }
+        // 範囲は広げず、送らずに伝える。質問は会話に残っていて、案内から送り直せる
+        if (plan.lacksMaterial(readCount)) {
+          const unreadable = tStatic("standaloneChat.attachedUnreadable");
+          setStandaloneChatError({ id: chatId, message: unreadable, code: "ATTACHMENTS_UNREADABLE", raw: unreadable, query: text });
+          return;
         }
         // 横断検索（この機能の核）。失敗しても文脈なしで続行する。
         let wikiContext: string | undefined;
@@ -13337,8 +13350,6 @@ export function NoteApp() {
         let helpContext: string | undefined;
         // agentic search（じっくり調べてから答える）の道具にも同じ除外を渡すため、try の外に置く
         const crossExcludeIds = new Set<string>(attachedNoteIds);
-        // フォルダを選んでいれば、そのフォルダのノートと派生ナレッジだけを探す
-        const onlyIds = collectFolderScopeIds(fm.noteIndex?.notes ?? [], effectiveFolder) ?? undefined;
         if (helpMode) {
           try {
             // 続けて聞かれた「それはどこ？」でも前の問いの話題で引けるよう、直前の質問も足して探す
@@ -13353,7 +13364,7 @@ export function NoteApp() {
             // マニュアルが読めなくても続ける（答えは「マニュアルに無い」になる）
           }
         } else {
-          wikiContext = await crossSearchContext(effectiveScope, async () => {
+          wikiContext = await plan.search(async () => {
             const { retrieveWikiContext } = await import("./features/wiki/retriever");
             return retrieveWikiContext(text, crossExcludeIds, { onlyIds });
           });
@@ -13398,25 +13409,25 @@ export function NoteApp() {
         };
         // agentic search（じっくり調べてから答える・既定 OFF）: 横断検索するスコープでだけ、
         // AI が自分で検索し直す道具を渡す
-        const agentic = includesCrossSearch(effectiveScope) && isAgenticSearchEnabled()
-          ? (await import("./features/ai-assistant/agentic-search")).createAgenticSearchSession({
-              initialContext: wikiContext,
-              excludeIds: crossExcludeIds,
-              onlyIds,
-              onStep: (steps) => {
-                setAgentProgress(chatId, steps);
-                publishReading();
-              },
-            })
-          : null;
+        const agentic = await plan.agentic(isAgenticSearchEnabled(), async () =>
+          (await import("./features/ai-assistant/agentic-search")).createAgenticSearchSession({
+            initialContext: wikiContext,
+            excludeIds: crossExcludeIds,
+            onlyIds,
+            onStep: (steps) => {
+              setAgentProgress(chatId, steps);
+              publishReading();
+            },
+          }),
+        );
         if (agentic) {
           agenticContext = () => agentic.collectedContext();
           agenticWalked = () => agentic.walkedEdges();
         }
         // 書き換えの道具（修正案を回答の下のカードで出す）。使い方の案内（helpMode）では渡さない
         const editProposalModule = await import("./features/ai-assistant/edit-proposal/edit-tools");
-        // フォルダで絞った会話では、直せるノートもその範囲に閉じる（検索の道具と同じ柵）
-        const editTools = helpMode ? null : editProposalModule.createEditToolSession({ onlyIds });
+        // 直せるノートも範囲に閉じる（フォルダ・「このノート」は添えたノートだけ）
+        const editTools = plan.editTools(editProposalModule.createEditToolSession);
         const clientTools = editProposalModule.combineClientTools(agentic, editTools);
         const response = await runAgent(
           req,
@@ -13480,8 +13491,9 @@ export function NoteApp() {
               timestamp: assistantAt,
               ...(citations ? { citations } : {}),
               ...((agentic?.steps().length ?? 0) > 0 ? { toolSteps: agentic!.steps() } : {}),
-              // 探したフォルダ（チャットの横のグラフで、答えがそのときの範囲を守ったかを見るため）
-              searchFolder: effectiveFolder ?? null,
+              // 探したフォルダ（チャットの横のグラフで、答えがそのときの範囲を守ったかを見るため）。
+              // 「このノート」はフォルダを探していない
+              searchFolder: effectiveScope === "notes" ? null : (effectiveFolder ?? null),
               // 読んだページ（チャットの横のグラフで、読んだが使わなかったページを別の色で残すため）
               ...(citationContext && readRefsOf(citationContext).length > 0 ? { readRefs: readRefsOf(citationContext) } : {}),
               // 来歴の道具がたどった線（じっくり調べたときだけ）
@@ -14413,7 +14425,11 @@ export function NoteApp() {
     setComposerCanInsertCitation(!!composerInsertSharedRef.current);
     setComposerCanOpenInPeek(!!openSidePeekRef.current);
     setComposerAskNoteId(
-      askAttachableNoteId({ editorVisible: !!openSidePeekRef.current, ...askOpenNoteRef.current }),
+      askAttachableNoteId({
+        editorVisible: !!openSidePeekRef.current,
+        ...askOpenNoteRef.current,
+        isExcluded: isNoteExcludedFromAi,
+      }),
     );
   }, [aiUiEnabled]);
   useEffect(() => {

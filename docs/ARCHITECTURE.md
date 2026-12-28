@@ -3559,8 +3559,10 @@ Notes:
   that first message, so an External question searches the web. The
   standalone chat view then shows its own chip (External / Internal /
   How to, plus "This note" while something is attached) next to the input.
-  "This note" passes only the attachments: no cross-search and no agentic
-  search tools. With nothing attached it reads as Internal
+  "This note" passes only the attachments: no cross-search, no agentic
+  search tools, edit tools limited to the attached notes, and nothing is
+  sent if none of the attachments can be read. Notes marked "Don't
+  reference" are not attached from `⌘K`. With nothing attached it reads as Internal
   (`toStandaloneChatScope`), and the Composer does not offer it when no
   note is open. The view remembers the last scope per
   conversation (`StandaloneChat.scope`, DATA_MODEL §2.5) so later turns

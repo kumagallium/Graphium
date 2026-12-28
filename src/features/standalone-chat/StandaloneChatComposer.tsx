@@ -283,7 +283,12 @@ export function StandaloneChatComposer({
               <FolderScopeChip value={folderScope.value} onChange={folderScope.onChange} folders={folderScope.folders} />
             )}
             {onScopeChange && (
-              <GroundingScopeChip value={scope} onChange={onScopeChange} scopes={scopes} />
+              <GroundingScopeChip
+                value={scope}
+                onChange={onScopeChange}
+                scopes={scopes}
+                notesHintKey="composer.scope.attachedHint"
+              />
             )}
           </span>
         )}

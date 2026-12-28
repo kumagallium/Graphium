@@ -1979,9 +1979,12 @@ type StandaloneChat = {
   // chats saved before this field have none.
   attachedAssetIds?: string[];
   // Grounding scope used by the most recent send: "external",
-  // "internal" (this chat always cross-searches, so "notes" is folded
-  // into "internal"), or "help" (answer how to use Graphium from the
-  // bundled manual, without reading the user's records). It seeds the next
+  // "internal" (cross-search), "notes" (only the attached notes and
+  // materials: no cross-search, and the edit tools can only read the
+  // attached notes), or "help" (answer how to use Graphium from the
+  // bundled manual, without reading the user's records). "notes" applies
+  // only while something is attached; otherwise it reads as "internal"
+  // (`toStandaloneChatScope`). It seeds the next
   // send and the chip when the chat is reopened. Absent on chats saved
   // before it existed → internal; an older app that does not know "help"
   // also reads it as internal.

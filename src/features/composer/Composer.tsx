@@ -819,6 +819,7 @@ export function Composer(props: ComposerProps) {
                   value={scope}
                   onChange={setScope}
                   scopes={hasOpenNote ? undefined : ["external", "internal"]}
+                  notesHintKey="composer.scope.attachedHint"
                 />
               </div>
             </div>

@@ -51,6 +51,11 @@ describe("⌘K の渡す範囲", () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ scope: "notes" }));
   });
 
+  it("「このノート」の説明は、添えたものだけを見ることを言う", () => {
+    render(box(true));
+    expect(chip("composer.scope.notes")?.getAttribute("data-tooltip")).toBe(t("composer.scope.attachedHint"));
+  });
+
   it("開き直すたびに、ノートの有無に合わせる", () => {
     const { rerender } = render(box(false));
     rerender(box(false, vi.fn(), false));

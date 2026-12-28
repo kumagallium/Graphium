@@ -42,6 +42,7 @@ const errors = {
   wiki: "AI-made knowledge pages (topics, answers, summaries) cannot be edited from chat.",
   systemSkill: "built-in skills cannot be edited from chat.",
   outOfScope: "that note is outside the folder this chat is limited to.",
+  notAttached: "only the notes attached to this chat can be read or edited. Use the exact title of an attached note.",
 };
 
 export function createEditFileHost(deps: EditFileHostDeps): EditFileHost {
@@ -74,6 +75,14 @@ export function createEditFileHost(deps: EditFileHostDeps): EditFileHost {
   return {
     resolveTarget(ref, ctx) {
       const text = ref.trim().replace(/^"|"$/g, "");
+      // 添えたノートだけの会話。ほかの記録は、題があるかどうかもスキルの一覧も返さない
+      if (ctx.onlyListed) {
+        const listed = deps.notes().filter((n) => ctx.onlyIds?.has(n.noteId) && n.title === text);
+        const own = listed.filter((n) => !n.wikiKind && n.source !== "ai");
+        if (own.length === 1) return noteById(own[0].noteId, ctx.onlyIds);
+        if (own.length > 1) return { error: `several attached notes are titled "${text}".` };
+        return { error: listed.length > 0 ? errors.wiki : errors.notAttached };
+      }
       if (THIS_NOTE.test(text)) {
         const current = ctx.currentNoteId;
         if (!current) return { error: errors.noCurrent };

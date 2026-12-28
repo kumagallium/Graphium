@@ -288,8 +288,10 @@ export function StandaloneChatWorkspace({
               sourceLinks={sourceLinks}
               scope={scope}
               onScopeChange={handleScopeChange}
-              // 使い方はノートを読まないので、探すフォルダのチップは出さない
-              folderScope={folders && scope !== "help" ? { value: folder, onChange: handleFolderChange, folders } : undefined}
+              // 使い方と「このノート」は探さないので、探すフォルダのチップは出さない（選んだ値は会話に残る）
+              folderScope={
+                folders && scope !== "help" && scope !== "notes" ? { value: folder, onChange: handleFolderChange, folders } : undefined
+              }
             />
           </div>
         )}
@@ -306,7 +308,7 @@ export function StandaloneChatWorkspace({
               isResizing={graphResize.isResizing}
               label={t("sidePeek.resizeHandle")}
             />
-            {renderGraph!(() => setGraphOpen(false), { scope, folder })}
+            {renderGraph!(() => setGraphOpen(false), { scope, folder: scope === "notes" ? undefined : folder })}
           </aside>
         )}
       </div>
