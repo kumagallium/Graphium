@@ -19,6 +19,7 @@ import { labelInk } from "../../lib/label-ink";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link2, Plus, Trash2, X } from "lucide-react";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
+import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { ParamLinkButton, ParamValueField, resolveParamLinkTarget } from "./param-link";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { t, getDisplayLabel, getDisplayLabelName } from "../../i18n";
@@ -367,6 +368,8 @@ export function FlowStepPanel({
 
   // Entity 選択が変わったら、その行のあるセクションを視界に入れる
   const highlightBlockId = data?.highlight?.blockId ?? null;
+  // 右下の丸が、欄の下端にあるボタンに重ならないようによけてもらう
+  const dockAvoidRef = useDockAvoid();
   const highlightRowName = data?.highlight?.rowName ?? null;
   const proseHighlight = data?.proseHighlight ?? null;
   useEffect(() => {
@@ -384,7 +387,7 @@ export function FlowStepPanel({
 
   if (!selection) {
     return (
-      <div style={emptyStyle}>
+      <div ref={dockAvoidRef} style={emptyStyle}>
         <span>{t("flowTable.noSelection")}</span>
       </div>
     );
@@ -394,7 +397,7 @@ export function FlowStepPanel({
     // 所属 step が特定できない（孤立した Entity など）ときの逃げ道
     const title = selection.kind === "step" ? selection.step.name : selection.entity.label;
     return (
-      <div style={emptyStyle}>
+      <div ref={dockAvoidRef} style={emptyStyle}>
         <span style={{ fontWeight: 700, color: "var(--color-foreground)" }}>{title}</span>
         <span>{t("flowTable.noTableYet")}</span>
       </div>
@@ -751,7 +754,7 @@ export function FlowStepPanel({
                         onClick={() => onRenameColumn && setEdit({ key, draft: h })}
                         style={{ cursor: onRenameColumn ? "text" : "default" }}
                       >
-                        {h || "—"}
+                        {h || t("stepFields.conditions")}
                       </span>
                       {col > 0 && onRemoveColumn && blockId && (
                         <button
@@ -771,7 +774,7 @@ export function FlowStepPanel({
             {ghostCols.map(({ item, key }) => (
               <th key={item.entityId} style={{ ...th, ...(proseHighlight === item.entityId ? highlightBg : {}) }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  <span style={ghostText}>{key ?? "—"}</span>
+                  <span style={ghostText}>{key ?? t("stepFields.conditions")}</span>
                   {onRemoveEntity && (
                     <button
                       onClick={() => onRemoveEntity(item.entityId)}
@@ -971,7 +974,7 @@ export function FlowStepPanel({
   };
 
   return (
-    <div style={wrapStyle}>
+    <div ref={dockAvoidRef} style={wrapStyle}>
       {/* パネル＝選択中ステップの中身。ステップノードと同じ青帯で言う */}
       <div style={headerStyle}>
         <span

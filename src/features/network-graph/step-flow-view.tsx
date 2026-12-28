@@ -56,6 +56,8 @@ import type { StepMemos } from "./step-memo";
 import type { Rect } from "../../ui/floating-position";
 import type { MemoSourceEdge } from "../mobile-capture";
 import { stepFlowFitPadding, stepFlowHintClearance } from "./step-flow-fit";
+import { revealViewport, type RevealRect } from "./step-flow-reveal";
+import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { EntityFlowNode } from "./entity-flow-node";
 import { GroupFlowNode } from "./group-flow-node";
 import { FlowStepPanel, type FlowSelection, type SectionKind, type StepPanelData } from "./flow-attribute-table";
@@ -547,6 +549,7 @@ function StepFlowCanvas({
   const { fitView, getNodes, getViewport, setViewport } = useReactFlow();
   // 枠の高さ（fit の上余白は「従来の割合分」と「ボタン群を避ける分」の大きい方になる）
   const frameHeight = useStore((s) => s.height);
+  const frameWidth = useStore((s) => s.width);
   const storeApi = useStoreApi();
 
   // ── 手動配置の保存（ノート周辺グラフと同じ仕組み・同じ保存先）──
@@ -1365,6 +1368,39 @@ function StepFlowCanvas({
     [onCreateStepFromEntity, onMergeEntities, isValidConnection, handleConnect, showConnectError],
   );
 
+  // 表が開いて（または広げられて）枠が縮んだら、選んだ箱と次の箱を見える位置へ寄せる。
+  // 枠が縮んだときだけ動かすので、箱のクリックやドラッグ中に視点は動かない
+  const prevFrameRef = useRef({ width: 0, height: 0 });
+  useEffect(() => {
+    const prev = prevFrameRef.current;
+    prevFrameRef.current = { width: frameWidth, height: frameHeight };
+    if (frameHeight >= prev.height && frameWidth >= prev.width) return;
+    const id = selectedIdRef.current;
+    if (!id) return;
+    const rects = new Map<string, RevealRect>(
+      getNodes().map((n) => [
+        n.id,
+        { ...n.position, width: n.measured?.width ?? 180, height: n.measured?.height ?? 48 },
+      ]),
+    );
+    const target = rects.get(id);
+    if (!target) return;
+    const next = graphRef.current.edges
+      .filter((e) => e.source === id)
+      .flatMap((e) => rects.get(e.target) ?? []);
+    const moved = revealViewport({
+      viewport: getViewport(),
+      frame: { width: frameWidth, height: frameHeight },
+      target,
+      next,
+      bottomClearance: hintClearanceRef.current,
+    });
+    if (moved) void setViewport(moved, { duration: 200 });
+  }, [frameWidth, frameHeight, getNodes, getViewport, setViewport]);
+
+  // 「ノードを選ぶと…」の帯も、右下の丸によけてもらう
+  const hintStripDockAvoidRef = useDockAvoid();
+
   // 選択中ノードを属性テーブルへ渡す（step / entity のどちらか）
   const selection: FlowSelection = selectedId
     ? (() => {
@@ -1898,6 +1934,7 @@ function StepFlowCanvas({
         </div>
       ) : (
         <div
+          ref={hintStripDockAvoidRef}
           style={{
             flexShrink: 0,
             padding: "7px 10px",
