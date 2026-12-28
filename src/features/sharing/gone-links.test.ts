@@ -26,6 +26,7 @@ const known: KnownTargets = {
     notes: [
       { noteId: "note-a", title: "ノートA" },
       { noteId: "note-b", title: "ノートB" },
+      { noteId: "wiki", title: "発酵", source: "ai", wikiKind: "topic" },
       { noteId: "child", title: "派生したノート", derivedFromNoteId: "me" },
     ],
   } as any,
@@ -62,6 +63,10 @@ describe("消した @ の記録", () => {
     expect(next.noteLinks).toEqual([line("note-a")]);
     expect(next.citedAssetFileIds).toEqual(["file-1"]);
     expect(doc).toEqual(before);
+  });
+
+  it.each(["🤖 Topic: 発酵", "🤖 発酵"])("Knowledge への @（%s）が残っていれば残し、消したほうだけ落とす", (label) => {
+    expect(left(noteOf([p("b1", at(label))], [link("b1", "wiki"), link("b1", "note-a")]))).toEqual(["wiki"]);
   });
 
   it("空になったノートどうしの線と引用素材は、欄ごと無くす", () => {

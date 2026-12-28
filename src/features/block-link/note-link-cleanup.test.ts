@@ -84,6 +84,18 @@ describe("pruneUnreferencedConnections", () => {
     expect(result.removed).toEqual([]);
   });
 
+  it("Knowledge への @ は、以前の形（種類の英語つき）でも今の形でも残っているとみなす", () => {
+    const wiki = index([{ id: "w", title: "発酵", source: "ai" }]);
+    const noteLinks = [link("w", "p1")];
+    for (const label of ["@🤖 Topic: 発酵", "@🤖 Concept: 発酵", "@🤖 発酵"]) {
+      const blocks = [para("p1", [blue(label)])];
+      expect(run({ idx: wiki, noteLinks, blocks, links: [ref("p1", "w")] }).noteLinks).toBe(noteLinks);
+      // リンクの記録が離れていても、名前だけで見つかる
+      expect(run({ idx: wiki, noteLinks, blocks }).noteLinks).toBe(noteLinks);
+    }
+    expect(run({ idx: wiki, noteLinks, blocks: [para("p1", [blue("@🤖 Topic: 塩")])] }).noteLinks).toEqual([]);
+  });
+
   it("派生の線は本文に @ が無くても残す", () => {
     const noteLinks = [link("child", "p1")];
     const result = run({ idx, noteLinks, blocks: [para("p1", [text("派生ボタンで作った")])] });

@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
+import { t } from "../../i18n";
 import { lexicalSearch } from "../lexical-search";
 import {
   getAssetSuggestions,
@@ -100,10 +101,28 @@ describe("getNoteSuggestions — 打った文字で全ノートから絞る", ()
     expect(getCreateNoteSuggestion("焼成条件の検討", base)).toBeNull();
   });
 
-  it("知見は表示名（「🤖 Concept: 題」）で照合する — BlockNote が絞るのも表示名", () => {
+  it("Knowledge は題でも種類の名前（画面の言葉・以前の英語）でも当たる", () => {
     const withWiki = index([...recent, note("w1", "粒径と密度", "2026-01-01T00:00:00.000Z", "ai")]);
     expect(getNoteSuggestions([], undefined, withWiki, "粒径").map((s) => s.id)).toEqual(["w1"]);
     expect(getNoteSuggestions([], undefined, withWiki, "concept").map((s) => s.id)).toEqual(["w1"]);
+    const topic = { ...note("w2", "発酵", "2026-01-01T00:00:00.000Z", "ai"), wikiKind: "topic" } as any;
+    expect(getNoteSuggestions([], undefined, index([topic]), t("knowledge.kind.topic")).map((s) => s.id)).toEqual(["w2"]);
+  });
+
+  it("Knowledge の種類は badge に分け、本文に入る名前には入れない", () => {
+    const topic = { ...note("w2", "発酵", "2026-01-01T00:00:00.000Z", "ai"), wikiKind: "topic" } as any;
+    const [s] = getNoteSuggestions([], undefined, index([topic]), "発酵");
+    expect(s).toMatchObject({ label: "🤖 発酵", badge: t("knowledge.kind.topic") });
+    const [human] = getNoteSuggestions([], undefined, index([note("n1", "発酵", "2026-01-01T00:00:00.000Z")]), "発酵");
+    expect(human.badge).toBeUndefined();
+  });
+
+  it("1 つのブロックに Knowledge が 2 つあっても、押したほうに届く（今の形・以前の形）", () => {
+    const wiki = index([note("w1", "塩", "2026-01-01T00:00:00.000Z", "ai"), note("w2", "発酵", "2026-01-01T00:00:00.000Z", "ai")]);
+    const links = ["w1", "w2"].map((targetNoteId) => ({ sourceBlockId: "b", targetNoteId }));
+    for (const text of ["🤖 発酵", "🤖 Topic: 発酵"]) {
+      expect(resolveMentionTargetFromLinks("b", text, links, wiki)).toEqual({ noteId: "w2", isWiki: true });
+    }
   });
 
   it("大文字・小文字を区別しない", () => {

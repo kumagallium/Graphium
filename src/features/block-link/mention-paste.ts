@@ -20,7 +20,8 @@ import {
 } from "../block-lifecycle/clipboard";
 import { parseExternalSource } from "../network-graph/external-source";
 import { tableRowIdentityOfCell } from "../../lib/table-row-identity";
-import { formatWikiMentionLabel, MENTIONABLE_ASSET_TYPES } from "./mention-menu";
+import { MENTIONABLE_ASSET_TYPES } from "./mention-menu";
+import { canonicalMentionLabel, formatWikiMentionLabel } from "./wiki-mention-label";
 import {
   ensureTableRowIdentity,
   tableCellAt,
@@ -49,13 +50,13 @@ export function mentionCopyContext(
   let copiedText = "";
   try {
     const content = selection?.content?.()?.content;
-    if (content) copiedText = normalizeNfc(content.textBetween(0, content.size, "\n", "\n"));
+    if (content) copiedText = canonicalMentionLabel(normalizeNfc(content.textBetween(0, content.size, "\n", "\n")));
   } catch {
     copiedText = "";
   }
   const carriesMention = (target: string) => {
     const label = labelOfTarget(target);
-    return !!label && copiedText.includes(`@${normalizeNfc(label)}`);
+    return !!label && copiedText.includes(`@${canonicalMentionLabel(normalizeNfc(label))}`);
   };
   // セルの範囲選択（CellSelection）はセルごとに range を持ち、$from / $to は最初のセルしか
   // 指さない。全部の range の両端が同じ行にあるときだけ「1 行の中」とみなす
@@ -107,7 +108,7 @@ export function createCutListeners(build: () => GraphiumClipboardPayload | null)
 
 /**
  * 行き先の表示名（本文の `@` の後ろに入る文字）を返す関数を作る。ノートは題、知見は
- * 「🤖 Concept: 題」、素材は名前。分からない行き先（URL・メモ・消えたノート等）は null
+ * 「🤖 題」、素材は名前。分からない行き先（URL・メモ・消えたノート等）は null
  * — 貼った先にその名前のメンションがあるかを確かめられないので運ばない。
  */
 export function mentionLabelResolver(
@@ -122,7 +123,7 @@ export function mentionLabelResolver(
     }
     const note = noteIndex?.notes.find((n) => n.noteId === target);
     if (!note) return null;
-    return note.source === "ai" ? formatWikiMentionLabel(note.wikiKind, note.title) : note.title;
+    return note.source === "ai" ? formatWikiMentionLabel(note.title) : note.title;
   };
 }
 
@@ -137,14 +138,15 @@ export function knowledgeTargetResolver(
   return (target) => noteIndex?.notes.find((n) => n.noteId === target)?.source === "ai";
 }
 
-const nfc = (s: string) => normalizeNfc(s).trim();
+/** 名前を比べる形。以前の「🤖 Concept: 題」も「🤖 題」にそろえる */
+export const mentionLabelKey = (label: string) => canonicalMentionLabel(normalizeNfc(label).trim());
 
 /** インライン内容の青い `@ラベル` を集める（別のスタイルで分かれた青文字はつなげて読む） */
 function collectMentionLabels(content: any[] | undefined, out: Set<string>, withHash: boolean): void {
   let run = "";
   const flush = () => {
     const text = run.trim();
-    if (text.startsWith("@") && (withHash || !text.startsWith("@#"))) out.add(nfc(text.slice(1)));
+    if (text.startsWith("@") && (withHash || !text.startsWith("@#"))) out.add(mentionLabelKey(text.slice(1)));
     run = "";
   };
   for (const c of content ?? []) {
@@ -174,7 +176,7 @@ function mentionLabelsInRow(block: any, rowIndex: number, withHash = false): Set
 }
 
 /**
- * ブロックに入っている `@ラベル`（表なら全部の行）。
+ * ブロックに入っている `@ラベル`（表なら全部の行）。比べる形（mentionLabelKey）で返す。
  * `#` で始まるものは、このノートの見出しへの参照（`@## 条件`）のことが多いので入れない。
  * `#` で始まる題の相手も見落とせないときは、withHash で入れる
  */
@@ -259,7 +261,7 @@ export function applyPastedMentionLinks(
   };
   const labelIn = (labels: Set<string>, target: string) => {
     const label = ops.labelOfTarget(target);
-    return !!label && labels.has(nfc(label));
+    return !!label && labels.has(mentionLabelKey(label));
   };
 
   // ブロックごと貼った先へ。記録できたら true

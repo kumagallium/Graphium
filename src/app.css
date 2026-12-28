@@ -1055,6 +1055,20 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   }
 }
 
+/* @ の候補の右に出す Knowledge の種類。題より目立たないよう、枠の無い薄い文字にする */
+.gm-mention-item [data-position="right"] > * {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-weight: 400;
+  color: var(--color-muted-foreground);
+}
+
+/* 以前に入れた「@🤖 Topic: 題」の、種類の英語（features/block-link/mention-kind-plugin.ts） */
+.gm-mention-kind {
+  display: none;
+}
+
 /* ナレッジページの引用を References の番号で見せる（features/wiki/citation-number-plugin.ts）。
    文書は「@題」のまま。題の文字は大きさ 0 で隠し、同じ span の ::after に番号を出すので、
    クリックは今までどおり @題 のリンクとして効く。普通のノートでは何も変わらない */

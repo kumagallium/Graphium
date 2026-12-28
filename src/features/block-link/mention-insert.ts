@@ -278,7 +278,7 @@ export type NoteLinkPasteOps = Omit<NoteMentionOps, "delayMs"> & {
   /** 挿入時点のエディタ（外れていたら null） */
   getEditor: () => any;
   /**
-   * ノート ID から本文に入れる表示名を引く（ノートは題、Knowledge は「🤖 Concept: 題」—
+   * ノート ID から本文に入れる表示名を引く（ノートは題、Knowledge は「🤖 題」—
    * mentionLabelResolver と同じ）。一覧に無いノートなら null（通常の貼り付けに任せる）
    */
   resolveTitle: (noteId: string) => string | null;

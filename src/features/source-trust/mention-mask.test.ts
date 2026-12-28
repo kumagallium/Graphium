@@ -28,6 +28,9 @@ describe("maskExcludedMentions", () => {
   it("外れたノート・素材・ページを指す @題 を落とす", () => {
     expect(mask("Source: @試作7 と @古い報告書 と @古い報告書.pdf と @🤖 試作7。")).toBe("Source:  と  と  と 。");
   });
+  it("以前の形（種類の英語つき）の @ も落とす", () => {
+    expect(mask("a @🤖 Topic: 試作7 b @🤖 Concept: 同じ題 c @🤖 Topic: 試作7 改良版")).toBe("a  b @🤖 Concept: 同じ題 c @🤖 Topic: 試作7 改良版");
+  });
   it("外れた題で始まる、別の資料の題は残す", () => {
     expect(mask("@試作7 改良版 と @Run10 と @Run1")).toBe("@試作7 改良版 と @Run10 と ");
   });
@@ -96,6 +99,7 @@ describe("記法の文字で分かれる題（詰めた照合）", () => {
     const text = "参考 @ABC を見た。@H2O改 と @A B C";
     expect(maskExcludedMentions(text, titles)).toBe("参考  を見た。 と ");
     expect(mentionRanges("x @A B C y", titles)).toEqual([[2, 8]]);
+    expect(maskExcludedMentions("a @🤖 Topic: ABC b", titles)).toBe("a  b");
   });
   it("後ろに英単語が続いても落とし、語の途中は残す", () => {
     expect(maskExcludedMentions("@A*B*C was", titles)).toBe(" was");

@@ -11,12 +11,11 @@
 
 import type { BlockLink } from "../../lib/block-link-types";
 import type { GraphiumDocument, GraphiumPage } from "../../lib/document-types";
-import { normalizeNfc } from "../../lib/normalize-text";
 import { ownGet } from "../../lib/own-table";
 import { getLatestMediaIndex, type MediaIndexEntry } from "../asset-browser/media-index";
 import { liveBlocksOf } from "../block-lifecycle/live-blocks";
 import { HEADING_LABEL_RE } from "../block-link/mention-menu";
-import { mentionLabelResolver, mentionLabelsInBlock } from "../block-link/mention-paste";
+import { mentionLabelKey, mentionLabelResolver, mentionLabelsInBlock } from "../block-link/mention-paste";
 import { noteLinkTargetInfoResolver, pruneDocConnections } from "../block-link/note-link-cleanup";
 import { parseExternalSource, type ExternalSourceKind } from "../network-graph/external-source";
 import { normalizeOperationName } from "../network-graph/plan-flow";
@@ -48,8 +47,6 @@ function outwardLinks(page: GraphiumPage): BlockLink[] {
     .filter((link) => typeof link?.targetNoteId === "string" && link.targetNoteId !== "");
 }
 
-const nfc = (label: string) => normalizeNfc(label).trim();
-
 /** 手元の素材の一覧 */
 export function knownMedia({ mediaIndex }: KnownTargets): MediaIndexEntry[] {
   return [...(mediaIndex ?? getLatestMediaIndex()?.media ?? []).values()];
@@ -68,7 +65,7 @@ export function targetLookup(targets: KnownTargets) {
     /** 本文の `@` の後ろに入る名前。分からなければ null */
     labelOf: (id: string): string | null => {
       const label = assets.get(keyOf(id))?.name ?? noteLabel(id);
-      return label ? nfc(label) : null;
+      return label ? mentionLabelKey(label) : null;
     },
     /** 指し方の違い（"pdf:<fileId>"・fileId・URL）をそろえた、素材の id。同じ URL の素材は 1 つに数える */
     assetIdOf: (id: string): string => {
@@ -93,10 +90,10 @@ type BlockMentions = {
 function mentionsByBlock(page: GraphiumPage, links: readonly BlockLink[]): BlockMentions[] {
   const byBlock = new Map<string, BlockMentions>();
   for (const [id, block] of liveBlocksOf(page.blocks)) {
-    const rowNames = Object.keys(ownGet(page.tableMeta, id)?.noteLinks ?? {}).map((name) => normalizeOperationName(nfc(name)));
+    const rowNames = Object.keys(ownGet(page.tableMeta, id)?.noteLinks ?? {}).map((name) => normalizeOperationName(mentionLabelKey(name)));
     byBlock.set(id, {
       labels: mentionLabelsInBlock(block, true),
-      text: nfc(blockToPlainText(block)),
+      text: mentionLabelKey(blockToPlainText(block)),
       links: [],
       unnamed: 0,
       rowNames: new Set(rowNames),

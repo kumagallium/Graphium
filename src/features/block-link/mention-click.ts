@@ -18,6 +18,7 @@ import { MENTIONABLE_ASSET_TYPES, resolveMentionTargetFromLinks } from "./mentio
 import { isSafeStorageId } from "../../lib/storage/safe-id";
 import type { MaterialFocus } from "../asset-browser/pdf-quote-anchor";
 import { normalizeNfc } from "../../lib/normalize-text";
+import { isWikiMentionOf } from "./wiki-mention-label";
 
 /** リンク記録のうち、解決に使う部分だけ */
 type LinkLike = {
@@ -113,7 +114,7 @@ export function findNoteByTitle(
   if (file) return { noteId: file.id, isWiki: false };
   const cleanName = title.replace(/^🤖\s*/, "");
   const wikiEntry = noteIndex?.notes.find(
-    (n) => n.source === "ai" && (n.title === title || n.title === cleanName),
+    (n) => n.source === "ai" && (n.title === title || n.title === cleanName || isWikiMentionOf(title, n.title)),
   );
   if (wikiEntry) return { noteId: wikiEntry.noteId, isWiki: true };
   return null;

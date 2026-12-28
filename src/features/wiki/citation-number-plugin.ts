@@ -24,6 +24,7 @@ import type { Node as PMNode } from "prosemirror-model";
 import { createExtension } from "@blocknote/core";
 import { Extension as TiptapExtension } from "@tiptap/core";
 import { UNVERIFIED_PASSAGE_FOOTNOTE, UNVERIFIED_PASSAGE_NOTE } from "../../lib/source-citations";
+import { LEGACY_MENTION_HEAD, canonicalMentionLabel } from "../block-link/wiki-mention-label";
 
 export const citationNumberPluginKey = new PluginKey<DecorationSet>("citationNumbers");
 
@@ -35,8 +36,20 @@ function numberKey(title: string): string {
   return title.replace(/^🤖\s*/u, "").trim();
 }
 
+/** 種類の英語（「🤖 Topic: 題」）も落とした形。本文と References で新旧の形が混ざるページのための控え */
+function looseNumberKey(title: string): string {
+  return numberKey(canonicalMentionLabel(title));
+}
+
 /** 青い @メンションの文字の塊（同じ textblock 内で続く青文字の text ノードを 1 つにまとめたもの） */
-type MentionRun = { from: number; to: number; title: string; nodes: { from: number; to: number }[] };
+type MentionRun = {
+  from: number;
+  to: number;
+  title: string;
+  nodes: { from: number; to: number }[];
+  /** 種類の英語（「@🤖 Topic: 」）の終わりの位置。無ければ付かない */
+  headEnd?: number;
+};
 
 /** 引用の直後に置かれた注記（灰色の文字の中の、注記の文字の範囲）。lang は注記の言語 */
 type NoteSpan = { from: number; to: number; lang: string };
@@ -76,7 +89,14 @@ function collectMentionRuns(block: PMNode, blockPos: number): MentionRun[] {
       const text = current.text.trim();
       // 見出しへの参照（@#）は引用ではない
       if (text.startsWith("@") && !text.startsWith("@#") && text.length > 1) {
-        runs.push({ from: current.from, to: current.to, title: text.slice(1), nodes: current.nodes });
+        const head = current.text.matchAll(LEGACY_MENTION_HEAD).next().value;
+        runs.push({
+          from: current.from,
+          to: current.to,
+          title: text.slice(1),
+          nodes: current.nodes,
+          ...(head && { headEnd: current.from + head.index + head[0].length }),
+        });
       }
     }
     current = null;
@@ -139,6 +159,8 @@ export function buildCitationNumberDecorations(doc: PMNode): DecorationSet {
 
   // 3) References の並び順で番号を振る（同じ題が 2 度出たら最初の番号）
   const numbers = new Map<string, number>();
+  // 種類を落とすと同じ題になる行が 2 つあれば、どちらか決められないので null
+  const looseNumbers = new Map<string, number | null>();
   const decorations: Decoration[] = [];
   for (let i = refIndex + 1; i < refEnd; i++) {
     const it = items[i];
@@ -148,6 +170,8 @@ export function buildCitationNumberDecorations(doc: PMNode): DecorationSet {
       if (numbers.has(key)) continue;
       const n = numbers.size + 1;
       numbers.set(key, n);
+      const loose = looseNumberKey(run.title);
+      looseNumbers.set(loose, looseNumbers.has(loose) ? null : n);
       decorations.push(
         Decoration.widget(
           run.from,
@@ -172,8 +196,8 @@ export function buildCitationNumberDecorations(doc: PMNode): DecorationSet {
     let next = 0;
     for (let r = 0; r < it.runs.length; r++) {
       const run = it.runs[r];
-      const n = numbers.get(numberKey(run.title));
-      if (n === undefined) continue;
+      const n = numbers.get(numberKey(run.title)) ?? looseNumbers.get(looseNumberKey(run.title));
+      if (n == null) continue;
       // 注記は引用のすぐ後ろ（間に空白だけ）に置かれる。後ろの最初の注記より先は、その注記の文字が挟まる
       while (next < it.notes.length && it.notes[next].from < run.to) next++;
       const after = it.notes[next];
@@ -184,13 +208,22 @@ export function buildCitationNumberDecorations(doc: PMNode): DecorationSet {
         footnoteLang ??= note.lang;
         decorations.push(Decoration.inline(note.from, note.to, { class: "gm-cite-note" }));
       }
-      run.nodes.forEach((node, k) => {
-        const last = k === run.nodes.length - 1;
+      const title = canonicalMentionLabel(run.title);
+      // 種類の英語を隠す装飾（mention-kind-plugin）はここで span を割る。同じ所で分けておき、
+      // 番号は最後の 1 つにだけ出す
+      const { headEnd } = run;
+      const parts = run.nodes.flatMap((node) =>
+        headEnd !== undefined && node.from < headEnd && headEnd < node.to
+          ? [{ from: node.from, to: headEnd }, { from: headEnd, to: node.to }]
+          : [node],
+      );
+      parts.forEach((node, k) => {
+        const last = k === parts.length - 1;
         decorations.push(
           Decoration.inline(node.from, node.to, {
             class: last ? "gm-cite-num" : "gm-cite-num gm-cite-num-part",
             "data-cite-num": note ? `${n}*` : String(n),
-            title: note ? `${run.title}\n${UNVERIFIED_PASSAGE_FOOTNOTE[note.lang].slice(2)}` : run.title,
+            title: note ? `${title}\n${UNVERIFIED_PASSAGE_FOOTNOTE[note.lang].slice(2)}` : title,
           }),
         );
       });

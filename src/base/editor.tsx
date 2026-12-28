@@ -111,6 +111,7 @@ import { blockUnderlayExtension } from "@/features/context-label/block-underlay-
 import { stepHiddenTablesExtension } from "@/blocks/step/step-fields-hidden-plugin";
 import { stepContinuationExtension } from "@/blocks/step/step-continuation-plugin";
 import { citationNumberExtension } from "@/features/wiki/citation-number-plugin";
+import { mentionKindExtension } from "@features/block-link/mention-kind-plugin";
 import { editReviewExtension } from "@/features/ai-assistant/edit-proposal/review/review-plugin";
 import { voiceAskMarkExtension } from "@/features/voice-writing/ask-mark";
 import { collapsibleHeadingExtension } from "@/features/collapsible-heading/collapse-plugin";
@@ -1535,6 +1536,8 @@ function SandboxEditorInner({
       stepContinuationExtension,
       // ナレッジページの引用を番号で見せる（見た目は入れ物の data-numbered-citations で切り替え）
       citationNumberExtension,
+      // 以前に入れた「@🤖 Topic: 題」の、種類の英語を隠す（装飾で付ける。文書は変えない）
+      mentionKindExtension,
       // AI の直しの案を本文に重ねる（装飾で出す。反映を押すまで文書は変えない）
       editReviewExtension,
       // 声で書く: チャットへ移した文の元の場所に出す目印（文書には入らない）
@@ -1789,6 +1792,8 @@ function SandboxEditorInner({
         group: s.group,
         // 同名ノート区別用の 2 行目（shadcn の SuggestionMenu.Item が描画する）
         subtext: s.subtext,
+        // Knowledge の種類（行の右に出る）
+        badge: s.badge,
         // 表示名のほかに打って当たる語（素材の取り込み元フォルダ）。照合に使う
         aliases: s.aliases,
         onItemClick: () => {
