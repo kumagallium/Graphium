@@ -6254,6 +6254,7 @@ export const ja: Record<string, string> = {
   "compare.count": "{count} 件",
   "compare.note": "ノート",
   "compare.value": "値",
+  "compare.conditionWithUnit": "条件（{unit}）",
   "compare.unnamedStep": "名前の無いステップ",
   "compare.notWritten": "書いていない",
   "compare.legend": "色の付いた値は、上のノートから変わった値です",

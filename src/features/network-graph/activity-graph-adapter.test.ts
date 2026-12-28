@@ -818,6 +818,11 @@ describe("splitAttrLabel は比や時刻を割らない", () => {
     "混合比 1:3",
     "比1：3",
     "10:30",
+    "Ca : Co = 3 : 4",
+    "Ca:Co=3:4",
+    "Ca：Co＝3：4",
+    "Mg : Si : Sn = 2 : 1 : 0",
+    "Bi : Te = 2.00 : 3.05 (原子比)",
   ])("%s は全体が値", (label) => {
     expect(splitAttrLabel(label)).toEqual({ key: null, value: label });
   });
@@ -828,6 +833,9 @@ describe("splitAttrLabel は比や時刻を割らない", () => {
     ["雰囲気：Ar", "雰囲気", "Ar"],
     ["混合比: 1:3", "混合比", "1:3"],
     ["D50: 3 µm", "D50", "3 µm"],
+    ["組成: x = 0.1", "組成", "x = 0.1"],
+    ["雰囲気: Ar", "雰囲気", "Ar"],
+    ["温度: 900 °C", "温度", "900 °C"],
   ])("%s は項目名と値に割る", (label, key, value) => {
     expect(splitAttrLabel(label)).toEqual({ key, value });
   });

@@ -5979,6 +5979,7 @@ export const ko: Record<string, string> = {
   "compare.count": "{count}개",
   "compare.note": "노트",
   "compare.value": "값",
+  "compare.conditionWithUnit": "조건 ({unit})",
   "compare.unnamedStep": "이름 없는 단계",
   "compare.notWritten": "작성되지 않음",
   "compare.legend": "색이 있는 값은 위 노트에서 바뀐 값입니다",

@@ -633,6 +633,19 @@ const NUMBER_COLON = /(?<![A-Za-z\d.])\d+(?:\.\d+)?\s*[:：]\s*\d/;
 /** 両側が数字ではないコロン */
 const WORD_COLON = /(?<![\d\s])\s*[:：]|[:：]\s*(?![\d\s])/;
 
+/** 「Ca : Co = 3 : 4」のような仕込み比。「=」の左の名前と右の数が同じ個数で並ぶ */
+function isNamedRatio(label: string): boolean {
+  const sides = label.split(/[=＝]/);
+  if (sides.length !== 2) return false;
+  const [names, numbers] = sides.map((side) => side.split(/[:：]/));
+  return (
+    names.length > 1 &&
+    names.length === numbers.length &&
+    names.every((n) => n.trim() !== "") &&
+    numbers.every((n) => /^\s*\d/.test(n))
+  );
+}
+
 /**
  * /^([^:：]{1,24})[:：]\s*(.+)$/ と同じ結果（値の後ろに改行があると正規表現は長い空白で 2 乗になる）。
  * m[2] は呼び元が trim する前提の形
@@ -651,7 +664,7 @@ function matchAttrLabel(label: string): [string, string, string] | null {
  *  比や時刻（混合比 1:3、Mg : Si = 2 : 1）は割らずに全体を値にする。 */
 export function splitAttrLabel(label: string): { key: string | null; value: string } {
   const m = matchAttrLabel(label);
-  if (m) {
+  if (m && !isNamedRatio(label)) {
     const colon = label.search(/[:：]/);
     // 最初のコロンが数の間にある
     const ratio = NUMBER_COLON.exec(label);

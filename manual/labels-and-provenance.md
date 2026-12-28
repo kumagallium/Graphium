@@ -71,7 +71,7 @@ When you repeat the same work with one thing changed, you can see what you chang
 - A note with no values in its steps is left out of the table, and its name is shown above it.
 - The table only reads your notes and is not saved. It is built from the notes each time you open it.
 
-What it compares is what you wrote in steps: the [fields](#step-fields) and the text you labeled. Numbers in plain text do not appear. Values line up when the step name, the item they belong to and the parameter name are the same, so a step called "Bake" in one note and "Baking" in another becomes two columns. A value without a parameter name, such as "250 °C", is shown under its unit.
+What it compares is what you wrote in steps: the [fields](#step-fields) and the text you labeled. Numbers in plain text do not appear. Values line up when the step name, the item they belong to and the parameter name are the same, so a step called "Bake" in one note and "Baking" in another becomes two columns. A value without a parameter name, such as "250 °C", is shown under its unit (in conditions, as "Condition (°C)").
 
 ### Step fields <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#step-fields}
 
