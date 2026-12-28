@@ -154,6 +154,21 @@ export const WithErrors: Story = {
   ),
 };
 
+/** 全部終わって失敗があるとき — 赤い地。下の本文が透けないこと（明暗とも） */
+export const DoneWithErrors: Story = {
+  name: "完了（エラーあり）",
+  render: () => (
+    <ToastPlayground
+      initial={{
+        items: [
+          { id: "1", status: "success", noteTitle: "Cu粉末の焼結実験（第1回）", result: "3 claims" },
+          { id: "2", status: "error", noteTitle: "シリカ管の前処理手順", result: "LLM API error: 401 Unauthorized" },
+        ],
+      }}
+    />
+  ),
+};
+
 /** 停止ボタン付き — 処理中に onStop を渡すとヘッダー右に ■ が出る。押すと「停止しています…」に変わり、
  *  実装側が fetch を abort → 残りを aborted に畳む。ここでは 800ms 後にその結果を再現する */
 function StoppableToast() {
