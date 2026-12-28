@@ -6,7 +6,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup } from "@testing-library/react";
 import { NodeSelection, TextSelection } from "prosemirror-state";
 import { drop, mount, setupClipDom, text } from "../features/block-lifecycle/editor-clip.test-helpers";
-import { insertInlineAtSlash, insertMediaBlock } from "./caret-after-media";
+import {
+  forgetTypingBeforePick,
+  insertInlineAtSlash,
+  insertMediaBlock,
+  rememberTypingBeforePick,
+} from "./caret-after-media";
 
 vi.mock("react-pdf", () => ({ Document: () => null, Page: () => null, pdfjs: { GlobalWorkerOptions: {} } }));
 vi.mock("../lib/pdfjs-config", () => ({}));
@@ -170,6 +175,42 @@ describe("複数枚の貼り付けの並び", () => {
   });
 });
 
+describe("2 枚目が、足した空の段落に入るとき", () => {
+  // 1 枚目の下に足した段落の上に、2 枚目が落ちる
+  async function dropTwo(during: (editor: any) => void) {
+    const finish: ((url: string) => void)[] = [];
+    const editor = await mount(true, [text("a", "A"), empty("e")], true, {
+      uploadFile: () => new Promise<string>((r) => finish.push(r)),
+    });
+    act(() => editor.setTextCursorPosition("e"));
+    await drop(editor, {}, { files: [png("1"), png("2")], pos: selection(editor).from });
+    const added = cursor(editor).id;
+    let at = 0;
+    editor.prosemirrorState.doc.descendants((n: any, pos: number) => {
+      if (n.attrs?.id === added) at = pos + 2;
+    });
+    editor.prosemirrorView.posAtCoords = () => ({ pos: at, inside: -1 });
+    act(() => during(editor));
+    await act(async () => {
+      finish[0]("local-media://1");
+      await new Promise((r) => setTimeout(r, 5));
+    });
+    expect(editor.getBlock(added).type).toBe("image");
+    return editor;
+  }
+
+  it("利用者がよそへ移っていたら、カーソルを動かさない", async () => {
+    const editor = await dropTwo((e) => e.setTextCursorPosition("a", "end"));
+    expect(cursor(editor).id).toBe("a");
+  });
+
+  it("その段落にいたら、2 枚目の下へ移る", async () => {
+    const editor = await dropTwo(() => {});
+    const images = editor.document.map((b: any) => b.type).lastIndexOf("image");
+    expectTypingBelow(editor, images);
+  });
+});
+
 describe("ブロックの「ファイルを選ぶ」", () => {
   const blank = { id: "i", type: "image", props: {}, children: [] };
   const run = async (editor: any, during?: () => void) => {
@@ -284,5 +325,25 @@ describe("触る画面", () => {
     act(() => insertMediaBlock(editor, { id: "a" }, { type: "image", props: { url: "local-media://F" } }));
     expect(focus).not.toHaveBeenCalled();
     expect(cursor(editor).id).toBe(editor.document[2].id);
+  });
+
+  it("開く前に本文で書いていたときは、選んだあと本文に戻す。窓を閉じたら持ち越さない", async () => {
+    const editor = await mount(true, [text("a", "本文")]);
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const focus = vi.spyOn(editor, "focus");
+    const image = { type: "image", props: { url: "local-media://F" } };
+    const openWhileTyping = () => {
+      vi.spyOn(editor, "isFocused").mockReturnValueOnce(true);
+      rememberTypingBeforePick(editor);
+    };
+
+    openWhileTyping();
+    act(() => insertMediaBlock(editor, { id: "a" }, image));
+    expect(focus).toHaveBeenCalledTimes(1);
+
+    openWhileTyping();
+    forgetTypingBeforePick(editor);
+    act(() => insertMediaBlock(editor, { id: "a" }, image));
+    expect(focus).toHaveBeenCalledTimes(1);
   });
 });

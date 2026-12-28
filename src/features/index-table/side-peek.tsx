@@ -107,7 +107,12 @@ import type { MediaIndex, MediaIndexEntry, MediaType, AssetDisplayMode } from "@
 import type { MaterialFocus } from "@features/asset-browser/pdf-quote-anchor";
 import { getLatestMediaIndex } from "@features/asset-browser/media-index";
 import { fileRowEntryAt } from "@features/asset-browser/file-row-open";
-import { insertInlineAtSlash, insertMediaBlock } from "../../base/caret-after-media";
+import {
+  forgetTypingBeforePick,
+  insertInlineAtSlash,
+  insertMediaBlock,
+  rememberTypingBeforePick,
+} from "../../base/caret-after-media";
 import { parseExternalSource } from "@features/network-graph/external-source";
 import { openExternalUrl } from "../../lib/external-link";
 import { classifyEditorLink } from "../../base/open-link-in-side-peek";
@@ -1533,9 +1538,15 @@ function SidePeekInner({
   // どちらのエディタからクリックされたかを WeakMap で識別する。
   useEffect(() => {
     if (!sidePeekEditor) return;
-    setMediaPickerCallback(sidePeekEditor, setPickerMediaType);
+    setMediaPickerCallback(sidePeekEditor, (type) => {
+      rememberTypingBeforePick(sidePeekEditor);
+      setPickerMediaType(type);
+    });
     setMemoPickerCallback(sidePeekEditor, () => setMemoPickerOpen(true));
-    setBookmarkPickerCallback(sidePeekEditor, () => setUrlSlashPickerOpen(true));
+    setBookmarkPickerCallback(sidePeekEditor, () => {
+      rememberTypingBeforePick(sidePeekEditor);
+      setUrlSlashPickerOpen(true);
+    });
     setCitePickerCallback(sidePeekEditor, setCitePickerKind);
     setSharedCitePickerCallback(sidePeekEditor, () => setSharedCitePickerOpen(true));
     setChartAssetSourceCallback(sidePeekEditor, (onDone) => setChartAssetRequest({ onDone }));
@@ -3576,7 +3587,10 @@ function SidePeekInner({
             mediaIndex={mediaIndex ?? null}
             mediaType={pickerMediaType}
             onSelect={handlePickerSelect}
-            onClose={() => setPickerMediaType(null)}
+            onClose={() => {
+              forgetTypingBeforePick(editorRef.current);
+              setPickerMediaType(null);
+            }}
             onUpload={uploadFile}
             allowDisplayMode
           />
@@ -3615,7 +3629,10 @@ function SidePeekInner({
             mediaIndex={mediaIndex ?? null}
             mediaType="url"
             onSelect={handleUrlSlashPickerSelect}
-            onClose={() => setUrlSlashPickerOpen(false)}
+            onClose={() => {
+              forgetTypingBeforePick(editorRef.current);
+              setUrlSlashPickerOpen(false);
+            }}
             onAddUrlBookmark={onAddUrlBookmark}
             allowDisplayMode
           />

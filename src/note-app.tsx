@@ -91,7 +91,12 @@ import {
 import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuFront, getSlashMenuGroupOrder } from "./blocks/slash-items";
 import { holdRemoteImages, parseAiMarkdownToBlocks } from "./blocks/remote-content/ai-insert";
 import { classifyEditorLink } from "./base/open-link-in-side-peek";
-import { insertInlineAtSlash, insertMediaBlock } from "./base/caret-after-media";
+import {
+  forgetTypingBeforePick,
+  insertInlineAtSlash,
+  insertMediaBlock,
+  rememberTypingBeforePick,
+} from "./base/caret-after-media";
 import { fileRowEntryAt } from "./features/asset-browser/file-row-open";
 import {
   hasStructuredHtml,
@@ -2903,6 +2908,7 @@ function NoteEditorInner({
   useEffect(() => {
     if (!mainEditor) return;
     setMediaPickerCallback(mainEditor, (type) => {
+      rememberTypingBeforePick(mainEditor);
       pickerEditorRef.current = mainEditor;
       setPickerMediaType(type);
     });
@@ -2919,6 +2925,7 @@ function NoteEditorInner({
       setMemoPickerOpen(true);
     });
     setBookmarkPickerCallback(mainEditor, () => {
+      rememberTypingBeforePick(mainEditor);
       pickerEditorRef.current = mainEditor;
       setUrlSlashPickerOpen(true);
     });
@@ -9802,7 +9809,10 @@ function NoteEditorInner({
           mediaIndex={mediaIndex ?? null}
           mediaType={pickerMediaType}
           onSelect={handlePickerSelect}
-          onClose={() => setPickerMediaType(null)}
+          onClose={() => {
+            forgetTypingBeforePick(pickerEditorRef.current ?? editorRef.current);
+            setPickerMediaType(null);
+          }}
           onUpload={uploadFile}
           // データは「まず中身を見せる」ので、ここではアップロードしない
           onPickLocalFile={
@@ -9855,7 +9865,10 @@ function NoteEditorInner({
           mediaIndex={mediaIndex ?? null}
           mediaType="url"
           onSelect={handleUrlSlashPickerSelect}
-          onClose={() => setUrlSlashPickerOpen(false)}
+          onClose={() => {
+            forgetTypingBeforePick(pickerEditorRef.current ?? editorRef.current);
+            setUrlSlashPickerOpen(false);
+          }}
           onAddUrlBookmark={onAddUrlBookmark}
           allowDisplayMode
         />

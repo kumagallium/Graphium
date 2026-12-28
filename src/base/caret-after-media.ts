@@ -9,6 +9,29 @@ type AnyEditor = any;
 // features/ai-assistant/focus-inserted-answer と同じ見分け方
 const isTouchDevice = () => !!window.matchMedia?.("(pointer: coarse)").matches;
 
+// 素材を選ぶ窓を開く直前に、本文で書いていたエディタ
+const typingBeforePick = new WeakSet<object>();
+
+/** 素材を選ぶ窓を開くときに呼ぶ。触る画面でも、書いていた人には本文へ戻す */
+export function rememberTypingBeforePick(editor: AnyEditor): void {
+  if (editor.isFocused()) typingBeforePick.add(editor);
+  else typingBeforePick.delete(editor);
+}
+
+/** 選ばずに窓を閉じたときに呼ぶ（別の入口から開いた次の回へ持ち越さない） */
+export function forgetTypingBeforePick(editor: AnyEditor): void {
+  if (editor) typingBeforePick.delete(editor);
+}
+
+/**
+ * 素材を選んだあとに本文へ戻すか。触る画面で呼ぶと画面のキーボードが出るので、
+ * 開く前に書いていた（キーボードが出ていた）ときだけにする。
+ */
+function resumesTyping(editor: AnyEditor): boolean {
+  const wasTyping = typingBeforePick.delete(editor);
+  return wasTyping || !isTouchDevice();
+}
+
 /**
  * 本文へフォーカスを戻す。触る画面では呼ばない（素材を選んだだけで画面のキーボードが出る）。
  * 題などの本文の外の入力欄にいるときも持ってこない。
@@ -46,7 +69,7 @@ export function insertMediaBlock(
   if (removeAnchor) editor.removeBlocks([anchor.id]);
   placeCaretBelow(editor, inserted.id);
   // 選ぶ窓の検索欄にフォーカスがあるまま呼ばれる（窓はこのあと閉じる）
-  if (!isTouchDevice()) editor.focus();
+  if (resumesTyping(editor)) editor.focus();
 }
 
 /**
@@ -64,10 +87,11 @@ export function insertInlineAtSlash(
   if (currentBlock.type !== "table") {
     editor.setTextCursorPosition(editor.getBlock(currentBlock.id) ?? currentBlock, "end");
   }
+  const resume = resumesTyping(editor);
   setTimeout(() => {
     editor.insertInlineContent(inline);
     onInserted?.();
-    if (!isTouchDevice()) editor.focus();
+    if (resume) editor.focus();
   }, 0);
 }
 
@@ -81,6 +105,8 @@ export type MediaGesture = {
   inserted: Set<string>;
   /** こちらが最後にカーソルを置いた段落 */
   caret: string | null;
+  /** 前のファイルが終わった時点で、カーソルがまだその段落にあったか */
+  onCaret: boolean;
 };
 
 export const newMediaGesture = (): MediaGesture => ({
@@ -88,6 +114,7 @@ export const newMediaGesture = (): MediaGesture => ({
   pending: [],
   inserted: new Set(),
   caret: null,
+  onCaret: false,
 });
 
 /** ドロップ・貼り付けを受けたときに呼ぶ。1 つ目のアップロードは同じ処理の流れの中で始まる */
@@ -116,24 +143,32 @@ export function moveCaretForUpload(
   if (at < 0) {
     // ブロックの「ファイルを選ぶ」。移すと選ぶ窓が閉じて失敗の文言が見えないので、成功してから移る
     if (cursorId() !== blockId) return;
-    return () => {
-      // 利用者がよそへ移っていたら、そのままにする
-      if (!editor.getBlock(blockId)?.props?.url || cursorId() !== blockId) return;
-      placeCaretBelow(editor, blockId);
-      focusEditor(editor);
-    };
+    // 終わりの知らせは失敗でも、url が入る前にも来る。少し待ってから見る
+    return () =>
+      void setTimeout(() => {
+        // 利用者がよそへ移っていたら、そのままにする
+        if (!editor.getBlock(blockId)?.props?.url || cursorId() !== blockId) return;
+        placeCaretBelow(editor, blockId);
+        focusEditor(editor);
+      }, 0);
   }
+
+  // 次のファイルは、この知らせと同じ流れの中で入る。その直前のカーソルの位置を控える
+  const noteCaret = () => {
+    gesture.onCaret = cursorId() === gesture.caret;
+  };
 
   // ドロップと貼り付けは、始まった時点で移す。終わってからだと、待つ間に移したカーソルを奪う
   gesture.pending.splice(at, 1);
   const cursor = editor.getTextCursorPosition()?.block;
   // 2 つ目以降は前の分を待ってから来る。利用者がよそへ移っていたら、そのままにする
-  // blockId が控えの段落なら、貼り付けがその段落を次の写真に変えた（カーソルは次の文へ逃げている）
+  // blockId が控えの段落なら、その段落が次の写真に変わった（カーソルは次の文へ逃げている）。
+  // 利用者がよそにいるときに落とした写真が同じ段落へ入る場合もあるので、直前の位置も見る
   const stayed =
-    blockId === gesture.caret ||
+    (blockId === gesture.caret && gesture.onCaret) ||
     cursor?.id === blockId ||
     (cursor?.id === gesture.caret && Array.isArray(cursor?.content) && cursor.content.length === 0);
-  if (!gesture.fresh && !stayed) return;
+  if (!gesture.fresh && !stayed) return noteCaret;
 
   let after = blockId;
   for (let next = editor.getNextBlock(after); next && gesture.inserted.has(next.id); next = editor.getNextBlock(after)) {
@@ -144,4 +179,5 @@ export function moveCaretForUpload(
   gesture.fresh = false;
   gesture.inserted.add(blockId);
   gesture.caret = cursorId() ?? null;
+  return noteCaret;
 }

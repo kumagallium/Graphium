@@ -1667,12 +1667,11 @@ function SandboxEditorInner({
       const after = moveCaretForUpload(editor, blockId, mediaGestureRef.current);
       if (after) done.set(blockId, after);
     });
-    // 終わりの知らせは失敗でも来る。成功したかは、url が入ったあとで見る
     const offEnd = (editor as any).onUploadEnd((blockId?: string) => {
       const after = blockId ? done.get(blockId) : undefined;
       if (!after) return;
       done.delete(blockId!);
-      setTimeout(after, 0);
+      after();
     });
     return () => {
       offStart();
