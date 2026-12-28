@@ -2337,7 +2337,7 @@ function NoteEditorInner({
   const noteLinkTargetInfoRef = useRef<(targetNoteId: string) => NoteLinkTargetInfo>(() => null);
   noteLinkTargetInfoRef.current = noteLinkTargetInfoResolver(noteIndex);
   // ペーストされたノート・Knowledge のリンク（#note/<id> 等）を本文に入れる表示名へ解決する
-  // （Knowledge は「🤖 Concept: 題」— @ メニューと同じ）。一覧にまだ載っていないノートはファイル名で
+  // （Knowledge は「🤖 題」— @ メニューと同じ）。一覧にまだ載っていないノートはファイル名で
   const resolveNoteLinkTitleRef = useRef<(fileId: string) => string | null>(() => null);
   resolveNoteLinkTitleRef.current = (fileId: string) => {
     const label = mentionLabelOfRef.current(fileId);

@@ -25,8 +25,7 @@ import type { GraphiumDocument, NoteLink, TableMeta } from "../../lib/document-t
 import type { GraphiumIndex } from "../navigation/index-file";
 import { noteLinkKind } from "../../lib/note-link-kind";
 import { HEADING_LABEL_RE } from "./mention-menu";
-import { mentionLabelsInBlock } from "./mention-paste";
-import { normalizeNfc } from "../../lib/normalize-text";
+import { mentionLabelKey, mentionLabelsInBlock } from "./mention-paste";
 
 /** 相手ノートの一覧上の情報（一覧に無ければ null） */
 export type NoteLinkTargetInfo = { derivedFromNoteId?: string } | null;
@@ -58,8 +57,6 @@ export type ConnectionCleanupResult = {
   /** restorable から戻した線 */
   restored: NoteLink[];
 };
-
-const nfc = (s: string) => normalizeNfc(s).trim();
 
 /** ブロックとその子孫を平らに並べる */
 function flattenBlocks(blocks: ReadonlyArray<any>, out: any[] = []): any[] {
@@ -111,7 +108,7 @@ export function pruneUnreferencedConnections(input: ConnectionCleanupInput): Con
     const known = new Set<string>();
     for (const t of targets) {
       const label = labelOfTarget(t);
-      if (label) known.add(nfc(label));
+      if (label) known.add(mentionLabelKey(label));
     }
     if ([...labels].some((l) => !known.has(l))) for (const t of targets) vouched.add(t);
   }
@@ -119,7 +116,7 @@ export function pruneUnreferencedConnections(input: ConnectionCleanupInput): Con
   const isReferenced = (target: string): boolean => {
     if (rowLinked.has(target) || vouched.has(target)) return true;
     const label = labelOfTarget(target);
-    return !label || allLabels.has(nfc(label));
+    return !label || allLabels.has(mentionLabelKey(label));
   };
   const keep = (link: NoteLink): boolean => {
     const info = targetInfo(link.targetNoteId);

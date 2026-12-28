@@ -113,7 +113,7 @@ describe("mentionLabelResolver", () => {
   const labelOf = mentionLabelResolver(noteIndex, media);
   it("ノートは題、知見は「🤖 種類: 題」、素材は名前", () => {
     expect(labelOf("n1")).toBe("焼成の記録");
-    expect(labelOf("w1")).toBe("🤖 Concept: 粒径と密度");
+    expect(labelOf("w1")).toBe("🤖 粒径と密度");
     expect(labelOf("data:f1")).toBe("spectrum.txt");
   });
   it("分からない行き先（URL・消えたノート・一覧に無い素材）は null", () => {

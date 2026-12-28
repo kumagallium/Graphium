@@ -82,6 +82,24 @@ describe("buildCitationNumberDecorations", () => {
     expect(inline).toEqual([{ text: "@資料A", num: "1", title: "資料A" }]);
   });
 
+  it("以前の形（種類の英語つき）でも、番号は 1 つだけ出す", () => {
+    const doc = docOf([{ type: "paragraph", content: [blue("@🤖 Topic: 発酵")] }, ...references(["🤖 Topic: 発酵"])]);
+    const found = (buildCitationNumberDecorations(doc).find() as any[]).filter((d) => d.type?.attrs?.["data-cite-num"]);
+    expect(found.map((d) => [doc.textBetween(d.from, d.to), d.type.attrs.class, d.type.attrs.title])).toEqual([
+      ["@🤖 Topic: ", "gm-cite-num gm-cite-num-part", "🤖 発酵"],
+      ["発酵", "gm-cite-num", "🤖 発酵"],
+    ]);
+  });
+
+  it("本文と References で新旧の形が混ざっても番号を付ける", () => {
+    const nums = (body: string, refs: string[]) =>
+      new Set(readDecorations([{ type: "paragraph", content: [blue(body)] }, ...references(refs)]).inline.map((d) => d.num));
+    expect(nums("@🤖 発酵", ["資料A", "🤖 Topic: 発酵"])).toEqual(new Set(["2"]));
+    expect(nums("@🤖 Concept: 発酵", ["資料A", "🤖 発酵"])).toEqual(new Set(["2"]));
+    // どちらの行か決められないときは番号にしない
+    expect(nums("@🤖 発酵", ["🤖 Topic: 発酵", "🤖 Concept: 発酵"])).toEqual(new Set());
+  });
+
   it("本文だけに 🤖 が付いた引用にも番号を付ける", () => {
     const { inline } = readDecorations([
       { type: "paragraph", content: [plain("本文"), blue("@🤖 知見A"), plain("。")] },

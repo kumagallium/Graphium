@@ -10,6 +10,7 @@ import { AtSign, Bot, FileText, Link as LinkIcon } from "lucide-react";
 import type { WikiKind } from "../../lib/document-types";
 import type { MediaIndex, MediaIndexEntry } from "../asset-browser/media-index";
 import type { GraphiumIndex } from "../navigation/index-file";
+import { wikiKindLabel } from "../block-link/mention-menu";
 import { isMediaExcludedFromAi, isNoteExcludedFromAi } from "../source-trust/ai-gate";
 
 /** メニューに並べる件数（ノート・ナレッジ・素材の合計） */
@@ -27,7 +28,7 @@ export type MentionSuggestion = {
   source: "note" | "asset";
   /** ノート側: AI が作ったページか */
   isWiki?: boolean;
-  /** ノート側: ナレッジの種別（メニューの接頭辞に使う） */
+  /** ノート側: ナレッジの種別（行の右に出す） */
   kind?: WikiKind;
   /** 素材側: MediaType */
   assetType?: string;
@@ -120,13 +121,6 @@ export function MentionAssetIcon({ assetType, size, className }: { assetType?: s
   return <Icon size={size} className={className} />;
 }
 
-/** メニューの 1 行の題（ナレッジは種別の接頭辞を付ける） */
-function suggestionLabel(s: MentionSuggestion): string {
-  if (!s.isWiki) return s.title;
-  const prefix = s.kind === "summary" ? "Summary" : s.kind === "topic" ? "Topic" : "Concept";
-  return `${prefix}: ${s.title}`;
-}
-
 /** @ の候補メニュー（入力欄の直上に置く） */
 export function ChatMentionMenu({
   suggestions,
@@ -164,7 +158,10 @@ export function ChatMentionMenu({
           ) : (
             <AtSign size={11} className="shrink-0 text-muted-foreground" />
           )}
-          <span className="truncate">{suggestionLabel(s)}</span>
+          <span className="min-w-0 flex-1 truncate">{s.title}</span>
+          {s.isWiki && s.kind && (
+            <span className="shrink-0 text-muted-foreground">{wikiKindLabel(s.kind)}</span>
+          )}
         </button>
       ))}
     </div>

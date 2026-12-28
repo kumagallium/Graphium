@@ -3,12 +3,13 @@
 
 import { isTrashedMedia } from "../asset-browser/media-index";
 import { hiddenKnowledgeKinds } from "../settings/store";
-import type { GraphiumFile } from "../../lib/document-types";
+import type { GraphiumFile, WikiKind } from "../../lib/document-types";
 import type { GraphiumIndex, NoteIndexEntry } from "../navigation/index-file";
 import { bestHitsBySource, lexicalSearch, queryTerms } from "../lexical-search";
 import type { MediaIndex } from "../asset-browser/media-index";
 import { t } from "../../i18n";
 import { normalizeNfc } from "../../lib/normalize-text";
+import { formatWikiMentionLabel, isWikiMentionOf } from "./wiki-mention-label";
 
 // 参照候補の型
 export type ReferenceSuggestion = {
@@ -31,6 +32,8 @@ export type ReferenceSuggestion = {
    * shadcn の SuggestionMenu.Item が item.subtext をそのまま描画する。
    */
   subtext?: string;
+  /** Knowledge の種類（行の右に小さく出す）。本文には入れない */
+  badge?: string;
   /**
    * type === "asset" のときの素材の種類（"pdf" / "document" / "data"）。
    * 選択時に外部ソース ID（pdf:/document:/data:）のプレフィックスを決めるために使う。
@@ -244,7 +247,7 @@ export function resolveMentionTargetFromLinks(
   // 同一ブロックに複数メンションがある場合は、タイトル一致で対応リンクを選ぶ。
   for (const c of candidates) {
     const entry = noteIndex?.notes.find((n) => n.noteId === c.targetNoteId);
-    if (entry && entry.title === mentionText) {
+    if (entry && (entry.title === mentionText || (entry.source === "ai" && isWikiMentionOf(mentionText, entry.title)))) {
       return { noteId: c.targetNoteId as string, isWiki: entry.source === "ai" };
     }
   }
@@ -262,7 +265,12 @@ export function resolveMentionTargetFromLinks(
   // 表ブロックに無いだけ。下の先頭候補へ倒すと別のセルの行き先（@素材 等）が開くので、
   // 呼び出し側のタイトル逆引きに委ねる。表の外（References の「Source: @ラベル」など
   // 1 ブロック 1 リンクの行）は、ラベルが同名ノートと重なっても従来どおり記録したリンクを採る
-  if (options?.inTableCell && noteIndex?.notes.some((n) => n.title === mentionText)) return null;
+  if (
+    options?.inTableCell &&
+    noteIndex?.notes.some((n) => n.title === mentionText || (n.source === "ai" && isWikiMentionOf(mentionText, n.title)))
+  ) {
+    return null;
+  }
   // タイトル一致が無い（作成後にタイトル変更された等）→ 先頭候補にフォールバック。
   const first = candidates[0];
   const entry = noteIndex?.notes.find((n) => n.noteId === first.targetNoteId);
@@ -355,16 +363,19 @@ export function getHeadingSuggestions(currentBlockId?: string): ReferenceSuggest
 }
 
 /**
- * Wiki ドキュメントのメンションラベル（タイトル部を除く装飾込み）を組み立てる。
- * `@` メニューの候補ラベルと、挿入される青文字テキスト（@ の後ろ）はこの形式になる。
- * リネーム伝播（mention-rename.ts の buildMentionPatterns）が同じ形式で置換パターンを
- * 組むため、フォーマットはここで一元管理する。変更時は両方に効く。
+ * Knowledge のページを探すときに照らす文字。本文に入る名前には種類が無いので、
+ * 種類の名前（画面の言葉と、以前の英語）を打っても当たるように足しておく
  */
-export function formatWikiMentionLabel(wikiKind: string | undefined, title: string): string {
-  // 既存 kind（"Summary" / "Concept"）のラベルは変えない — 既存ノート内のメンション
-  // 文字列と rename パターン（mention-rename.ts）を壊さないため。topic のみ新規追加。
-  const kindPrefix = wikiKind === "summary" ? "Summary" : wikiKind === "topic" ? "Topic" : "Concept";
-  return `🤖 ${kindPrefix}: ${title}`;
+function wikiSearchText(entry: NoteIndexEntry): string {
+  const legacyKind = entry.wikiKind === "summary" ? "Summary" : entry.wikiKind === "topic" ? "Topic" : "Concept";
+  return [formatWikiMentionLabel(entry.title), wikiKindLabel(entry.wikiKind), legacyKind].filter(Boolean).join(" ");
+}
+
+const WIKI_KINDS: readonly WikiKind[] = ["summary", "claim", "atom", "synthesis", "topic", "answer"];
+
+/** 種類の、画面での呼び名。古いデータの知らない種類には出さない */
+export function wikiKindLabel(kind: WikiKind | undefined): string | undefined {
+  return kind && WIKI_KINDS.includes(kind) ? t(`knowledge.kind.${kind}`) : undefined;
 }
 
 /** 理由表示用に抜粋を切り詰める（空白は 1 つに潰す） */
@@ -499,24 +510,26 @@ export function getNoteSuggestions(
         .slice(0, limit);
     };
 
-    // 人間のノート → Wiki ドキュメント（🤖 アイコンで区別）。Wiki の照合は表示名
-    // （「🤖 Concept: 題」）で見る — 種類名で打っても当たる
+    // 人間のノート → Wiki ドキュメント（🤖 アイコンで区別）
     const groups: { ranked: Ranked[]; group: string }[] = [
       { ranked: rank("human", (n) => n.title, 25), group: t("mention.groupOtherNotes") },
       {
-        ranked: rank("ai", (n) => formatWikiMentionLabel(n.wikiKind, n.title), 10),
+        ranked: rank("ai", wikiSearchText, 10),
         group: t("mention.groupKnowledge"),
       },
     ];
     const reasons = new Map<ReferenceSuggestion, string>();
     for (const { ranked, group } of groups) {
       for (const r of ranked) {
+        const isWiki = r.entry.source === "ai";
+        const badge = isWiki ? wikiKindLabel(r.entry.wikiKind) : undefined;
         const s: ReferenceSuggestion = {
           type: "note",
           id: r.entry.noteId,
-          label: r.label,
+          label: isWiki ? formatWikiMentionLabel(r.entry.title) : r.entry.title,
           group,
           prefiltered: true,
+          ...(badge ? { badge } : {}),
         };
         suggestions.push(s);
         entries.push({ suggestion: s, title: r.entry.title, modifiedAt: r.entry.modifiedAt });

@@ -6,6 +6,7 @@
 //
 // 人が書いたノートの本文には使わない。書いたのは利用者で、そのノート自体は外していないため。
 
+import { LEGACY_WIKI_KINDS } from "../block-link/wiki-mention-label";
 import type { ExcludedSets, TrustMediaEntry, TrustNoteEntry } from "./trust-resolve";
 
 export type MentionTitles = {
@@ -193,8 +194,20 @@ function matchLength(text: string, start: number, index: TitleIndex, ends: (end:
   return 0;
 }
 
+/** 以前の形（「@🤖 Topic: 題」）の種類の英語。詰めた形では後ろの空白が無い */
+const KIND_HEAD_RE = new RegExp(`(?:${LEGACY_WIKI_KINDS.join("|")}): ?`, "y");
+
+/** @ の後ろで、題が始まりうる位置（🤖 の後ろ。以前の形なら、種類の英語の後ろも） */
+function titleStarts(text: string, at: number, robot: string): number[] {
+  if (!text.startsWith(robot, at + 1)) return [at + 1];
+  const start = at + 1 + robot.length;
+  KIND_HEAD_RE.lastIndex = start;
+  const kind = KIND_HEAD_RE.exec(text);
+  return kind ? [start, start + kind[0].length] : [start];
+}
+
 /**
- * 「@題」「@🤖 題」のうち、外れた資料を指す範囲（元の文字列の位置。位置の順で、重ならない）。
+ * 「@題」「@🤖 題」「@🤖 Topic: 題」のうち、外れた資料を指す範囲（元の文字列の位置。位置の順で、重ならない）。
  * breaks は「ここで入れ物が終わる」位置で、そこで終わる一致は続きが英数字でも語の切れ目とみなす
  */
 export function mentionRanges(
@@ -210,12 +223,14 @@ export function mentionRanges(
   let pos = 0;
   for (let at = text.indexOf("@"); at >= 0; at = text.indexOf("@", at + 1)) {
     if (at < pos) continue;
-    const start = text.startsWith("🤖 ", at + 1) ? at + 1 + "🤖 ".length : at + 1;
     const ends = (end: number) => !!breaks?.has(end) || endsAtWord(text, end);
-    const hit = matchLength(text, start, excluded, ends);
-    if (!hit || matchLength(text, start, longer, ends) > hit) continue;
-    pos = start + hit;
-    strict.push([at, pos]);
+    for (const start of titleStarts(text, at, "🤖 ")) {
+      const hit = matchLength(text, start, excluded, ends);
+      if (!hit || matchLength(text, start, longer, ends) > hit) continue;
+      pos = start + hit;
+      strict.push([at, pos]);
+      break;
+    }
   }
   if (!titles.split) return strict;
   // 頭が同じ短い題で厳密に一致した「@」もあるので、詰めた照合はすべての「@」にかける
@@ -228,10 +243,12 @@ export function mentionRanges(
     endsAtWord(squeezed, end) || !!breaks?.has(map[end - 1] + 1) || endsAtWord(text, map[end - 1] + 1);
   const ranges = [...strict];
   for (let i = squeezed.indexOf("@"); i >= 0; i = squeezed.indexOf("@", i + 1)) {
-    const start = squeezed.startsWith("🤖", i + 1) ? i + 1 + "🤖".length : i + 1;
-    const hit = matchLength(squeezed, start, split, ends);
-    if (!hit || matchLength(squeezed, start, splitLonger, ends) > hit) continue;
-    ranges.push([map[i], map[start + hit - 1] + 1]);
+    for (const start of titleStarts(squeezed, i, "🤖")) {
+      const hit = matchLength(squeezed, start, split, ends);
+      if (!hit || matchLength(squeezed, start, splitLonger, ends) > hit) continue;
+      ranges.push([map[i], map[start + hit - 1] + 1]);
+      break;
+    }
   }
   if (ranges.length === strict.length) return strict;
 

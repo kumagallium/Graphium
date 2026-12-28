@@ -17,6 +17,7 @@ import type { GraphiumDocument, GraphiumPage } from "../../lib/document-types";
 import { SOURCE_CITATION_RE, formatSourceCitation, parseSourceCitations } from "../../lib/source-citations";
 import { inlineContentToText } from "../markdown-export/inline-text";
 import { parseExternalSource } from "../network-graph/external-source";
+import { LEGACY_WIKI_KINDS } from "../block-link/wiki-mention-label";
 import { diffLines } from "../python-block/line-diff";
 import { allBlocks } from "../wiki/repair-raw-citations";
 import { targetLookup, type KnownTargets } from "./gone-links";
@@ -62,7 +63,7 @@ type PageView = {
   looseTitles: ReadonlySet<string>;
 };
 
-/** AI が書いたページの名前に付く種類（mention-menu.ts の formatWikiMentionLabel） */
+/** 以前に入れた、AI が書いたページの名前に付く種類（block-link/wiki-mention-label.ts） */
 const KIND_PREFIX = /^(?:Summary|Concept|Topic): /;
 
 function readPage(doc: GraphiumDocument, page: GraphiumPage, lines: readonly TopicLine[], known: KnownTargets): PageView {
@@ -117,7 +118,7 @@ function readPage(doc: GraphiumDocument, page: GraphiumPage, lines: readonly Top
       const label = nameKey(labelOf(id) ?? "");
       const external = parseExternalSource(id);
       // 一覧に無い資料は `source:<id>` の文字で、題の無い URL は URL で出る
-      const others = [label, label.replace(KIND_PREFIX, ""), `source:${id}`, external?.kind === "url" ? external.key : ""];
+      const others = [label, ...LEGACY_WIKI_KINDS.map((kind) => (label ? `${kind}: ${label}` : "")), `source:${id}`, external?.kind === "url" ? external.key : ""];
       found = new Set([...(rowTitles.get(id) ?? []), ...others.filter(Boolean)]);
       names.set(id, found);
     }

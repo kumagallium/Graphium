@@ -52,7 +52,7 @@ export function MentionSuggestionMenu(
         // ここが唯一の差分: title ではなくインデックスを key にする。
         key={`item-${index}`}
         className={
-          "bn-suggestion-menu-item" +
+          "bn-suggestion-menu-item gm-mention-item" +
           (item.size === "small" ? " bn-suggestion-menu-item-small" : "")
         }
         id={`bn-suggestion-menu-item-${index}`}

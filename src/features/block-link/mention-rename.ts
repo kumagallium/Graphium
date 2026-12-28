@@ -9,14 +9,14 @@
 //
 // ラベルの形式は 2 系統ある:
 // - 通常ノート / 引用ピッカー経由の wiki: `@タイトル`
-// - `@` メニュー経由の wiki: `@🤖 Summary: タイトル` / `@🤖 Concept: タイトル`
-//   （mention-menu.ts の formatWikiMentionLabel が唯一のフォーマット源）
+// - `@` メニュー経由の wiki: `@🤖 タイトル`。以前に入れたものは `@🤖 Concept: タイトル` など
+//   （どちらの形も wiki-mention-label.ts が決める）
 // そのため置換は「from → to のパターン集合」で行う。
 // ──────────────────────────────────────────────
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import type { BlockLink } from "../../lib/block-link-types";
-import { formatWikiMentionLabel } from "./mention-menu";
+import { formatWikiMentionLabel, legacyWikiMentionLabels } from "./wiki-mention-label";
 import type { TableMeta } from "../../lib/document-types";
 import { collectTableBlocks, readCellText } from "../table-meta/table-cells";
 import { renamePlanRowInTable } from "../network-graph/plan-flow";
@@ -42,9 +42,9 @@ export type MentionPattern = {
 /**
  * リネームに対応する置換パターン集合を組み立てる。
  * - 常に `@旧` → `@新`（通常ノートのメンション + 引用ピッカー経由の wiki 引用）
- * - includeWikiLabels 指定時は `@🤖 Summary: 旧` / `@🤖 Concept: 旧` も追加
- *   （`@` メニュー経由で挿入された wiki メンションの装飾付きラベル。挿入時点の
- *   kind が現在と異なる可能性を考慮し、kind を問わず両方をパターンに含める）
+ * - includeWikiLabels 指定時は `@🤖 旧` と、以前の形（`@🤖 Summary: 旧` など）も追加
+ *   （以前の形は、挿入時点の種類が今と違うことがあるので、種類を問わず全部入れる。
+ *   種類の英語はそのまま残して題だけ替える）
  */
 export function buildMentionPatterns(
   oldTitle: string,
@@ -55,14 +55,9 @@ export function buildMentionPatterns(
     { from: `@${oldTitle}`, to: `@${newTitle}`, prefix: "@" },
   ];
   if (opts?.includeWikiLabels) {
-    for (const kind of ["summary", "concept", "topic"]) {
-      const prefix = `@${formatWikiMentionLabel(kind, "")}`;
-      patterns.push({
-        from: `@${formatWikiMentionLabel(kind, oldTitle)}`,
-        to: `@${formatWikiMentionLabel(kind, newTitle)}`,
-        prefix,
-      });
-    }
+    const labelsOf = (title: string) => [formatWikiMentionLabel(title), ...legacyWikiMentionLabels(title)];
+    const [from, to, prefix] = [oldTitle, newTitle, ""].map(labelsOf);
+    from.forEach((label, i) => patterns.push({ from: `@${label}`, to: `@${to[i]}`, prefix: `@${prefix[i]}` }));
   }
   return patterns;
 }
