@@ -291,7 +291,8 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, booklets 
   // 拾った写真は閉じると消えるので、まだ入れていないものがあるときだけ確かめる
   const close = async () => {
     if (saving) return;
-    const unsaved = stage === "done" ? 0 : photos.filter((p) => !p.excluded && !savedIdsRef.current.has(p.id)).length;
+    // 「素材に入れる」ボタンと同じ数え方（左右に分けるときは 1 見開きで 2 枚）
+    const unsaved = stage === "done" ? 0 : outputCount(photos.filter((p) => !savedIdsRef.current.has(p.id)), split);
     if (unsaved > 0) {
       const ok = await confirmAction(t("videoPhotos.discardConfirm", { n: String(unsaved) }), {
         confirmLabel: t("videoPhotos.discard"), destructive: true,

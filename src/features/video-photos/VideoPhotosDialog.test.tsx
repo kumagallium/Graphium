@@ -155,6 +155,15 @@ describe("拾った写真を捨てて閉じる前に確かめる", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("左右に分けるときは、ボタンと同じ枚数を聞く", async () => {
+    const { split } = await open({});
+    fireEvent.click(split);
+    const messages = asked(false);
+    await press(t("videoPhotos.cancel"));
+    await vi.waitFor(() => expect(messages).toEqual([t("videoPhotos.discardConfirm", { n: "4" })]));
+    expect(screen.getByRole("button", { name: t("videoPhotos.save", { n: "4" }) })).toBeTruthy();
+  });
+
   it("捨てると答えたら閉じる", async () => {
     const onClose = vi.fn();
     await open({ onClose });
