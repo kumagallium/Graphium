@@ -6482,7 +6482,7 @@ function NoteEditorInner({
               // 検索ツール（検索 MCP / Copilot 内蔵 web_search）の出典はツール結果から
               // 決定論的に拾えている。モデルが散文で出典を出さない取りこぼしを埋めるため
               // ここで明示的に付与する（"Sources:" 見出しの差し替え・二重付与の防止は helper 側）。
-              const { appendWebSources, appendMcpErrors, appendToolChanges } = await import(
+              const { appendWebSources, appendToolChanges } = await import(
                 "./features/ai-assistant/citation-normalize"
               );
               assistantMessage = appendWebSources(
@@ -6490,14 +6490,8 @@ function NoteEditorInner({
                 response.web_sources ?? [],
                 webHeading,
               );
-              // 繋がらなかった MCP サーバーがあれば、そのことを本文末尾に出す。
-              // 出典セクションと同じく、ローカライズ済みの節として追記する。
-              assistantMessage = appendMcpErrors(
-                assistantMessage,
-                response.mcp_errors ?? [],
-                t("settings.mcp.errorBanner"),
-              );
-              // 前回から中身が変わった MCP の道具があれば、そのことも末尾に出す
+              // 繋がらなかった MCP サーバーは本文に書かない（設定画面の一覧に出る）。
+              // 前回から中身が変わった MCP の道具があれば、そのことを末尾に出す
               assistantMessage = appendToolChanges(assistantMessage, response.tool_changes, t("toolApproval.changedBanner"));
               // <!-- wiki_worthy: true/false --> タグは表示には不要なので除去する。
               // 自動 Wiki 保存はユーザーフィードバックを受けて廃止。Wiki 化は明示的なボタン操作で行う。
@@ -13345,17 +13339,13 @@ export function NoteApp() {
         }
         // web 出典（検索 MCP / Copilot 内蔵 web_search）はノート内チャットと同じ付け方で末尾へ。
         // 末尾の wiki_worthy マーカーを先に落としてから付ける（付けた後だとマーカーが末尾でなくなる）。
-        const { appendWebSources, appendMcpErrors, appendToolChanges } = await import("./features/ai-assistant/citation-normalize");
-        // 繋がらなかった MCP サーバー・中身が変わった道具も、ノート内チャットと同じく本文末尾に出す
+        const { appendWebSources, appendToolChanges } = await import("./features/ai-assistant/citation-normalize");
+        // 中身が変わった道具も、ノート内チャットと同じく本文末尾に出す（繋がらなかったサーバーは設定画面に出る）
         const cleanMessage = appendToolChanges(
-          appendMcpErrors(
-            appendWebSources(
-              stripWikiWorthyMark(assistantMessage),
-              response.web_sources ?? [],
-              tStatic("chat.sources.fromWeb"),
-            ),
-            response.mcp_errors ?? [],
-            tStatic("settings.mcp.errorBanner"),
+          appendWebSources(
+            stripWikiWorthyMark(assistantMessage),
+            response.web_sources ?? [],
+            tStatic("chat.sources.fromWeb"),
           ),
           response.tool_changes,
           tStatic("toolApproval.changedBanner"),

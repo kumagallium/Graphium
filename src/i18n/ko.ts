@@ -1913,9 +1913,9 @@ export const ko: Record<string, string> = {
   "settings.mcp.testOk": "연결됨 — 툴 {count}개",
   "settings.mcp.testOkNoTools": "연결되었지만 툴을 찾지 못했습니다.",
   "settings.mcp.testFailed": "연결하지 못했습니다: {message}",
+  "settings.mcp.chatFailed": "지난 채팅에서 연결하지 못했습니다: {message}",
   "settings.mcp.testHelp": "MCP 핸드셰이크(initialize → tools/list)까지 확인합니다. 어떤 서버든 똑같이 동작하지만, 토큰의 권한 범위나 대상이 올바른지까지는 알 수 없습니다.",
   "settings.mcp.editJsonHelp": "이 서버의 설정을 JSON으로 편집합니다. 이름을 바꾸면 별도의 서버가 됩니다.",
-  "settings.mcp.errorBanner": "연결하지 못한 MCP 서버가 있습니다. 설정의 '연결 테스트'로 확인해 주세요.",
   "settings.mcp.update": "변경 사항 저장",
   "settings.mcp.registryUrl": "레지스트리 URL",
   "settings.mcp.registryUrlPlaceholder": "http://localhost:8080",  // 영어 유지

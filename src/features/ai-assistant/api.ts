@@ -77,6 +77,7 @@ function apiHeaders(
 import type { ModelContentPart } from "../chat-images/model-content";
 import { toServerReport, type McpServerReport } from "../../lib/mcp-server-report";
 import { bool, str } from "../../lib/shape";
+import { recordMcpConnectionResults } from "./mcp-connection-failures";
 import { nullableStr, storedRecords } from "../../lib/stored-shape";
 export type AgentChatMessage = {
   role: "user" | "assistant";
@@ -173,10 +174,12 @@ export type AgentRunResponse = {
   model: string | null;
   /**
    * 接続できなかった MCP サーバー。空でなくてもチャット自体は成功している
-   * （動くサーバーのツールだけで走る）。以前はサーバー側の console.warn 止まりで
-   * ユーザーには「ツールが出てこない」としか見えなかったので、ここに載せて伝える。
+   * （動くサーバーのツールだけで走る）。回答の本文には書かず、runAgent が端末に覚えて
+   * 設定画面の一覧に出す（mcp-connection-failures.ts）。
    */
   mcp_errors?: { name: string; target: string; message: string }[];
+  /** 接続を試した MCP サーバーの名前（つながった分の記録を消すのに使う。古いサーバー側は返さない） */
+  mcp_tried?: string[];
   /** 今の道具の指紋（サーバー名 → 道具名 → 指紋）。runAgent が端末の記録と比べる */
   tool_fingerprints?: FingerprintMap;
   /** 前回から中身が変わった・増えた道具（runAgent が記録と比べて付ける。同じ変化は 1 回だけ） */
@@ -353,6 +356,8 @@ export async function runAgent(
   const response: AgentRunResponse = !(res.headers.get("content-type") ?? "").includes("ndjson")
     ? await res.json()
     : await readAgentStream(res, clientTools, signal, options?.confirmTool ?? confirmToolWithDialog);
+  // つながらなかったサーバーを端末に覚える（回答には書かない。設定画面の一覧に出る）
+  if (response) recordMcpConnectionResults(response.mcp_tried, response.mcp_errors);
   return withToolChanges(response);
 }
 

@@ -313,6 +313,8 @@ MCP (Model Context Protocol) is an open standard that lets the AI chat call exte
 
 **Connect and check** runs the same check as the list's **Test connection** button and only adds the server when it answers. The server is saved right away. Removing a server or turning it on or off is saved right away too.
 
+When a server could not be reached during a chat, the reason appears on that server's row in the list. It is not added to the chat answer. It goes away when **Test connection** passes or when the next chat reaches the server.
+
 ### Advanced setup
 
 **Advanced setup (JSON, manual, registry)** at the bottom of the same panel opens the original form, with three modes:

@@ -238,6 +238,8 @@ describe("POST /run tool_approval（書き換えるかもしれない MCP の道
     expect(requests).toHaveLength(0);
     expect(execute).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ tool_fingerprints: { slack: { list_channels: "l1" } } });
+    // 接続を試したサーバーの名前も返す（この試験は登録が 0 件）。画面はこれで前回の失敗の記録を消す
+    expect(result).toMatchObject({ mcp_errors: [], mcp_tried: [] });
   });
 
   it("読むだけの道具でも、URL を受け取る道具は送る先を添えて確かめる", async () => {

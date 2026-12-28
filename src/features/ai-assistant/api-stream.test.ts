@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../skill/skill-service", () => ({ loadKnowledgeSchemaPrompt: vi.fn().mockResolvedValue("schema") }));
 
 import { runAgent } from "./api";
+import { mcpConnectionFailures } from "./mcp-connection-failures";
 
 const enc = new TextEncoder();
 /** チャンクを分割して流す NDJSON ストリーム応答（行の途中で切れる場合も再現できる） */
@@ -177,6 +178,27 @@ describe("runAgent（道具の指紋）", () => {
     const second = await runAgent(req);
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).tool_fingerprints).toEqual({ web: { fetch_page: "f1" } });
     expect(second.tool_changes).toEqual([{ server: "web", tool: "fetch_page", kind: "changed" }]);
+  });
+});
+
+describe("runAgent（つながらなかった MCP サーバー）", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("回答の本文には書かず、端末に覚える。次につながったら消す", async () => {
+    const reply = (errors: { name: string; target: string; message: string }[]) =>
+      new Response(JSON.stringify({ ...RESULT, mcp_tried: ["web", "chem"], mcp_errors: errors }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    fetchMock.mockResolvedValueOnce(reply([{ name: "chem", target: "http://localhost:1/mcp", message: "ECONNREFUSED" }]));
+    const first = await runAgent(req);
+    expect(first.message).toBe(RESULT.message);
+    expect(Object.keys(mcpConnectionFailures())).toEqual(["chem"]);
+    expect(mcpConnectionFailures().chem.message).toBe("ECONNREFUSED");
+
+    fetchMock.mockResolvedValueOnce(reply([]));
+    await runAgent(req);
+    expect(mcpConnectionFailures()).toEqual({});
   });
 });
 
