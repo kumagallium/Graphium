@@ -134,6 +134,9 @@ describe("ノートと素材メニューの配線", () => {
     expect(src("features", "asset-browser", "material-actions-menu.tsx")).toContain(
       "await planShare(entry.sharedRef, chosenRoot)",
     );
+    // 確認の小窓の後、書く直前にもう一度確かめる
+    expect(src("note-app.tsx")).toContain("await prepareThenRecheck(sharedRefState, chosenRoot, plan,");
+    expect(src("note-app.tsx")).toContain("await prepareMove(sharedRefState, moveFromRoot,");
     // 選ぶダイアログには共有 id を渡す（出した先が登録から外れたことを伝えるため）
     expect(src("note-app.tsx")).toContain("sharedId={sharedRefState?.id}");
     expect(src("features", "asset-browser", "material-actions-menu.tsx")).toContain("sharedId={entry.sharedRef?.id}");

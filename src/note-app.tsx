@@ -550,9 +550,11 @@ import {
   getSharedLibraryRoot,
   getSharedEntryRoot,
   planShare,
-  probeMoveSource,
+  prepareThenRecheck,
+  prepareMove,
+  type SharePlan,
   reshareInitialRoot,
-  ownCopyBlockedMessage as copyElsewhereMessage,
+  copyElsewhereNotice,
   useSharedCopyGone,
   findOwnCopyByContent,
   isOwnCopyUnplaced,
@@ -5387,15 +5389,19 @@ function NoteEditorInner({
     // 再共有は読み直してから決めるので、その間も処理中にする
     if (sharedRefState) setShareBusy(true);
     const plan = await planShare(sharedRefState, chosenRoot).finally(() => setShareBusy(false));
-    if (plan.kind === "confirm") {
-      setShareDialogNotice(
-        plan.foundIn ? copyElsewhereMessage({ root: null, reason: "elsewhere", folders: plan.foundIn }) : null,
-      );
-      setShareFolderDialogOpen(true);
-      return;
-    }
-    if (plan.kind === "blocked") {
-      window.alert(t("share.failed") + ": " + shareTargetFailureMessage(sharedRefState?.id));
+    // 書かないと決まったときの知らせ方（押した直後と、書く直前の確かめ直しで共通）
+    const stopShare = (stop: Exclude<SharePlan, { kind: "write" }>) => {
+      if (stop.kind === "confirm") {
+        setShareDialogNotice(stop.foundIn ? copyElsewhereNotice(stop.foundIn) : null);
+        setShareFolderDialogOpen(true);
+        return;
+      }
+      const reason =
+        stop.kind === "unverified" ? t("share.failed.cannotVerify") : shareTargetFailureMessage(sharedRefState?.id);
+      window.alert(t("share.failed") + ": " + reason);
+    };
+    if (plan.kind !== "write") {
+      stopShare(plan);
       return;
     }
     const { target: shareTarget, asFirst } = plan;
@@ -5410,14 +5416,19 @@ function NoteEditorInner({
       const docWithRef: GraphiumDocument = sharedRefState
         ? { ...baseDoc, sharedRef: sharedRefState }
         : baseDoc;
-      // 共有先と違う共有フォルダにあるものを引用していたら、続けるか聞く（§26 PR4）
-      if (!(await confirmCrossFolderCitations(findCrossFolderCitations(docWithRef, shareTarget.root), shareTarget.root, t))) {
-        return;
-      }
-      // 共有先に無い資料（共有していないノートの一節や題）が入っていたら、外すか聞く
-      const hideSourceIds = await askHiddenSources(docWithRef, shareTarget.root);
-      if (!hideSourceIds) return;
-      const planRow = await resolvePlanRow(docWithRef);
+      const checked = await prepareThenRecheck(sharedRefState, chosenRoot, plan, async () => {
+        // 共有先と違う共有フォルダにあるものを引用していたら、続けるか聞く（§26 PR4）
+        if (!(await confirmCrossFolderCitations(findCrossFolderCitations(docWithRef, shareTarget.root), shareTarget.root, t))) {
+          return null;
+        }
+        // 共有先に無い資料（共有していないノートの一節や題）が入っていたら、外すか聞く
+        const hideSourceIds = await askHiddenSources(docWithRef, shareTarget.root);
+        if (!hideSourceIds) return null;
+        return { hideSourceIds, planRow: await resolvePlanRow(docWithRef) };
+      });
+      if (checked.kind === "stop") stopShare(checked.plan);
+      if (checked.kind !== "ready") return;
+      const { hideSourceIds, planRow } = checked.prepared;
       // Wiki（Knowledge ページ）は type: "knowledge" として共有する
       const result = await (isWikiDoc ? shareKnowledge : shareNote)(docWithRef, {
         root: shareTarget.root,
@@ -5535,19 +5546,21 @@ function NoteEditorInner({
         window.alert(t("share.failed") + ": " + NEWER_SHARED_COPY_ERROR);
         return;
       }
-      // 移す元の写しが無くなっていたら移さない（やめた共有を別のフォルダに作らないため）
-      const source = await probeMoveSource(sharedRefState, moveFromRoot);
-      if (source !== "present") {
-        setMoveFolderDialogOpen(false);
-        window.alert(t(source === "absent" ? "share.move.sourceGone" : "share.failed.folderUnreachable"));
-        return;
-      }
       const baseDoc = await buildDocument();
       const docWithRef: GraphiumDocument = { ...baseDoc, sharedRef: sharedRefState };
-      if (!(await confirmCrossFolderCitations(findCrossFolderCitations(docWithRef, toRoot), toRoot, t))) return;
-      // 移した先に無い資料も、共有のときと同じく外すか聞く
-      const hideSourceIds = await askHiddenSources(docWithRef, toRoot);
-      if (!hideSourceIds) return;
+      // 移す元の写しが無くなっていたら移さない（やめた共有を別のフォルダに作らないため）
+      const checked = await prepareMove(sharedRefState, moveFromRoot, async () => {
+        if (!(await confirmCrossFolderCitations(findCrossFolderCitations(docWithRef, toRoot), toRoot, t))) return null;
+        // 移した先に無い資料も、共有のときと同じく外すか聞く
+        return askHiddenSources(docWithRef, toRoot);
+      });
+      if (checked.kind === "stop") {
+        setMoveFolderDialogOpen(false);
+        window.alert(t(checked.source === "absent" ? "share.move.sourceGone" : "share.failed.folderUnreachable"));
+        return;
+      }
+      if (checked.kind !== "ready") return;
+      const hideSourceIds = checked.prepared;
       // 移した先の封筒は新しく書くので、計画の行との対応もここで組み直して添える。
       // 組み直せないとき（計画の複製を片付けたあと等）は、元のフォルダの封筒の対応を引き継ぐ
       // （移した先にはまだ封筒が無く、shareNote の「前の版の対応を残す」が効かない）

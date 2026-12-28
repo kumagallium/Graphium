@@ -112,6 +112,11 @@ export async function probeSharedCopy(
 
 const registeredRoots = () => getSharedFolders().map((f) => f.root);
 
+/** chosen のほかに、写しがあるか確かめられない登録フォルダがあるか */
+export function hasUnreadableElsewhere(states: ReadonlyMap<string, SharedCopyState>, chosen: string): boolean {
+  return registeredRoots().some((root) => root !== chosen && states.get(root) === "unreadable");
+}
+
 /**
  * 出し直すときに最初に選んでおく共有フォルダ。前の出し先が分かればそこ。分からず 2 件以上なら
  * 選ばない（黙って別の範囲にしないため、利用者が選ぶまで押せない）
@@ -134,6 +139,8 @@ export type SharePlan =
   | { kind: "confirm"; foundIn?: string[] }
   /** 行き先が決まらない（理由は shareTargetFailureMessage） */
   | { kind: "blocked" }
+  /** 選んだ先に写しが無く、読めないフォルダがあるので、ほかに写しがあるか確かめられない */
+  | { kind: "unverified" }
   /** asFirst: 共有先から見ると初めての共有（知らせも初回の文にする） */
   | { kind: "write"; target: ShareTarget; asFirst: boolean };
 
@@ -161,10 +168,53 @@ export async function planShare(existing: OwnSharedRef | null | undefined, chose
   if (states.get(chosenRoot) !== "present") {
     const foundIn = [...states].filter(([, state]) => state === "present").map(([root]) => root);
     if (foundIn.length > 0) return { kind: "confirm", foundIn };
+    if (hasUnreadableElsewhere(states, chosenRoot)) return { kind: "unverified" };
   }
   return {
     kind: "write",
     target: { root: chosenRoot, blobRoot: getBlobRoot(chosenRoot) },
     asFirst: states.get(chosenRoot) === "absent",
   };
+}
+
+/**
+ * 引用や資料の確認の小窓（prepare）を閉じた後、書く直前にもう一度確かめる。
+ * 小窓を開いている間に状態が変わっていたら書かない。prepare が null を返したら取りやめ
+ */
+export async function prepareThenRecheck<T>(
+  existing: OwnSharedRef | null | undefined,
+  chosenRoot: string | undefined,
+  planned: Extract<SharePlan, { kind: "write" }>,
+  prepare: () => Promise<T | null>,
+): Promise<
+  | { kind: "ready"; prepared: T }
+  | { kind: "cancelled" }
+  | { kind: "stop"; plan: Exclude<SharePlan, { kind: "write" }> }
+> {
+  const prepared = await prepare();
+  if (prepared === null) return { kind: "cancelled" };
+  // 初回の共有は、前の写しが無いので確かめ直すものが無い
+  if (existing) {
+    const now = await planShare(existing, chosenRoot);
+    if (now.kind !== "write") return { kind: "stop", plan: now };
+    if (now.target.root !== planned.target.root || now.asFirst !== planned.asFirst) {
+      return { kind: "stop", plan: { kind: "confirm" } };
+    }
+  }
+  return { kind: "ready", prepared };
+}
+
+/** 「別の共有フォルダへ移す」用。移す元の写しを、確認の小窓の前と後（書く直前）に確かめる */
+export async function prepareMove<T>(
+  existing: OwnSharedRef,
+  fromRoot: string,
+  prepare: () => Promise<T | null>,
+): Promise<{ kind: "ready"; prepared: T } | { kind: "cancelled" } | { kind: "stop"; source: "absent" | "unreadable" }> {
+  const before = await probeMoveSource(existing, fromRoot);
+  if (before !== "present") return { kind: "stop", source: before };
+  const prepared = await prepare();
+  if (prepared === null) return { kind: "cancelled" };
+  const after = await probeMoveSource(existing, fromRoot);
+  if (after !== "present") return { kind: "stop", source: after };
+  return { kind: "ready", prepared };
 }

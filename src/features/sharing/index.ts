@@ -187,7 +187,8 @@ export { removeFolderShareLinksUnder, renameFolderShareLinks } from "./folder-sh
 export {
   resolveShareTarget,
   planShare,
-  probeMoveSource,
+  prepareThenRecheck,
+  prepareMove,
   reshareInitialRoot,
   type SharePlan,
   type ShareTarget,
@@ -195,7 +196,7 @@ export {
   isOwnCopyUnplaced,
   isOwnCopyFolderUnregistered,
 } from "./share-target";
-export { ownCopyBlockedMessage, shareTargetFailureMessage } from "./own-copy-message";
+export { copyElsewhereNotice, ownCopyBlockedMessage, shareTargetFailureMessage } from "./own-copy-message";
 export { unshareOwnCopy, type UnshareOwnCopyResult } from "./unshare-own-copy";
 export {
   getSharedLibrarySnapshot,

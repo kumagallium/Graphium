@@ -29,7 +29,7 @@ import { loadAuthorIdentity } from "../identity";
 import { getSharedRoot, getBlobRoot, getSharedFolders } from "../../lib/storage/shared";
 import { isPlaceUrl } from "../linked-files/link-url";
 import { displayTypeOf } from "../linked-files/display-type";
-import { notifySharedLibraryChanged, planShare, useSharedCopyGone, ownCopyBlockedMessage, shareMedia, shareReference, ShareToFolderDialog, shareTargetFailureMessage } from "../sharing";
+import { notifySharedLibraryChanged, planShare, useSharedCopyGone, copyElsewhereNotice, shareMedia, shareReference, ShareToFolderDialog, shareTargetFailureMessage } from "../sharing";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { canExpandOffice, hasExpandedOffice, isFilelessMediaEntry, isPptxEntry, isWordDocxEntry } from "./media-index";
 import { assetFolderValues, type NoteFolderLookup } from "./asset-folders";
@@ -262,9 +262,13 @@ export function MaterialActionsMenu({
       const plan = await planShare(entry.sharedRef, chosenRoot);
       if (plan.kind === "confirm") {
         setFolderDialogNotice(
-          plan.foundIn ? ownCopyBlockedMessage({ root: null, reason: "elsewhere", folders: plan.foundIn }) : null,
+          plan.foundIn ? copyElsewhereNotice(plan.foundIn) : null,
         );
         setFolderDialogOpen(true);
+        return;
+      }
+      if (plan.kind === "unverified") {
+        setShareError(t("share.failed.cannotVerify"));
         return;
       }
       if (plan.kind === "blocked") {

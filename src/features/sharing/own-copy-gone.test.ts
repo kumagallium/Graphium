@@ -24,7 +24,8 @@ import {
   isSharedCopyGone,
   refreshSharedLibrary,
 } from "./shared-library-store";
-import { planShare, probeMoveSource, reshareInitialRoot } from "./share-target";
+import { planShare, prepareMove, prepareThenRecheck, probeMoveSource, reshareInitialRoot } from "./share-target";
+import { copyElsewhereNotice } from "./own-copy-message";
 import { resolveBulkTarget } from "./bulk-share-plan";
 import { collectFolderSource } from "../note-context/folder-tree-model";
 import { rememberOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
@@ -253,5 +254,78 @@ describe("出し直しの初期選択・一括共有・移動", () => {
     expect(await probeMoveSource(ref(MINE), ORG)).toBe("present");
     fs.files.set(ORG, []);
     expect(await probeMoveSource(ref(MINE), ORG)).toBe("absent");
+  });
+});
+
+describe("読めないフォルダがあるとき（写しの有無を確かめられない）", () => {
+  const offlineDept = async () => {
+    await place({ [ORG]: [], [DEPT]: [] });
+    fs.offline.add(DEPT);
+  };
+
+  it("前の共有の記録があり、選んだ先に写しが無ければ書かない", async () => {
+    await offlineDept();
+    expect(await planShare(ref(GONE), ORG)).toEqual({ kind: "unverified" });
+  });
+
+  it("一括共有も書かない", async () => {
+    await offlineDept();
+    rememberOwnCopyRoot(GONE, ORG);
+    expect(await resolveBulkTarget({ root: ORG, blobRoot: undefined }, ref(GONE))).toBe("unverified");
+  });
+
+  it("一度も共有していないノートの初回共有は止めない", async () => {
+    await offlineDept();
+    expect(await planShare(undefined, ORG)).toMatchObject({ kind: "write" });
+    expect(await resolveBulkTarget({ root: ORG, blobRoot: undefined }, undefined)).toMatchObject({ root: ORG });
+  });
+});
+
+describe("確認の小窓の後の確かめ直し", () => {
+  const planned = async () => {
+    await place({ [ORG]: [MINE] });
+    const plan = await planShare(ref(MINE));
+    if (plan.kind !== "write") throw new Error("write になるはず");
+    return plan;
+  };
+
+  it("変わっていなければ書いてよい", async () => {
+    const plan = await planned();
+    expect(await prepareThenRecheck(ref(MINE), undefined, plan, async () => "ok")).toEqual({
+      kind: "ready",
+      prepared: "ok",
+    });
+  });
+
+  it("小窓を開いている間に写しが消えたら書かない", async () => {
+    const plan = await planned();
+    const checked = await prepareThenRecheck(ref(MINE), undefined, plan, async () => {
+      fs.files.set(ORG, []);
+      return "ok";
+    });
+    expect(checked).toEqual({ kind: "stop", plan: { kind: "confirm" } });
+  });
+
+  it("小窓でやめたら取りやめ", async () => {
+    const plan = await planned();
+    expect(await prepareThenRecheck(ref(MINE), undefined, plan, async () => null)).toEqual({ kind: "cancelled" });
+  });
+
+  it("移すときも、小窓の間に元の写しが消えたら移さない", async () => {
+    await place({ [ORG]: [MINE] });
+    const checked = await prepareMove(ref(MINE), ORG, async () => {
+      fs.files.set(ORG, []);
+      return "ok";
+    });
+    expect(checked).toEqual({ kind: "stop", source: "absent" });
+  });
+});
+
+describe("写しが別のフォルダにあるときの知らせ", () => {
+  it("どれを選べばよいかを言い、置き換えの漏れが無い", () => {
+    localStorage.setItem("graphium-shared-folders", JSON.stringify([{ id: "a", name: "B班", root: DEPT }]));
+    const text = copyElsewhereNotice([DEPT]);
+    expect(text.match(/B班/g)).toHaveLength(2);
+    expect(text).not.toContain("{");
   });
 });

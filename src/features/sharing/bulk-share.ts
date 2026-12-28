@@ -159,6 +159,9 @@ async function shareOneMedia(
     }
 
     const dest = await resolveBulkTarget(deps, entry.sharedRef);
+    if (dest === "unverified") {
+      return { ...target, title, ok: false, error: t("share.failed.cannotVerify") };
+    }
     if (!dest) {
       return { ...target, title, ok: false, error: shareTargetFailureMessage(entry.sharedRef?.id) };
     }
@@ -420,6 +423,10 @@ export async function bulkShare(
         continue;
       }
       const dest = await resolveBulkTarget(deps, doc.sharedRef);
+      if (dest === "unverified") {
+        results.push({ ...target, title, ok: false, error: t("share.failed.cannotVerify") });
+        continue;
+      }
       if (!dest) {
         results.push({ ...target, title, ok: false, error: shareTargetFailureMessage(doc.sharedRef?.id) });
         continue;

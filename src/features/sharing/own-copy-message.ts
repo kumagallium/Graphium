@@ -28,3 +28,11 @@ export function shareTargetFailureMessage(existingSharedId: string | null | unde
   }
   return t("share.failed.folderUnreachable");
 }
+
+/** 選んだ先でないフォルダに写しがあったとき（共有先の小窓に添える） */
+export function copyElsewhereNotice(roots: readonly string[]): string {
+  const folder = roots
+    .map((root) => sharedFolderLabel(findSharedFolderByRoot(root) ?? { name: "", root }))
+    .join(", ");
+  return t("share.folder.copyElsewhere", { at: folder, pick: folder });
+}
