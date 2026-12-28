@@ -4268,7 +4268,7 @@ export const ja: Record<string, string> = {
   "bulk.clearWorld": "照合を消す",
   "bulk.regenerate": "再生成",
   "share.bulk.selected": "{count} 件を共有",
-  "share.bulk.title": "チームに共有",
+  "share.bulk.title": "チームと共有",
   "share.bulk.running": "{done} / {total} 件を共有中…",
   "share.bulk.summary": "共有 {shared} 件・更新 {updated} 件・失敗 {failed} 件",
   "share.bulk.cancelledNote": "キャンセルしました（処理済み {count} 件）",
