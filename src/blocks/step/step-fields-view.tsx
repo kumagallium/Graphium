@@ -158,6 +158,11 @@ function focusFields(from: Element) {
   from.closest<HTMLElement>(".gph-step-fields")?.focus({ preventScroll: true });
 }
 
+/** ⌘Z / ⇧⌘Z / ⌘Y（Ctrl も） */
+function isHistoryKey(e: { metaKey: boolean; ctrlKey: boolean; key: string }): boolean {
+  return (e.metaKey || e.ctrlKey) && ["z", "y"].includes(e.key.toLowerCase());
+}
+
 /** 行を消す ×。行に触れたときに出す（タッチ端末では常に） */
 function RemoveButton({ name, onRemove }: { name: string; onRemove: () => void }) {
   return (
@@ -382,10 +387,14 @@ export function AddRow({
       list={key === "name" && options?.length ? listId : undefined}
       value={draft[key]}
       onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+      data-history-pass={!draft.name && !draft.value ? "" : undefined}
       {...ime.compositionHandlers}
       onKeyDown={(e) => {
+        const ignore = ime.isImeKey(e);
+        // 打ちかけの無い欄の取り消し・やり直しは、欄の根元へ届けてエディタに任せる
+        if (!ignore && isHistoryKey(e) && e.currentTarget.dataset.historyPass !== undefined) return;
         e.stopPropagation();
-        if (ime.isImeKey(e)) return;
+        if (ignore) return;
         if (e.key === "Enter") {
           e.preventDefault();
           enter(key, e.currentTarget);
@@ -1184,10 +1193,10 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
       data-test="step-fields"
       tabIndex={-1}
       onKeyDown={(e) => {
-        // 確定した後は欄のボタンにフォーカスが残るので、取り消し・やり直しをエディタへ渡す
-        if (!(e.metaKey || e.ctrlKey) || (e.target as HTMLElement).tagName === "INPUT") return;
+        // 確定した後は欄のボタンか空の入力欄にフォーカスが残るので、取り消し・やり直しをエディタへ渡す
+        const target = e.target as HTMLElement;
+        if (!isHistoryKey(e) || (target.tagName === "INPUT" && target.dataset.historyPass === undefined)) return;
         const key = e.key.toLowerCase();
-        if (key !== "z" && key !== "y") return;
         e.preventDefault();
         e.stopPropagation();
         if (key === "y" || e.shiftKey) editor.redo();

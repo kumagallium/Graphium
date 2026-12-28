@@ -100,4 +100,49 @@ describe("欄に続けて足す", () => {
     expect(s.input(0)!.value).toBe("A");
     expect(s.rows(0)).toEqual(["A"]);
   });
+
+  const press = async (el: Element, key: string, mod: Record<string, boolean>) => {
+    await act(async () => {
+      fireEvent.keyDown(el, { key, ...mod });
+    });
+  };
+
+  it.each([
+    ["⌘", { metaKey: true }],
+    ["Ctrl+", { ctrlKey: true }],
+  ])("足した直後の空の欄では %sZ で追加を戻し、⇧ でやり直す", async (_, mod) => {
+    const s = setup();
+    s.open(0);
+    await s.type(0, "A");
+    await press(s.input(0)!, "z", mod);
+    expect(s.rows(0)).toEqual([]);
+    await press(s.input(0)!, "z", { ...mod, shiftKey: true });
+    expect(s.rows(0)).toEqual(["A"]);
+  });
+
+  it("打ちかけがあるときと変換中は、ノートを取り消さない", async () => {
+    const s = setup();
+    s.open(0);
+    await s.type(0, "A");
+    fireEvent.compositionStart(s.input(0)!);
+    await press(s.input(0)!, "z", { metaKey: true });
+    expect(s.rows(0)).toEqual(["A"]);
+    fireEvent.compositionEnd(s.input(0)!);
+    fireEvent.change(s.input(0)!, { target: { value: "B" } });
+    await press(s.input(0)!, "z", { metaKey: true });
+    expect(s.rows(0)).toEqual(["A"]);
+  });
+
+  it("条件は、2 つの欄がどちらも空のときだけ取り消す", async () => {
+    const s = setup();
+    s.open(1);
+    await s.type(1, "温度");
+    await s.type(1, "900 ℃", "value");
+    fireEvent.change(s.input(1, "value")!, { target: { value: "打ちかけ" } });
+    await press(s.input(1)!, "z", { metaKey: true });
+    expect(s.rows(1)).toEqual(["温度"]);
+    fireEvent.change(s.input(1, "value")!, { target: { value: "" } });
+    await press(s.input(1)!, "z", { metaKey: true });
+    expect(s.rows(1)).toEqual([]);
+  });
 });
