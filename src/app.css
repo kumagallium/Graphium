@@ -1505,6 +1505,12 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   }
 }
 
+/* 引用の文字 — BlockNote の既定の灰色は明暗とも 4.5:1 に届かないので、補助の文字色にする。
+   左の線は BlockNote の指定のまま */
+:root [data-content-type="quote"] blockquote {
+  color: var(--color-muted-foreground);
+}
+
 /* インラインコード — 段落中の `code` も同様にライトテーマで馴染ませる */
 .bn-editor .bn-inline-content code {
   background-color: var(--color-surface);
