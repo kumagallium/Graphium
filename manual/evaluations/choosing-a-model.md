@@ -348,6 +348,24 @@ Things to keep in mind when reading:
 - **This is one machine and one model.** It says nothing about a PC without a GPU, or about smaller models.
 - **The machine is shared.** Times may be longer in the hours that overlapped with daytime use.
 
+### How much GPU memory it takes {#gpu-memory}
+
+With the model that produced the scores above (the 4-bit version of `gemma-4-31B-it`, a 17.7 GB file), I changed how many requests it takes at once and how much it can read at a time, and read the GPU memory in use (2026-12-28). The only GPU I measured has 48 GB. The right column is a guide calculated from the memory in use.
+
+| Requests at once | Reads at a time | Memory in use | GPU it fits (calculated) |
+|---|---|---|---|
+| 1 | about 16,000 tokens | 21.2 GB (21,668 MiB) | 24 GB |
+| 1 | about 32,000 tokens | 22.5 GB (23,012 MiB) | 24 GB (small margin) |
+| 2 | about 32,000 tokens | 27.3 GB (27,976 MiB) | 32 GB or more |
+| 4 | about 32,000 tokens | about 37 GB | 48 GB |
+
+- **With one request at a time, it fits a 24 GB GPU by calculation.** I have not checked this on an actual 24 GB or 32 GB GPU.
+- **The margin is small.** The memory you can actually use on a 24 GB GPU differs by product. At about 24,500 MiB, about 1.5 GB is left. Before buying, check how much that GPU lets you use. If the same GPU also drives a display, it may not fit. The part that reads images was not loaded. Loading it adds to these numbers.
+- **With one request at a time, overlapping requests wait in line.** I have not run the app end to end with that setting. When I measured the scores above, the machine was set to take up to two requests at once and about 32,000 tokens at a time (I sent one at a time).
+- **I did not measure scores with half the reading size.** More items with long inputs will probably not fit.
+- **Speed depends on the GPU and on how many requests run at once.** On the GPU I measured, one request alone ran at about 34 tokens per second in every setting. In a record from another machine of the same type (2026-12-23), each request was slower when several ran at once (about 30 tokens per second with two, about 24 with four).
+- **I did not measure other models.** The row for four requests is a value from 2026-12-23 on another machine of the same type.
+
 The earlier measurement (2026-11-20) is in [gemma on one lab GPU](/evaluations/workstation-gemma). The inputs differ, so the scores cannot be compared.
 
 ## How to choose in Settings {#in-settings}
@@ -422,6 +440,7 @@ Newest first. The inputs, counts and detailed results of each round are in the l
 
 | Date | What changed | The record from then |
 |---|---|---|
+| 2026-12-28 | I added the GPU memory the model uses on a machine of your own (22.5 GB with one request at a time; the only GPU measured has 48 GB). | [How much GPU memory it takes](#gpu-memory) |
 | 2026-12-28 | I added what the scores mean: they show whether a task was done correctly, and readability and ease of use were not measured. The conclusion now says to look at the rows for the tasks you use. | [How I measured, and the limits](#method) |
 | 2026-12-28 | I ran gemma, from the middle group, on one lab GPU workstation over the same items (31 tasks, 285 items). Its average on the same items is .85, the same level as the same model over the API (.81). It took about ten times as long, and 12 items had no reply, all in four tasks. Thinking seems to differ between the two. It is not part of the ranking. I also colored the table of 34 tasks by score band. | [On a machine of your own](#on-your-own-machine) |
 | 2026-12-27 | I ran `claude-opus-5-6` on the same 34 tasks as a landmark (about one item in three). On 30 of the 34, its value in the table is .99 or higher. The gap to the top group differs by task. It is not part of the ranking or the groups | [The gap to the landmark](#landmark) |
