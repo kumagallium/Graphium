@@ -663,8 +663,24 @@ describe("resolveAttachedNoteContents", () => {
     ];
     expect(await resolveAttachedNoteContents(refs, deps)).toEqual([]);
     expect(await resolveAttachedNoteContents(refs, { ...deps, includeEmpty: true })).toEqual([
-      "## 白紙のノート\n（このノートの本文は空です）",
+      "## 白紙のノート\n（このノートには文字の本文はありません）",
     ]);
+  });
+
+  it("資料のノートで元の資料も本文も読めなければ、空ではなく読めないに数える", async () => {
+    const doc = makeDoc({ sourcePdfFileId: "p-broken", pages: [makePage([], "資料")] });
+    const got = await resolveAttachedNoteContents([{ id: "d1", title: "壊れた PDF" }], {
+      noteIndex: null,
+      captureIndex: null,
+      provider: {
+        loadFile: async () => doc,
+        getMediaBlobUrl: async () => {
+          throw new Error("extract failed");
+        },
+      },
+      includeEmpty: true,
+    });
+    expect(got).toEqual([]);
   });
 
   it("通常ノートはプレーンテキスト化して見出し付きで返す", async () => {

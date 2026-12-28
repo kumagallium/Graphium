@@ -74,6 +74,32 @@ export function blocksToPlainText(doc: GraphiumDocument): string {
   return blocksToText(doc.pages?.[0]?.blocks ?? []).trim();
 }
 
+/** 文字が無ければ「何も書いていない」と言えるブロック。画像・表・グラフなどは置いてあるだけで中身 */
+const TEXT_BLOCK_TYPES = new Set([
+  "paragraph",
+  "heading",
+  "bulletListItem",
+  "numberedListItem",
+  "checkListItem",
+  "toggleListItem",
+  "quote",
+]);
+
+const isBlankBlock = (block: any): boolean =>
+  TEXT_BLOCK_TYPES.has(block?.type) &&
+  blocksToText([{ ...block, children: [] }]).trim() === "" &&
+  (block.children ?? []).every(isBlankBlock);
+
+/** ブロック列に中身があるか（題だけ・空の段落や見出しだけなら無い） */
+export function hasBodyBlocks(blocks: readonly any[]): boolean {
+  return !blocks.every(isBlankBlock);
+}
+
+/** ノートに本文があるか。資料から作ったノートは、元の資料があるので本文ありとする */
+export function noteHasBody(doc: GraphiumDocument): boolean {
+  return isDocumentNote(doc) || hasBodyBlocks(doc.pages?.[0]?.blocks ?? []);
+}
+
 /**
  * AI の文脈に入れるメモの文面。つながり（線）のメモは本文だけだとどの手順の間のことか分からないので、
  * 「A → B: 本文」の形にする。それ以外は本文のまま
@@ -667,8 +693,11 @@ export async function resolveAttachedNoteContents(
       // 中にあるノートが空扱いになり context から丸ごと落ちる。
       const plain = blocksToPlainText(doc);
       const content = attached.isWiki ? maskKnowledgeText(plain) : plain;
-      // 「読めたが空」は「読めない」と分ける（空のノートを添えただけで送れなくならないように）
-      const body = content.trim() || (deps.includeEmpty ? "（このノートの本文は空です）" : "");
+      // 「読めたが文字が無い」は「読めない」と分ける（空のノートを添えただけで送れなくならないように）。
+      // 資料のノートがここに来て文字も無いのは、元の資料を読めなかったということなので、読めないに数える
+      const body =
+        content.trim() ||
+        (deps.includeEmpty && !plain && !isDocumentNote(doc) ? "（このノートには文字の本文はありません）" : "");
       if (body) {
         noteContents.push(markTrustedSection(`## ${attached.title}\n${body}`, isSourceRefTrusted(attached.id)));
       }

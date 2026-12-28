@@ -116,7 +116,8 @@ export function StandaloneChatWorkspace({
   /** 見出しの「← 戻る」（直前のノートの画面に戻る） */
   onBack?: () => void;
   aiConfigured?: boolean;
-  attachedNotes?: { id: string; title: string; isWiki?: boolean }[];
+  /** empty は本文が空のノート（「このノート」の中身に数えない） */
+  attachedNotes?: { id: string; title: string; isWiki?: boolean; empty?: boolean }[];
   onRemoveAttachedNote?: (id: string) => void;
   /** 会話（まだ無いときは送る前の下書き）に添えた素材 */
   attachedAssets?: { id: string; title: string; assetType?: string }[];
@@ -167,7 +168,7 @@ export function StandaloneChatWorkspace({
     if (draftScopeRequest) setDraftScope(draftScopeRequest.scope);
   }, [draftScopeRequest]);
   // 添えたものを × で外したら「このノート」は成り立たないので、表示も送信もここで読み替える
-  const hasAttachments = (attachedNotes?.length ?? 0) + (attachedAssets?.length ?? 0) > 0;
+  const hasAttachments = (attachedNotes?.some((n) => !n.empty) ?? false) || (attachedAssets?.length ?? 0) > 0;
   const scope = toStandaloneChatScope(activeChat ? activeChat.scope : draftScope, hasAttachments);
   const handleScopeChange = (next: GroundingScope) => {
     if (activeChat) onScopeChange(next);

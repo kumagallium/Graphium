@@ -430,7 +430,7 @@ import {
 import { needsReadConfirm, recordLinkedImport } from "./features/linked-files/linked-import-ledger";
 import { readErrorMessageKey } from "./features/linked-files/places";
 import { displayTypeOf, resolvePickerDisplayMode } from "./features/linked-files/display-type";
-import { appendAttachedAssetContents, gatherDerivedKnowledge, resolveAttachedAssetContents, resolveAttachedNoteContents, blocksToPlainText, isDocumentNote, type GroundingScope } from "./features/ai-assistant/cited-document-context";
+import { appendAttachedAssetContents, gatherDerivedKnowledge, resolveAttachedAssetContents, resolveAttachedNoteContents, hasBodyBlocks, isDocumentNote, type GroundingScope } from "./features/ai-assistant/cited-document-context";
 import { passageQueryOf } from "./features/ai-assistant/select-passages";
 import { DEFAULT_GROUNDING_SCOPE, includesCrossSearch, isHelpScope } from "./lib/grounding-scope";
 import { SettingsModal, isAgentConfigured, setAiModelsAvailable, getLLMModels, getSelectedModel, getDisabledTools, getChatSynthesisModelName, getStandardModelName, getPreciseModelName, loadSettings, isAtomLayerEnabled, isClaimsEnabled, hiddenKnowledgeKinds, claimsTurnedOffByDefaultChange, saveSettings, isStandardTierEnabled, isPreciseTierEnabled, isSourceSummariesEnabled, isAutoFullCheckEnabled, isAgenticSearchEnabled, isNewNotesOnA4, isSynthesisEnabled, getAtomizeIngestBudget, type ExperimentalSettings, type FeatureFlags } from "./features/settings";
@@ -780,6 +780,7 @@ import {
 } from "./features/standalone-chat/store";
 import { shouldGenerateChatTitle } from "./features/standalone-chat/title";
 import { askAttachableNoteId, createStandaloneSendPlan, toStandaloneChatScope } from "./features/standalone-chat/scope";
+import { findEmptyAttachedNotes, hasAttachedMaterial, runStandaloneSendGate, settleAttachedSaves } from "./features/standalone-chat/send-gate";
 import { collectFolderScopeIds, normalizeFolderScope } from "./features/note-context/folder-scope";
 import type { StandaloneChat, StandaloneChatSummary } from "./features/standalone-chat/types";
 import type { WikiKind } from "./lib/document-types";
@@ -1608,8 +1609,8 @@ type NoteEditorProps = {
    *  Composer は NoteApp 直下にあってエディタ実体に触れないので、
    *  composerCitationRef と同じ流儀でここに橋渡しする。エディタ非表示時は null。 */
   composerInsertSharedRef?: React.MutableRefObject<((entries: SharedEntry[]) => void) | null>;
-  /** ⌘K を開いた時点で、画面の本文に文字があるかを聞く口（保存前の入力も数える） */
-  openNoteHasTextRef?: React.MutableRefObject<(() => boolean) | null>;
+  /** ⌘K を開いた時点で、画面の本文に中身があるかを聞く口（保存前の入力も数える） */
+  openNoteHasBodyRef?: React.MutableRefObject<(() => boolean) | null>;
   /** 会議の録音を始めたとき、いま画面にあるエディタへ文字起こしブロックを差し込む命令口。
    *  MeetingRecorderMount は NoteApp 直下にあるので、composerInsertSharedRef と同じ流儀で橋渡しする。
    *  エディタ非表示時は null（呼び出し側が新規ノートに倒す）。 */
@@ -2143,7 +2144,7 @@ function NoteEditorInner({
   onSidePeekChange,
   composerCitationRef,
   composerInsertSharedRef,
-  openNoteHasTextRef,
+  openNoteHasBodyRef,
   insertMeetingBlockRef,
   chatRunApplyRef,
   openProposalRequest,
@@ -6838,15 +6839,15 @@ function NoteEditorInner({
   }, [composerInsertSharedRef]);
 
   useEffect(() => {
-    if (!openNoteHasTextRef) return;
-    openNoteHasTextRef.current = () => {
+    if (!openNoteHasBodyRef) return;
+    openNoteHasBodyRef.current = () => {
       const editor = liveEditor(editorRef.current) ?? editorRef.current;
-      return blocksToPlainText({ pages: [{ blocks: editor?.document ?? [] }] } as unknown as GraphiumDocument) !== "";
+      return hasBodyBlocks(editor?.document ?? []);
     };
     return () => {
-      openNoteHasTextRef.current = null;
+      openNoteHasBodyRef.current = null;
     };
-  }, [openNoteHasTextRef]);
+  }, [openNoteHasBodyRef]);
 
   // 会議の録音開始時に文字起こしブロックを差し込む命令口を登録する。
   // 非同期（start 応答の後）に呼ばれるので editorRef ではなく liveEditorRef を使う
@@ -11966,6 +11967,8 @@ export function NoteApp() {
   const [composerCanInsertCitation, setComposerCanInsertCitation] = useState(false);
   // 開いた時点で AI に添えられたノート（無ければ undefined）。箱の「このノート」と送信で同じ値を使う
   const [composerAskNoteId, setComposerAskNoteId] = useState<string>();
+  // そのノートに本文があるか（無ければ添えるだけで、「このノート」は選べない）
+  const [composerAskHasBody, setComposerAskHasBody] = useState(false);
   // 開いた時点でメインエディタが出ていたか（＝ノート・素材行を横のサイドピークで開けるか）。
   // 一覧・テンプレート編集などメインエディタが無い画面では命令口が null のまま
   const [composerCanOpenInPeek, setComposerCanOpenInPeek] = useState(false);
@@ -11983,7 +11986,7 @@ export function NoteApp() {
   const composerCitationRef = useRef<(() => number) | null>(null);
   // ⌘K の共有欄から引用カードを挿す命令口。NoteEditorInner が登録する（同じ流儀）。
   const composerInsertSharedRef = useRef<((entries: SharedEntry[]) => void) | null>(null);
-  const openNoteHasTextRef = useRef<(() => boolean) | null>(null);
+  const openNoteHasBodyRef = useRef<(() => boolean) | null>(null);
   // 会議の録音開始時の文字起こしブロック差し込み口。NoteEditorInner が登録する
   const insertMeetingBlockRef = useRef<((props: MeetingBlockInsertProps) => boolean) | null>(null);
   // 実行中チャット run（chat-run-manager）の完了をライブ store に反映するための ref。
@@ -13140,19 +13143,37 @@ export function NoteApp() {
   const openCaptureUrl = useCallback(() => setCaptureUrlOpen(true), []);
   const canCaptureRecord = useMemo(() => isAudioRecordingSupported(), []);
 
+  const loadAttachedNote = (id: string) => {
+    const provider = getActiveProvider();
+    const isWiki = fm.noteIndex?.notes.find((n) => n.noteId === id)?.source === "ai";
+    return isWiki && provider.loadWikiFile ? provider.loadWikiFile(id) : provider.loadFile(id);
+  };
+
   // 添付ノートのチップ表示用。永続化される attachedNoteIds は id のみなので、
   // 表示に要るタイトル/isWiki は noteIndex から都度引く（別ファイルに二重管理しない）。
   // 会話がまだ無いときは、送る前の下書きの添付を見せる
   const standaloneAttachedNoteIds = activeStandaloneChat ? activeStandaloneChat.attachedNoteIds : standaloneDraftAttach.noteIds;
   const standaloneAttachedAssetIds = activeStandaloneChat ? activeStandaloneChat.attachedAssetIds : standaloneDraftAttach.assetIds;
+  // 添えたノートのうち本文が空のもの（チップの「このノート」を送信と同じ判定にする）。保存で索引が変わるたびに読み直す
+  const [emptyAttachedNoteIds, setEmptyAttachedNoteIds] = useState<ReadonlySet<string>>(() => new Set());
+  const attachedNoteKey = (standaloneAttachedNoteIds ?? []).join("|");
+  useEffect(() => {
+    let alive = true;
+    void findEmptyAttachedNotes(attachedNoteKey ? attachedNoteKey.split("|") : [], loadAttachedNote).then((empty) => {
+      if (alive) setEmptyAttachedNoteIds(empty);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [attachedNoteKey, fm.noteIndex]);
   const standaloneChatAttachedNotesView = useMemo(() => {
     const ids = standaloneAttachedNoteIds ?? [];
     if (ids.length === 0) return [];
     return ids.map((id) => {
       const entry = fm.noteIndex?.notes.find((n) => n.noteId === id);
-      return { id, title: entry?.title ?? id, isWiki: entry?.source === "ai" };
+      return { id, title: entry?.title ?? id, isWiki: entry?.source === "ai", empty: emptyAttachedNoteIds.has(id) };
     });
-  }, [standaloneAttachedNoteIds, fm.noteIndex]);
+  }, [standaloneAttachedNoteIds, fm.noteIndex, emptyAttachedNoteIds]);
   // 素材のチップ（題と種類は素材の索引から引く。保存するのは fileId だけ）
   const standaloneChatAttachedAssetsView = useMemo(() => {
     const ids = standaloneAttachedAssetIds ?? [];
@@ -13226,13 +13247,6 @@ export function NoteApp() {
       // この送信が対象とする会話 id。完了時点でこれと違う会話を見ていたら
       // 画面の state は更新しない（保存はこの id 宛てにそのまま行う）。
       const chatId = chat.id;
-      // 渡す範囲: 明示指定（⌘K の Ask・点検の「チャットで聞く」）＞ 会話が覚えている値
-      // （チップで選んだ値）＞ 既定の内部参照。「このノート」は添えたものがあるときだけ
-      // 成り立つ（toStandaloneChatScope）。
-      const effectiveScope = toStandaloneChatScope(
-        scope ?? chat.scope,
-        (chat.attachedNoteIds?.length ?? 0) + (chat.attachedAssetIds?.length ?? 0) > 0,
-      );
       // 探すフォルダ: 明示指定（新しいチャットの入力欄のチップ）＞ 会話が覚えている値。
       // 無ければ従来どおりノートとナレッジ全体を探す
       const effectiveFolder = normalizeFolderScope(folder ?? chat.folder);
@@ -13267,99 +13281,126 @@ export function NoteApp() {
       // 新しい user メッセージを置く（ノート内チャット handleAiChatSubmit と同じ組み立て）。
       const baseMessages = rewindIndex != null ? chat.messages.slice(0, rewindIndex) : chat.messages;
       const { folder: _prevFolder, ...chatWithoutFolder } = chat;
-      const chatAfterUser: StandaloneChat = {
-        ...chatWithoutFolder,
-        messages: [...baseMessages, userMessage],
-        // 使った渡す範囲・探すフォルダを会話に残す。次の送信の既定になり、開き直しても
-        // チップが同じ値で立つ
-        scope: effectiveScope,
-        ...(effectiveFolder ? { folder: effectiveFolder } : {}),
-        modifiedAt: now,
+      const noteIds = chat.attachedNoteIds ?? [];
+      const assetCount = chat.attachedAssetIds?.length ?? 0;
+      // 渡す範囲: 明示指定（⌘K の Ask・点検の「チャットで聞く」）＞ 会話が覚えている値
+      // （チップで選んだ値）＞ 既定の内部参照。「このノート」は中身のある添付があるときだけ
+      // 成り立つ（toStandaloneChatScope）。
+      const decideSend = (emptyNoteIds: ReadonlySet<string>) => {
+        const effectiveScope = toStandaloneChatScope(
+          scope ?? chat.scope,
+          hasAttachedMaterial(noteIds, emptyNoteIds, assetCount),
+        );
+        const chatAfterUser: StandaloneChat = {
+          ...chatWithoutFolder,
+          messages: [...baseMessages, userMessage],
+          // 使った渡す範囲・探すフォルダを会話に残す。次の送信の既定になり、開き直しても
+          // チップが同じ値で立つ
+          scope: effectiveScope,
+          ...(effectiveFolder ? { folder: effectiveFolder } : {}),
+          modifiedAt: now,
+        };
+        return { effectiveScope, chatAfterUser };
       };
-      // 呼び出し時点でまだ画面に反映されていない会話（Ask 直後）でも、対象がいま
-      // 表示中の会話であれば描画を進める。
-      if (isStillActive()) setActiveStandaloneChat(chatAfterUser);
       if (!configured) {
+        const { chatAfterUser } = decideSend(new Set());
+        if (isStillActive()) setActiveStandaloneChat(chatAfterUser);
         setStandaloneChatSummaries(await keepUnansweredChat(getActiveProvider(), chatAfterUser));
         showNotConfigured();
         return;
       }
       setStandaloneChatLoadingId(chatId);
-      // 応答を待たずにここで保存する。鍵切れ・通信失敗で下の try が落ちても、
-      // 打った質問だけは残す（応答が返ったらもう一度保存し直す）。
       const provider = getActiveProvider();
-      await saveStandaloneChat(provider, chatAfterUser);
-      setStandaloneChatSummaries(await loadStandaloneChatIndex(provider));
       // finally で「自分が積んだ AbortController か」を判定するために外へ出しておく。
       let ownController: AbortController | undefined;
       try {
-        // 添付ノート（⌘K の Ask で添えた引用）の本文をこのターンの質問に同梱する。
-        // ノート用チャットと同じ組み立て（resolveAttachedNoteContents）を使う。
-        // 画面表示（chatAfterUser.messages）には積まない — 添付はチップで別に見せる。
-        // 使い方（help）: 利用者の記録は読まない。添付ノート・横断検索・じっくり調べるを飛ばし、
-        // 同梱マニュアルから引いた節だけを渡す（サーバーが使い方の指示を足す）
-        const helpMode = isHelpScope(effectiveScope);
-        // 「AI の扱い」の印を読めないうちは送らない（読めなければ下の catch が失敗として出す）
-        if (!helpMode) await ensureAiGate();
-        const attachedNoteIds = helpMode ? [] : (chat.attachedNoteIds ?? []);
         // フォルダを選んでいれば、そのフォルダのノートと派生ナレッジだけを探す
         const onlyIds = collectFolderScopeIds(fm.noteIndex?.notes ?? [], effectiveFolder) ?? undefined;
-        const plan = createStandaloneSendPlan({ scope: effectiveScope, attachedNoteIds, folderIds: onlyIds });
-        // 添えたものから読めた本文の数
-        let readCount = 0;
-        let userMessageForModel = text;
-        if (attachedNoteIds.length > 0) {
-          const attachedNotes = attachedNoteIds.map((id) => {
-            const entry = fm.noteIndex?.notes.find((n) => n.noteId === id);
-            return { id, title: entry?.title ?? id, isWiki: entry?.source === "ai" };
-          });
-          const noteContents = await resolveAttachedNoteContents(attachedNotes, {
-            noteIndex: fm.noteIndex ?? null,
-            mediaIndex: fm.mediaIndex,
-            captureIndex: capture.captureIndex ?? null,
-            provider,
-            // 横断検索と同じ範囲で展開する（「このノート」では派生知識も足さない）
-            scope: effectiveScope,
-            passageQuery: passageQueryOf(text, baseMessages),
-            loadUrlText,
-            loadMediaText,
-            includeEmpty: true,
-          });
-          readCount += noteContents.length;
-          if (noteContents.length > 0) {
-            userMessageForModel = [
-              text,
-              "",
-              "以下はユーザーが明示的に添付したノートの内容です。質問はこの内容に基づいて回答してください:",
-              wrapMaterialFrame("attached-notes", noteContents.join("\n")),
-            ].join("\n");
-          }
-        }
-        // 添付した素材（@ で選んだ・ファイルを入れた PDF・Word など）の本文も同梱する。
-        // ノートのチャット（handleAiChatSubmit）と同じ組み立て（resolveAttachedAssetContents）。
-        // 探すフォルダの絞り込みには関わらず、明示的に添えたものは渡す
-        const attachedAssetIds = helpMode ? [] : (chat.attachedAssetIds ?? []);
-        if (attachedAssetIds.length > 0) {
-          const assetContents = await resolveAttachedAssetContents(
-            attachedAssetIds.map((id) => ({ id })),
-            {
-              mediaIndex: fm.mediaIndex,
-              captureIndex: capture.captureIndex ?? null,
-              provider,
-              scope: effectiveScope,
-              passageQuery: passageQueryOf(text, baseMessages),
-              loadUrlText,
-            },
-          );
-          readCount += assetContents.length;
-          userMessageForModel = appendAttachedAssetContents(userMessageForModel, assetContents);
-        }
-        // 範囲は広げず、送らずに伝える。質問は会話に残っていて、案内から送り直せる
-        if (plan.lacksMaterial(readCount)) {
+        const { decision, material, lacking } = await runStandaloneSendGate({
+          rewinding: rewindIndex != null,
+          settle: () => settleAttachedSaves(noteIds),
+          decide: async () => decideSend(await findEmptyAttachedNotes(noteIds, loadAttachedNote)),
+          // 応答を待たずに保存する。鍵切れ・通信失敗で下が落ちても、打った質問だけは残す
+          // （応答が返ったらもう一度保存し直す）。呼び出し時点でまだ画面に反映されていない会話
+          // （Ask 直後）でも、対象がいま表示中の会話であれば描画を進める。
+          commit: async ({ chatAfterUser }) => {
+            if (isStillActive()) setActiveStandaloneChat(chatAfterUser);
+            await saveStandaloneChat(provider, chatAfterUser);
+            setStandaloneChatSummaries(await loadStandaloneChatIndex(provider));
+          },
+          read: async ({ effectiveScope }) => {
+            // 添付ノート（⌘K の Ask で添えた引用）の本文をこのターンの質問に同梱する。
+            // ノート用チャットと同じ組み立て（resolveAttachedNoteContents）を使う。
+            // 画面表示（chatAfterUser.messages）には積まない — 添付はチップで別に見せる。
+            // 使い方（help）: 利用者の記録は読まない。添付ノート・横断検索・じっくり調べるを飛ばし、
+            // 同梱マニュアルから引いた節だけを渡す（サーバーが使い方の指示を足す）
+            const helpMode = isHelpScope(effectiveScope);
+            // 「AI の扱い」の印を読めないうちは送らない（読めなければ下の catch が失敗として出す）
+            if (!helpMode) await ensureAiGate();
+            const attachedNoteIds = helpMode ? [] : (chat.attachedNoteIds ?? []);
+            // 添えたものから読めた本文の数
+            let readCount = 0;
+            let userMessageForModel = text;
+            if (attachedNoteIds.length > 0) {
+              const attachedNotes = attachedNoteIds.map((id) => {
+                const entry = fm.noteIndex?.notes.find((n) => n.noteId === id);
+                return { id, title: entry?.title ?? id, isWiki: entry?.source === "ai" };
+              });
+              const noteContents = await resolveAttachedNoteContents(attachedNotes, {
+                noteIndex: fm.noteIndex ?? null,
+                mediaIndex: fm.mediaIndex,
+                captureIndex: capture.captureIndex ?? null,
+                provider,
+                // 横断検索と同じ範囲で展開する（「このノート」では派生知識も足さない）
+                scope: effectiveScope,
+                passageQuery: passageQueryOf(text, baseMessages),
+                loadUrlText,
+                loadMediaText,
+                includeEmpty: true,
+              });
+              readCount += noteContents.length;
+              if (noteContents.length > 0) {
+                userMessageForModel = [
+                  text,
+                  "",
+                  "以下はユーザーが明示的に添付したノートの内容です。質問はこの内容に基づいて回答してください:",
+                  wrapMaterialFrame("attached-notes", noteContents.join("\n")),
+                ].join("\n");
+              }
+            }
+            // 添付した素材（@ で選んだ・ファイルを入れた PDF・Word など）の本文も同梱する。
+            // ノートのチャット（handleAiChatSubmit）と同じ組み立て（resolveAttachedAssetContents）。
+            // 探すフォルダの絞り込みには関わらず、明示的に添えたものは渡す
+            const attachedAssetIds = helpMode ? [] : (chat.attachedAssetIds ?? []);
+            if (attachedAssetIds.length > 0) {
+              const assetContents = await resolveAttachedAssetContents(
+                attachedAssetIds.map((id) => ({ id })),
+                {
+                  mediaIndex: fm.mediaIndex,
+                  captureIndex: capture.captureIndex ?? null,
+                  provider,
+                  scope: effectiveScope,
+                  passageQuery: passageQueryOf(text, baseMessages),
+                  loadUrlText,
+                },
+              );
+              readCount += assetContents.length;
+              userMessageForModel = appendAttachedAssetContents(userMessageForModel, assetContents);
+            }
+            return { helpMode, attachedNoteIds, userMessageForModel, readCount };
+          },
+          lacks: ({ effectiveScope }, { attachedNoteIds, readCount }) =>
+            createStandaloneSendPlan({ scope: effectiveScope, attachedNoteIds }).lacksMaterial(readCount),
+        });
+        // 範囲は広げず、送らずに伝える。質問（巻き戻しなら元の会話）はそのまま残る
+        if (lacking) {
           const unreadable = tStatic("standaloneChat.attachedUnreadable");
           setStandaloneChatError({ id: chatId, message: unreadable, code: "ATTACHMENTS_UNREADABLE", raw: unreadable, query: text });
           return;
         }
+        const { effectiveScope, chatAfterUser } = decision;
+        const { helpMode, attachedNoteIds, userMessageForModel } = material;
+        const plan = createStandaloneSendPlan({ scope: effectiveScope, attachedNoteIds, folderIds: onlyIds });
         // 横断検索（この機能の核）。失敗しても文脈なしで続行する。
         let wikiContext: string | undefined;
         // 使い方（help）で渡すマニュアルの節
@@ -14449,10 +14490,10 @@ export function NoteApp() {
       askAttachableNoteId({
         editorVisible: !!openSidePeekRef.current,
         ...askOpenNoteRef.current,
-        hasBody: askOpenNoteRef.current.hasSourceMaterial || !!openNoteHasTextRef.current?.(),
         isExcluded: isNoteExcludedFromAi,
       }),
     );
+    setComposerAskHasBody(askOpenNoteRef.current.hasSourceMaterial || !!openNoteHasBodyRef.current?.());
   }, [aiUiEnabled]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -24277,7 +24318,7 @@ export function NoteApp() {
             openMaterialPeekRef={openMaterialPeekRef}
             composerCitationRef={composerCitationRef}
             composerInsertSharedRef={composerInsertSharedRef}
-            openNoteHasTextRef={openNoteHasTextRef}
+            openNoteHasBodyRef={openNoteHasBodyRef}
             insertMeetingBlockRef={insertMeetingBlockRef}
             chatRunApplyRef={chatRunApplyRef}
             skillPrompts={getChatSkillPrompts()}
@@ -24834,7 +24875,7 @@ export function NoteApp() {
         onNoteOpenInPeek={composerCanOpenInPeek ? handleComposerNoteOpenInPeek : undefined}
         canOpenNoteInPeek={canOpenComposerNoteInPeek}
         canAskAi={composerCanAskAi}
-        hasOpenNote={!!composerAskNoteId}
+        hasOpenNote={!!composerAskNoteId && composerAskHasBody}
         onSeeInRecords={openRecordsForQuery}
       />
       {showNewSkillDialog && (

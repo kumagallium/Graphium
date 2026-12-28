@@ -84,19 +84,17 @@ export function createStandaloneSendPlan(input: {
  * ⌘K の「AI に聞く」で添えるノートの id。箱の選択肢（このノート）と実際に添えるものを同じ判定にする。
  * ノートの画面が出ていなければ、直前に開いたノートが残っていても添えない。
  * スキルは別の保存場所にあって本文を添えられないので、対象にしない。「参照しない」のノートは
- * 本文を渡せないので、添えない（「このノート」も出さない）。本文が空のノートも同じで、
- * 新しいノートを作ってすぐ聞く一般の質問が「このノート」にならないようにする。
+ * 本文を渡せないので、添えない。本文が空のノートは添える（答えをそのノートへ入れられる）が、
+ * 「このノート」は選べない（呼び出し側が本文の有無で決める）。
  */
 export function askAttachableNoteId(open: {
   editorVisible: boolean;
   activeFileId: string | null | undefined;
   hasActiveDoc: boolean;
-  /** 本文に文字があるか。資料から作ったノートは、本文が空でも元の資料があるので true */
-  hasBody: boolean;
   isExcluded: (noteId: string) => boolean;
 }): string | undefined {
-  const { editorVisible, activeFileId, hasActiveDoc, hasBody, isExcluded } = open;
-  if (!editorVisible || !activeFileId || !hasActiveDoc || !hasBody || activeFileId.startsWith("skill:")) return undefined;
+  const { editorVisible, activeFileId, hasActiveDoc, isExcluded } = open;
+  if (!editorVisible || !activeFileId || !hasActiveDoc || activeFileId.startsWith("skill:")) return undefined;
   const noteId = activeFileId.replace(/^wiki:/, "");
   return isExcluded(noteId) ? undefined : noteId;
 }

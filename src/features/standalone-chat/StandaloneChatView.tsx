@@ -66,7 +66,7 @@ export function StandaloneChatView({
   error?: string;
   /** 失敗の案内。渡されたときは赤い error 枠の代わりに入力欄の上へ出す */
   failure?: ReactNode;
-  attachedNotes?: { id: string; title: string; isWiki?: boolean }[];
+  attachedNotes?: { id: string; title: string; isWiki?: boolean; empty?: boolean }[];
   onRemoveAttachedNote?: (id: string) => void;
   /** 会話に添えた素材（チップ。ノートのチャットの素材チップと同じアイコン） */
   attachedAssets?: { id: string; title: string; assetType?: string }[];
@@ -118,7 +118,9 @@ export function StandaloneChatView({
     composeRef.current?.(text);
   }, []);
 
-  const scopeOptions = standaloneChatScopes((attachedNotes?.length ?? 0) + (attachedAssets?.length ?? 0) > 0);
+  const scopeOptions = standaloneChatScopes(
+    (attachedNotes?.some((n) => !n.empty) ?? false) || (attachedAssets?.length ?? 0) > 0,
+  );
   const firstQuestion = messages.find((m) => m.role === "user")?.content;
   const displayTitle = title || firstQuestion || t("standaloneChat.newChatTitle");
   // まだ何も話していない（読み込み中でもない）= 新しいチャットの空状態
