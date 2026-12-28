@@ -14,7 +14,7 @@ What happens when you run Graphium’s AI features on a given model? This page p
 <div class="lv-col lv-col-main">
 <div class="lv-col-title">Conclusion</div>
 
-**Size does not tell you which model to choose.** On average, the seven fell into three groups. How large the difference is depends on the task.
+**Size does not tell you which model to choose.** On average, the seven fell into three groups. How large the difference is depends on the task. To choose, look at the rows for the tasks you use in the [table of 34 tasks](#all-tasks).
 
 </div>
 <div class="lv-col">
@@ -26,7 +26,7 @@ The 31B `gemma` was above the 120B `gpt-oss`. The gap between the upper and lowe
 <div class="lv-col lv-col-gap">
 <div class="lv-col-title">What I do not know yet</div>
 
-I have not measured real recordings or handwriting. No person scored anything. The order of the three in the upper group is not settled.
+The scores show whether a task was done correctly. I have not measured how readable the results are, or how satisfying they are to use. I have not measured real recordings or handwriting either. No person scored anything. The order of the three in the upper group is not settled.
 
 </div>
 </div>
@@ -160,6 +160,8 @@ On some tasks the models differ a lot, and on others only a little. The number i
 ### Scores for all 34 tasks {#all-tasks}
 
 Scores are averages from 0 to 1, and a failure counts as 0. The number in parentheses is the number of items. ¹ marks a task measured in the first half (12-24 to 25), ² a feature that is off by default, and ³ a task measured again after I changed the instructions to the AI. ⁴ is the landmark, `claude-opus-5-6`, run on about one item in three with the difficulty levels kept even (6 to 12 items per task), and is not ranked (see [the gap to the landmark](#landmark)). “Summary” means the meeting summary. The colors are score bands: two greens for .90 or higher and .80 or higher, yellow for .60 or higher, and red below that. They are not pass or fail.
+
+**The scores show whether a task was done correctly.** For tasks that answer with a value, I compared the answer with the correct one. For tasks that write text, the judging looked at whether the key points are there and whether anything wrong was written. I did not measure how readable the results are, or how satisfying they are to use.
 
 <div class="lv-all">
 
@@ -389,6 +391,7 @@ Keep these in mind when you read:
 - **Conflict of interest.** The API I used to measure the seven open models is provided by my employer.
 - **Each item ran once.** Small differences on one task mean little.
 - **The scores after the fixes include reruns.** The fix helps only replies that were cut off, so models that think before answering gain more.
+- **The scores do not guarantee readability or ease of use.** What was scored is whether the answer matches the correct one, whether the key points are there, and whether anything wrong was written. I did not look at how well the text is written, or at how satisfying it is in real use.
 - **The inputs and the main judge are both AI.** No person scored anything.
 - **I did not measure real handwriting or recordings.** The handwriting is images made with handwriting-style fonts, and the voice tasks start from transcripts.
 - **For the open models, these are results from a few days of one API.** Models can change without notice.
@@ -419,6 +422,7 @@ Newest first. The inputs, counts and detailed results of each round are in the l
 
 | Date | What changed | The record from then |
 |---|---|---|
+| 2026-12-28 | I added what the scores mean: they show whether a task was done correctly, and readability and ease of use were not measured. The conclusion now says to look at the rows for the tasks you use. | [How I measured, and the limits](#method) |
 | 2026-12-28 | I ran gemma, from the middle group, on one lab GPU workstation over the same items (31 tasks, 285 items). Its average on the same items is .85, the same level as the same model over the API (.81). It took about ten times as long, and 12 items had no reply, all in four tasks. Thinking seems to differ between the two. It is not part of the ranking. I also colored the table of 34 tasks by score band. | [On a machine of your own](#on-your-own-machine) |
 | 2026-12-27 | I ran `claude-opus-5-6` on the same 34 tasks as a landmark (about one item in three). On 30 of the 34, its value in the table is .99 or higher. The gap to the top group differs by task. It is not part of the ranking or the groups | [The gap to the landmark](#landmark) |
 | 2026-12-27 | I measured meeting summaries and topic merges again with the new instructions. The average of the seven models went from .47 to .56 and from .53 to .76. The grouping did not change | [The two tasks I replaced](/evaluations/hosted-models-differences#remeasured), [the change in how I ask](/evaluations/summary-and-merge-prompts) |
