@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.234.33](https://github.com/kumagallium/Graphium/compare/v0.234.32...v0.234.33) - 2026-12-29
+
+- [chore] Pin the shared entry hash with test vectors by @kumagallium in https://github.com/kumagallium/Graphium/pull/2803
+- [fix] Stop source checks from withdrawing answers whose quote is in the source by @kumagallium in https://github.com/kumagallium/Graphium/pull/2813
+- [fix] Say note, not page, when splitting or continuing a note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2805
+- [fix] Translate the Korean texts that still showed in English by @kumagallium in https://github.com/kumagallium/Graphium/pull/2806
+- [fix] Keep the linked page when a demo is opened for the first time by @kumagallium in https://github.com/kumagallium/Graphium/pull/2811
+- [feat] Offer a next step where a screen used to stop by @kumagallium in https://github.com/kumagallium/Graphium/pull/2808
+- [fix] Keep narrow screens readable and their buttons in reach by @kumagallium in https://github.com/kumagallium/Graphium/pull/2809
+- [fix] Keep Mermaid diagrams readable in narrow places by @kumagallium in https://github.com/kumagallium/Graphium/pull/2810
+- [fix] Make helper text and input hints dark enough to read by @kumagallium in https://github.com/kumagallium/Graphium/pull/2814
+- [feat] Say what the note comparison covers and what each highlight is compared with by @kumagallium in https://github.com/kumagallium/Graphium/pull/2815
+
 ## [v0.234.32](https://github.com/kumagallium/Graphium/compare/v0.234.31...v0.234.32) - 2026-12-29
 
 - [fix] Check only the undecided sources again instead of rebuilding a Topic by @kumagallium in https://github.com/kumagallium/Graphium/pull/2801
