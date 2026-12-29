@@ -74,6 +74,9 @@ import type { CitationSource } from "./SelectionPill";
 import { UrlBookmarkModal } from "./UrlBookmarkModal";
 import { MediaPickerModal } from "./MediaPickerModal";
 import { useIsDesktop } from "../../hooks/use-media-query";
+import { useResponsiveColumns } from "../../hooks/use-responsive-columns";
+import { tableMinWidth } from "../../lib/responsive-columns";
+import { buildAssetListColumnPlan } from "./asset-list-columns";
 import { IntakeReceptacle, toIntakeFiles, type IntakeFile, type IntakeSelectionExtra, type IntakeSource } from "../intake";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
 import { runFullExit } from "./asset-back";
@@ -1473,6 +1476,13 @@ export function AssetGalleryView({
   // 資料の日付の列は、表示中のどの素材にも付いていないときは出さない（ノート一覧と同じ）。
   // ただし資料の日付で並べている間は出しておく（絞り込みで列と矢印だけ消え、並びだけ残るのを避ける）
   const hasSourceDateColumn = sortKey === "sourceDate" || filtered.some((m) => !!m.sourceDate);
+  // 狭い枠では補助の列から隠して、行の削除を画面の中に残す
+  const columnPlan = buildAssetListColumnPlan({
+    hasPageCount: mediaType === "document",
+    hasSourceDate: hasSourceDateColumn,
+    sortKey,
+  });
+  const cols = useResponsiveColumns(columnPlan);
 
   // リンクした素材の状態（表示中の分を 1 回でまとめて見る。デスクトップ版でなければ呼ばない）
   const linkStates = useLinkStates(filtered);
@@ -2574,12 +2584,7 @@ export function AssetGalleryView({
               ))}
             </div>
           ) : (
-            // 最小幅は「固定幅の列の合計（36+56+88+140+40 = 360px）+ 名前列の最小幅（約 160px）」。
-            // 資料の日付の列（104px）が出ているときは、その分だけ広げる（624px）。
-            // 名前セルは max-w-0 + truncate で縮むので、これ以上広く取ると狭い幅で右端の
-            // 日付列が切れる（700px だと 853px 幅で日付が「202」だけ見え、横スクロールの
-            // 手がかりも無かった）
-            <table className={`w-full ${hasSourceDateColumn ? "min-w-[624px]" : "min-w-[520px]"} text-sm`}>
+            <table ref={cols.tableRef} className="w-full text-sm" style={{ minWidth: tableMinWidth(columnPlan, cols.allHidden) }}>
               <thead>
                 <tr className="text-left text-xs font-semibold bg-secondary text-secondary-foreground border-b border-border">
                   <th className="py-2 px-2 w-[36px]">
@@ -2601,14 +2606,14 @@ export function AssetGalleryView({
                   </th>
                   {mediaType === "document" && (
                     <th
-                      className="py-2 px-2 w-[72px] text-center whitespace-nowrap cursor-pointer hover:text-foreground"
+                      className={`py-2 px-2 w-[72px] text-center whitespace-nowrap cursor-pointer hover:text-foreground ${cols.hidden.has("pageCount") ? "hidden" : ""}`}
                       onClick={() => handleSort("pageCount")}
                     >
                       {t("asset.colPages")}{sortKey === "pageCount" && (sortAsc ? " ↑" : " ↓")}
                     </th>
                   )}
                   <th
-                    className="py-2 px-2 w-[88px] text-center whitespace-nowrap cursor-pointer hover:text-foreground"
+                    className={`py-2 px-2 w-[88px] text-center whitespace-nowrap cursor-pointer hover:text-foreground ${cols.hidden.has("usedIn") ? "hidden" : ""}`}
                     onClick={() => handleSort("usedIn")}
                     data-tooltip={t("asset.colUsedInHint")}
                   >
@@ -2616,7 +2621,7 @@ export function AssetGalleryView({
                   </th>
                   {hasSourceDateColumn && (
                     <th
-                      className="py-2 pl-3 w-[104px] whitespace-nowrap cursor-pointer hover:text-foreground"
+                      className={`py-2 pl-3 w-[104px] whitespace-nowrap cursor-pointer hover:text-foreground ${cols.hidden.has("sourceDate") ? "hidden" : ""}`}
                       onClick={() => handleSort("sourceDate")}
                       data-tooltip={t("sourceDate.tooltip")}
                     >
@@ -2624,7 +2629,7 @@ export function AssetGalleryView({
                     </th>
                   )}
                   <th
-                    className="py-2 pl-3 w-[140px] whitespace-nowrap cursor-pointer hover:text-foreground"
+                    className={`py-2 pl-3 w-[140px] whitespace-nowrap cursor-pointer hover:text-foreground ${cols.hidden.has("date") ? "hidden" : ""}`}
                     onClick={() => handleSort("uploadedAt")}
                   >
                     {t("asset.colDate")}{sortKey === "uploadedAt" && (sortAsc ? " ↑" : " ↓")}
@@ -2803,7 +2808,7 @@ export function AssetGalleryView({
                         )}
                       </td>
                       {mediaType === "document" && (
-                        <td className="py-2 px-2 text-center text-xs text-muted-foreground tabular-nums">
+                        <td className={`py-2 px-2 text-center text-xs text-muted-foreground tabular-nums ${cols.hidden.has("pageCount") ? "hidden" : ""}`}>
                           {entry.pageCount !== undefined ? (
                             entry.pageCount
                           ) : (
@@ -2816,15 +2821,15 @@ export function AssetGalleryView({
                           )}
                         </td>
                       )}
-                      <td className="py-2 px-2 text-center text-xs text-muted-foreground tabular-nums">
+                      <td className={`py-2 px-2 text-center text-xs text-muted-foreground tabular-nums ${cols.hidden.has("usedIn") ? "hidden" : ""}`}>
                         {noteRefs.get(entry.fileId)?.length ?? <span className="text-muted-foreground/30">—</span>}
                       </td>
                       {hasSourceDateColumn && (
-                        <td className="py-2 pl-3 text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                        <td className={`py-2 pl-3 text-xs text-muted-foreground tabular-nums whitespace-nowrap ${cols.hidden.has("sourceDate") ? "hidden" : ""}`}>
                           {entry.sourceDate ?? ""}
                         </td>
                       )}
-                      <td className="py-2 pl-3 text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+                      <td className={`py-2 pl-3 text-xs text-muted-foreground tabular-nums whitespace-nowrap ${cols.hidden.has("date") ? "hidden" : ""}`}>
                         {formatDateTime(materialListDate(entry))}
                       </td>
                       <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>

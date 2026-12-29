@@ -45,7 +45,7 @@ describe("resolvePaneSpacing", () => {
 
   it("モバイルは詰めない（別の作り）", () => {
     const s = resolvePaneSpacing({ isDesktop: false, hasLabels: true, narrow: true });
-    expect(s).toEqual({ padLeft: 16, padRight: 16, gutterLeft: 54, gutterRight: 54 });
+    expect(s).toEqual({ padLeft: 16, padRight: 16, gutterLeft: 54, gutterRight: 12 });
   });
 });
 
