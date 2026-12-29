@@ -2167,6 +2167,7 @@ export const ja: Record<string, string> = {
   "standaloneChat.helpExample1": "PDF の一部を引用してノートに貼れる？",
   "standaloneChat.helpExample2": "会議を録音して議事録にできる？",
   "standaloneChat.helpExample3": "ノートを Word で書き出せる？",
+  "standaloneChat.attachedUnreadable": "添えたノートや素材を読めませんでした",
   "standaloneChat.manual.open": "マニュアルを開く",
   "standaloneChat.manual.write": "ノートを書く",
   "standaloneChat.manual.materials": "資料を取り込んで引用する",
@@ -4476,6 +4477,7 @@ export const ja: Record<string, string> = {
   "composer.scope.externalHint": "Web 検索で外部の情報源を取り込んで裏づける（調査向け）",
   "composer.scope.internalHint": "ノート・素材・ナレッジを横断して探し、引用したものとつなぐ（着想・構成向け）",
   "composer.scope.notesHint": "このノートで引用したものだけに絞る（横断検索しない・執筆や引用の正確さ向け）",
+  "composer.scope.attachedHint": "添えたノートと素材だけを見て答える（ほかは探さない）",
   "composer.scope.help": "使い方",
   "composer.scope.helpHint": "あなたの記録は読まず、Graphium のマニュアルをもとに、できることとやり方に答える",
   // 外部参照を選んだのに Web 検索手段が無い構成への警告（WebSearchMissingHint）

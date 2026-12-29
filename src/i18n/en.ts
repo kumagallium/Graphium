@@ -2168,6 +2168,7 @@ export const en: Record<string, string> = ownTable({
   "standaloneChat.helpExample1": "Can I quote part of a PDF into a note?",
   "standaloneChat.helpExample2": "Can I record a meeting and turn it into minutes?",
   "standaloneChat.helpExample3": "Can I export a note to Word?",
+  "standaloneChat.attachedUnreadable": "Could not read the attached notes or materials",
   "standaloneChat.manual.open": "Open the manual",
   "standaloneChat.manual.write": "Write notes",
   "standaloneChat.manual.materials": "Bring in and cite materials",
@@ -4477,6 +4478,7 @@ export const en: Record<string, string> = ownTable({
   "composer.scope.externalHint": "Search the web and ground the answer in external sources — for investigating something new",
   "composer.scope.internalHint": "Everything you cited, plus a cross-search of your notes, materials and knowledge — for ideation",
   "composer.scope.notesHint": "Only what this note cites, without a cross-search — for accurate writing and citations",
+  "composer.scope.attachedHint": "Answers from the attached notes and materials only — nothing else is searched",
   "composer.scope.help": "How to",
   "composer.scope.helpHint": "Answers what Graphium can do and how, from its manual — without reading your notes",
   // 外部参照を選んだのに Web 検索手段が無い構成への警告（WebSearchMissingHint）

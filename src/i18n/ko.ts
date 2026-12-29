@@ -2022,6 +2022,7 @@ export const ko: Record<string, string> = {
   "standaloneChat.helpExample1": "PDF 일부를 인용해 노트에 붙일 수 있나요?",
   "standaloneChat.helpExample2": "회의를 녹음해 회의록으로 만들 수 있나요?",
   "standaloneChat.helpExample3": "노트를 Word로 내보낼 수 있나요?",
+  "standaloneChat.attachedUnreadable": "첨부한 노트나 자료를 읽을 수 없었습니다",
   "standaloneChat.manual.open": "설명서 열기",
   "standaloneChat.manual.write": "노트 쓰기",
   "standaloneChat.manual.materials": "자료 가져와 인용하기",
@@ -4278,6 +4279,7 @@ export const ko: Record<string, string> = {
   "composer.scope.externalHint": "웹을 검색해 외부 자료로 답을 뒷받침합니다. 새로운 것을 조사할 때",
   "composer.scope.internalHint": "인용한 모든 것에 더해 노트, 자료, 지식을 교차 검색해 연결합니다. 아이디어를 낼 때",
   "composer.scope.notesHint": "이 노트가 인용한 자료만 쓰고 교차 검색은 하지 않습니다. 정확한 글쓰기와 인용을 위해",
+  "composer.scope.attachedHint": "첨부한 노트와 자료만 보고 답합니다(다른 것은 찾지 않음)",
   "composer.scope.help": "사용법",
   "composer.scope.helpHint": "기록은 읽지 않고, Graphium 매뉴얼을 바탕으로 할 수 있는 일과 방법을 답합니다",
   // 外部参照を選んだのに Web 検索手段が無い構成への警告（WebSearchMissingHint）

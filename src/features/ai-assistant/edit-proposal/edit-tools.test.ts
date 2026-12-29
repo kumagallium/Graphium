@@ -145,6 +145,17 @@ describe("書き換えの道具", () => {
     expect(await inside.execute("read_for_edit", { target: "パンの記録" })).not.toMatch(/Error/);
   });
 
+  it("添えたノートだけの会話では、ほかのノート・スキルは読めず、有無も伝えない", async () => {
+    const none = createEditToolSession({ onlyIds: new Set(), onlyListed: true });
+    for (const target of ["パンの記録", "パンのトピック", "skill: Knowledge schema", "skill: 無い題", "this note"]) {
+      expect(await none.execute("read_for_edit", { target })).toBe(
+        "Error: only the notes attached to this chat can be read or edited. Use the exact title of an attached note.",
+      );
+    }
+    const attached = createEditToolSession({ onlyIds: new Set(["n1"]), onlyListed: true });
+    expect(await attached.execute("read_for_edit", { target: "パンの記録" })).toContain("一次発酵");
+  });
+
   it("表・画像などのブロックは消せない（後ろに足すのは可）", async () => {
     files.set("n1", makeDoc("パンの記録", [
       para("a", "一次発酵: 30℃"),

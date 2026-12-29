@@ -22,7 +22,7 @@ export type EditFileHost = {
   /** 題（または "this note"）から対象を決める。書き換えてはいけないものは error */
   resolveTarget(
     ref: string,
-    ctx: { currentNoteId?: string | null; onlyIds?: ReadonlySet<string> },
+    ctx: { currentNoteId?: string | null; onlyIds?: ReadonlySet<string>; onlyListed?: boolean },
   ): EditTarget | { error: string };
   /** 書き換えてよいスキルの一覧 */
   listSkills(): { id: string; title: string }[];

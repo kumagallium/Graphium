@@ -3552,13 +3552,27 @@ Notes:
   The `⌘K` Composer's bare "Ask AI" row (`handleComposerAsk` in
   `src/note-app.tsx`) also creates a standalone chat rather than using
   the per-note chat panel, even when a note is open — if one is open at
-  the time, it is attached as that conversation's single note citation,
+  the time (its editor is on screen; skill pages are not attached), it is
+  attached as that conversation's single note citation,
   the same mechanism as an `@` attachment. The grounding scope chosen on
   the Composer's chip (External / Internal / This note) is carried into
   that first message, so an External question searches the web. The
   standalone chat view then shows its own chip (External / Internal /
-  How to — "This note" is folded into Internal, since this chat always
-  cross-searches) next to the input, and remembers the last scope per
+  How to, plus "This note" while something is attached) next to the input.
+  "This note" passes only the attachments: no cross-search, no agentic
+  search tools, edit tools limited to the attached notes (the folder
+  choice is ignored), and nothing is sent if none of the attachments can be
+  read (under "This note" a note without text counts as read and is passed
+  with its title; other scopes send only the question). Stop also works
+  while attachments are being prepared.
+  Notes marked "Don't reference" are not attached from `⌘K`. A note with no
+  body (only empty text blocks) is attached but does not offer "This note".
+  Before reading, pending saves of the attached notes are flushed (with a
+  timeout), and regenerate / edit-and-rerun rewind the conversation only
+  after the attachments are known to be readable
+  (`src/features/standalone-chat/send-gate.ts`). With nothing attached it reads as Internal
+  (`toStandaloneChatScope`), and the Composer does not offer it when no
+  note is open. The view remembers the last scope per
   conversation (`StandaloneChat.scope`, DATA_MODEL §2.5) so later turns
   and reopened chats keep it. **How to** (`"help"`, opened from the left
   nav's *Ask how to* or the desktop Help menu) does not read the user's

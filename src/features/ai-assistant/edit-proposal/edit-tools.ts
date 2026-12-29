@@ -84,6 +84,8 @@ export function createEditToolSession(opts: {
   currentNoteId?: string | null;
   /** フォルダで範囲を絞った会話では、読める・直せるノートも同じ範囲に閉じる（検索の道具と同じ柵） */
   onlyIds?: ReadonlySet<string>;
+  /** 添えたノートだけの会話。onlyIds の外はノートもスキルも、有無を含めて返さない */
+  onlyListed?: boolean;
 }): EditToolSession {
   const reads = new Map<string, ReadState>();
   const proposals = new Map<string, ChatEditProposal>();
@@ -93,7 +95,11 @@ export function createEditToolSession(opts: {
     if (!host) return "Error: editing is not available right now.";
     const text = typeof ref === "string" ? ref.trim() : "";
     if (!text) return "Error: target is required.";
-    const r = host.resolveTarget(text.slice(0, 300), { currentNoteId: opts.currentNoteId, onlyIds: opts.onlyIds });
+    const r = host.resolveTarget(text.slice(0, 300), {
+      currentNoteId: opts.currentNoteId,
+      onlyIds: opts.onlyIds,
+      onlyListed: opts.onlyListed,
+    });
     if ("error" in r) return `Error: ${r.error}`;
     return r;
   };

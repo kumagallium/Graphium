@@ -18,6 +18,8 @@ type Props = {
   /** 出すセグメントを絞る（並びは SEGMENTS の順）。省略時は help（使い方）を除く 3 値。
    *  ノートに紐づかないチャットは「ノート内参照」の代わりに「使い方」を出す */
   scopes?: readonly GroundingScope[];
+  /** 「このノート」の説明。⌘K とノートに紐づかないチャットは、渡るのが添えたものだけなので差し替える */
+  notesHintKey?: string;
 };
 
 const SEGMENTS: {
@@ -52,7 +54,7 @@ const SEGMENTS: {
   },
 ];
 
-export function GroundingScopeChip({ value, onChange, scopes }: Props) {
+export function GroundingScopeChip({ value, onChange, scopes, notesHintKey }: Props) {
   const t = useT();
   const segments = scopes
     ? SEGMENTS.filter((s) => scopes.includes(s.scope))
@@ -78,7 +80,7 @@ export function GroundingScopeChip({ value, onChange, scopes }: Props) {
             key={scope}
             type="button"
             onClick={() => onChange(scope)}
-            data-tooltip={t(hintKey)}
+            data-tooltip={t(scope === "notes" && notesHintKey ? notesHintKey : hintKey)}
             aria-pressed={active}
             style={{
               display: "inline-flex",
