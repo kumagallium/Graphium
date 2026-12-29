@@ -107,7 +107,7 @@ export async function saveCheckpoint(
   await lock(noteId, async () => {
     const raw = await readRawIndex(provider, noteId);
     const contentHash = await hashOf(content);
-    const latest = raw.filter(isMeta).sort((a, b) => a.takenAt.localeCompare(b.takenAt)).at(-1);
+    const latest = raw.filter(isMeta).sort((a, b) => b.takenAt.localeCompare(a.takenAt))[0];
     if (
       latest &&
       latest.contentHash === contentHash &&

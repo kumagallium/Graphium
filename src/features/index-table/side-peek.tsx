@@ -25,7 +25,15 @@ import {
   pasteMultilineIntoEmptyListItem,
 } from "../block-lifecycle/multiline-list-paste";
 import { loadSnapshotPreferringSeal } from "../version-seal/seal-store";
-import { EXAMPLE_PEEK_PREFIX, isNonNotePeekId, isReadOnlyPeekId } from "../../lib/peek-ids";
+import {
+  CHECKPOINT_PEEK_PREFIX,
+  EXAMPLE_PEEK_PREFIX,
+  isNonNotePeekId,
+  isPastContentPeekId,
+  isReadOnlyPeekId,
+} from "../../lib/peek-ids";
+import { writeWithCheckpoint } from "../version-snapshots/checkpoint-capture";
+import { loadCheckpoint } from "../version-snapshots/checkpoint-store";
 import { ExamplePeekNotice, loadExampleDoc } from "../examples";
 import { PeekContentScope } from "./peek-content-scope";
 import { summarizeWikiGrowth } from "../network-graph/growth-summary";
@@ -754,6 +762,8 @@ function SidePeekInner({
   const lastSavedFormRef = useRef<string | null>(null);
   // 上の形の更新日時。フォルダだけの保存はこの値を保つ
   const savedModifiedAtRef = useRef<string | undefined>(undefined);
+  // いま保存先にある文書（控えはこれを取る）。開いた文書か、最後に書けた文書
+  const storedDocRef = useRef<GraphiumDocument | null>(null);
   // 開いた doc（基準をエディタの本文で取り直すまで持つ）と、エディタを作った元の本文。
   // エディタは読み込んだ本文を自分の形に直すので（アプリの外で作られたノートの表など）、
   // ファイルの形のままを基準にすると開いただけで書き込む。settleOpenedBaseline が、
@@ -949,6 +959,8 @@ function SidePeekInner({
       // 「最後に保存先にあった形」の基準（no-write-on-open）。unsaved で開くとき
       // （直前のピークの書き出し失敗を引き継ぐ）は d がまだディスクに無いので基準にしない
       lastSavedFormRef.current = unsaved ? null : buildSavedForm(d);
+      // 書けなかった内容を引き継ぐときは、保存先の内容に近い親のキャッシュを使う
+      storedDocRef.current = unsaved ? (getCachedDocRef.current?.(noteId) ?? null) : d;
       savedModifiedAtRef.current = d.modifiedAt;
       // 次の版の差分の相手は、保存先にいまあるページ。unsaved で開くとき（直前のピークの書き出しが
       // 失敗した）の d は書けなかった編集を含むので、相手にすると次の保存の差分が空になり、その編集が
@@ -1004,10 +1016,15 @@ function SidePeekInner({
     // snapshot:xxxx は手動で残した版（不変の全文スナップショット、読み取り専用）。
     const isWiki = noteId.startsWith("wiki:");
     const isSnapshot = noteId.startsWith("snapshot:");
+    const past = isSnapshot
+      ? loadSnapshotPreferringSeal(getActiveProvider(), noteId.replace(/^snapshot:/, ""))
+      : noteId.startsWith(CHECKPOINT_PEEK_PREFIX)
+        ? loadCheckpoint(getActiveProvider(), noteId.slice(CHECKPOINT_PEEK_PREFIX.length))
+        : null;
     const loadFn = noteId.startsWith(EXAMPLE_PEEK_PREFIX)
       ? loadExampleDoc(noteId, getLocale())
-      : isSnapshot
-      ? loadSnapshotPreferringSeal(getActiveProvider(), noteId.replace(/^snapshot:/, "")).then((d) => {
+      : past
+      ? past.then((d) => {
           if (!d) throw new Error(tStatic("sidePeek.loadError"));
           return d;
         })
@@ -2010,13 +2027,14 @@ function SidePeekInner({
         // 来歴の土台は列の順番が来た時点の docRef のもの — 先に並んだ保存が刻んだ版は
         // onSaved が docRef へ写しているので、続けて保存しても前の版を消さない
         written = await recordPeekRevision(updatedDoc, docRef.current?.documentProvenance);
-        await saveNoteDoc({
+        const write = () => saveNoteDoc({
           noteId,
           doc: written,
           onSaved: (savedId, savedDoc) => {
             // ファイルには書けた。版の差分の相手と「最後に保存先にあった形」を先に進める
             // （この後の一覧の更新などが投げて保存が失敗扱いになっても、同じ差分の版を重ねて刻まない）
             prevPageRef.current = written.pages[0] ?? null;
+            storedDocRef.current = written;
             lastSavedFormRef.current = buildSavedForm(written);
             savedModifiedAtRef.current = written.modifiedAt;
             // 保存した doc で置き換えず、この保存の持ち分（本文・更新時刻など）だけを重ねる。
@@ -2044,6 +2062,13 @@ function SidePeekInner({
             onSavedRef.current?.(savedId, savedDoc);
           },
         });
+        // 人のノートだけ、書く前の内容の控えを取る（wiki: / skill: は対象外）
+        await (noteId.includes(":")
+          ? write()
+          : writeWithCheckpoint(
+              { provider: getActiveProvider(), noteId, prev: storedDocRef.current, next: written },
+              write,
+            ));
         return written;
       });
       return written;
@@ -2120,6 +2145,7 @@ function SidePeekInner({
         // 「最後に保存先にあった形」も書いた doc に合わせる（未保存にはしない・書き込まない）
         applyBodyWidth: (_width, savedDoc) => {
           if (docRef.current) docRef.current = copyBodyWidthFields(docRef.current, savedDoc);
+          storedDocRef.current = savedDoc;
           if (lastSavedFormRef.current !== null) {
             // 開いてからまだ保存していなければ、ファイルの本文は開いたときのまま（エディタが
             // 直す前の形）。基準の本文は、開いたときと同じくエディタが読み込んだ直後のものにする
@@ -2810,7 +2836,7 @@ function SidePeekInner({
 
         {/* 版スナップショットは通常ノートとしてフル画面で開けない（index に無い ID のため）。
             見本も同じ。拡大ボタンは隠し、閲覧はピーク内で完結させる。 */}
-        {!noteId.startsWith("snapshot:") && !noteId.startsWith(EXAMPLE_PEEK_PREFIX) && (
+        {!isPastContentPeekId(noteId) && !noteId.startsWith(EXAMPLE_PEEK_PREFIX) && (
           <button
             onClick={handleNavigate}
             data-tooltip={standalone ? t("viewerWindow.openInMainHint") : t("sidePeek.fullscreen")}
@@ -3049,8 +3075,8 @@ function SidePeekInner({
               {/* 呼び出し側が渡す読み取り専用の知らせ（テンプレートのピークの帯と操作） */}
               {readOnlyNotice}
               {noteId.startsWith(EXAMPLE_PEEK_PREFIX) && <ExamplePeekNotice peekId={noteId} onOpenPeek={onOpenNoteInPeek} />}
-              {/* 手動で残した版（snapshot:）の状態表示。エディタは read-only。 */}
-              {noteId.startsWith("snapshot:") && (
+              {/* 版・控え（過去の時点の内容）の状態表示。エディタは read-only。 */}
+              {isPastContentPeekId(noteId) && (
                 <div
                   style={{
                     display: "flex",

@@ -97,12 +97,12 @@ describe("保存の直前の口", () => {
     const { provider } = memoryProvider();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const write = provider.writeAppData;
-    provider.writeAppData = async () => { throw new Error("disk full"); };
+    provider.writeAppData = async (): Promise<undefined> => { throw new Error("disk full"); };
     await captureCheckpoint({ provider, noteId: "n", prev: doc("元", T1), next: doc("次", T2), now: NOW });
     provider.writeAppData = write;
     await captureCheckpoint({ provider, noteId: "n", prev: doc("元", T1), next: doc("次", T2), now: NOW + 1 });
     expect(await listCheckpoints(provider, "n", NOW)).toHaveLength(1);
-    provider.writeAppData = () => new Promise<void>(() => {});
+    provider.writeAppData = () => new Promise<undefined>(() => {});
     let returned = false;
     void captureCheckpoint({ provider, noteId: "hang", prev: doc("元", T1), next: doc("次", T2), now: NOW });
     returned = true;

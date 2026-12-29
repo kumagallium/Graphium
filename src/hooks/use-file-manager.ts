@@ -192,6 +192,7 @@ import { createKeyedSerial } from "../lib/keyed-serial";
 import { ownGet } from "../lib/own-table";
 import { deleteSavedPreview } from "../blocks/chart/data-preview-persist";
 import { deletePageTexts } from "../features/booklet/page-text-store";
+import { deleteAllCheckpoints } from "../features/version-snapshots/checkpoint-store";
 import { cancelAiReads } from "../features/media-ocr/ai-read-queue";
 import { kindBeforeFolderChange, stampNewNoteKind } from "../features/note-context/reserved-folders";
 
@@ -2494,6 +2495,10 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           await deleteWikiFileFromStorage(fileId);
         } else {
           await deleteFile(fileId);
+        }
+        // 本文の控えも消す（失敗しても削除は進める。残りは期限で消える）
+        if (!isWiki) {
+          await deleteAllCheckpoints(storage(), fileId).catch((err) => console.error("控えの削除に失敗:", err));
         }
         setRecentNotes(removeFromRecent(fileId));
         // インデックスから除去（完全削除なのでエントリごと消す）

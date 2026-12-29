@@ -432,6 +432,7 @@ export const ko: Record<string, string> = {
   "version.savedToast": "v{version} 버전으로 저장했습니다",
   "version.unchangedToast": "마지막 버전 이후 바뀐 내용이 없습니다",
   "version.failedToast": "버전을 저장하지 못했습니다",
+  "checkpoint.beforeRemoval": "삭제 전",
   "version.editGroup": "편집 {count}건",
   "version.editGroupOne": "편집 {count}건",
   "version.aiRewriteLabel": "AI가 다시 쓰기 전",
