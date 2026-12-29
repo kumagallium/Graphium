@@ -30,6 +30,7 @@ import { AppErrorBoundary } from "./ui/app-error-boundary";
 import { getDemoId } from "./lib/demo/demo-mode";
 import { DemoBanner } from "./features/demo/DemoBanner";
 import { DemoTour } from "./features/demo/DemoTour";
+import { initDemoEntry } from "./features/demo/entry";
 import { getViewerTarget } from "./lib/viewer-window";
 import { ViewerWindow } from "./features/viewer-window/ViewerWindow";
 import { setFrameTicketIssuer } from "./lib/isolated-frame-tickets";
@@ -126,9 +127,9 @@ applyTheme(getSelectedTheme());
 const demoId = viewerTarget ? null : getDemoId();
 if (demoId) {
   document.documentElement.dataset.demo = demoId;
-  // 見本は空の新規ノートではなく、AI が作ったトピックの一覧から始める（リンクで来た場合はそのまま）
-  if (!location.hash) history.replaceState(null, "", `${location.pathname}${location.search}#knowledge/topic`);
 }
+// リンクで行き先が指定されて来たか（指定が無ければ既定の画面を補う）。順路が行き先を奪わないために使う
+const demoCameWithTarget = demoId ? initDemoEntry() : false;
 
 // ── エントリーポイント ──
 createRoot(document.getElementById("root")!).render(
@@ -143,7 +144,7 @@ createRoot(document.getElementById("root")!).render(
           <NoteApp />
           {/* 見本モードの帯。本人のノートへ戻る・最初から */}
           {demoId && <DemoBanner />}
-          {demoId && <DemoTour />}
+          {demoId && <DemoTour cameWithTarget={demoCameWithTarget} />}
           {/* 拡大縮小の短い表示と、画面が狭い環境の案内。どの画面でも出るようルートに置く */}
           <UiZoomOverlays />
           {/* 確認ダイアログ（window.confirm の代わり。デスクトップ版では window.confirm が素通りするため） */}
