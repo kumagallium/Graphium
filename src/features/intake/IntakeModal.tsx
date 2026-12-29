@@ -150,13 +150,8 @@ type IntakeModalProps = {
   onConfirm?: (kinds: Set<IntakeKind>) => void;
   /** 始める前の確認で「やめる」を押した */
   onCancelConfirm?: () => void;
-  /** 復元レポートの次の動作 */
+  /** 復元レポートの次の動作。ノートと素材の横断検索（左の「検索」と同じ箱）を開く */
   onSearch?: () => void;
-  /**
-   * 「探す」ボタンの文言。"everything" は、行き先をノートと素材の横断検索にするときの案
-   * （いまはストーリーだけが渡す。アプリは既定の "notes"）
-   */
-  searchEntry?: "notes" | "everything";
   onShowGraph?: () => void;
   /** 「AI に聞く」。今回取り込んだものを参照に付けた新しいチャットを開く。添えるものが無ければ渡さない（ボタンを出さない） */
   onAskAi?: () => void;
@@ -184,7 +179,6 @@ export function IntakeModal({
   onConfirm,
   onCancelConfirm,
   onSearch,
-  searchEntry,
   onShowGraph,
   onAskAi,
   onSetupAi,
@@ -494,7 +488,6 @@ export function IntakeModal({
                 <IntakeNextActions
                   state={state}
                   onSearch={onSearch}
-                  searchEntry={searchEntry}
                   onShowGraph={onShowGraph}
                   onAskAi={onAskAi}
                   onSetupAi={onSetupAi}
@@ -563,7 +556,7 @@ function IntakeItemList({
 
 type IntakeNextActionsProps = Pick<
   IntakeModalProps,
-  "onSearch" | "searchEntry" | "onShowGraph" | "onAskAi" | "onSetupAi" | "onIngestAll" | "onOpen"
+  "onSearch" | "onShowGraph" | "onAskAi" | "onSetupAi" | "onIngestAll" | "onOpen"
 > & { state: Extract<IntakeState, { kind: "done" }> };
 
 /**
@@ -572,10 +565,9 @@ type IntakeNextActionsProps = Pick<
  * - 複数: AI があれば主ボタンは「まとめてナレッジ化」。探す・つながり・AI に聞くは脇に置く
  * 登録済みだったものも対象に含める（同じファイルを入れ直しても同じボタンが出る）
  */
-export function IntakeNextActions({
+function IntakeNextActions({
   state,
   onSearch,
-  searchEntry = "notes",
   onShowGraph,
   onAskAi,
   onSetupAi,
@@ -628,9 +620,9 @@ export function IntakeNextActions({
           variant={canIngest ? "outline" : "primary"}
           size="sm"
           onClick={onSearch}
-          data-tooltip={searchEntry === "everything" ? t("intake.searchEverythingHint") : undefined}
+          data-tooltip={t("intake.searchHint")}
         >
-          {t(searchEntry === "everything" ? "intake.searchEverything" : "intake.search")}
+          {t("intake.search")}
         </Button>
         <Button variant="outline" size="sm" onClick={onShowGraph}>
           {t("intake.graph")}

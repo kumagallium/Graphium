@@ -7,8 +7,7 @@ import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { Composer } from "../composer/Composer";
 import { lexicalSearch } from "../lexical-search";
-import { NoteListView } from "../navigation/NoteListView";
-import { IntakeModal, IntakeNextActions, type IntakeConversationProps, type IntakeState } from "./IntakeModal";
+import { IntakeModal, type IntakeConversationProps, type IntakeState } from "./IntakeModal";
 import { indexTrialNote, indexTrialPdfs, trialMediaIndex, trialNoteIndex } from "./intake-search-fixture";
 import type { ConversationWorkdirItem } from "../conversation-import/api";
 import type { ConversationIntakeState } from "../conversation-import/use-conversation-intake";
@@ -233,11 +232,9 @@ export const DoneSinglePdfAlreadyInLibrary: Story = {
   },
 };
 
-// ── 複数件を取り込んだ直後の「探す」の入口: 現状と案 ─────────────────
+// ── 複数件を取り込んだ直後の「ノートと素材を検索」 ─────────────────
 //
-// 現状「ノートを検索する」はノート一覧へ移り、PDF の本文は探さない。
-// 案「ノートと素材を検索」は、左の「検索」と同じ横断検索を開く。
-// ボタンの位置と強調は同じにして、文言と行き先だけを比べる。
+// 左の「検索」と同じ横断検索を開く（ノート一覧の検索は PDF の本文を探さないため）。
 
 const searchEntryState = (aiAvailable: boolean): Extract<IntakeState, { kind: "done" }> => ({
   ...(Done.args!.state as Extract<IntakeState, { kind: "done" }>),
@@ -249,35 +246,8 @@ const searchEntryState = (aiAvailable: boolean): Extract<IntakeState, { kind: "d
   aiAvailable,
 });
 
-/** ボタンの並びだけを、AI の有無ごとに現状と案で並べる。文言の違いが分かり、1 行の収まりが崩れないかが合否 */
-export const SearchEntryCompare: Story = {
-  render: () => (
-    // 546px = 完了画面の中身の幅 512px + 枠の余白と線
-    <div className="grid gap-6 bg-background p-6" style={{ gridTemplateColumns: "repeat(2, 546px)" }}>
-      {[false, true].map((ai) =>
-        (["notes", "everything"] as const).map((entry) => (
-          <section key={`${ai}-${entry}`} className="rounded-lg border border-border p-4">
-            <h3 className="mb-3 text-xs font-semibold text-foreground">
-              {entry === "notes" ? "現状" : "案"}（AI {ai ? "設定済み" : "未設定"}）
-            </h3>
-            <IntakeNextActions
-              state={searchEntryState(ai)}
-              searchEntry={entry}
-              onSearch={noop}
-              onShowGraph={noop}
-              onAskAi={noop}
-              onSetupAi={noop}
-              onIngestAll={noop}
-            />
-          </section>
-        )),
-      )}
-    </div>
-  ),
-};
-
-/** 押した先まで動く見本。「TGK417」と打って見つかる件数を比べる（索引はアプリと同じく遅れてできる） */
-function SearchEntryFlow({ entry, aiAvailable }: { entry: "notes" | "everything"; aiAvailable: boolean }) {
+/** 押した先まで動く見本。「TGK417」と打つと 3 件が見つかる（索引はアプリと同じく遅れてできる） */
+function SearchEntryFlow({ aiAvailable }: { aiAvailable: boolean }) {
   const [searching, setSearching] = useState(false);
   const [prompt, setPrompt] = useState("");
   useEffect(() => {
@@ -299,7 +269,6 @@ function SearchEntryFlow({ entry, aiAvailable }: { entry: "notes" | "everything"
       <IntakeModal
         open={!searching}
         state={searchEntryState(aiAvailable)}
-        searchEntry={entry}
         onClose={noop}
         onFilesSelected={noop}
         onSearch={() => setSearching(true)}
@@ -308,46 +277,31 @@ function SearchEntryFlow({ entry, aiAvailable }: { entry: "notes" | "everything"
         onSetupAi={noop}
         onIngestAll={noop}
       />
-      {searching && entry === "notes" && (
-        <NoteListView
-          noteIndex={trialNoteIndex("mixed")}
-          onOpenNote={noop}
-          onBack={() => setSearching(false)}
-          focusSearchSignal={1}
-        />
-      )}
-      {entry === "everything" && (
-        <Composer
-          open={searching}
-          mode="ask"
-          prompt={prompt}
-          onPromptChange={setPrompt}
-          onSubmit={noop}
-          onClose={() => setSearching(false)}
-          noteIndex={trialNoteIndex("mixed")}
-          onNoteSelect={noop}
-          mediaIndex={trialMediaIndex}
-          onMediaSelect={noop}
-          canAskAi={aiAvailable}
-        />
-      )}
+      <Composer
+        open={searching}
+        mode="ask"
+        prompt={prompt}
+        onPromptChange={setPrompt}
+        onSubmit={noop}
+        onClose={() => setSearching(false)}
+        noteIndex={trialNoteIndex("mixed")}
+        onNoteSelect={noop}
+        mediaIndex={trialMediaIndex}
+        onMediaSelect={noop}
+        canAskAi={aiAvailable}
+      />
     </div>
   );
 }
 
-/** 現状: ノート一覧へ移る。議事メモの 1 件だけが見つかる */
-export const SearchEntryNow: Story = {
-  render: () => <SearchEntryFlow entry="notes" aiAvailable={false} />,
+/** AI 未設定。議事メモと PDF 2 件が見つかる */
+export const SearchEntry: Story = {
+  render: () => <SearchEntryFlow aiAvailable={false} />,
 };
 
-/** 案: 横断検索が開く。議事メモと PDF 2 件が見つかる */
-export const SearchEntryProposed: Story = {
-  render: () => <SearchEntryFlow entry="everything" aiAvailable={false} />,
-};
-
-/** 案（AI 設定済み）: 主ボタンは「まとめてナレッジ化」のまま。結果の下に「AI に聞く」の行も出る */
-export const SearchEntryProposedWithAi: Story = {
-  render: () => <SearchEntryFlow entry="everything" aiAvailable />,
+/** AI 設定済み: 主ボタンは「まとめてナレッジ化」のまま、4 つのボタンが 1 行に収まる。検索結果の下に「AI に聞く」の行も出る */
+export const SearchEntryWithAi: Story = {
+  render: () => <SearchEntryFlow aiAvailable />,
 };
 
 // ── AI との会話の区画 ─────────────────────────────────────────
