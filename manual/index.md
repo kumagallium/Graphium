@@ -32,7 +32,7 @@ features:
     link: /notes-and-editor
   - icon: 🕸️
     title: Provenance when you want it
-    details: Mark steps, inputs, tools, parameters, and outputs, and Graphium draws how you worked — exportable as standard PROV. No AI needed.
+    details: Mark steps, materials, tools, conditions, and outputs, and Graphium draws how you worked — exportable as standard PROV. No AI needed.
     link: /labels-and-provenance
   - icon: 🤖
     title: AI beside you

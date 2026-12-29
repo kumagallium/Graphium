@@ -1,6 +1,6 @@
 # Labels & provenance
 
-This is the heart of Graphium. By splitting what you did into steps and marking the inputs, tools, parameters, and outputs inside them, you turn an ordinary note into a machine-readable record of *how* a result came to be — a provenance graph built on the W3C PROV-DM standard. This page covers step blocks, the labels, the graph they produce, standards export, derived notes, and the bigger graph views that connect notes together.
+This is the heart of Graphium. By splitting what you did into steps and marking the materials, tools, conditions, and outputs inside them, you turn an ordinary note into a machine-readable record of *how* a result came to be — a provenance graph built on the W3C PROV-DM standard. This page covers step blocks, the labels, the graph they produce, standards export, derived notes, and the bigger graph views that connect notes together.
 
 The philosophy fits in two lines:
 
@@ -24,11 +24,11 @@ Insert one from the slash menu (**Step**, in the **Advanced** group). New steps 
 
 ![Two linked steps, Mix and Ferment. Under each numbered title are the Used, Conditions and Made fields, and the text follows below them](/screenshots/step-block.png)
 
-- The **Prev step** chip in the header links this step to the one it follows. It lists **Steps** first; selecting a step with outputs opens its **Outputs** in a column to the right. **Choose from another note** <Badge type="tip" text="Added in v0.42.0 (2026-08-24)" /> works the same way: search for a note, then each selection adds the next **Note → Step → Output** column on the right so the item's location stays visible. Picking an output **adds a row to the step's input table** (creating the table if the step has none). The row's name becomes a **blue link** — the same look as @-note links — and opens the source note alongside the current one (it turns red if the reference breaks). The source output's attributes (temperature, etc.) are **copied as columns at the moment of picking**; you can edit them freely in this note without touching the source. The source's **current** values stay visible read-only in the step flow's table panel, labelled "From source". The step flow also shows the source step as a one-level **Other note** node connected to the current input by a dashed edge. Because the row holds a link, that input table stays a table below the [step fields](#step-fields), and the field says **Table below**. Choose **Without a specific output** when you only mean "this came after that". Loops are refused ("Blocked: this would create a cycle").
+- The **Prev step** chip in the header links this step to the one it follows. It lists **Steps** first; selecting a step with outputs opens its **Outputs** in a column to the right. **Choose from another note** <Badge type="tip" text="Added in v0.42.0 (2026-08-24)" /> works the same way: search for a note, then each selection adds the next **Note → Step → Output** column on the right so the item's location stays visible. Picking an output **adds a row to the step's material table** (creating the table if the step has none). The row's name becomes a **blue link** — the same look as @-note links — and opens the source note alongside the current one (it turns red if the reference breaks). The source output's attributes (temperature, etc.) are **copied as columns at the moment of picking**; you can edit them freely in this note without touching the source. The source's **current** values stay visible read-only in the step flow's table panel, labelled "From source". The step flow also shows the source step as a one-level **Other note** node connected to the current input by a dashed edge. In the [step fields](#step-fields), the received material appears under **Used** as a link to its source. You can't rename it there, and removing it also removes the connection to the source. Choose **Without a specific output** when you only mean "this came after that". Loops are refused ("Blocked: this would create a cycle").
 
   ![Choosing an output from another note: the picker cascades Note → Step → Output](/screenshots/cross-note-output-picker.png)
 
-  ![The received input: Used says Table below, and the table under the text has a row whose name links back to the source, with its attributes copied](/screenshots/cross-note-input-row.png)
+  ![The received material: under Used, Levain links back to its source, with the copied attribute Hydration 100% below it](/screenshots/cross-note-input-row.png)
 
 - The **Next step** chip, next to it in the header, jumps ahead: with no successor it creates one (**Create new**) pre-linked to the current step; with successors it opens a picker to link, unlink, or add.
 
@@ -118,18 +118,18 @@ What you're looking at:
 
 | Element | Meaning |
 |---|---|
-| Card with a blue band | A step (a PROV *Activity*). The card shows its name and how many parameters it has. When several steps share a name (parallel runs of one operation), the card also carries the parameters whose values differ between them. When its parameter table holds more than one row, the card shows a stage count instead (**3 stages**), and expanding it lists each one under a **Stage 1**, **Stage 2**, … heading |
-| Colored node | An entity — **Input** (green), **Tool** (amber), **Output** (terracotta) |
-| Panel below the graph | The selected step's tables — parameters, inputs, tools, outputs — editable here |
+| Card with a blue band | A step (a PROV *Activity*). The card shows its name and how many conditions it has. When several steps share a name (parallel runs of one operation), the card also carries the conditions whose values differ between them. When its condition table holds more than one row, the card shows a stage count instead (**3 stages**), and expanding it lists each one under a **Stage 1**, **Stage 2**, … heading |
+| Colored node | An entity — **Material** (green), **Tool** (amber), **Output** (terracotta) |
+| Panel below the graph | The selected step's tables — conditions, materials, tools, outputs — editable here |
 | Green edge (`used`) | The step consumed this entity |
 | Terracotta edge (`wasGeneratedBy`) | This entity was produced by the step |
 | Dashed blue edge (`wasInformedBy`) | Order only: B came after A, but the note doesn't say which output was handed over |
 
-**Parameters** in the top right expands every node to show its parameters and attributes in full. Keep it collapsed to follow the shape of the graph, expand it when you want to compare conditions. The choice is remembered.
+**Conditions** in the top right expands every node to show its conditions and attributes in full. Keep it collapsed to follow the shape of the graph, expand it when you want to compare conditions. The choice is remembered.
 
 The expand button (**Expand view**) opens the graph full-screen, still editable.
 
-**Repeated referents collapse into one node.** If step B's **Input** text matches step A's **Output** text (and B is linked to A as its next step), Graphium unifies them: "the powder A produced" and "the powder B used" become a single entity, and the chain reads continuously across steps. This is also what keeps branches straight when a step has several outputs going to different steps.
+**Repeated referents collapse into one node.** If step B's **Material** text matches step A's **Output** text (and B is linked to A as its next step), Graphium unifies them: "the powder A produced" and "the powder B used" become a single entity, and the chain reads continuously across steps. This is also what keeps branches straight when a step has several outputs going to different steps.
 
 ### Editing from the graph <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" /> {#editing-from-the-graph}
 
@@ -137,7 +137,7 @@ The panel is a place to write, not just a picture to read. Everything you do her
 
 - **Add step** — the button in the top-right adds a step block after the last step and links the two.
 - **Select a step card** to rename it, jump to its text (**Go to text**), or delete it. A step with content asks for confirmation, telling you how many blocks go with it.
-- **Connect** by dragging the dot under a node onto a step — the entity becomes that step's input. Drop it on empty canvas instead and a new step is created to receive it. When an output and an input of a later step are the same thing but show as two nodes, drag the output onto the input with the same name: the two become one node and the steps are linked. Nothing is merged when the names differ, so match the names first. They are also kept apart when the two give different values for the same column (5 g made, 2 g used). Connecting two steps records order only (the dashed edge). Cycles are blocked.
+- **Connect** by dragging the dot under a node onto a step — the entity becomes that step's material. Drop it on empty canvas instead and a new step is created to receive it. When an output and a material of a later step are the same thing but show as two nodes, drag the output onto the material with the same name: the two become one node and the steps are linked. Nothing is merged when the names differ, so match the names first. They are also kept apart when the two give different values for the same column (5 g made, 2 g used). Connecting two steps records order only (the dashed edge). Cycles are blocked.
 - **Change the order from a line.** <Badge type="tip" text="Added in v0.234.7 (2026-12-26)" /> Click the line between two steps to put a step in between, or to unlink them.
   - **Add a step in between**, then **New step**, inserts an empty step there. Picking a step under **Move here** moves that step — with everything in it — to that place in the note, and the steps that were around it are joined up. Only steps at the same level of the note are listed.
   - If the later step names something the earlier one made, that line stays when you put a step in between. You wrote it in the note, so reordering doesn't remove it.
@@ -152,16 +152,16 @@ After each of these, a notice at the bottom right offers **Undo**. When a step w
 
 | Section | Shape | To add |
 |---|---|---|
-| **Parameter** | one column per key, one row per **stage** | **Column** adds a key, **Add stage** adds a row |
-| **Input** / **Tool** / **Output** | one row per entity, one column per attribute | **Add Input** (or **Add Tool**, **Add Output**) adds an entity |
+| **Condition** | one column per key, one row per **stage** | **Column** adds a key, **Add stage** adds a row |
+| **Material** / **Tool** / **Output** | one row per entity, one column per attribute | **Add Material** (or **Add Tool**, **Add Output**) adds an entity |
 
-A kind the step doesn't have yet still shows as a table — a dashed card with one empty row. Type into that first cell and the labeled table appears in the note with what you typed already in it (the key for a parameter table, the name for the others). Leave it alone and nothing is written, so a step never fills up with empty tables you didn't ask for.
+A kind the step doesn't have yet still shows as a table — a dashed card with one empty row. Type into that first cell and the labeled table appears in the note with what you typed already in it (the key for a condition table, the name for the others). Leave it alone and nothing is written, so a step never fills up with empty tables you didn't ask for.
 
-A parameter table's rows are **stages** <Badge type="tip" text="Added in v0.60.0 (2026-09-08)" />, and row order is stage order: leave it at one row and everything works exactly as before, but click **Add stage** to record a second set of conditions without leaving the step — a stirring step that ramps through three temperatures is one step with three stages, not three separate steps. The line to draw: split into separate **steps** when something is taken out of or put into the process between them (a sample pulled out for weighing, say); stay with **stages** when only the conditions change and the same material carries through.
+A condition table's rows are **stages** <Badge type="tip" text="Added in v0.60.0 (2026-09-08)" />, and row order is stage order: leave it at one row and everything works exactly as before, but click **Add stage** to record a second set of conditions without leaving the step — a stirring step that ramps through three temperatures is one step with three stages, not three separate steps. The line to draw: split into separate **steps** when something is taken out of or put into the process between them (a sample pulled out for weighing, say); stay with **stages** when only the conditions change and the same material carries through.
 
-![A step card showing 3 stages, with the parameter table below it: numbered stage rows and the Add stage button](/screenshots/step-stages.png)
+![A step card showing 3 stages, with the condition table below it: numbered stage rows and the Add stage button](/screenshots/step-stages.png)
 
-**Entities you highlighted in a sentence** (see [Inline labels](#inline-labels)) keep working as they are, and appear right inside their kind's table as grayed rows — highlighted parameters as grayed columns. Renaming one edits the text in place. **Add to the table** (or clicking its grayed cells) takes it in for real. The sentence is left exactly as it was, highlight and all — adding only adds. Its bound attributes come along as columns (they are values, and keeping them in both places would count the same fact twice), and the grayed row disappears because the highlight and the new row are the same entity. Highlighting and tables are the same data seen two ways, so you can move over at your own pace.
+**Entities you highlighted in a sentence** (see [Inline labels](#inline-labels)) keep working as they are, and appear right inside their kind's table as grayed rows — highlighted conditions as grayed columns. Renaming one edits the text in place. **Add to the table** (or clicking its grayed cells) takes it in for real. The sentence is left exactly as it was, highlight and all — adding only adds. Its bound attributes come along as columns (they are values, and keeping them in both places would count the same fact twice), and the grayed row disappears because the highlight and the new row are the same entity. Highlighting and tables are the same data seen two ways, so you can move over at your own pace.
 
 **The same tool used in several steps is one entity.** Write "mortar" as a tool in two steps and the graph draws one node with an edge to each — no duplicates. In the step whose table doesn't hold its row it shows grayed, labeled with where it lives (**In &lt;step&gt;**), and **Add to the table** gives this step its own row for it — still one entity in the graph, because same-named materials and tools merge.
 
@@ -191,9 +191,9 @@ Instead of filling in the flow diagram's tables, you can mark a word right in th
 
 | Label | What it marks | Shortcut |
 |---|---|---|
-| **Input** | Something the step consumed — a sample, a dataset, a reagent | `⌘⇧I` (`Ctrl+Shift+I` on Windows/Linux) |
+| **Material** | Something the step consumed — a sample, a dataset, a reagent | `⌘⇧I` (`Ctrl+Shift+I` on Windows/Linux) |
 | **Tool** | The instrument or software used | `⌘⇧E` (`Ctrl+Shift+E`) |
-| **Parameter** | A setting or condition — temperature, duration, concentration | `⌘⇧P` (`Ctrl+Shift+P`) |
+| **Condition** | A setting or condition — temperature, duration, concentration | `⌘⇧P` (`Ctrl+Shift+P`) |
 | **Output** | What the step produced | `⌘⇧O` (`Ctrl+Shift+O`) |
 
 (The **Tool** shortcut uses E — think *equipment* — because `⌘⇧T` is taken by the browser.)
@@ -208,9 +208,9 @@ A few rules about where inline labels work:
 
 #### What a value belongs to {#value-owner}
 
-<Badge type="tip" text="Added in v0.234.0 (2026-12-25)" /> When you label an amount, a temperature or a time as **Parameter**, the wording decides what it belongs to. In "12 g of flour", 12 g belongs to the flour. In "bake for 30 min", 30 min is one of the step's **Conditions**. When the wording is unclear, the value also goes to the conditions. You can label the value first and the item after it.
+<Badge type="tip" text="Added in v0.234.0 (2026-12-25)" /> When you label an amount, a temperature or a time as **Condition**, the wording decides what it belongs to. In "12 g of flour", 12 g belongs to the flour. In "bake for 30 min", 30 min is one of the step's **Conditions**. When the wording is unclear, the value also goes to the conditions. You can label the value first and the item after it.
 
-Click a value, and the name of what it **Belongs to** appears above it, with that word outlined. If it is wrong, click the name and pick an item from the same paragraph, or **Condition (not tied to an item)**. To attach it to an item in another paragraph or another step, use **Choose from other steps…**.
+Click a value, and the name of what it **Belongs to** appears above it, with that word outlined. If it is wrong, click the name and pick an item from the same paragraph, or **The step (not tied to an item)**. To attach it to an item in another paragraph or another step, use **Choose from other steps…**.
 
 ![A clicked value. The name of what it belongs to appears above it and that word is outlined; clicking the name opens the list of choices](/screenshots/value-owner-menu.png)
 
@@ -241,7 +241,9 @@ Older Graphium notes marked procedure steps by labeling headings with **Step**, 
 
 ### Renaming labels
 
-If "Input / Tool / Parameter / Output" doesn't match your field's vocabulary, rename them: [Settings](/settings) → **Display & Language**, then open the collapsed **Provenance label names** group. Your custom names appear everywhere (toolbar, graph legend, badges), the underlying PROV-DM role stays standard, and **Reset to defaults** brings the originals back.
+Earlier versions called **Material** "Input" and **Condition** "Parameter". Only the names changed, and labels in your existing notes keep working.
+
+If "Material / Tool / Condition / Output" doesn't match your field's vocabulary, rename them: [Settings](/settings) → **Display & Language**, then open the collapsed **Provenance label names** group. Your custom names appear everywhere (toolbar, graph legend, badges), the underlying PROV-DM role stays standard, and **Reset to defaults** brings the originals back.
 
 ## Inheriting from past steps <Badge type="tip" text="Added in v0.40.0 (2026-08-20)" /> {#inheriting-from-past-steps}
 
@@ -256,9 +258,9 @@ Picking one moves to the second stage, which offers what can be carried over.
 ![The second stage: choosing what to inherit](/screenshots/step-history-picker.png)
 
 - Steps with **nothing to carry over stay in the list**. Seeing "放電プラズマ焼結" before you type "SPS" is what keeps one operation from splitting into two names — a name that differs by a character is a different step from then on.
-- The second stage separates **parameters written on the step itself** from **the inputs, tools and outputs it used or produced**. The separation matters: if "pressure 100 MPa" was written on the powder going in, it comes back on the powder. Flattening it into the step's own conditions would leave two records of the same experiment no longer lining up.
+- The second stage separates **conditions written on the step itself** from **the materials, tools and outputs it used or produced**. The separation matters: if "pressure 100 MPa" was written on the powder going in, it comes back on the powder. Flattening it into the step's own conditions would leave two records of the same experiment no longer lining up.
 - What you pick **arrives empty**. Past values appear only as small greyed examples to jog memory; they are never written into the cells. A number left over from last time reads as this run's condition.
-- It is written into tables: parameters become **columns** of the step's parameter table, and a material or tool becomes a **row** in that kind's table, with its attributes as columns. In the [step fields](#step-fields), added conditions show with empty values. Empty items of a material or tool don't show there; fill them in with **Open as table**.
+- It is written into tables: conditions become **columns** of the step's condition table, and a material or tool becomes a **row** in that kind's table, with its attributes as columns. In the [step fields](#step-fields), added conditions show with empty values. Empty items of a material or tool don't show there; fill them in with **Open as table**.
 
 The picker appears **only once you have written steps before**. While a step is still unnamed, an outlined **Past steps** chip sits next to the icon as well, and disappears once you start typing.
 
@@ -308,7 +310,7 @@ For a handwritten page, the body of the note is not sent to the AI. What is sent
 
 The printout needs no special marks. The AI decides the place from where the note is written.
 
-<Badge type="tip" text="Added in v0.194.0 (2026-12-05)" /> When the note's steps are connected (there is at least one line), the printout ends with a page that shows the same diagram as the **Steps** panel on the right: a box per step, smaller boxes for materials, tools and outputs, and arrows, with room around them to write. Parameters are not shown in the diagram. A note without connections still gets the provenance graph image, as before.
+<Badge type="tip" text="Added in v0.194.0 (2026-12-05)" /> When the note's steps are connected (there is at least one line), the printout ends with a page that shows the same diagram as the **Steps** panel on the right: a box per step, smaller boxes for materials, tools and outputs, and arrows, with room around them to write. Conditions are not shown in the diagram. A note without connections still gets the provenance graph image, as before.
 
 <Badge type="tip" text="Added in v0.195.0 (2026-12-05)" /> In a plan note whose operations are connected (the Operations graph has at least one line and at most 120 boxes), the page after the body shows the Operations graph instead, under the heading **Operations**. It is the same diagram as the **Operations** tab of the **Steps** panel on the right, and it is chosen before the step diagram. Otherwise the printout is as before (the step diagram, or the provenance graph image). The boxes for what an operation produces appear in the printout only when the app has finished building the operation index (opening the **Operations** tab builds it). Planned lines are grey dotted lines.
 
@@ -480,7 +482,7 @@ If the procedure already exists — a synthesis section of a paper, a protocol o
 
 Graphium reads the source, splits it into step blocks, fills in the [step fields](#step-fields) (**Used**, **Conditions**, **Made**), links the steps in order, and records the source material in the note's lineage. A toast tracks progress, and the result is a normal note — review the fields and edit anything the AI got wrong. A value that does not fit the fields stays as a highlight in the text. This requires a [configured AI model](/ai-setup). Skills whose **Where to use** includes **Procedure extraction** are added to the AI's instructions here, and the note keeps their titles. See [Skills](/ai-chat-and-ask#skills-saved-prompt-templates).
 
-Two habits keep the imported labels tidy. Step titles hold the **operation only**, and **one run is one step** — a source that mills for 0 h, 1 h and 3 h produces three steps all named "Ball milling", each with its own **Parameter** values and its own output. The graph fans out into one branch per sample and converges again at the measurement step, which is how a paper with several samples is recorded in a single note. The other habit: names already used elsewhere in your workspace are offered back to the AI, so the same mill comes back as the same tool instead of a near-duplicate.
+Two habits keep the imported labels tidy. Step titles hold the **operation only**, and **one run is one step** — a source that mills for 0 h, 1 h and 3 h produces three steps all named "Ball milling", each with its own **Condition** values and its own output. The graph fans out into one branch per sample and converges again at the measurement step, which is how a paper with several samples is recorded in a single note. The other habit: names already used elsewhere in your workspace are offered back to the AI, so the same mill comes back as the same tool instead of a near-duplicate.
 
 ## Graph views beyond one note
 
@@ -555,7 +557,7 @@ In the Steps view, grabbing the middle of a card moves it; the small ports at th
 
 **Steps** in the sidebar lists your flows of steps, one after another.
 
-<Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" /> Tabs under the **Steps** title switch how you look at the steps: **Flows** (the list below, open at first), then one tab per kind of label — **Step**, **Input**, **Tool**, **Parameter**, **Output** — each with its count. A label tab lists what you labeled across all notes, one row per name, with how many notes use it; press a row to see those notes. The tabs follow the order you read a step in, not their counts, so they stay where they are as notes are added. A kind no note uses yet has no tab. These lists used to be a **Labels** section in the left nav; they live here now because they are the same steps seen another way. In the **Parameter** tab, a row that is only a value also shows, in small type and where it is known, what the value belongs to (the input or tool) and which step it is in.
+<Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" /> Tabs under the **Steps** title switch how you look at the steps: **Flows** (the list below, open at first), then one tab per kind of label — **Step**, **Material**, **Tool**, **Condition**, **Output** — each with its count. A label tab lists what you labeled across all notes, one row per name, with how many notes use it; press a row to see those notes. The tabs follow the order you read a step in, not their counts, so they stay where they are as notes are added. A kind no note uses yet has no tab. These lists used to be a **Labels** section in the left nav; they live here now because they are the same steps seen another way. In the **Condition** tab, a row that is only a value also shows, in small type and where it is known, what the value belongs to (the material or tool) and which step it is in.
 
 ![The step list. The Bake note is indented under Country loaf, the note it continues, and the steps of both notes are drawn as one figure on the right](/screenshots/process-list.png)
 

@@ -5244,7 +5244,7 @@ fields to either or write anything back.
 | --- | --- |
 | 1 | Initial format |
 | 2–3 | Cross-note output references: `crossNoteLinks` on entries; projected graphs carry output identity (`graphium:tableRowId`) and external-origin overlay data |
-| 4 | Stage rows: a multi-row `[パラメータ]` table folds into per-row stage child Activities, changing the projected `graph`; `collectParamKeysForStep` / `collectStepInheritance` dedupe by key per step so a step with many stages doesn't multiply-count the same key |
+| 4 | Stage rows: a multi-row `attribute` table folds into per-row stage child Activities, changing the projected `graph`; `collectParamKeysForStep` / `collectStepInheritance` dedupe by key per step so a step with many stages doesn't multiply-count the same key |
 | 5 | `sourceModifiedAt` comes from the note's `doc.modifiedAt` instead of the file time; the file time moves to the new `fileModifiedAt` and drives staleness |
 
 Bump it whenever the shape of `graph` or `summary` changes, or when the

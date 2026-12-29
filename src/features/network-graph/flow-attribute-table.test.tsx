@@ -109,9 +109,9 @@ describe("FlowStepPanel — 段階（stage）行の UI", () => {
 
   it("material / tool / output はラベル名を織り込んだ行追加ボタンが出て「行を追加」は出ない", () => {
     const expected: Record<"material" | "tool" | "output", string> = {
-      material: "インプットを追加",
-      tool: "ツールを追加",
-      output: "アウトプットを追加",
+      material: "材料を追加",
+      tool: "道具を追加",
+      output: "できたものを追加",
     };
     (Object.keys(expected) as (keyof typeof expected)[]).forEach((kind) => {
       const table: TableData = { blockId: `b_${kind}`, headers: ["name"], rows: [["A"]] };

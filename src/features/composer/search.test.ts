@@ -99,6 +99,16 @@ describe("searchNotes()", () => {
     expect(hits.map((h) => h.entry.noteId)).toEqual(["d"]);
   });
 
+  it("still finds labels by the names shown before they were renamed", () => {
+    const notes = [
+      entry({ noteId: "m", title: "Flour", labels: [{ blockId: "1", label: "material", preview: "" }] }),
+      entry({ noteId: "p", title: "Oven", labels: [{ blockId: "1", label: "attribute", preview: "" }] }),
+    ];
+    const ids = (q: string) => searchNotes(q, notes).map((h) => h.entry.noteId);
+    for (const q of ["#input", "#インプット"]) expect(ids(q)).toEqual(["m"]);
+    for (const q of ["#parameter", "#パラメータ"]) expect(ids(q)).toEqual(["p"]);
+  });
+
   it("combines free text + #label", () => {
     const hits = searchNotes("xrd #procedure", notes);
     expect(hits.map((h) => h.entry.noteId)).toEqual(["a"]);

@@ -34,9 +34,9 @@ These four shortcuts apply an inline label to the text you have selected. They w
 
 | mac | Windows / Linux | Label |
 |---|---|---|
-| `⌘⇧I` | `Ctrl+Shift+I` | **Input** — a material or ingredient the step uses |
+| `⌘⇧I` | `Ctrl+Shift+I` | **Material** — a sample, ingredient or dataset the step uses (*I* for *Input*) |
 | `⌘⇧E` | `Ctrl+Shift+E` | **Tool** — the instrument or software used (*E* as in *Equipment* — `⌘⇧T` is reserved by browsers for reopening closed tabs) |
-| `⌘⇧P` | `Ctrl+Shift+P` | **Parameter** — a setting or condition |
+| `⌘⇧P` | `Ctrl+Shift+P` | **Condition** — a setting such as temperature or time (*P* for *Parameter*) |
 | `⌘⇧O` | `Ctrl+Shift+O` | **Output** — what the step produces |
 
 A few boundaries, all deliberate:

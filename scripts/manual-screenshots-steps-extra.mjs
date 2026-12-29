@@ -6,7 +6,7 @@
  *   cross-note-output-picker / cross-note-input-row / add-to-knowledge-chip / step-split-note /
  *   value-owner-menu
  *
- * （plan-flow-planned_en / graph-arrange_en は Storybook・既存の工程グラフと見比べて現行 UI と同じだったので対象外）
+ * （plan-flow-planned_en / graph-arrange_en は manual-screenshots-flow-figures.mjs で撮る）
  *
  * 隔離データ（shotenv.sh reset <slot> bread で作る見本データ）で起動した API + vite（または preview）に
  * 英語 UI で入る。この図だけに要るノートを `--data` の notes/ へ直接書き足す（AI は呼ばない）。
@@ -239,6 +239,8 @@ async function newSession({ width = 1280, height = 800 } = {}) {
     localStorage.setItem("graphium_locale", "en");
     localStorage.setItem("graphium-zoom-hint-dismissed", "1");
     localStorage.setItem("graphium:graphSelectionLearned", "1");
+    // 右のステップのパネルを自動で開かない。開くと本文が狭くなり、切り抜きが収まらない
+    localStorage.setItem("graphium-settings", JSON.stringify({ autoOpenStepPanel: false, claimsOptInV1: true }));
   });
   const page = await ctx.newPage();
   return { ctx, page };
@@ -312,8 +314,6 @@ async function shootStepHistory() {
   const card = page.locator('[data-content-type="step"]').first();
   await card.scrollIntoViewIfNeeded();
   const histBtn = card.locator('[data-test="step-history-icon"]');
-  const hb1 = await card.getByText("Past steps", { exact: true }).first().boundingBox();
-  const hb0 = { x: hb1.x, width: hb1.width + 4 }; // ボタンの右端（隣のチップを写さない）
   await histBtn.click();
   await page.waitForTimeout(800);
   const popup = page.getByText("Pick from past steps", { exact: true }).first();
@@ -324,11 +324,11 @@ async function shootStepHistory() {
     const hb = await page.getByText(txt).first().boundingBox();
     return hb.y + hb.height + 16 - c.y;
   };
-  await shotBox(page, "step-history-names", { x: c.x - 4, y: c.y - 4, width: hb0.x + hb0.width - c.x + 2, height: await bottomOf("Picking one fills in") });
+  await shotBox(page, "step-history-names", { x: c.x - 4, y: c.y - 4, width: 300, height: await bottomOf("Picking one fills in") });
   // 2 段目: パラメータと素材・出力の両方を持つ手順（Bake。chain ノートに仕込んである）を選ぶ
   await page.getByText("Bake", { exact: true }).first().click();
   await page.waitForTimeout(800);
-  await shotBox(page, "step-history-picker", { x: c.x - 4, y: c.y - 4, width: hb0.x + hb0.width - c.x + 2, height: await bottomOf("Add empty fields") + 14 });
+  await shotBox(page, "step-history-picker", { x: c.x - 4, y: c.y - 4, width: 300, height: await bottomOf("Add empty fields") + 14 });
   await ctx.close();
 }
 
@@ -399,7 +399,7 @@ async function shootCrossNote() {
   await page.waitForTimeout(3500);
   await waitSaved(page);
   const m2 = await stepCard(page, "Mix").boundingBox();
-  await shotBox(page, "cross-note-input-row", { x: m2.x - 10, y: m2.y - 10, width: m2.width + 20, height: 320 });
+  await shotBox(page, "cross-note-input-row", { x: m2.x - 10, y: m2.y - 4, width: m2.width + 20, height: 214 });
   await ctx.close();
 }
 

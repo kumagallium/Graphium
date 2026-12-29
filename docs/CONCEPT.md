@@ -107,7 +107,7 @@ not seen them together in one tool.
 
 | Pillar | What it means |
 |---|---|
-| **Provenance, by standard** | `step` blocks, which hold a procedure, map to PROV-DM *Activities*; inline highlights (`[Input]`, `[Tool]`, `[Parameter]`, `[Output]`) map to *Entities* and *Properties*; *Agents* come in from authorship metadata. The result is a graph a machine can verify, not just a search index. |
+| **Provenance, by standard** | `step` blocks, which hold a procedure, map to PROV-DM *Activities*; inline highlights (`[Material]`, `[Tool]`, `[Condition]`, `[Output]`) map to *Entities* and *Properties*; *Agents* come in from authorship metadata. The result is a graph a machine can verify, not just a search index. |
 | **A wiki the AI keeps for you** | Graphium ingests your notes into an editable Knowledge layer. What runs by default is *Topics* (a page per concept); *Claims*, *Insights* and *Ideas* are an optional extension on top (§5). Future AI conversations read from this layer, so their claims cite your notes, not their training data. |
 | **A block editor for thinking-in-progress** | A [BlockNote.js](https://www.blocknotejs.org/)-based editor tuned for messy-now, structured-later: free writing, `@`-linking between notes, step blocks and highlights when you are ready. |
 
@@ -316,7 +316,7 @@ they come in two layers you can adopt independently.**
 |---|---|---|
 | **Just notes** | Write and link with `@` | A linked notebook on your filesystem |
 | **Block-level structure** | Put a procedure inside a `step` block (`/step`) | The skeleton of a provenance graph — what happened, in what order |
-| **Inline detail** | Inside a step, highlight spans as `[Input]` / `[Tool]` / `[Parameter]` / `[Output]` | A full provenance graph — what was used, with what conditions, what came out |
+| **Inline detail** | Inside a step, highlight spans as `[Material]` / `[Tool]` / `[Condition]` / `[Output]` | A full provenance graph — what was used, with what conditions, what came out |
 
 The step layer and the inline layer are two passes over the same content,
 not a single all-or-nothing markup. You can write a note with no structure

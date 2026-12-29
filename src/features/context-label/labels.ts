@@ -90,6 +90,7 @@ export const ALIAS_MAP: Record<string, CoreLabel> = ownTable({
   // 旧エイリアス（ブラケット日本語系）
   "[操作]": "procedure",
   "[産物]": "output",
+  "[できたもの]": "output",
   "[使用したもの]": "material",
   "[使用するもの]": "material",
   "[条件]": "attribute",
@@ -127,6 +128,7 @@ export const ALIAS_MAP: Record<string, CoreLabel> = ownTable({
   "[Attributes]": "attribute",
   "[attributes]": "attribute",
   "[Parameter]": "attribute",
+  "[Condition]": "attribute",
   "[parameter]": "attribute",
   // Output Entity 系（旧 result キーから移行）
   "[result]": "output",
