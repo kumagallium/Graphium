@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.234.32](https://github.com/kumagallium/Graphium/compare/v0.234.31...v0.234.32) - 2026-12-29
+
+- [fix] Check only the undecided sources again instead of rebuilding a Topic by @kumagallium in https://github.com/kumagallium/Graphium/pull/2801
+
 ## [v0.234.31](https://github.com/kumagallium/Graphium/compare/v0.234.30...v0.234.31) - 2026-12-29
 
 - [fix] Keep note rows to one label and drop hints that do not apply by @kumagallium in https://github.com/kumagallium/Graphium/pull/2795
