@@ -2735,6 +2735,7 @@ export const ja: Record<string, string> = {
   "process.forking": "ノートをコピー中…",
   "process.forkFailed": "ノートのコピーに失敗しました。もう一度お試しください",
   "process.selectHint": "左の一覧から選ぶと、ステップの流れがここに出ます",
+  "process.backToList": "← 一覧",
   "process.previewReadOnly": "表示のみ（編集はノート本文で）",
 
   // ── ナビゲーション追加 ──

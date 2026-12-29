@@ -153,6 +153,16 @@ export const Default: Story = {
   render: Frame,
 };
 
+/** スマホの幅。一覧だけが出て、行を押すと図に切り替わる */
+export const Phone: Story = {
+  args: Default.args,
+  render: (args) => (
+    <div style={{ height: 700, display: "flex", width: 390 }}>
+      <ProcessGalleryView {...args} hideHeader />
+    </div>
+  ),
+};
+
 /** フォーク元を持つ行の見え方（複製したプロセスは別物だが、線は残る） */
 export const WithFork: Story = {
   args: {

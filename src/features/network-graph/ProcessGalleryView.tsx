@@ -16,7 +16,7 @@
 // 渡さないことで読み取り専用にするだけに留める。
 // ──────────────────────────────────────────────
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GitBranch, GitFork, ArrowRight, CornerDownRight, ExternalLink } from "lucide-react";
 import { useT } from "../../i18n";
 import { areStepsConnected, type ProcessIndex, type ProcessIndexEntry } from "./process-index";
@@ -50,6 +50,33 @@ export type ProcessGalleryViewProps = {
   hideHeader?: boolean;
 };
 
+/** 一覧（最小 340px）と図を並べられる幅。これより狭いと一覧だけを出し、行を押すと図に切り替える */
+export const SPLIT_MIN_WIDTH = 720;
+
+/**
+ * この画面に使える幅が、一覧と図を並べるには足りないか。
+ * iPad の縦は左ナビの開閉で幅が変わるので、画面の幅ではなく置かれた場所の幅で見る
+ */
+function useNarrow() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const width = el.getBoundingClientRect().width;
+      // 0 は、まだ置かれていない・隠れているとき
+      if (width > 0) setNarrow(width < SPLIT_MIN_WIDTH);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, narrow };
+}
+
 type SortKey = "stepCount" | "modifiedAt" | "title";
 
 /** 行に出す工程の先頭いくつか。多いノートで行が伸びないように抑える */
@@ -76,6 +103,9 @@ export function ProcessGalleryView({
   const [sortKey, setSortKey] = useState<SortKey>("modifiedAt");
   const [sortAsc, setSortAsc] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** 狭い幅で、行を押して図を開いているか */
+  const [flowOpen, setFlowOpen] = useState(false);
+  const { ref: rootRef, narrow } = useNarrow();
   const [forkingNoteId, setForkingNoteId] = useState<string | null>(null);
   const [forkError, setForkError] = useState(false);
   const processes = processIndex?.processes ?? [];
@@ -156,6 +186,17 @@ export function ProcessGalleryView({
   );
   const shownGraph = lineageGraph ?? ownGraph;
 
+  // 開いた行が無くなったら（ノートを消したなど）一覧に戻す
+  const showFlow = !narrow || (flowOpen && !!selectedNode && selectedNode.noteId === selectedId);
+  const showList = !narrow || !showFlow;
+  // 狭い幅では先頭の行を選んだ扱いにしない（まだ何も開いていない）
+  const markedId = narrow ? selectedId : (selectedNode?.noteId ?? null);
+  const openRow = (noteId: string) => {
+    setSelectedId(noteId);
+    setForkError(false);
+    setFlowOpen(true);
+  };
+
   const handleFork = async () => {
     if (!selected || forkingNoteId) return;
     setForkingNoteId(selected.noteId);
@@ -171,10 +212,13 @@ export function ProcessGalleryView({
   };
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-background">
+    <div ref={rootRef} className="flex-1 flex flex-col min-w-0 overflow-hidden bg-background">
       <div className="flex-1 flex overflow-hidden">
-        {/* 左: 一覧 */}
-        <div className="flex flex-col overflow-hidden shrink-0" style={{ width: "44%", minWidth: 340 }}>
+        {/* 左: 一覧。図を開いている間も外さない（戻ったときに、検索と読んでいた位置が残る） */}
+        <div
+          className={`${showList ? "flex" : "hidden"} flex-col overflow-hidden shrink-0`}
+          style={narrow ? { width: "100%" } : { width: "44%", minWidth: 340 }}
+        >
           {!hideHeader && (
           <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
             {!hideBack && (
@@ -224,8 +268,8 @@ export function ProcessGalleryView({
                       depth={depth}
                       dimmed={!hit}
                       noteCount={depth === 0 && group.noteCount > 1 ? group.noteCount : undefined}
-                      selected={node.noteId === selectedNode?.noteId}
-                      onSelect={() => setSelectedId(node.noteId)}
+                      selected={node.noteId === markedId}
+                      onSelect={() => openRow(node.noteId)}
                     />
                   ) : (
                     <PlanRow
@@ -234,8 +278,8 @@ export function ProcessGalleryView({
                       depth={depth}
                       dimmed={!hit}
                       noteCount={depth === 0 ? group.noteCount : undefined}
-                      selected={node.noteId === selectedNode?.noteId}
-                      onSelect={() => setSelectedId(node.noteId)}
+                      selected={node.noteId === markedId}
+                      onSelect={() => openRow(node.noteId)}
                     />
                   ),
                 )}
@@ -245,9 +289,18 @@ export function ProcessGalleryView({
         </div>
 
         {/* 右: 手順フローのプレビュー（ノート編集時と同じ描画） */}
-        <div className="flex-1 flex flex-col min-w-0 border-l border-border">
+        {showFlow && (
+        <div className={`flex-1 flex flex-col min-w-0 border-border ${narrow ? "" : "border-l"}`}>
           {selectedNode ? (
             <>
+              {narrow && (
+                <button
+                  onClick={() => setFlowOpen(false)}
+                  className="self-start px-4 pt-2.5 pb-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  {t("process.backToList")}
+                </button>
+              )}
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 border-b border-border">
                 <span className="max-w-full text-xs font-medium text-foreground truncate">{selectedNode.title}</span>
                 <span className="text-[10px] text-text-tertiary shrink-0">
@@ -311,6 +364,7 @@ export function ProcessGalleryView({
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );
