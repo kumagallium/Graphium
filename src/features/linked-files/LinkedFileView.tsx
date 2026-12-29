@@ -263,6 +263,10 @@ export function LinkedFileView({ entry, __test }: LinkedFileViewProps) {
           <>
             <LinkStateBadge state={state} />
             <p className="text-xs text-muted-foreground">{t(`linkedFile.stateDesc.${state}`)}</p>
+            {/* 次の手。今ある「フォルダのファイルをリンク」で新しい場所を選ぶ（元の素材は残る） */}
+            {state === "missing" && (
+              <p className="text-xs text-foreground">{t("linkedFile.missingNext", { button: t("linkedFile.add") })}</p>
+            )}
           </>
         ) : (
           <p className="text-xs text-muted-foreground flex items-center gap-1">

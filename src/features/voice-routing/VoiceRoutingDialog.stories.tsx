@@ -44,7 +44,7 @@ export const ReviewAllDecided: Story = {
   args: { stage: "review", recordingName: "パン作りの記録.m4a", recordingStart: null, records: decided, steps },
 };
 export const ErrorState: Story = {
-  args: { stage: "error", errorMessage: "録音が長すぎて一度に振り分けられません" },
+  args: { stage: "error", errorMessage: "録音が長すぎて一度に振り分けられません", onPickAnother: () => {} },
 };
 
 /** ステップの無いノート: AI は振り分けず、聞き取ったままの文が「本文の最後（ステップの外）」に並ぶ */

@@ -27,6 +27,10 @@ vi.mock("../media-ocr/ai-read-entry", () => ({ queueAiReadByUser: (targets: type
 vi.mock("../source-trust/ai-gate", async (orig) => ({ ...(await orig<object>()), mediaAiBlockReason: async () => null }));
 vi.mock("../asset-browser/media-index", async (orig) => ({ ...(await orig<object>()), readMediaIndex: async () => null }));
 
+vi.mock("../asset-browser/PdfViewer", () => ({
+  PdfViewer: ({ entry }: { entry: { url: string } }) => <div data-testid="pdf-viewer" data-url={entry.url} />,
+}));
+
 import { LocaleProvider, t } from "../../i18n";
 import { __setConfirmResponderForTest } from "../../ui/confirm-dialog";
 import { buildBookletPdf, readBookletPdf, readJpegPage } from "../booklet/booklet-pdf";
@@ -62,13 +66,15 @@ async function open(props: Partial<VideoPhotosDialogProps>) {
   return { onSaveBooklet, split, update: (p: Partial<VideoPhotosDialogProps>) => view.rerender(ui({ ...all, ...p })) };
 }
 const press = async (name: string) => fireEvent.click(await screen.findByRole("button", { name }));
+/** 完了の知らせは名前だけ別の要素なので、段落の文で照合する */
+const findMessage = (text: string) => screen.findByText((_, el) => el?.tagName === "SPAN" && el.textContent === text);
 
 describe("写真を 1 冊の PDF にする", () => {
   it("ページの順に綴じて、動画の名前で保存する", async () => {
     const { onSaveBooklet } = await open({});
     await press(t("booklet.bind"));
     await press(t("booklet.saveNew", { n: "2" }));
-    await screen.findByText(t("booklet.created", { name: "ノート", n: "2" }));
+    await findMessage(t("booklet.created", { name: "ノート", n: "2" }));
     const saved = onSaveBooklet.mock.calls[0][0];
     expect(saved).toMatchObject({ name: "ノート", pages: 2, appendTo: null });
     expect(await widths(saved.blob)).toEqual([10, 11]);
@@ -80,7 +86,7 @@ describe("写真を 1 冊の PDF にする", () => {
     await press(t("booklet.bind"));
     fireEvent.click(await screen.findByRole("checkbox", { name: t("booklet.rightToLeft") }));
     await press(t("booklet.saveNew", { n: "4" }));
-    await screen.findByText(t("booklet.created", { name: "ノート", n: "4" }));
+    await findMessage(t("booklet.created", { name: "ノート", n: "4" }));
     expect(await widths(onSaveBooklet.mock.calls[0][0].blob)).toEqual([110, 10, 111, 11]);
   });
 
@@ -88,7 +94,7 @@ describe("写真を 1 冊の PDF にする", () => {
     const { onSaveBooklet } = await open({ appendTo: "a", booklets: [{ id: "a", name: "実験ノート A", pageCount: 2 }] });
     await press(t("booklet.next"));
     await press(t("booklet.saveAppend", { from: "3", to: "4" }));
-    await screen.findByText(t("booklet.appended", { name: "実験ノート A", n: "4" }));
+    await findMessage(t("booklet.appended", { name: "実験ノート A", n: "4" }));
     const saved = onSaveBooklet.mock.calls[0][0];
     expect(saved).toMatchObject({ pages: 4, appendTo: "a" });
     expect(await widths(saved.blob)).toEqual([1, 2, 10, 11]);
@@ -101,6 +107,23 @@ describe("写真を 1 冊の PDF にする", () => {
     fireEvent.click(screen.getAllByRole("button").slice(-1)[0]);
     expect(await screen.findByText(t("booklet.appendFailed"))).toBeTruthy();
     expect(onSaveBooklet).not.toHaveBeenCalled();
+  });
+});
+
+describe("できた PDF を開く", () => {
+  it("名前を押すと中身を出し、戻ると元の動画を片付ける問いが残っている", async () => {
+    const onClose = vi.fn();
+    await open({ onTrashVideo: async () => {}, onClose });
+    await press(t("booklet.bind"));
+    await press(t("booklet.saveNew", { n: "2" }));
+    await press("ノート");
+    expect(screen.getByTestId("pdf-viewer").dataset.url).toBe("media://pdf-new");
+    // × は窓を閉じずに、完了の画面へ戻る
+    await press(t("videoPhotos.close"));
+    expect(onClose).not.toHaveBeenCalled();
+    await press("ノート");
+    await press(t("booklet.back"));
+    expect(screen.getByRole("button", { name: t("videoPhotos.trash") })).toBeTruthy();
   });
 });
 
@@ -132,7 +155,7 @@ describe("PDF ができた直後に、AI で文字にする", () => {
     await open({});
     await press(t("booklet.bind"));
     await press(t("booklet.saveNew", { n: "2" }));
-    await screen.findByText(t("booklet.created", { name: "ノート", n: "2" }));
+    await findMessage(t("booklet.created", { name: "ノート", n: "2" }));
     expect(screen.queryByTestId("booklet-reading")).toBeNull();
   });
 });

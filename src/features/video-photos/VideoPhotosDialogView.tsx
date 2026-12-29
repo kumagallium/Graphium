@@ -56,6 +56,13 @@ export type VideoPhotosDialogViewProps = {
   /** PDF にしたときの知らせ。無ければ写真の枚数を出す */
   savedMessage?: string;
   savedCount?: number;
+  /** できた PDF の名前。savedMessage の {name} に入れる */
+  savedName?: string;
+  /** 渡すと、名前を押して PDF を開ける */
+  onOpenSaved?: () => void;
+  /** 開いた PDF の中身。渡している間は done の代わりに出す */
+  preview?: ReactNode;
+  onClosePreview?: () => void;
   /** できた PDF を AI で文字にする欄。渡さなければ出さない */
   reading?: ReactNode;
   /** 動画の大きさ（例「629 MB」） */
@@ -107,7 +114,9 @@ function PhotoTile({ photo, selected, rotation, split, onSelect, onToggle }: {
 
 export function VideoPhotosDialogView(props: VideoPhotosDialogViewProps) {
   const t = useT();
-  const { stage, onClose, videoName } = props;
+  const { stage, videoName, preview } = props;
+  // PDF を見ている間の × は、完了の画面に戻る（片付ける問いを残す）
+  const onClose = preview && props.onClosePreview ? props.onClosePreview : props.onClose;
   const wide = stage === "review";
   return (
     <div className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}>
@@ -115,7 +124,7 @@ export function VideoPhotosDialogView(props: VideoPhotosDialogViewProps) {
         role="dialog"
         aria-modal="true"
         aria-label={t("videoPhotos.title")}
-        className={`flex max-h-[85vh] w-[calc(100%-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-background shadow-2xl ${wide ? "h-[85vh] max-w-6xl" : "max-w-[480px]"}`}
+        className={`flex max-h-[85vh] w-[calc(100%-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-background shadow-2xl ${wide ? "h-[85vh] max-w-6xl" : preview ? "h-[85vh] max-w-3xl" : "max-w-[480px]"}`}
       >
         <div className="flex items-center gap-3 border-b border-border px-4 py-3">
           <h2 className="shrink-0 text-sm font-semibold text-foreground">{t("videoPhotos.title")}</h2>
@@ -132,7 +141,15 @@ export function VideoPhotosDialogView(props: VideoPhotosDialogViewProps) {
         </div>
         {stage === "review" && <ReviewStage {...props} />}
         {stage === "bind" && props.bind && <BookletBindStage {...props.bind} />}
-        {stage === "done" && <DoneStage {...props} />}
+        {stage === "done" && !preview && <DoneStage {...props} />}
+        {stage === "done" && preview && (
+          <>
+            <div className="min-h-0 flex-1 overflow-hidden">{preview}</div>
+            <div className="flex justify-end border-t border-border px-4 py-3">
+              <Button variant="outline" size="sm" onClick={props.onClosePreview}>{t("booklet.back")}</Button>
+            </div>
+          </>
+        )}
         {stage === "error" && (
           <div className="flex flex-col gap-4 p-5">
             <p className="text-sm text-foreground">{props.errorMessage}</p>
@@ -261,12 +278,23 @@ function ReviewStage({
   );
 }
 
-function DoneStage({ savedCount = 0, savedMessage, reading, videoSize, notice, onTrashVideo, onClose }: VideoPhotosDialogViewProps) {
+function DoneStage({ savedCount = 0, savedMessage, savedName = "", onOpenSaved, reading, videoSize, notice, onTrashVideo, onClose }: VideoPhotosDialogViewProps) {
   const t = useT();
+  const [before, after] = savedMessage?.split("{name}") ?? [];
   return (
     <div className="flex flex-col gap-4 p-5">
       <p className="flex items-center gap-2 text-sm text-foreground">
-        <Check size={16} className="text-primary" />{savedMessage ?? t("videoPhotos.saved", { n: String(savedCount) })}
+        <Check size={16} className="shrink-0 text-primary" />
+        {after === undefined ? savedMessage ?? t("videoPhotos.saved", { n: String(savedCount) }) : (
+          <span className="min-w-0 break-words">
+            {before}
+            {onOpenSaved ? (
+              <button type="button" onClick={onOpenSaved} data-tooltip={t("videoPhotos.openSaved")}
+                className="text-primary underline underline-offset-2 hover:opacity-80">{savedName}</button>
+            ) : savedName}
+            {after}
+          </span>
+        )}
       </p>
       {reading}
       {onTrashVideo && (

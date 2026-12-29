@@ -1,5 +1,5 @@
 // 取り込みの画面の「届いたチャートの案」区画。外の AI（Claude など）が MCP の画面から送ったチャートの案を、
-// チャットのチャートの案と同じカード（実物の図・図の型と列の選び直し・反映・やめる）で並べる。
+// チャットのチャートの案と同じカード（実物の図・図の型と列の選び直し・反映・見送る）で並べる。
 //
 // 反映・やめるは edit-proposal の controller が行い、状態もそこに残る。決着した案は受け取り待ちから片付けるが、
 // この画面を開いている間はカードを残して、反映済み・やめたを見せる（すぐ消えると、何が起きたか分からない）。
@@ -58,7 +58,7 @@ export function ChartOfferSection({ offers, onSettled, onOpenNote, expireDays }:
         </h3>
       </div>
       <p className="text-xs text-muted-foreground leading-relaxed">{t("chartOffer.section.rule", { days: String(expireDays) })}</p>
-      <EditProposalList proposals={proposals} onOpenNote={onOpenNote} />
+      <EditProposalList proposals={proposals} onOpenNote={onOpenNote} received />
     </section>
   );
 }

@@ -55,7 +55,7 @@ export const BookletAppend: Story = { render: () => <VideoPhotosHarness found={p
 
 // ── PDF ができた直後 ──
 const made = (reading: Partial<BookletReadingViewProps>): Story["args"] => ({
-  stage: "done", savedMessage: "「実験ノート A」を素材に入れました（50 ページ）", videoSize: "629 MB", onTrashVideo: () => {},
+  stage: "done", savedMessage: "「{name}」を素材に入れました（50 ページ）", savedName: "実験ノート A", onOpenSaved: () => {}, videoSize: "629 MB", onTrashVideo: () => {},
   reading: <BookletReadingView prominent total={50} read={0} pending={0} canRead onRead={() => {}} onStop={() => {}} {...reading} />,
 });
 /** AI をつないであるとき。押すまでは何も送らない */
