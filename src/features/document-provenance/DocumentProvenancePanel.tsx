@@ -9,6 +9,8 @@ import { useT } from "../../i18n";
 import { activityTypeLabelKey } from "./activity-label";
 import type { SnapshotMeta } from "../version-snapshots/types";
 import { SnapshotRow, formatDateTime, type SnapshotRowSeal } from "../version-snapshots/SnapshotRow";
+import { CheckpointRow } from "../version-snapshots/CheckpointRow";
+import type { CheckpointMeta } from "../version-snapshots/checkpoint-rules";
 import {
   MaintenanceRunList,
   runsTouchPage,
@@ -30,6 +32,11 @@ type Props = {
   provenance: DocumentProvenance | null | undefined;
   /** 手動で残した版（新しい順でなくてよい。内部で時系列ソートする） */
   snapshots?: SnapshotMeta[];
+  /** 自動で残った控え。版と同じタイムラインに控えめに並べる */
+  checkpoints?: CheckpointMeta[];
+  selectedCheckpointId?: string | null;
+  onOpenCheckpoint?: (checkpointId: string) => void;
+  onRestoreCheckpoint?: (checkpointId: string) => void;
   /** 中央サイドピークで開いている版の ID（選択強調用） */
   selectedSnapshotId?: string | null;
   /** リビジョン選択時のコールバック（ブロック ID 一覧） */
@@ -267,6 +274,7 @@ function RevisionCard({
 
 type TimelineItem =
   | { kind: "snap"; at: string; snap: SnapshotMeta }
+  | { kind: "checkpoint"; at: string; checkpoint: CheckpointMeta }
   | { kind: "rev"; at: string; rev: RevisionEntity }
   /** 連続する自動リビジョンの集約（版が主役のとき、編集ログは畳む） */
   | { kind: "revGroup"; at: string; revs: RevisionEntity[] };
@@ -274,6 +282,10 @@ type TimelineItem =
 export function DocumentProvenancePanel({
   provenance,
   snapshots,
+  checkpoints,
+  selectedCheckpointId,
+  onOpenCheckpoint,
+  onRestoreCheckpoint,
   selectedSnapshotId,
   onHighlightBlocks,
   resolveSource,
@@ -312,6 +324,7 @@ export function DocumentProvenancePanel({
 
   const revisions = provenance?.revisions ?? [];
   const snaps = snapshots ?? [];
+  const cps = checkpoints ?? [];
 
   // 該当が 1 件も無いときは節ごと出さない。ただし読み込み中、または「さらに読み込む」が残っている
   // ときは出す（読み込み済みの範囲に無いだけかもしれないため）
@@ -323,7 +336,7 @@ export function DocumentProvenancePanel({
       runsTouchPage(maintenance.binding.runs, maintenance.wikiId));
 
   // 版・リビジョンが無くても、保守の操作の記録があれば節だけは出す
-  if (revisions.length === 0 && snaps.length === 0 && !showMaintenance) {
+  if (revisions.length === 0 && snaps.length === 0 && cps.length === 0 && !showMaintenance) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground text-sm p-4">
         {t("history.empty")}
@@ -338,12 +351,13 @@ export function DocumentProvenancePanel({
   const flat: TimelineItem[] = [
     ...revisions.map((rev): TimelineItem => ({ kind: "rev", at: rev.savedAt, rev })),
     ...snaps.map((snap): TimelineItem => ({ kind: "snap", at: snap.savedAt, snap })),
+    ...cps.map((checkpoint): TimelineItem => ({ kind: "checkpoint", at: checkpoint.contentAt, checkpoint })),
   ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 
   // 版が 1 つ以上あるときは版を主役にし、間の連続リビジョンを「編集 N 回」に畳む。
-  // 版を使っていないノートは従来どおり全リビジョンを並べる（体験を変えない）。
+  // 版も控えも無いノートは従来どおり全リビジョンを並べる（体験を変えない）。
   const items: TimelineItem[] = [];
-  if (snaps.length === 0) {
+  if (snaps.length === 0 && cps.length === 0) {
     items.push(...flat);
   } else {
     for (const it of flat) {
@@ -455,6 +469,25 @@ export function DocumentProvenancePanel({
               }
               onVerifySeal={onVerifySeal ? () => onVerifySeal(item.snap.id) : undefined}
               onExportSeal={onExportSeal ? () => onExportSeal(item.snap.id) : undefined}
+            />
+          );
+        }
+        if (item.kind === "checkpoint") {
+          const { id, contentAt, reason } = item.checkpoint;
+          return (
+            <CheckpointRow
+              key={`cp-${id}`}
+              contentAt={contentAt}
+              beforeRemoval={reason === "before_removal"}
+              selected={selectedCheckpointId === id}
+              onOpen={onOpenCheckpoint ? () => onOpenCheckpoint(id) : undefined}
+              onRestore={onRestoreCheckpoint ? () => onRestoreCheckpoint(id) : undefined}
+              labels={{
+                today: t("records.today"),
+                yesterday: t("records.yesterday"),
+                beforeRemoval: t("checkpoint.beforeRemoval"),
+                restore: t("checkpoint.restore"),
+              }}
             />
           );
         }

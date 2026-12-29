@@ -455,6 +455,10 @@ import { contextTitles } from "./features/standalone-chat/used-pages";
 import { loadUsageActivity } from "./features/ai-usage/usage-activity";
 import { takeSnapshot, listSnapshots, deleteSnapshot, renameSnapshot, buildRestoredDocument } from "./features/version-snapshots/snapshot-store";
 import { restoreNoteToSnapshot, runNoteRestore } from "./features/version-snapshots/restore-note";
+import { restoreNoteToCheckpoint, scheduleCheckpointSweep, writeWithCheckpoint } from "./features/version-snapshots/checkpoint-capture";
+import { listCheckpoints, subscribeCheckpoints } from "./features/version-snapshots/checkpoint-store";
+import type { CheckpointMeta } from "./features/version-snapshots/checkpoint-rules";
+import { CHECKPOINT_PEEK_PREFIX } from "./lib/peek-ids";
 import type { SnapshotMeta } from "./features/version-snapshots/types";
 import type { SnapshotRowSeal } from "./features/version-snapshots/SnapshotRow";
 import {
@@ -2572,6 +2576,8 @@ function NoteEditorInner({
   );
   // 上の形の更新日時（比べる形からは除いてあるので別に持つ）。フォルダだけの保存はこの値を保つ
   const savedModifiedAtRef = useRef(initialDoc?.modifiedAt);
+  // いま保存先にある文書（控えはこれを取る）。開いた文書か、最後に書けた文書
+  const storedDocRef = useRef<GraphiumDocument | null>(initialDoc);
   // 保存前の新しいノートで、id の要る操作（声で書く・紙の写真）が保存を頼んだ印（ensureFileId）。
   // フォルダから作った新規ノートは開いたときの形を持つので、何も変えずに保存すると上の関所で止まり、
   // id が付かない。この印があるときだけ関所を通して書く（開いただけで空のノートを作らない守りは保つ）
@@ -2581,6 +2587,7 @@ function NoteEditorInner({
   useEffect(() => {
     lastSavedFormRef.current = initialDoc ? buildSavedForm(withNormalizedBodyWidth(initialDoc)) : null;
     savedModifiedAtRef.current = initialDoc?.modifiedAt;
+    if (initialDoc) storedDocRef.current = initialDoc;
     settleOpenedBaselineRef.current();
   }, [initialDoc]);
   // エディタは読み込んだ本文を自分の形に直す（アプリの外で作られたノートの表は短い形で
@@ -2656,6 +2663,7 @@ function NoteEditorInner({
     const form = untouched && blocks ? buildOpenedForm(saved, blocks) : buildSavedForm(saved);
     lastSavedFormRef.current = form;
     savedModifiedAtRef.current = savedDoc.modifiedAt;
+    storedDocRef.current = savedDoc;
     if (untouched && blocks) settledOpenedFormRef.current = form;
   };
   const applyExternalBodyWidthRef = useRef(applyExternalBodyWidth);
@@ -4914,9 +4922,31 @@ function NoteEditorInner({
   }
   // 自動保存の外から呼ぶ保存（共有・提案）は useAutoSave の trackSave で数える（下で設定）
   const trackSaveRef = useRef<(<T,>(save: Promise<T>) => Promise<T>) | null>(null);
+  // 控えの対象（人のノートだけ）。読むだけのページ・テンプレートの編集は外す
+  const checkpointScopeRef = useRef({ noteId: fileId, off: false });
+  checkpointScopeRef.current = { noteId: fileId, off: noWrite || !!templateEditing };
+  // このエディタの書き込みは、すべてここを通る。書く前の内容の控えもここで取る
   const saveDoc = useCallback(
-    (doc: GraphiumDocument, opts?: { unmounting?: boolean }) =>
-      onSave(saveTargetRef.current!, doc, opts),
+    (doc: GraphiumDocument, opts?: { unmounting?: boolean }) => {
+      const target = saveTargetRef.current!;
+      const write = () => {
+        const written = onSave(target, doc, opts);
+        void written.then(
+          (ok) => {
+            if (ok) storedDocRef.current = doc;
+          },
+          () => {},
+        );
+        return written;
+      };
+      const { noteId, off } = checkpointScopeRef.current;
+      const id = target.key ?? noteId;
+      if (off || target.kind !== "note" || !id) return write();
+      return writeWithCheckpoint(
+        { provider: target.provider, noteId: id, prev: storedDocRef.current, next: doc },
+        write,
+      );
+    },
     [onSave],
   );
   const saveDocTracked = useCallback(
@@ -5124,7 +5154,7 @@ function NoteEditorInner({
       const keepModifiedAt = keepModifiedAtForFolderChange(captured, sharedRef);
       const doc = keepModifiedAt(pruneNoteLinksForWrite(unprunedDoc));
       const form = buildSavedForm(doc);
-      if (!(await onSave(target, doc, { unmounting: true }))) {
+      if (!(await saveDoc(doc, { unmounting: true }))) {
         // 開いたままの書き出しなら、編集は未保存に戻る。来歴の基準も戻す（handleSave と同じ）
         if (prevPageRef.current === prevPageAfter) {
           prevPageRef.current = prevPageBefore;
@@ -5169,7 +5199,7 @@ function NoteEditorInner({
         onFailed?.();
       },
     );
-  }, [canFlushOnUnmount, captureDocument, finishDocument, withSavedProvenance, noteSavedProvenance, onSave, sharedRefState, fileId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, noWrite]);
+  }, [canFlushOnUnmount, captureDocument, finishDocument, withSavedProvenance, noteSavedProvenance, saveDoc, sharedRefState, fileId, isWikiDoc, onPropagateMentionRename, pruneNoteLinksForWrite, noWrite]);
 
   // 保存が、ほかの保存の最中で書かれなかったとき、空いたらやり直す（useAutoSave）
   const retryWhenSaveFrees = useCallback(
@@ -8987,6 +9017,30 @@ function NoteEditorInner({
     };
   }, [fileId]);
 
+  // ── 自動の控え ──
+  // 履歴を開いている間だけ読む（開くついでに古いものが間引かれる）。取ったら読み直す
+  const [checkpoints, setCheckpoints] = useState<CheckpointMeta[]>([]);
+  const historyOpen = rightTab === "history";
+  useEffect(() => {
+    setCheckpoints([]);
+    if (!fileId || !historyOpen || isWikiDoc || initialDoc?.source === "ai" || initialDoc?.source === "skill") return;
+    let cancelled = false;
+    const load = () =>
+      listCheckpoints(getActiveProvider(), fileId)
+        .then((list) => {
+          if (!cancelled) setCheckpoints(list);
+        })
+        .catch((e) => console.error("控えの一覧の取得に失敗:", e));
+    const unsubscribe = subscribeCheckpoints((noteId) => {
+      if (noteId === fileId) void load();
+    });
+    void load();
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [fileId, historyOpen, isWikiDoc, initialDoc?.source]);
+
   // 「版を残す」: いまの編集を通常経路（handleSave）で確定してから、保存済み全文を
   // 版としてコピーする。buildDocument を直接呼ばないことで、recordRevision /
   // prevPageRef 更新の副作用を正規の保存経路にだけ起こさせる。
@@ -9026,7 +9080,7 @@ function NoteEditorInner({
 
   // 人のノートの「この版に戻す」。未保存の編集を書き切る → 戻す直前の状態を版に残す →
   // 戻した内容を保存してエディタを作り直す。どこかで失敗したら何も置き換えない
-  const handleRestoreNoteSnapshot = useCallback(async (snapshotId: string) => {
+  const handleRestoreNote = useCallback(async (from: "version" | "checkpoint", id: string) => {
     const editor = editorRef.current;
     if (!fileId || !onApplyRestoredNote || !editor || restoreLockRef.current || noWriteRef.current) return;
     if (!(await confirmAction(t("version.restoreNoteConfirm"), { confirmLabel: t("version.restore") }))) return;
@@ -9061,13 +9115,17 @@ function NoteEditorInner({
         restore: async () => {
           const provider = getActiveProvider();
           const email = (await provider.getUserEmail()) ?? undefined;
-          return restoreNoteToSnapshot({
+          const common = {
             provider,
             noteId: fileId,
-            snapshotId,
-            beforeLabel: t("version.beforeRestoreLabel"),
             record: { email, author: loadAuthorIdentity() ?? undefined },
-            write: (doc) => onApplyRestoredNote(fileId, doc),
+            write: (doc: GraphiumDocument) => onApplyRestoredNote(fileId, doc),
+          };
+          if (from === "checkpoint") return restoreNoteToCheckpoint({ ...common, checkpointId: id });
+          return restoreNoteToSnapshot({
+            ...common,
+            snapshotId: id,
+            beforeLabel: t("version.beforeRestoreLabel"),
             // 版を見せるときと同じ読み方（固定した版は固定時の中身）で戻す
             loadVersion: loadSnapshotPreferringSeal,
           });
@@ -9089,13 +9147,16 @@ function NoteEditorInner({
       listSnapshots(getActiveProvider(), fileId).then(setSnapshots).catch(() => {});
     }
   }, [fileId, onApplyRestoredNote, saveAndWait, showVersionToast, onPropagateMentionRename, t]);
+  // 人のノートとして戻せるか（版・控えで同じ条件）
+  const canRestoreAsNote =
+    !!onApplyRestoredNote && !!fileId && !templateEditing && !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" && !readOnlyPage;
   // ゴミ箱のページは、ナレッジ・スキルでも版に戻さない
   const restoreSnapshotHandler = trashed
     ? undefined
     : onRestoreSnapshot ??
-      (onApplyRestoredNote && fileId && !templateEditing && !isWikiDoc && initialDoc?.source !== "ai" && initialDoc?.source !== "skill" && !readOnlyPage
-        ? handleRestoreNoteSnapshot
-        : undefined);
+      (canRestoreAsNote ? (id: string) => void handleRestoreNote("version", id) : undefined);
+  const restoreCheckpointHandler =
+    !trashed && canRestoreAsNote ? (id: string) => void handleRestoreNote("checkpoint", id) : undefined;
 
   // ── 「変更の提案」を取り込む（§25b B-3）──
   // 提案パネルが選んだ項目を、いまのノートへ適用する唯一の入口。
@@ -11407,6 +11468,17 @@ function NoteEditorInner({
                     }}
                     onDeriveSnapshot={onDeriveSnapshot}
                     onRestoreSnapshot={restoreSnapshotHandler}
+                    checkpoints={checkpoints}
+                    selectedCheckpointId={
+                      sidePeekNoteId?.startsWith(CHECKPOINT_PEEK_PREFIX)
+                        ? sidePeekNoteId.slice(CHECKPOINT_PEEK_PREFIX.length)
+                        : null
+                    }
+                    onOpenCheckpoint={(checkpointId) => {
+                      if (!isDesktop) setRightTab(null);
+                      setSidePeekNoteId(`${CHECKPOINT_PEEK_PREFIX}${checkpointId}`);
+                    }}
+                    onRestoreCheckpoint={restoreCheckpointHandler}
                     onRenameSnapshot={handleRenameSnapshot}
                     onDeleteSnapshot={handleDeleteSnapshot}
                     sealSummaries={sealSummaries}
@@ -19037,6 +19109,12 @@ export function NoteApp() {
   };
   const ingestResumedRef = useRef(false);
   // aiAvailable は、AI の接続の確かめが済んで使えると分かったときだけ true（読めていないだけの間は始めない）
+  // 古い控えの掃除（起動後 1 回・ノートの読み込みが終わってから）
+  useEffect(() => {
+    if (fm.filesLoading) return;
+    return scheduleCheckpointSweep(getActiveProvider());
+  }, [fm.filesLoading]);
+
   const ingestResumeReady = aiAvailable === true && !fm.filesLoading && !!fm.noteIndex && !!fm.mediaIndex && !!capture.captureIndex;
   // デスクトップ版・Web 版: 控えが残っていれば案内の行を 1 つ出す。AI の費用がかかる処理を、起動のたびに黙って始めないため。
   // iOS の自動再開と同じ条件（AI が設定済みで、ナレッジ化がオン）を満たしてから出す。

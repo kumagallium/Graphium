@@ -83,6 +83,11 @@ export async function restoreNoteToSnapshot(args: {
    * 省くと版のファイルをそのまま読む。見せた中身と戻す中身を食い違わせないため、画面からは必ず渡す
    */
   loadVersion?: (provider: StorageProvider, snapshotId: string) => Promise<GraphiumDocument | null>;
+  /**
+   * 戻す直前の状態の残し方。省くと版にする。控えから戻すときは控えに残す（版の番号を増やさない）。
+   * 残せなければ例外にする（ノートは書き換わらない）
+   */
+  keepBefore?: (current: GraphiumDocument) => Promise<void>;
 }): Promise<RestoreNoteResult> {
   const { provider, noteId, snapshotId, beforeLabel, record, write } = args;
   const current = await provider.loadFile(noteId);
@@ -92,7 +97,8 @@ export async function restoreNoteToSnapshot(args: {
   if (isNewerDocumentVersion(snapshot)) return { status: "newer" };
 
   // 本文が直前の版と同じでも、題や注釈は違いうるので必ず残す（force）
-  await takeSnapshot(provider, noteId, current, beforeLabel, undefined, true);
+  if (args.keepBefore) await args.keepBefore(current);
+  else await takeSnapshot(provider, noteId, current, beforeLabel, undefined, true);
 
   // 古い形の版は、読み込みと同じ移行をかけてから戻す
   let doc = buildRestoredNote(current, migrateAndStampDocumentVersion(snapshot));

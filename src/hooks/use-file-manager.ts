@@ -192,6 +192,7 @@ import { createKeyedSerial } from "../lib/keyed-serial";
 import { ownGet } from "../lib/own-table";
 import { deleteSavedPreview } from "../blocks/chart/data-preview-persist";
 import { deletePageTexts } from "../features/booklet/page-text-store";
+import { forgetCheckpoints, writeWithCheckpoint } from "../features/version-snapshots/checkpoint-capture";
 import { cancelAiReads } from "../features/media-ocr/ai-read-queue";
 import { kindBeforeFolderChange, stampNewNoteKind } from "../features/note-context/reserved-folders";
 
@@ -2547,6 +2548,10 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         } else {
           await deleteFile(fileId);
         }
+        // 本文の控えも消す（失敗しても削除は進める。残りは期限で消える）
+        if (!isWiki) {
+          await forgetCheckpoints(storage(), fileId).catch((err) => console.error("控えの削除に失敗:", err));
+        }
         setRecentNotes(removeFromRecent(fileId));
         // インデックスから除去（完全削除なのでエントリごと消す）
         if (noteIndexRef.current) {
@@ -2672,8 +2677,13 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           console.warn("ノートの書き換え: ノートが読み込めませんでした:", noteId);
           return false;
         }
+        // mutate がその場で書き換えても、前の内容が残るように先に写す
+        const prev = structuredClone(doc);
         const nextDoc = mutate(doc);
-        await saveFile(noteId, nextDoc);
+        const write = () => saveFile(noteId, nextDoc);
+        // 本文を変える書き込み（AI の修正案の反映など）は控えを取る。題だけ・置き場だけの書き換えは取らない
+        if (JSON.stringify(prev.pages) === JSON.stringify(nextDoc.pages)) await write();
+        else await writeWithCheckpoint({ provider: storage(), noteId, prev, next: nextDoc }, write);
         docCacheRef.current.set(noteId, nextDoc);
         if (noteId === activeFileIdRef.current) setActiveDoc(nextDoc);
         if (noteIndexRef.current) {

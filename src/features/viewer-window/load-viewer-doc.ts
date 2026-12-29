@@ -4,6 +4,8 @@
 import type { GraphiumDocument } from "../../lib/document-types";
 import { getActiveProvider, probeServerProvider } from "../../lib/storage/registry";
 import { loadSnapshotPreferringSeal } from "../version-seal/seal-store";
+import { loadCheckpoint } from "../version-snapshots/checkpoint-store";
+import { CHECKPOINT_PEEK_PREFIX } from "../../lib/peek-ids";
 
 // 保存先の準備は、このウィンドウで 1 度だけ行う。読み直しのたびに行うと、デスクトップ版では
 // そのたびにノートの一覧を取り直す（init が list を呼ぶ）。失敗したら次の読み込みでやり直す
@@ -35,6 +37,11 @@ export async function loadViewerDoc(id: string): Promise<GraphiumDocument> {
     // 封印した版は固定時の文書を出す（版のファイルが後から変わっても同じ中身になる）
     const doc = await loadSnapshotPreferringSeal(provider, id.slice("snapshot:".length));
     if (!doc) throw new Error("snapshot not found");
+    return doc;
+  }
+  if (id.startsWith(CHECKPOINT_PEEK_PREFIX)) {
+    const doc = await loadCheckpoint(provider, id.slice(CHECKPOINT_PEEK_PREFIX.length));
+    if (!doc) throw new Error("checkpoint not found");
     return doc;
   }
   if (id.startsWith("wiki:")) {

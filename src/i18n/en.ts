@@ -431,6 +431,8 @@ export const en: Record<string, string> = ownTable({
   "version.savedToast": "Saved version v{version}",
   "version.unchangedToast": "No changes since the last version",
   "version.failedToast": "Couldn't save the version",
+  "checkpoint.beforeRemoval": "Before deletion",
+  "checkpoint.restore": "Restore",
   "version.editGroup": "{count} edits",
   "version.editGroupOne": "{count} edit",
   "version.aiRewriteLabel": "Before AI rewrite",

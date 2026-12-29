@@ -270,3 +270,17 @@ export const NarrowWidth: Story = {
     ),
   ],
 };
+
+/** 版と自動の控えが混ざった履歴。控えの行は版より控えめ */
+export const WithCheckpoints: Story = {
+  args: {
+    provenance: growthProvenance,
+    snapshots: [{ id: "s1", noteId: "n", version: 1, label: "提出版", savedAt: "2026-07-02T09:00:00Z", contentHash: "a" }],
+    checkpoints: [
+      { id: "c1", noteId: "n", contentAt: new Date().toISOString(), takenAt: new Date().toISOString(), contentHash: "b", reason: "before_removal" },
+      { id: "c2", noteId: "n", contentAt: "2026-07-01T12:00:00Z", takenAt: "2026-07-01T12:00:00Z", contentHash: "c" },
+    ],
+    onOpenCheckpoint: () => {},
+    onRestoreCheckpoint: () => {},
+  },
+};

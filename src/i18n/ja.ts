@@ -429,6 +429,8 @@ export const ja: Record<string, string> = {
   "version.savedToast": "v{version} として履歴に残しました",
   "version.unchangedToast": "前回残したときから変更はありません",
   "version.failedToast": "履歴に残せませんでした",
+  "checkpoint.beforeRemoval": "消す前",
+  "checkpoint.restore": "この時点に戻す",
   "version.editGroup": "編集 {count} 回",
   "version.editGroupOne": "編集 {count} 回",
   "version.aiRewriteLabel": "AIが書き換える前",
