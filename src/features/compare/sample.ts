@@ -37,3 +37,32 @@ export function sampleDoc(id: string, temperature: string, height: string | null
     ],
   };
 }
+
+/** 架空の焼結の記録。温度の欄は空にでき、remark は印の無い段落になる */
+export function sinterDoc(id: string, temperature: string, remark?: string): any {
+  return {
+    version: 6,
+    title: id,
+    pages: [
+      {
+        id: "main",
+        title: id,
+        blocks: [
+          {
+            id: `${id}-sinter`,
+            type: "step",
+            props: {},
+            content: [text("焼結")],
+            children: [
+              table(`${id}-cond`, [["焼結温度", "保持時間"], [temperature, "5 min"]]),
+              ...(remark ? [{ id: `${id}-remark`, type: "paragraph", props: {}, content: [text(remark)], children: [] }] : []),
+            ],
+          },
+        ],
+        labels: { [`${id}-cond`]: "attribute" },
+        provLinks: [],
+        knowledgeLinks: [],
+      },
+    ],
+  };
+}

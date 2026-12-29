@@ -45,6 +45,11 @@ export type CompareNotesViewProps = {
    * 並ばない幅では floating=true で呼び、重ねて出す
    */
   sidePeek?: (opts: { floating: boolean }) => ReactNode;
+  /**
+   * 比べる範囲・空欄・強調の説明の出し方。"proposed" は合意前の改善案（Storybook で見比べる用）。
+   * 合意したら proposed を既定にして、この prop と古い文言を消す
+   */
+  explain?: "current" | "proposed";
 };
 
 /** 古い形で保存されたノートも、開いたときと同じ移行をかけてから読む（保存はしない） */
@@ -69,8 +74,10 @@ export function CompareNotesView({
   onOpenNote,
   onOpenStep,
   sidePeek,
+  explain = "current",
 }: CompareNotesViewProps) {
   const t = useT();
+  const proposed = explain === "proposed";
   const rows = useMemo(() => orderForCompare(noteIds, notes), [noteIds, notes]);
   // 横に開いたノートを直して保存すると modifiedAt が変わるので、読み直して表に反映する
   const version = JSON.stringify(rows.map((r) => [r.noteId, r.modifiedAt]));
@@ -183,7 +190,9 @@ export function CompareNotesView({
           <p className="m-0 text-muted-foreground">{t("compare.needTwo")}</p>
         ) : (
           <>
-            {comparison.different.length === 0 && <p className="m-0 mb-4">{t("compare.allSame")}</p>}
+            {comparison.different.length === 0 && (
+              <p className="m-0 mb-4">{t(proposed ? "compare.sameInSteps" : "compare.allSame")}</p>
+            )}
             <div className="overflow-x-auto">
               <table className="w-max border-collapse border-y-2 border-foreground" data-testid="compare-table">
                 <thead>
@@ -250,9 +259,21 @@ export function CompareNotesView({
                         if (!cell) {
                           return (
                             <td key={c.key} className={cn("px-4 py-2 align-top text-xs text-muted-foreground whitespace-nowrap", align)}>
-                              {t("compare.notWritten")}
+                              {t(proposed ? "compare.emptyCell" : "compare.notWritten")}
                             </td>
                           );
+                        }
+                        const value = cell.value.replace(/\n/g, ", ");
+                        // 改善案: 強調した値は、比べた元（上に向かって最初に値があるノート）を添える
+                        let changedFrom: string | undefined;
+                        if (proposed && cell.changed) {
+                          let from = row - 1;
+                          while (from >= 0 && !c.cells[from]) from -= 1;
+                          changedFrom = t("compare.changedFrom", {
+                            value,
+                            note: loaded.notes[from].title || untitled,
+                            from: c.cells[from]!.value.replace(/\n/g, ", "),
+                          });
                         }
                         return (
                           <td key={c.key} className={cn("p-0 align-top", cell.changed && "bg-primary/10")} data-changed={cell.changed || undefined}>
@@ -263,7 +284,8 @@ export function CompareNotesView({
                                 setSelected(id);
                                 onOpenStep(note.noteId, cell.stepId);
                               }}
-                              aria-label={cell.changed ? t("compare.changedValue", { value: cell.value.replace(/\n/g, ", ") }) : undefined}
+                              aria-label={cell.changed ? (changedFrom ?? t("compare.changedValue", { value })) : undefined}
+                              data-tooltip={changedFrom}
                               className={cn(
                                 "block w-full max-w-72 px-4 py-2 whitespace-pre-line tabular-nums [overflow-wrap:anywhere] hover:bg-primary/15",
                                 align,
@@ -281,10 +303,11 @@ export function CompareNotesView({
                 </tbody>
               </table>
             </div>
+            {proposed && <p className="m-0 mt-3 text-xs text-muted-foreground">{t("compare.scope")}</p>}
             {comparison.different.some((c) => c.cells.some((x) => x?.changed)) && (
               <p className="m-0 mt-3 text-xs text-muted-foreground">
                 <span aria-hidden="true" className="mr-1.5 inline-block h-3 w-3 rounded-sm bg-primary/20 align-[-2px]" />
-                {t("compare.legend")}
+                {t(proposed ? "compare.legendNearest" : "compare.legend")}
               </p>
             )}
             {sameByStep.size > 0 && (
