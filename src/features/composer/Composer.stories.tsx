@@ -298,6 +298,7 @@ function Harness({
               : undefined
           }
           canAskAi={canAskAi}
+          hasOpenNote
         />
       </div>
     </LocaleProvider>

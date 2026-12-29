@@ -34,7 +34,9 @@ export function ShareButton({
   state, busy, folders, folderRoot, hint, disabledReason, onShare, onUpdate, onCopyCitation, onOpenShared, t,
 }: ShareButtonProps) {
   const [open, setOpen] = useState(false);
-  const [root, setRoot] = useState(folderRoot);
+  // 利用者が欄で選んだ共有先。欄を閉じるまで、外の状態が変わっても上書きしない
+  const [picked, setRoot] = useState<string | null>(null);
+  const root = picked ?? folderRoot;
   const [copied, setCopied] = useState(false);
   // 共有・更新が終わった直後の 1.5 秒だけ、チェックの印を出す（知らせの窓は開かない）
   const [justDone, setJustDone] = useState(false);
@@ -46,9 +48,9 @@ export function ShareButton({
   // 開くたびに、選びかけの共有先とコピー済みの印を戻す
   useEffect(() => {
     if (!open) return;
-    setRoot(folderRoot);
+    setRoot(null);
     setCopied(false);
-  }, [open, folderRoot]);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

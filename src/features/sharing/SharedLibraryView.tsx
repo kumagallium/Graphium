@@ -55,6 +55,7 @@ import { StepsHubView, FLOWS_KIND } from "../network-graph/StepsHubView";
 import { readSeenStore } from "./shared-seen";
 import { useT } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
+import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import {
   SharedLibraryTable,
   type SharedLibraryTab,
@@ -92,8 +93,8 @@ type Props = {
    * 未指定ならテンプレートの操作を出さない（デスクトップ以外・共有ルート未設定）。
    */
   onCreateNoteFromTemplate?: (sharedId: string) => Promise<unknown>;
-  /** 自分作ノートの Unshare（成功時はリストを再読み込み） */
-  onUnshare: (entry: SharedEntry) => Promise<void>;
+  /** 自分作ノートの Unshare。解除できたら true を返す（右の欄を閉じ、リストを読み直す） */
+  onUnshare: (entry: SharedEntry) => Promise<boolean | void>;
   onBack: () => void;
   /**
    * 共有エントリを全画面（SharedNoteView）で開く。入り方は個人のノートの鏡で、
@@ -543,7 +544,9 @@ export function SharedLibraryView({
       if (!confirmed) return;
       setBusyId(entry.id);
       try {
-        await onUnshare(entry);
+        const removed = await onUnshare(entry);
+        // 解除できたものの欄は閉じる（消えた相手を開いたままにしない）
+        if (removed === true) setSelected((cur) => (cur?.id === entry.id ? null : cur));
         await reload();
       } finally {
         setBusyId(null);
@@ -844,6 +847,8 @@ function SharedEntryDetail({
   onClose,
 }: DetailProps) {
   const uiT = useT();
+  // 右下の丸が下端の操作に重ならないように、よけてもらう
+  const dockAvoidRef = useDockAvoid();
   // 本文の取り寄せ・段落の指定は全画面表示（SharedNoteView）と同じ実装を使う
   const { body, bodyError } = useSharedEntryBodyText(entry, readEntryBody);
   const preview = useSharedPreviewAnchor(entry.type);
@@ -957,37 +962,39 @@ function SharedEntryDetail({
           />
         </div>
 
-        {/* コメントのドック（スクロール領域の外・フッターの上）。
-            上の方の段落を選んでから下まで戻らなくても書けるよう、常に手元に置く */}
-        <SharedEntryComments
-          targetId={entry.id}
-          targetHash={entry.hash}
-          sharedRoot={sharedRoot}
-          currentIdentity={currentIdentity}
-          entries={commentEntries}
-          readBody={readEntryBody}
-          anchorLabel={preview.anchorLabel}
-          onJumpToBlock={preview.jumpToBlock}
-          pendingAnchor={preview.pendingAnchor}
-          onClearAnchor={preview.clearAnchor}
-          onSeenRecorded={onSeenRecorded}
-          layout="docked"
-        />
-
-        {/* フッターアクション */}
-        <div className="px-5 py-3 border-t border-border flex items-center justify-between gap-2">
-          <div className="text-xs text-muted-foreground">
-            {isMine
-              ? uiT("share.updateHint")
-              : uiT("share.readOnlyOthers")}
-          </div>
-          <SharedEntryActions
-            entry={entry}
-            isMine={isMine}
-            onFork={onFork}
-            onCreateFromTemplate={onCreateFromTemplate}
-            onUnshare={onUnshare}
+        <div ref={dockAvoidRef} className="shrink-0 min-h-0 flex flex-col">
+          {/* コメントのドック（スクロール領域の外・フッターの上）。
+              上の方の段落を選んでから下まで戻らなくても書けるよう、常に手元に置く */}
+          <SharedEntryComments
+            targetId={entry.id}
+            targetHash={entry.hash}
+            sharedRoot={sharedRoot}
+            currentIdentity={currentIdentity}
+            entries={commentEntries}
+            readBody={readEntryBody}
+            anchorLabel={preview.anchorLabel}
+            onJumpToBlock={preview.jumpToBlock}
+            pendingAnchor={preview.pendingAnchor}
+            onClearAnchor={preview.clearAnchor}
+            onSeenRecorded={onSeenRecorded}
+            layout="docked"
           />
+
+          {/* フッターアクション */}
+          <div className="px-5 py-3 border-t border-border flex items-center justify-between gap-2">
+            <div className="text-xs text-muted-foreground">
+              {isMine
+                ? uiT("share.updateHint")
+                : uiT("share.readOnlyOthers")}
+            </div>
+            <SharedEntryActions
+              entry={entry}
+              isMine={isMine}
+              onFork={onFork}
+              onCreateFromTemplate={onCreateFromTemplate}
+              onUnshare={onUnshare}
+            />
+          </div>
         </div>
     </div>
   );

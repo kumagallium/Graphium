@@ -2,11 +2,11 @@
 
 import type { GraphiumDocument } from "../../lib/document-types";
 import { isNewerDocumentVersion } from "../../lib/document-version-gate";
-import { getBlobRoot } from "../../lib/storage/shared/config";
+import { getBlobRoot, getSharedFolders } from "../../lib/storage/shared/config";
 import type { BulkShareDeps, BulkShareTarget } from "./bulk-share";
 import { findCrossFolderCitations, type CrossFolderCitation } from "./cross-folder";
 import { decideOwnCopyRoot, ensureSharedEntryRoots } from "./shared-library-store";
-import { findOwnCopyByContent, type OwnSharedRef, type ShareTarget } from "./share-target";
+import { findOwnCopyByContent, hasUnreadableElsewhere, probeSharedCopy, type OwnSharedRef, type ShareTarget } from "./share-target";
 import { findSourcesToHide, reloadEntryRootsOnce } from "./share-source-choice";
 
 type PlanDeps = Pick<BulkShareDeps, "root" | "blobRoot" | "loadNote" | "loadKnowledge">;
@@ -33,15 +33,30 @@ function withBlobRoot(deps: Pick<BulkShareDeps, "root" | "blobRoot">, root: stri
   return { root, blobRoot: root === deps.root ? deps.blobRoot ?? null : getBlobRoot(root) };
 }
 
-/** targetFor に、控えの無い共有コピーを中身で見分ける段（share-target）を足したもの */
+/** 一括共有の 1 件の行き先。"unverified" は、写しがあるか確かめられないので書かない */
+export type BulkDest = (ShareTarget & { gone?: boolean }) | "unverified" | null;
+
+/**
+ * targetFor に、控えの無い共有コピーを中身で見分ける段と、行き先の写しを 1 件読みで確かめる段を足したもの。
+ * 行き先に写しが無ければ、画面で選んだ共有先へ初めての共有として書く（gone）。
+ * ほかのフォルダに写しが見えるときは、どちらにも黙って書かない（null）
+ */
 export async function resolveBulkTarget(
   deps: Pick<BulkShareDeps, "root" | "blobRoot">,
   existing: OwnSharedRef | undefined,
-): Promise<ShareTarget | null> {
-  const dest = targetFor(deps, existing?.id);
-  if (dest) return dest;
-  const root = await findOwnCopyByContent(existing);
-  return root ? withBlobRoot(deps, root) : null;
+): Promise<BulkDest> {
+  let dest = targetFor(deps, existing?.id);
+  if (!dest) {
+    const root = await findOwnCopyByContent(existing);
+    dest = root ? withBlobRoot(deps, root) : null;
+  }
+  if (!existing || !dest) return dest;
+  const states = await probeSharedCopy(existing, [...getSharedFolders().map((f) => f.root), deps.root, dest.root]);
+  if (states.get(dest.root) !== "absent") return dest;
+  if (states.get(deps.root) === "present") return withBlobRoot(deps, deps.root);
+  if ([...states.values()].includes("present")) return null;
+  if (hasUnreadableElsewhere(states, deps.root)) return "unverified";
+  return { ...withBlobRoot(deps, deps.root), gone: true };
 }
 
 /** 参照先を開く（ノート → ナレッジの順） */
@@ -62,7 +77,7 @@ async function loadPlannedDocs(targets: BulkShareTarget[], deps: PlanDeps): Prom
       // 新しい版のページは共有されないので、共有先にあるとはみなさない
       if (!doc || isNewerDocumentVersion(doc)) continue;
       const dest = await resolveBulkTarget(deps, doc.sharedRef);
-      if (dest) out.push({ id: target.id, doc, root: dest.root });
+      if (dest && dest !== "unverified") out.push({ id: target.id, doc, root: dest.root });
     } catch {
       // 読めないものは共有の段で失敗になる
     }

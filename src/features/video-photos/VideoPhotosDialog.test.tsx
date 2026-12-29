@@ -28,6 +28,7 @@ vi.mock("../source-trust/ai-gate", async (orig) => ({ ...(await orig<object>()),
 vi.mock("../asset-browser/media-index", async (orig) => ({ ...(await orig<object>()), readMediaIndex: async () => null }));
 
 import { LocaleProvider, t } from "../../i18n";
+import { __setConfirmResponderForTest } from "../../ui/confirm-dialog";
 import { buildBookletPdf, readBookletPdf, readJpegPage } from "../booklet/booklet-pdf";
 import type { BookletEntry } from "../booklet/BookletReading";
 import { VideoPhotosDialog, type VideoPhotosDialogProps } from "./VideoPhotosDialog";
@@ -133,5 +134,62 @@ describe("PDF ができた直後に、AI で文字にする", () => {
     await press(t("booklet.saveNew", { n: "2" }));
     await screen.findByText(t("booklet.created", { name: "ノート", n: "2" }));
     expect(screen.queryByTestId("booklet-reading")).toBeNull();
+  });
+});
+
+describe("拾った写真を捨てて閉じる前に確かめる", () => {
+  afterEach(() => __setConfirmResponderForTest(null));
+  const asked = (answer: boolean) => {
+    const messages: string[] = [];
+    __setConfirmResponderForTest((message) => { messages.push(message); return answer; });
+    return messages;
+  };
+
+  it("断ると閉じず、写真は残る（やめる・×）", async () => {
+    const onClose = vi.fn();
+    await open({ onClose });
+    const messages = asked(false);
+    await press(t("videoPhotos.cancel"));
+    await press(t("videoPhotos.close"));
+    await vi.waitFor(() => expect(messages).toEqual(Array(2).fill(t("videoPhotos.discardConfirm", { n: "2" }))));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("左右に分けるときは、ボタンと同じ枚数を聞く", async () => {
+    const { split } = await open({});
+    fireEvent.click(split);
+    const messages = asked(false);
+    await press(t("videoPhotos.cancel"));
+    await vi.waitFor(() => expect(messages).toEqual([t("videoPhotos.discardConfirm", { n: "4" })]));
+    expect(screen.getByRole("button", { name: t("videoPhotos.save", { n: "4" }) })).toBeTruthy();
+  });
+
+  it("捨てると答えたら閉じる", async () => {
+    const onClose = vi.fn();
+    await open({ onClose });
+    asked(true);
+    await press(t("videoPhotos.cancel"));
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("素材に入れたあとは聞かない", async () => {
+    const onClose = vi.fn();
+    await open({ onClose });
+    const messages = asked(false);
+    await press(t("videoPhotos.save", { n: "2" }));
+    await screen.findByText(t("videoPhotos.saved", { n: "2" }));
+    fireEvent.click(screen.getAllByRole("button", { name: t("videoPhotos.close") })[0]);
+    expect(messages).toEqual([]);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("1 枚も拾っていなければ聞かない", async () => {
+    const onClose = vi.fn();
+    render(<LocaleProvider><VideoPhotosDialog videoName="ノート.mov" loadVideo={async () => "blob:video"}
+      onSavePhoto={async () => {}} onSaveBooklet={async () => madeEntry(0)} loadBooklet={async () => new Blob()} onClose={onClose} /></LocaleProvider>);
+    const messages = asked(false);
+    await press(t("videoPhotos.close"));
+    expect(messages).toEqual([]);
+    expect(onClose).toHaveBeenCalled();
   });
 });

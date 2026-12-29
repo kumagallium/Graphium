@@ -19,7 +19,7 @@
 //     残す。一覧は本文を読まずに描くので、読めた分だけ表に出せるようにする
 //     （新しい読み取りは足さない — 語彙索引レーンが読む経路に相乗りする）
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   LocalFolderSharedProvider,
   getSharedFolders,
@@ -30,10 +30,11 @@ import {
 } from "../../lib/storage/shared";
 import { computeSharedEntryHash } from "../../lib/storage/shared/hash";
 import { __clearOwnSharedBodiesForTest } from "../../lib/storage/shared/own-body";
-import { __clearOwnCopyRootsForTest, getOwnCopyRoot, rememberOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
+import { __clearOwnCopyRootsForTest, getOwnCopyRoot, readOwnCopyRoots, rememberOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
 import { isTauri } from "../../lib/platform";
 import { loadAllSharedEntries, type SharedLibraryLoadResult } from "./shared-library-loader";
 import { extractSharedDerivedMeta, type SharedDerivedMeta } from "./shared-entry-source";
+import { hasListedCopy } from "./folder-share-plan";
 import { parseChecklistCount } from "./checklist-count";
 import { ownGet, ownSet } from "../../lib/own-table";
 
@@ -184,6 +185,18 @@ function flatten(result: SharedLibraryLoadResult): SharedEntry[] {
 class SharedLibraryStore {
   private snapshot: SharedLibrarySnapshot = EMPTY;
   private listeners = new Set<() => void>();
+  /** 書いた id → 通し番号。それより後に始めた読み込みが終われば消す */
+  private written = new Map<string, number>();
+  private writeSeq = 0;
+
+  isJustWritten(id: string): boolean {
+    return this.written.has(id);
+  }
+
+  noteWritten(id: string): void {
+    this.written.set(id, ++this.writeSeq);
+    this.emit({});
+  }
   private inFlight: Promise<SharedLibrarySnapshot> | null = null;
   /** 読み出し中に来た変更通知（終わったらもう一度読む） */
   private staleWhileLoading = false;
@@ -252,6 +265,7 @@ class SharedLibraryStore {
     if (this.inFlight) return this.inFlight;
     const load = this.loaderOverride ?? loadAllSharedEntries;
     this.emit({ loading: true });
+    const startSeq = this.writeSeq;
     this.inFlight = (async () => {
       try {
         // 共有フォルダは互いに独立なので並べて読む。1 つが届かなくても他は出す
@@ -330,6 +344,7 @@ class SharedLibraryStore {
           // 「再接続」ボタンの行き先）。失敗しても読み込みには影響しない
           if (typeErrors.length === 0) void rememberSharedRootRemote(l.root);
         }
+        for (const [id, seq] of this.written) if (seq <= startSeq) this.written.delete(id);
         const alive = new Set(entries.map((e) => e.id));
         // 1 つも読めなかったときは「読み終えた時刻」を進めない（索引側が空一覧で走らないため）
         const anyLoaded = loads.some((l) => l.result !== null);
@@ -474,6 +489,7 @@ class SharedLibraryStore {
           : undefined;
     this.inFlight = null;
     this.staleWhileLoading = false;
+    this.written.clear();
     this.bodyCache.clear();
     this.snapshot = EMPTY;
     this.listeners.clear();
@@ -604,6 +620,66 @@ function isUncertainAbout(snap: SharedLibrarySnapshot, id: string, known: string
 /** 読めないものがあって、この id がほかにも残っているかもしれないか（共有をやめるときの知らせ用） */
 export function mayHaveUnseenCopy(id: string): boolean {
   return isUncertainAbout(store.getSnapshot(), id, undefined);
+}
+
+/**
+ * 写しが登録済みのどの共有フォルダにも無いと言い切れるか（共有をやめた後など）。
+ * 読み込み前・一部でも読めないとき・控えが登録を外したフォルダを指すときは言い切らない
+ * （共有済みの見せ方のままにする）。読み直しの間は、直前に読み終えた一覧で答える
+ */
+export function isSharedCopyGone(id: string): boolean {
+  return goneSharedIds([id]).length > 0;
+}
+
+/** isSharedCopyGone をまとめて。共有先の一覧と控えは 1 回だけ読む */
+export function goneSharedIds(ids: readonly string[]): string[] {
+  const snap = store.getSnapshot();
+  if (ids.length === 0 || snap.loadedAt === null) return [];
+  const roots = store.currentRoots();
+  // 登録を変えた直後の古い一覧では決めない
+  if (roots.length === 0 || snap.roots.length !== roots.length || snap.roots.some((r, i) => r !== roots[i])) return [];
+  const recorded = readOwnCopyRoots();
+  return ids.filter((id) => {
+    const at = ownGet(recorded, id);
+    if (at && !roots.includes(at)) return false;
+    // 書いた後、まだ読み直していないものは「ある」側
+    if (store.isJustWritten(id)) return false;
+    return !isUncertainAbout(snap, id, undefined) && !hasListedCopy(snap.entryRoots, id);
+  });
+}
+
+/** 共有先へ書けたことを知らせる（読み直すまで「写しが無い」と言わない） */
+export function noteSharedCopyWritten(id: string): void {
+  store.noteWritten(id);
+}
+
+/** 一覧を読むまでは判定できないので、まだなら読みに行く */
+function useLoadedSharedLibrary(wanted: boolean): void {
+  useEffect(() => {
+    const snap = store.getSnapshot();
+    if (wanted && store.currentRoot() && snap.loadedAt === null && !snap.loading) void store.refresh();
+  }, [wanted]);
+}
+
+/** React 用。答えが変わったときだけ描き直す */
+export function useSharedCopyGone(id: string | null | undefined): boolean {
+  useLoadedSharedLibrary(!!id);
+  return useSyncExternalStore(
+    store.subscribe,
+    () => !!id && isSharedCopyGone(id),
+    () => false,
+  );
+}
+
+/** 一覧の印の版。写しが無い共有 id の集合を返す（中身が変わったときだけ描き直す） */
+export function useGoneSharedIds(ids: readonly string[]): ReadonlySet<string> {
+  useLoadedSharedLibrary(ids.length > 0);
+  const key = useSyncExternalStore(
+    store.subscribe,
+    () => goneSharedIds(ids).join("\n"),
+    () => "",
+  );
+  return useMemo(() => new Set(key ? key.split("\n") : []), [key]);
 }
 
 /** この id が見えている共有フォルダ */

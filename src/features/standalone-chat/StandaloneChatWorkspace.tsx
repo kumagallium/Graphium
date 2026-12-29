@@ -81,6 +81,7 @@ export function StandaloneChatWorkspace({
   onKeepHtml,
   onKeepPython,
   onResend,
+  unsentEdit,
   onFork,
   onOpenWiki,
   sourceLinks,
@@ -116,7 +117,8 @@ export function StandaloneChatWorkspace({
   /** 見出しの「← 戻る」（直前のノートの画面に戻る） */
   onBack?: () => void;
   aiConfigured?: boolean;
-  attachedNotes?: { id: string; title: string; isWiki?: boolean }[];
+  /** empty は本文が空のノート（「このノート」の中身に数えない） */
+  attachedNotes?: { id: string; title: string; isWiki?: boolean; empty?: boolean }[];
   onRemoveAttachedNote?: (id: string) => void;
   /** 会話（まだ無いときは送る前の下書き）に添えた素材 */
   attachedAssets?: { id: string; title: string; assetType?: string }[];
@@ -135,6 +137,8 @@ export function StandaloneChatWorkspace({
   onKeepHtml?: (source: string, title: string | null) => Promise<void>;
   onKeepPython?: (code: string) => Promise<void>;
   onResend?: (text: string, rewindIndex: number) => void;
+  /** 送れなかった「編集して再実行」の文。同じ会話の入力欄に戻す */
+  unsentEdit?: { chatId: string; text: string };
   onFork?: (index: number) => void;
   onOpenWiki?: (wikiId: string) => void;
   sourceLinks?: SourceLinkHandlers;
@@ -166,7 +170,9 @@ export function StandaloneChatWorkspace({
   useEffect(() => {
     if (draftScopeRequest) setDraftScope(draftScopeRequest.scope);
   }, [draftScopeRequest]);
-  const scope = activeChat ? toStandaloneChatScope(activeChat.scope) : draftScope;
+  // 添えたものを × で外したら「このノート」は成り立たないので、表示も送信もここで読み替える
+  const hasAttachments = (attachedNotes?.some((n) => !n.empty) ?? false) || (attachedAssets?.length ?? 0) > 0;
+  const scope = toStandaloneChatScope(activeChat ? activeChat.scope : draftScope, hasAttachments);
   const handleScopeChange = (next: GroundingScope) => {
     if (activeChat) onScopeChange(next);
     else setDraftScope(next);
@@ -281,13 +287,16 @@ export function StandaloneChatWorkspace({
               onKeepHtml={onKeepHtml}
               onKeepPython={onKeepPython}
               onResend={onResend}
+              unsentEdit={unsentEdit && unsentEdit.chatId === activeChat?.id ? unsentEdit : undefined}
               onFork={onFork}
               onOpenWiki={onOpenWiki}
               sourceLinks={sourceLinks}
               scope={scope}
               onScopeChange={handleScopeChange}
-              // 使い方はノートを読まないので、探すフォルダのチップは出さない
-              folderScope={folders && scope !== "help" ? { value: folder, onChange: handleFolderChange, folders } : undefined}
+              // 使い方と「このノート」は探さないので、探すフォルダのチップは出さない（選んだ値は会話に残る）
+              folderScope={
+                folders && scope !== "help" && scope !== "notes" ? { value: folder, onChange: handleFolderChange, folders } : undefined
+              }
             />
           </div>
         )}
@@ -304,7 +313,7 @@ export function StandaloneChatWorkspace({
               isResizing={graphResize.isResizing}
               label={t("sidePeek.resizeHandle")}
             />
-            {renderGraph!(() => setGraphOpen(false), { scope, folder })}
+            {renderGraph!(() => setGraphOpen(false), { scope, folder: scope === "notes" ? undefined : folder })}
           </aside>
         )}
       </div>

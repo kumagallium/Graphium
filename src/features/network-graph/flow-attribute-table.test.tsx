@@ -10,6 +10,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { render, cleanup, fireEvent, screen } from "@testing-library/react";
 import { FlowStepPanel, type StepPanelData, type FlowSelection, type SectionKind } from "./flow-attribute-table";
 import type { TableData } from "./table-row-edit";
+import { getAvoidedElements } from "../note-tools/NoteToolsDock";
 import { LocaleProvider, syncLocale } from "../../i18n";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -170,5 +171,22 @@ describe("FlowStepPanel — 段階（stage）行の UI", () => {
     expect(screen.getByText("3")).toBeTruthy();
     expect(onAddColumn).not.toHaveBeenCalled();
     expect(onRenameColumn).not.toHaveBeenCalled();
+  });
+});
+
+describe("FlowStepPanel — 右下の丸と見出し", () => {
+  it("欄を、右下の丸がよける部品として登録する", () => {
+    const { container, unmount } = renderPanel(data([]));
+    expect(getAvoidedElements()).toContain(container.firstElementChild);
+    unmount();
+    expect(getAvoidedElements()).toHaveLength(0);
+  });
+
+  it("項目名の無い条件の見出しは「条件」", () => {
+    syncLocale("ja");
+    const { container } = renderPanel(data([{ entityId: "ent_attr_2", kind: "attribute", label: "900 ℃" }]));
+    const headers = [...container.querySelectorAll("th")].map((th) => th.textContent);
+    expect(headers).toContain("条件");
+    expect(headers).not.toContain("—");
   });
 });

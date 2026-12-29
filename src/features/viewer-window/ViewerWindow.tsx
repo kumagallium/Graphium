@@ -19,6 +19,7 @@
 //   - グラフはメインが作って返す（viewer-requests.ts の requestNoteGraph）
 //   - メモの索引はここで読むだけ。作成・削除はメインに頼む（書くのはメインだけ）
 
+import { isPastContentPeekId } from "../../lib/peek-ids";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ListChecks, Network, PanelsTopLeft, StickyNote } from "lucide-react";
 import type { GraphiumDocument } from "../../lib/document-types";
@@ -145,7 +146,7 @@ export function ViewerWindow({ initialTarget }: { initialTarget: ViewerTarget })
   const { answered, isHeld } = useMainHolds();
   const held = isHeld(targetId);
   // 版のスナップショットは不変（どこでも編集しない）
-  const canEdit = answered && !held && !targetId.startsWith("snapshot:");
+  const canEdit = answered && !held && !isPastContentPeekId(targetId);
   // 外から内容が差し替わり、開いている編集部品が受け取れなかったときに作り直す番号
   const [editGen, setEditGen] = useState(0);
 
@@ -672,7 +673,7 @@ function ViewerReadOnly({ targetId, held }: { targetId: string; held: boolean })
   }, [signature]);
 
   // 版のスナップショットはメインで全画面に開けない（ピークの「フルスクリーンで開く」と同じ）
-  const canOpenInMain = !targetId.startsWith("snapshot:");
+  const canOpenInMain = !isPastContentPeekId(targetId);
   const handleOpenInMain = useCallback(() => requestOpenInMain(targetId), [targetId]);
 
   return (

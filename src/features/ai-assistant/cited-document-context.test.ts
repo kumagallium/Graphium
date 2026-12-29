@@ -645,6 +645,57 @@ describe("resolveAttachedNoteContents", () => {
   // この関数経由で添付ノートの本文を展開する。ここでは両者の代表的な分岐だけを検証する
   // （文書ノート経路の詳細は assembleCitedDocumentContext のテストでカバー済み）。
 
+  it("本文が空のノートは、指定したときだけ題と空であることを返す（読めたものに数える）", async () => {
+    const deps = {
+      noteIndex: null,
+      captureIndex: null,
+      provider: {
+        loadFile: async (id: string) => {
+          if (id === "gone") throw new Error("not found");
+          return makeDoc({ pages: [makePage([], "空")] });
+        },
+        getMediaBlobUrl: async () => "",
+      },
+    };
+    const refs = [
+      { id: "empty", title: "白紙のノート" },
+      { id: "gone", title: "消えたノート" },
+    ];
+    expect(await resolveAttachedNoteContents(refs, deps)).toEqual([]);
+    expect(await resolveAttachedNoteContents(refs, { ...deps, includeEmpty: true })).toEqual([
+      "## 白紙のノート\n（このノートには文字の本文はありません）",
+    ]);
+  });
+
+  it("「このノート」以外の範囲では、文字の無いノートを送る文に足さない", async () => {
+    for (const scope of ["internal", "external"] as const) {
+      const got = await resolveAttachedNoteContents([{ id: "empty", title: "白紙" }], {
+        noteIndex: null,
+        captureIndex: null,
+        provider: { loadFile: async () => makeDoc({ pages: [makePage([], "空")] }), getMediaBlobUrl: async () => "" },
+        scope,
+        includeEmpty: true,
+      });
+      expect(got).toEqual([]);
+    }
+  });
+
+  it("資料のノートで元の資料も本文も読めなければ、空ではなく読めないに数える", async () => {
+    const doc = makeDoc({ sourcePdfFileId: "p-broken", pages: [makePage([], "資料")] });
+    const got = await resolveAttachedNoteContents([{ id: "d1", title: "壊れた PDF" }], {
+      noteIndex: null,
+      captureIndex: null,
+      provider: {
+        loadFile: async () => doc,
+        getMediaBlobUrl: async () => {
+          throw new Error("extract failed");
+        },
+      },
+      includeEmpty: true,
+    });
+    expect(got).toEqual([]);
+  });
+
   it("通常ノートはプレーンテキスト化して見出し付きで返す", async () => {
     const doc = makeDoc({
       title: "通常ノート",

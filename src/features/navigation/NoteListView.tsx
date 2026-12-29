@@ -1,6 +1,7 @@
 // ノート一覧ビュー（メインエディタ領域に表示）
 // 全ノートをテーブル形式で表示し、ソート・フィルタ・検索・削除に対応
 
+import { useGoneSharedIds } from "../sharing/shared-library-store";
 import { labelInk } from "../../lib/label-ink";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -198,6 +199,9 @@ export function NoteListView({
 }) {
   const [entries, setEntries] = useState<NoteListEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  // 共有をやめて写しがどこにも無いノートには印を付けない（ノート右上の共有ボタンと同じ判定）
+  const sharedEntryIds = useMemo(() => entries.flatMap((e) => (e.sharedId ? [e.sharedId] : [])), [entries]);
+  const goneSharedIds = useGoneSharedIds(sharedEntryIds);
   // ドラッグ中の件数はサイドバー側のドロップ先ハイライトに使うので、そのまま外へ渡す
   const setDraggingNoteCount = useCallback(
     (count: number) => onDraggingNotesChange?.(count),
@@ -1130,7 +1134,7 @@ export function NoteListView({
                     <NoteTrustMark entry={entry} className="ml-1.5 align-middle" />
                     {/* 計画のノート。開いたノートのヘッダーの札と同じアイコンと色 */}
                     {entry.plan && <PlanNoteMark />}
-                    {entry.shared && (
+                    {entry.shared && !goneSharedIds.has(entry.sharedId ?? "") && (
                       // 共有フォルダに共有しているノート。開いたノートの「共有済み」と同じ印と色
                       <span
                         className="ml-1.5 inline-flex align-middle text-primary"

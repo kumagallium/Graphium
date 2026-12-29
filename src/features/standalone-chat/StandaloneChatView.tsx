@@ -7,7 +7,7 @@
 // 置換・派生・「ナレッジにする」（候補ピッカー）は文書に紐づく／未対応のため渡さない。
 
 import { useDockAvoid } from "../note-tools/NoteToolsDock";
-import { useCallback, useRef, type ReactNode } from "react";
+import { useEffect, useCallback, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { MentionAssetIcon } from "../ai-assistant/chat-mention";
 import { NavBackButton } from "../../components/NavBackButton";
@@ -18,7 +18,7 @@ import { useT } from "../../i18n";
 import type { ChatAppPanel, ChatImageRef, ChatMessage } from "../../lib/document-types";
 import type { GroundingScope } from "../../lib/grounding-scope";
 import { StandaloneChatComposer, type ChatAttachControl, type FolderScopeControl } from "./StandaloneChatComposer";
-import { DEFAULT_STANDALONE_CHAT_SCOPE } from "./scope";
+import { DEFAULT_STANDALONE_CHAT_SCOPE, standaloneChatScopes } from "./scope";
 
 /** 使い方（help）の空の会話に出す、押すとそのまま送れる例 */
 const HELP_EXAMPLE_KEYS = [
@@ -51,6 +51,7 @@ export function StandaloneChatView({
   onKeepHtml,
   onKeepPython,
   onResend,
+  unsentEdit,
   onFork,
   onOpenWiki,
   sourceLinks,
@@ -66,7 +67,7 @@ export function StandaloneChatView({
   error?: string;
   /** 失敗の案内。渡されたときは赤い error 枠の代わりに入力欄の上へ出す */
   failure?: ReactNode;
-  attachedNotes?: { id: string; title: string; isWiki?: boolean }[];
+  attachedNotes?: { id: string; title: string; isWiki?: boolean; empty?: boolean }[];
   onRemoveAttachedNote?: (id: string) => void;
   /** 会話に添えた素材（チップ。ノートのチャットの素材チップと同じアイコン） */
   attachedAssets?: { id: string; title: string; assetType?: string }[];
@@ -96,6 +97,8 @@ export function StandaloneChatView({
   onKeepPython?: (code: string) => Promise<void>;
   /** 「編集&再実行」「回答の再生成」共通の巻き戻し送信。rewindIndex 以降を捨てて text から送り直す */
   onResend?: (text: string, rewindIndex: number) => void;
+  /** 送れなかった「編集して再実行」の文。渡されるたびに下の入力欄へ入れる */
+  unsentEdit?: { text: string };
   /** index までを引き継いだ新しい会話に分岐する */
   onFork?: (index: number) => void;
   /** 保存した回答ページを開く。ChatBubble が保存後の「開く」導線に使う */
@@ -103,8 +106,7 @@ export function StandaloneChatView({
   /** [Source: "title"] 引用のリンク化（Wiki / ノート / 素材）。panel.tsx の useSourceLinks と
    *  同じ組み立て。未指定ならプレーンテキストのまま（panel.tsx 側の従来挙動を変えない） */
   sourceLinks?: SourceLinkHandlers;
-  /** 渡す範囲（外部参照 / 内部参照）。ノート内チャットと違い「ノート内参照」は無い
-   *  （常にノートとナレッジを横断して探すため）。値は呼び出し側が会話ごとに持つ */
+  /** 渡す範囲。「このノート」は添えたノート・素材があるときだけ選べる。値は呼び出し側が会話ごとに持つ */
   scope?: GroundingScope;
   /** チップで渡す範囲を切り替えたとき。未指定ならチップを出さない（旧来の表示） */
   onScopeChange?: (scope: GroundingScope) => void;
@@ -118,6 +120,13 @@ export function StandaloneChatView({
   const handleComposeFromPanel = useCallback((text: string) => {
     composeRef.current?.(text);
   }, []);
+
+  const scopeOptions = standaloneChatScopes(
+    (attachedNotes?.some((n) => !n.empty) ?? false) || (attachedAssets?.length ?? 0) > 0,
+  );
+  useEffect(() => {
+    if (unsentEdit) composeRef.current?.(unsentEdit.text);
+  }, [unsentEdit]);
 
   const firstQuestion = messages.find((m) => m.role === "user")?.content;
   const displayTitle = title || firstQuestion || t("standaloneChat.newChatTitle");
@@ -195,6 +204,7 @@ export function StandaloneChatView({
             failure={failure}
               scope={scope}
               onScopeChange={onScopeChange}
+              scopes={scopeOptions}
               folderScope={folderScope}
               attach={attach}
               autoFocus
@@ -282,6 +292,7 @@ export function StandaloneChatView({
             failure={failure}
             scope={scope}
             onScopeChange={onScopeChange}
+            scopes={scopeOptions}
             folderScope={folderScope}
             attach={attach}
             composeRef={composeRef}

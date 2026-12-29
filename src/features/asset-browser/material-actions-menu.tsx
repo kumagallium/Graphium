@@ -29,7 +29,7 @@ import { loadAuthorIdentity } from "../identity";
 import { getSharedRoot, getBlobRoot, getSharedFolders } from "../../lib/storage/shared";
 import { isPlaceUrl } from "../linked-files/link-url";
 import { displayTypeOf } from "../linked-files/display-type";
-import { notifySharedLibraryChanged, needsSharedFolderChoice, resolveShareTarget, shareMedia, shareReference, ShareToFolderDialog, shareTargetFailureMessage, isOwnCopyUnplaced } from "../sharing";
+import { notifySharedLibraryChanged, planShare, useSharedCopyGone, copyElsewhereNotice, shareMedia, shareReference, ShareToFolderDialog, shareTargetFailureMessage } from "../sharing";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { canExpandOffice, hasExpandedOffice, isFilelessMediaEntry, isPptxEntry, isWordDocxEntry } from "./media-index";
 import { assetFolderValues, type NoteFolderLookup } from "./asset-folders";
@@ -235,9 +235,12 @@ export function MaterialActionsMenu({
   const isUrlEntry = entry.type === "url";
   // リンクした素材（置き場のファイル）。Web ページではないので、取りに行く・読ませる・訳す・共有する対象から外す
   const isLinked = entry.type === "url" && isPlaceUrl(entry.url);
-  const isShared = !!entry.sharedRef;
+  // 共有をやめて写しがどこにも無いものは、未共有の見せ方にする（ノートと同じ）
+  const sharedCopyGone = useSharedCopyGone(entry.sharedRef?.id);
+  const isShared = !!entry.sharedRef && !sharedCopyGone;
   // 共有フォルダが 2 件以上で初めて共有するときは、置き場を選ぶダイアログを挟む（§26 PR3）
   const [folderDialogOpen, setFolderDialogOpen] = useState(false);
+  const [folderDialogNotice, setFolderDialogNotice] = useState<string | null>(null);
   const shareDisabledReason: string | undefined = !isTauri()
     ? t("share.disabled.desktopOnly")
     : !sharedRoot
@@ -252,20 +255,27 @@ export function MaterialActionsMenu({
 
   const handleShare = useCallback(async (chosenRoot?: string) => {
     if (!sharedRoot || !sharedAuthor) return;
-    // 初回と、共有コピーがどこにも無い再共有（共有をやめた後など）は、置き場を選んでもらう
-    if (!chosenRoot && (needsSharedFolderChoice(!!entry.sharedRef) || (await isOwnCopyUnplaced(entry.sharedRef?.id)))) {
-      setFolderDialogOpen(true);
-      return;
-    }
-    setShareBusy(true);
     setShareError(null);
+    // 再共有は読み直してから決めるので、その間も処理中にする
+    setShareBusy(true);
     try {
-      // 初回は選んだ共有フォルダへ。再共有は自分の共有コピーがあるフォルダへ（届かないときは書かない）
-      const target = await resolveShareTarget(entry.sharedRef, chosenRoot);
-      if (!target) {
+      const plan = await planShare(entry.sharedRef, chosenRoot);
+      if (plan.kind === "confirm") {
+        setFolderDialogNotice(
+          plan.foundIn ? copyElsewhereNotice(plan.foundIn) : null,
+        );
+        setFolderDialogOpen(true);
+        return;
+      }
+      if (plan.kind === "unverified") {
+        setShareError(t("share.failed.cannotVerify"));
+        return;
+      }
+      if (plan.kind === "blocked") {
         setShareError(shareTargetFailureMessage(entry.sharedRef?.id));
         return;
       }
+      const { target } = plan;
       // 置き場は共有フォルダごと。このフォルダに無ければ、黙らずに理由を出す
       if (!isUrlEntry && !target.blobRoot) {
         setShareError(t("share.media.disabled.noBlobRoot"));
@@ -607,6 +617,7 @@ export function MaterialActionsMenu({
       <ShareToFolderDialog
         open={folderDialogOpen}
         sharedId={entry.sharedRef?.id}
+        notice={folderDialogNotice}
         itemTitle={entry.name}
         busy={shareBusy}
         onConfirm={(root) => handleShare(root)}

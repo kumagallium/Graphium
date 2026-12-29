@@ -69,7 +69,7 @@ export type TemplateListViewProps = {
   onCreateFromUser: (id: string) => void | Promise<void>;
   onCreateFromShared: (sharedId: string) => void | Promise<void>;
   /** 共有解除（実際の書き込みは呼び出し側。確認はこの画面で済ませてある） */
-  onUnshare: (entry: SharedEntry) => void | Promise<void>;
+  onUnshare: (entry: SharedEntry) => void | Promise<boolean | void>;
   /** 読み込んだファイルの素材を手元の素材として登録する（登録した素材の URL を返す） */
   onUploadMedia: (file: File) => Promise<string>;
   /** 自分の端末の作者メール。共有テンプレートが自分のものかの判定（省くと設定の作者情報） */

@@ -177,7 +177,10 @@ describe("出した先の控えが無い共有コピーを、中身で見分け�
     clearOwnCopyRoot(ref.id);
     return { doc: first.doc, ref };
   };
-  const bulk = (ref: { id: string }) => resolveBulkTarget({ root: PRIVATE, blobRoot: undefined }, ref);
+  const bulk = async (ref: { id: string }) => {
+    const dest = await resolveBulkTarget({ root: PRIVATE, blobRoot: undefined }, ref);
+    return dest === "unverified" ? null : dest;
+  };
 
   it("別のフォルダに届かなくても、最後に出したものと同じ中身なら、見えているフォルダを更新できる", async () => {
     const { doc, ref } = await sharedBefore(WIDE);

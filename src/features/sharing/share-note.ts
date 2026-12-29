@@ -50,6 +50,7 @@ import { droppedBlobHashes, releaseBlobs, withRetiredBlobs } from "./unshare-ent
 import { getBlobRootForCleanup } from "../../lib/storage/shared/config";
 import { forgetOwnSharedBody, rememberOwnSharedBody } from "../../lib/storage/shared/own-body";
 import { updateOwnCopyRoot } from "../../lib/storage/shared/own-copy-root";
+import { noteSharedCopyWritten } from "./shared-library-store";
 import { sharedScopeOf } from "./shared-scope";
 import type { KnownTargets } from "./gone-links";
 import { collectAdoptedProposals } from "./proposal-apply";
@@ -424,6 +425,7 @@ export async function shareGraphiumDocument(
     }
     // 出し先を選び直して書いたときは、控えもそこに合わせる
     if (isUpdate) updateOwnCopyRoot(id, options.root);
+    noteSharedCopyWritten(id);
     // 手元の文書だけで作った本文なら控える。共有側にしか無かった欄やページを写した本文は、自分のものとは言えない
     if (sharedDoc === entryDoc) rememberOwnSharedBody(id, bodyHash);
     else forgetOwnSharedBody(id);

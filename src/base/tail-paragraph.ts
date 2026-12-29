@@ -12,7 +12,7 @@ type AnyEditor = any;
 /**
  * blockId の次の段落の先頭へカーソルを移す。次が段落でなければ、直後に空の段落を作る。
  */
-export function focusParagraphAfter(editor: AnyEditor, blockId: string): void {
+export function focusParagraphAfter(editor: AnyEditor, blockId: string, { focus = true } = {}): void {
   const block = editor?.getBlock?.(blockId);
   if (!block) return;
   let target = editor.getNextBlock?.(blockId);
@@ -21,7 +21,7 @@ export function focusParagraphAfter(editor: AnyEditor, blockId: string): void {
   }
   if (!target) return;
   editor.setTextCursorPosition(target.id, "start");
-  editor.focus();
+  if (focus) editor.focus();
 }
 
 /**

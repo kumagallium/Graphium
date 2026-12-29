@@ -153,7 +153,7 @@ The shared copy is a snapshot. When you edit your local note after sharing it, a
 
 The dot starts to work the first time you share or update a note with this version; a note you shared with an older version shows as **Shared** until then. When there is nothing new to update, the button opens a small panel with where the note is shared, **Copy citation link** and **View in the shared folder**. **Update shared copy** is also there and in the `⋯` menu.
 
-To withdraw it, use **Unshare** in the shared folder; Graphium warns that other members may have already viewed, cached, or forked it, so it cannot be fully erased.
+To withdraw it, use **Unshare** in the shared folder; Graphium warns that other members may have already viewed, cached, or forked it, so it cannot be fully erased. Your own note stays. Its share button goes back to not shared, and sharing it again asks you to confirm the folder first.
 
 What travels with the note: the text, its labels and procedures, the folder it sits in, and any embedded images or files. What does not: the AI chats you had inside the note, its edit history, saved versions, and memos. Sharing hands over the record, not the working process behind it. Text you quoted into the note from a memo is part of the note, so it travels; the memo itself and the link from the quote back to it do not, and the shared copy shows it as an ordinary quote. A Knowledge page made from a memo is shared the same way: its text travels, but the link back to the memo, the passages it recorded from the memo, and any source check that read the memo do not, and a citation of the memo shows only as **@Memo**.
 

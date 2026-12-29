@@ -186,12 +186,17 @@ export { FolderShareHost } from "./FolderShareHost";
 export { removeFolderShareLinksUnder, renameFolderShareLinks } from "./folder-share-link";
 export {
   resolveShareTarget,
+  planShare,
+  prepareThenRecheck,
+  prepareMove,
+  reshareInitialRoot,
+  type SharePlan,
+  type ShareTarget,
   findOwnCopyByContent,
   isOwnCopyUnplaced,
   isOwnCopyFolderUnregistered,
-  type ShareTarget,
 } from "./share-target";
-export { ownCopyBlockedMessage, shareTargetFailureMessage } from "./own-copy-message";
+export { copyElsewhereNotice, ownCopyBlockedMessage, shareTargetFailureMessage } from "./own-copy-message";
 export { unshareOwnCopy, type UnshareOwnCopyResult } from "./unshare-own-copy";
 export {
   getSharedLibrarySnapshot,
@@ -207,6 +212,9 @@ export {
   ensureSharedEntryRoots,
   resolveSharedEntryRoot,
   useSharedLibrary,
+  isSharedCopyGone,
+  useSharedCopyGone,
+  useGoneSharedIds,
   groupSharedEntriesByType,
   __setSharedLibraryLoaderForTest,
   type SharedLibrarySnapshot,

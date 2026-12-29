@@ -161,11 +161,11 @@ describe("no-write-on-open: メインエディタ", () => {
     expect(tracked).toContain("if (ok) lastWrittenDocRef.current = doc;");
   });
 
-  it("flushPending: 開いたまま・アンマウント時の書き出しでも、同じなら onSave を呼ばない", () => {
+  it("flushPending: 開いたまま・アンマウント時の書き出しでも、同じなら（書くと頼まれた分が残っていなければ）onSave を呼ばない", () => {
     const body = bodyBetween("const flushPending = useCallback", "// ── オートセーブ ──");
-    const compareAt = body.indexOf("if (buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return unprunedDoc;");
+    const compareAt = body.indexOf("if (!forceFirstWriteRef.current && buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return unprunedDoc;");
     const pruneAt = body.indexOf("pruneNoteLinksForWrite(unprunedDoc)");
-    const onSaveAt = body.indexOf("onSave(target, doc, { unmounting: true })");
+    const onSaveAt = body.indexOf("saveDoc(doc, { unmounting: true })");
     expect(compareAt).toBeGreaterThan(-1);
     expect(onSaveAt).toBeGreaterThan(-1);
     expect(compareAt).toBeLessThan(onSaveAt);

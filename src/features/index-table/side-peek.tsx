@@ -25,7 +25,15 @@ import {
   pasteMultilineIntoEmptyListItem,
 } from "../block-lifecycle/multiline-list-paste";
 import { loadSnapshotPreferringSeal } from "../version-seal/seal-store";
-import { EXAMPLE_PEEK_PREFIX, isNonNotePeekId, isReadOnlyPeekId } from "../../lib/peek-ids";
+import {
+  CHECKPOINT_PEEK_PREFIX,
+  EXAMPLE_PEEK_PREFIX,
+  isNonNotePeekId,
+  isPastContentPeekId,
+  isReadOnlyPeekId,
+} from "../../lib/peek-ids";
+import { writeWithCheckpoint } from "../version-snapshots/checkpoint-capture";
+import { loadCheckpoint } from "../version-snapshots/checkpoint-store";
 import { ExamplePeekNotice, loadExampleDoc } from "../examples";
 import { PeekContentScope } from "./peek-content-scope";
 import { summarizeWikiGrowth } from "../network-graph/growth-summary";
@@ -105,6 +113,14 @@ import {
 } from "@features/asset-browser";
 import type { MediaIndex, MediaIndexEntry, MediaType, AssetDisplayMode } from "@features/asset-browser";
 import type { MaterialFocus } from "@features/asset-browser/pdf-quote-anchor";
+import { getLatestMediaIndex } from "@features/asset-browser/media-index";
+import { fileRowEntryAt } from "@features/asset-browser/file-row-open";
+import {
+  forgetTypingBeforePick,
+  insertInlineAtSlash,
+  insertMediaBlock,
+  rememberTypingBeforePick,
+} from "../../base/caret-after-media";
 import { parseExternalSource } from "@features/network-graph/external-source";
 import { openExternalUrl } from "../../lib/external-link";
 import { classifyEditorLink } from "../../base/open-link-in-side-peek";
@@ -463,6 +479,16 @@ type SidePeekReopen = {
   forceOpenDoc: boolean;
 };
 
+/** 中身が無いか「/」だけのブロックか（main editor の isSlashOnlyBlock と同じ） */
+function isSlashOnlyBlock(block: any): boolean {
+  const content = block?.content;
+  return (
+    Array.isArray(content) &&
+    content.length <= 1 &&
+    (!content[0] || (content[0].type === "text" && content[0].text.replace("/", "").trim() === ""))
+  );
+}
+
 export function SidePeek(props: SidePeekProps) {
   // 外から内容が書き換わった（保守の取り消し。lib/peek-save-queue の applyExternalDoc）ときは、
   // 内側のストア（ラベル・リンク・配置・表の注釈）もエディタも、新しい内容で作り直す。
@@ -759,6 +785,8 @@ function SidePeekInner({
   const lastSavedFormRef = useRef<string | null>(null);
   // 上の形の更新日時。フォルダだけの保存はこの値を保つ
   const savedModifiedAtRef = useRef<string | undefined>(undefined);
+  // いま保存先にある文書（控えはこれを取る）。開いた文書か、最後に書けた文書
+  const storedDocRef = useRef<GraphiumDocument | null>(null);
   // 開いた doc（基準をエディタの本文で取り直すまで持つ）と、エディタを作った元の本文。
   // エディタは読み込んだ本文を自分の形に直すので（アプリの外で作られたノートの表など）、
   // ファイルの形のままを基準にすると開いただけで書き込む。settleOpenedBaseline が、
@@ -954,6 +982,8 @@ function SidePeekInner({
       // 「最後に保存先にあった形」の基準（no-write-on-open）。unsaved で開くとき
       // （直前のピークの書き出し失敗を引き継ぐ）は d がまだディスクに無いので基準にしない
       lastSavedFormRef.current = unsaved ? null : buildSavedForm(d);
+      // 書けなかった内容を引き継ぐときは、保存先の内容に近い親のキャッシュを使う
+      storedDocRef.current = unsaved ? (getCachedDocRef.current?.(noteId) ?? null) : d;
       savedModifiedAtRef.current = d.modifiedAt;
       // 次の版の差分の相手は、保存先にいまあるページ。unsaved で開くとき（直前のピークの書き出しが
       // 失敗した）の d は書けなかった編集を含むので、相手にすると次の保存の差分が空になり、その編集が
@@ -1009,10 +1039,15 @@ function SidePeekInner({
     // snapshot:xxxx は手動で残した版（不変の全文スナップショット、読み取り専用）。
     const isWiki = noteId.startsWith("wiki:");
     const isSnapshot = noteId.startsWith("snapshot:");
+    const past = isSnapshot
+      ? loadSnapshotPreferringSeal(getActiveProvider(), noteId.replace(/^snapshot:/, ""))
+      : noteId.startsWith(CHECKPOINT_PEEK_PREFIX)
+        ? loadCheckpoint(getActiveProvider(), noteId.slice(CHECKPOINT_PEEK_PREFIX.length))
+        : null;
     const loadFn = noteId.startsWith(EXAMPLE_PEEK_PREFIX)
       ? loadExampleDoc(noteId, getLocale())
-      : isSnapshot
-      ? loadSnapshotPreferringSeal(getActiveProvider(), noteId.replace(/^snapshot:/, "")).then((d) => {
+      : past
+      ? past.then((d) => {
           if (!d) throw new Error(tStatic("sidePeek.loadError"));
           return d;
         })
@@ -1395,6 +1430,14 @@ function SidePeekInner({
     if (!root) return;
     const onClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
+      // ファイルの行の名前 → 素材ピークへ（@素材 と同じ）
+      const fileEntry = onOpenMaterialPeek ? fileRowEntryAt(e, getLatestMediaIndex() ?? mediaIndex) : null;
+      if (fileEntry) {
+        e.preventDefault();
+        e.stopPropagation();
+        leavePeek(() => onOpenMaterialPeek!(fileEntry));
+        return;
+      }
       // ピーク本文内の通常リンク（http(s)）は URL リーダーのピークで開き直す。
       // note-app の document ハンドラはピーク内をスキップするので、ここで拾わないと
       // クリックが無反応（Web）／外部ブラウザ直行（旧 Tauri 挙動）になる。
@@ -1517,9 +1560,15 @@ function SidePeekInner({
   // どちらのエディタからクリックされたかを WeakMap で識別する。
   useEffect(() => {
     if (!sidePeekEditor) return;
-    setMediaPickerCallback(sidePeekEditor, setPickerMediaType);
+    setMediaPickerCallback(sidePeekEditor, (type) => {
+      rememberTypingBeforePick(sidePeekEditor);
+      setPickerMediaType(type);
+    });
     setMemoPickerCallback(sidePeekEditor, () => setMemoPickerOpen(true));
-    setBookmarkPickerCallback(sidePeekEditor, () => setUrlSlashPickerOpen(true));
+    setBookmarkPickerCallback(sidePeekEditor, () => {
+      rememberTypingBeforePick(sidePeekEditor);
+      setUrlSlashPickerOpen(true);
+    });
     setCitePickerCallback(sidePeekEditor, setCitePickerKind);
     setSharedCitePickerCallback(sidePeekEditor, () => setSharedCitePickerOpen(true));
     setChartAssetSourceCallback(sidePeekEditor, (onDone) => setChartAssetRequest({ onDone }));
@@ -1572,25 +1621,6 @@ function SidePeekInner({
   // currentBlock を都度取り直すと、ピッカーモーダル表示中にフォーカスが移って
   // cursor position が変わる可能性があるので、useState で記憶する。
 
-  // スラッシュ起点で inline コンテンツ（@リンク / ハイパーリンク）を挿入する
-  // （main editor の insertInlineAtSlash と同じ流儀）。
-  const insertInlineAtSlash = useCallback((editor: any, currentBlock: any, inline: any[], onInserted?: () => void) => {
-    const content = currentBlock.content;
-    const isSlashOnly =
-      Array.isArray(content) &&
-      content.length <= 1 &&
-      (!content[0] || (content[0].type === "text" && content[0].text.replace("/", "").trim() === ""));
-    if (isSlashOnly) {
-      editor.updateBlock(currentBlock, { type: "paragraph", content: [] });
-    }
-    const target = editor.getBlock(currentBlock.id) ?? currentBlock;
-    editor.setTextCursorPosition(target, "end");
-    setTimeout(() => {
-      editor.insertInlineContent(inline);
-      onInserted?.();
-    }, 0);
-  }, []);
-
   // 既存メディアから挿入（main editor の handlePickerSelect と同じ挙動）。
   // displayMode:
   //   "embed" → 中身を展開（pdf / file / image / video / audio ブロック）
@@ -1625,12 +1655,15 @@ function SidePeekInner({
           { type: "text", text: `@${entry.name}`, styles: { textColor: "blue" } },
           { type: "text", text: " ", styles: {} },
         ],
-        () => {
-          if (!entry.fileId) return;
-          recordMentionLink(editor, (p) => linkStoreRef.current.addLink(p), {
-            sourceBlockId: currentBlock.id,
-            targetNoteId: `${entry.type}:${entry.fileId}`,
-          });
+        {
+          clearBlock: isSlashOnlyBlock(currentBlock),
+          onInserted: () => {
+            if (!entry.fileId) return;
+            recordMentionLink(editor, (p) => linkStoreRef.current.addLink(p), {
+              sourceBlockId: currentBlock.id,
+              targetNoteId: `${entry.type}:${entry.fileId}`,
+            });
+          },
         },
       );
       setPickerMediaType(null);
@@ -1641,7 +1674,7 @@ function SidePeekInner({
       insertInlineAtSlash(editor, currentBlock, [
         { type: "inlineImage", props: { fileId: entry.fileId, name: entry.name } } as any,
         { type: "text", text: " ", styles: {} },
-      ]);
+      ], { clearBlock: isSlashOnlyBlock(currentBlock) });
       setPickerMediaType(null);
       return;
     }
@@ -1653,17 +1686,10 @@ function SidePeekInner({
             type: entry.type === "video" ? "video" : entry.type === "audio" ? "audio" : "image",
             props: { url: entry.url, name: entry.name },
           };
-    editor.insertBlocks([newBlock], currentBlock, "after");
-    const content = currentBlock.content;
-    if (
-      Array.isArray(content) &&
-      content.length <= 1 &&
-      (!content[0] || (content[0].type === "text" && content[0].text.replace("/", "").trim() === ""))
-    ) {
-      editor.removeBlocks([currentBlock]);
-    }
+    // 「/」だけのブロックは消す。入れた下の段落へカーソルを置く（main editor と同じ関数）
+    insertMediaBlock(editor, currentBlock, newBlock, { removeAnchor: isSlashOnlyBlock(currentBlock) });
     setPickerMediaType(null);
-  }, [insertInlineAtSlash]);
+  }, []);
 
   // /claims, /Insights で選んだ claim / atom ノートを引用挿入。
   // main editor (note-app.tsx handleCitePickerConfirm) と同じ流儀:
@@ -1727,7 +1753,7 @@ function SidePeekInner({
       insertInlineAtSlash(editor, currentBlock, [
         { type: "link", href: entry.url, content: [{ type: "text", text: entry.name, styles: {} }] },
         { type: "text", text: " ", styles: {} },
-      ]);
+      ], { clearBlock: isSlashOnlyBlock(currentBlock) });
       // 既存エントリの usedIn にこのノートをマージする（peek の保存は syncUsedIn を
       // 通らないため。handleAddUrlBookmark は重複 URL のとき usedIn をマージする）
       onAddUrlBookmark?.({
@@ -1762,7 +1788,7 @@ function SidePeekInner({
       editor.removeBlocks([currentBlock]);
     }
     setUrlSlashPickerOpen(false);
-  }, [insertInlineAtSlash, onAddUrlBookmark, noteId]);
+  }, [onAddUrlBookmark, noteId]);
 
   // メモピッカーから挿入。メインのノートと同じ関数で、quote ブロック 1 個として挿入し、
   // 元のメモと紐づけ（ページの memoQuotes）、メモの usedIn も記録する
@@ -2015,13 +2041,14 @@ function SidePeekInner({
         // 来歴の土台は列の順番が来た時点の docRef のもの — 先に並んだ保存が刻んだ版は
         // onSaved が docRef へ写しているので、続けて保存しても前の版を消さない
         written = await recordPeekRevision(updatedDoc, docRef.current?.documentProvenance);
-        await saveNoteDoc({
+        const write = () => saveNoteDoc({
           noteId,
           doc: written,
           onSaved: (savedId, savedDoc) => {
             // ファイルには書けた。版の差分の相手と「最後に保存先にあった形」を先に進める
             // （この後の一覧の更新などが投げて保存が失敗扱いになっても、同じ差分の版を重ねて刻まない）
             prevPageRef.current = written.pages[0] ?? null;
+            storedDocRef.current = written;
             lastSavedFormRef.current = buildSavedForm(written);
             savedModifiedAtRef.current = written.modifiedAt;
             // 保存した doc で置き換えず、この保存の持ち分（本文・更新時刻など）だけを重ねる。
@@ -2049,6 +2076,13 @@ function SidePeekInner({
             onSavedRef.current?.(savedId, savedDoc);
           },
         });
+        // 人のノートだけ、書く前の内容の控えを取る（wiki: / skill: は対象外）
+        await (noteId.includes(":")
+          ? write()
+          : writeWithCheckpoint(
+              { provider: getActiveProvider(), noteId, prev: storedDocRef.current, next: written },
+              write,
+            ));
         return written;
       });
       return written;
@@ -2125,6 +2159,7 @@ function SidePeekInner({
         // 「最後に保存先にあった形」も書いた doc に合わせる（未保存にはしない・書き込まない）
         applyBodyWidth: (_width, savedDoc) => {
           if (docRef.current) docRef.current = copyBodyWidthFields(docRef.current, savedDoc);
+          storedDocRef.current = savedDoc;
           if (lastSavedFormRef.current !== null) {
             // 開いてからまだ保存していなければ、ファイルの本文は開いたときのまま（エディタが
             // 直す前の形）。基準の本文は、開いたときと同じくエディタが読み込んだ直後のものにする
@@ -2947,7 +2982,7 @@ function SidePeekInner({
 
         {/* 版スナップショットは通常ノートとしてフル画面で開けない（index に無い ID のため）。
             見本も同じ。拡大ボタンは隠し、閲覧はピーク内で完結させる。 */}
-        {!noteId.startsWith("snapshot:") && !noteId.startsWith(EXAMPLE_PEEK_PREFIX) && (
+        {!isPastContentPeekId(noteId) && !noteId.startsWith(EXAMPLE_PEEK_PREFIX) && (
           <button
             onClick={handleNavigate}
             data-tooltip={standalone ? t("viewerWindow.openInMainHint") : t("sidePeek.fullscreen")}
@@ -3195,8 +3230,8 @@ function SidePeekInner({
               {/* 呼び出し側が渡す読み取り専用の知らせ（テンプレートのピークの帯と操作） */}
               {readOnlyNotice}
               {noteId.startsWith(EXAMPLE_PEEK_PREFIX) && <ExamplePeekNotice peekId={noteId} onOpenPeek={onOpenNoteInPeek} />}
-              {/* 手動で残した版（snapshot:）の状態表示。エディタは read-only。 */}
-              {noteId.startsWith("snapshot:") && (
+              {/* 版・控え（過去の時点の内容）の状態表示。エディタは read-only。 */}
+              {isPastContentPeekId(noteId) && (
                 <div
                   style={{
                     display: "flex",
@@ -3747,7 +3782,10 @@ function SidePeekInner({
             mediaIndex={mediaIndex ?? null}
             mediaType={pickerMediaType}
             onSelect={handlePickerSelect}
-            onClose={() => setPickerMediaType(null)}
+            onClose={() => {
+              forgetTypingBeforePick(editorRef.current);
+              setPickerMediaType(null);
+            }}
             onUpload={uploadFile}
             allowDisplayMode
           />
@@ -3786,7 +3824,10 @@ function SidePeekInner({
             mediaIndex={mediaIndex ?? null}
             mediaType="url"
             onSelect={handleUrlSlashPickerSelect}
-            onClose={() => setUrlSlashPickerOpen(false)}
+            onClose={() => {
+              forgetTypingBeforePick(editorRef.current);
+              setUrlSlashPickerOpen(false);
+            }}
             onAddUrlBookmark={onAddUrlBookmark}
             allowDisplayMode
           />

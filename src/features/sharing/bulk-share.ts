@@ -159,6 +159,9 @@ async function shareOneMedia(
     }
 
     const dest = await resolveBulkTarget(deps, entry.sharedRef);
+    if (dest === "unverified") {
+      return { ...target, title, ok: false, error: t("share.failed.cannotVerify") };
+    }
     if (!dest) {
       return { ...target, title, ok: false, error: shareTargetFailureMessage(entry.sharedRef?.id) };
     }
@@ -206,7 +209,7 @@ async function shareOneMedia(
     }
     await deps.saveMediaSharedRef(entry, result.sharedRef);
 
-    return { ...target, title, ok: true, isUpdate: result.isUpdate };
+    return { ...target, title, ok: true, isUpdate: result.isUpdate && !dest.gone };
   } catch (e) {
     return {
       ...target,
@@ -420,8 +423,17 @@ export async function bulkShare(
         continue;
       }
       const dest = await resolveBulkTarget(deps, doc.sharedRef);
+      if (dest === "unverified") {
+        results.push({ ...target, title, ok: false, error: t("share.failed.cannotVerify") });
+        continue;
+      }
       if (!dest) {
         results.push({ ...target, title, ok: false, error: shareTargetFailureMessage(doc.sharedRef?.id) });
+        continue;
+      }
+      // 一覧を読んだ後にやめられた共有も、フォルダの共有では出し直さない
+      if (deps.safeSources && dest.gone) {
+        results.push({ ...target, title, ok: false, error: t("share.folderShare.missingCopy") });
         continue;
       }
       if (deps.safeSources) {
@@ -476,7 +488,7 @@ export async function bulkShare(
         ...target,
         title,
         ok: true,
-        isUpdate: result.isUpdate,
+        isUpdate: result.isUpdate && !dest.gone,
         ...(result.readableCopy === "failed" ? { readableCopyFailed: true } : {}),
       };
       results.push(item);

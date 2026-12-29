@@ -566,7 +566,7 @@ Opening a note that uses columns in an **older version of Graphium** silently re
 - **Callout** is a note box with an icon; pick a variant: **Note**, **Info**, **Success**, **Warning**, or **Danger**.
 - **Putting several lines into a quote or callout** <Badge type="tip" text="Added in v0.85.3 (2026-10-01)" /> — a quote or callout holds one block of text, with line breaks inside it. Inside one, `Enter` starts a new line rather than a new block; press `Enter` again on an empty last line to leave it and continue with a paragraph below (`Enter` in an empty quote or callout turns it back into a paragraph). When you paste several paragraphs with the cursor inside one, they all go in, one line each, instead of only the first line going in and the rest landing below it. You can also drag paragraphs in by their handle (⠿): drop them on the quote or callout itself — a green outline labeled **Move inside** marks it — and they go in as lines of their own. Where they go follows the pointer: over the upper half of a line they go in before it, over the lower half after it, and a green line between the lines shows the spot. Dropping near its top or bottom edge, or between blocks, still just moves the paragraphs before or after it. Images, tables, and other blocks that aren't text stay as they are.
 - **Bookmark** shows a URL as a card ("🔗 Enter a URL"); inserting one opens a picker so you can reuse an already-registered URL.
-- **PDF** embeds a PDF right in the note ("Drag & drop a PDF file, or insert one from the slash menu").
+- **PDF** embeds a PDF right in the note (insert one from the slash menu). A PDF or Word file you drop or paste onto the note goes in as a one-line file row instead: press its name to open it beside the note.
 
 ## Custom blocks <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> {#tool-panels}
 
@@ -1432,6 +1432,18 @@ Saved versions are listed in the same panel. Each one offers:
 Forking is how you explore a different direction without losing the original: the new note records where it came from, and that link shows up in the [lineage graph](/labels-and-provenance#graph-views-beyond-one-note).
 
 Knowledge pages you've edited by hand get a version automatically, right before the AI rewrites them (topic revision, merge, cross-update, or regenerate). This only kicks in once a page has some human editing history — a page the AI generated and you've never touched isn't versioned this way, since the AI can freely regenerate it. These automatic versions show a small **AI** badge in the panel so you can tell them apart from ones you saved yourself, and they can be restored with one click the same way a Skill's versions can. The copies kept so that [upkeep operations can be undone](/knowledge-layer#undo-maintenance) are a separate store, not part of this list, and they are removed after one year. Undoing through MCP also shows up in the history. When an outside AI rewrites a knowledge page through MCP, no version is made here — go back from the Upkeep history in Upkeep. <Badge type="tip" text="Added in v0.79.0 (2026-09-18)" />
+
+### Automatic checkpoints {#automatic-checkpoints}
+
+While you edit your own notes, Graphium automatically keeps copies of the content as it was before saving, at intervals and before large deletions. The copies appear in the **History** tab as quiet rows with a date and **Restore**; click a row to read it. A copy taken just before a large part of the note disappeared is marked **Before deletion**.
+
+- Copies from today and yesterday are all kept (up to 50 per note per day). For earlier days, one per day is kept, plus the **Before deletion** ones
+- Copies are removed 30 days after they were taken
+- Restoring also keeps what you had just before, so you can switch back
+- Photos and other media files themselves are not part of a copy, so media you have permanently deleted does not come back
+- Permanently deleting a note deletes its copies too
+
+![The body of a note has been deleted. The history panel lists two copies, Today marked Before deletion and Yesterday, each with Restore. The first one is open beside the note with its text.](/screenshots/history-checkpoints.png)
 
 ### Seal as evidence <Badge type="tip" text="Added in v0.127.0 (2026-11-09)" /> {#seal-as-evidence}
 
