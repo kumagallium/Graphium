@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.234.27](https://github.com/kumagallium/Graphium/compare/v0.234.26...v0.234.27) - 2026-12-29
+
+- [docs] Mark numbered references as added in v0.234.26 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2778
+- fix(deps): bump zbus to 5.19.1 (RUSTSEC-2026-0724) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2779
+- [fix] Make the chart settings, AI progress and quotes readable in the dark theme by @kumagallium in https://github.com/kumagallium/Graphium/pull/2769
+- [fix] Keep typing step items one after another, and keep mixing ratios whole by @kumagallium in https://github.com/kumagallium/Graphium/pull/2770
+- [fix] Keep the step table buttons and the selected step in view by @kumagallium in https://github.com/kumagallium/Graphium/pull/2771
+- [fix] Send only the attached note when asking about "This note" from Cmd+K by @kumagallium in https://github.com/kumagallium/Graphium/pull/2772
+- [fix] Keep typing after inserting a photo or file, and open dropped PDFs beside the note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2773
+- [fix] Do not share an unshared note again without asking by @kumagallium in https://github.com/kumagallium/Graphium/pull/2774
+- [fix] Do not change imported notes just by opening them, and keep notes made from a block linked by @kumagallium in https://github.com/kumagallium/Graphium/pull/2775
+- [feat] Bring back deleted text from copies kept automatically by @kumagallium in https://github.com/kumagallium/Graphium/pull/2780
+
 ## [v0.234.26](https://github.com/kumagallium/Graphium/compare/v0.234.25...v0.234.26) - 2026-12-29
 
 - [fix] Clear an AI revision as soon as every change is decided by @kumagallium in https://github.com/kumagallium/Graphium/pull/2767
