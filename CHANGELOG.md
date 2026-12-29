@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.234.28](https://github.com/kumagallium/Graphium/compare/v0.234.27...v0.234.28) - 2026-12-29
+
+- docs(manual): add a smaller model to the GPU memory section by @kumagallium in https://github.com/kumagallium/Graphium/pull/2782
+- [feat] Add title, version, duplicate, template and plan to the side peek menu by @kumagallium in https://github.com/kumagallium/Graphium/pull/2783
+
 ## [v0.234.27](https://github.com/kumagallium/Graphium/compare/v0.234.26...v0.234.27) - 2026-12-29
 
 - [docs] Mark numbered references as added in v0.234.26 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2778
