@@ -45,7 +45,7 @@ it("古い順に並べ、上から変わった値だけに印を付ける", asyn
   expect(cells).toEqual([
     ["230 °C", "7.2 cm"],
     ["250 °C*", "8.1 cm*"],
-    ["250 °C", "Not written"],
+    ["250 °C", "No value here"],
   ]);
   expect(screen.getByTestId("compare-same").textContent).toContain("40 min");
 });
@@ -111,29 +111,15 @@ const showSinter = (ids: string[], over: Partial<Parameters<typeof CompareNotesV
     ...over,
   });
 
-it("既定では今までと同じ文言と読み上げで、範囲の行も tooltip も出さない", async () => {
-  const { unmount } = showSinter(["same1", "same2"]);
-  await screen.findByTestId("compare-table");
-  expect(screen.getByText("No values differ.")).toBeTruthy();
-  expect(screen.queryByText(/This table compares/)).toBeNull();
-  unmount();
-  showSinter(["gap1", "gap2", "gap3"]);
-  const changed = await screen.findByRole("button", { name: "800 ℃ (changed from the note above)" });
-  expect(changed.getAttribute("data-tooltip")).toBeNull();
-  expect(screen.getByText("Not written")).toBeTruthy();
-  expect(screen.getByText("Highlighted values changed from the note above")).toBeTruthy();
-});
-
-it("改善案: ステップの値が同じなら、比べた範囲も示す", async () => {
-  showSinter(["same1", "same2"], { explain: "proposed" });
+it("ステップの値が同じなら、比べた範囲も示す", async () => {
+  showSinter(["same1", "same2"]);
   await screen.findByTestId("compare-table");
   expect(screen.getByText("The values compared in steps are the same.")).toBeTruthy();
   expect(screen.getByText(/This table compares values in step fields/)).toBeTruthy();
-  expect(screen.queryByText("No values differ.")).toBeNull();
 });
 
-it("改善案: 強調した値に比べた元を添え、空欄の文言を変え、値を押すとステップを開く", async () => {
-  const { props } = showSinter(["gap1", "gap2", "gap3"], { explain: "proposed" });
+it("空欄を飛ばして比べ、強調した値に比べた元を添え、値を押すとステップを開く", async () => {
+  const { props } = showSinter(["gap1", "gap2", "gap3"]);
   const label = "800 ℃ (differs from 750 ℃ in “Sample 1”)";
   const changed = await screen.findByRole("button", { name: label });
   expect(changed.getAttribute("data-tooltip")).toBe(label);

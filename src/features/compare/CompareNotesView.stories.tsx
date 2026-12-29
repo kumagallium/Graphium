@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { getLocale, syncLocale } from "../../i18n";
-import { CompareNotesView, type CompareIndexNote, type CompareNotesViewProps } from "./CompareNotesView";
+import { CompareNotesView, type CompareIndexNote } from "./CompareNotesView";
 import { sampleDoc, sinterDoc } from "./sample";
 
 const docs: Record<string, any> = {
@@ -44,7 +44,7 @@ export const ThreeNotes: Story = {};
 export const TwoNotes: Story = { args: { noteIds: ["a", "b"] } };
 export const NothingDiffers: Story = { args: { noteIds: ["a", "b"], loadDoc: async () => docs.a } };
 
-// ── 比べる範囲・空欄・強調の説明の改善案（合意前）。架空の焼結の記録を日本語で見る ──
+// ── 比べた範囲・空欄・強調の説明。架空の焼結の記録を日本語で見る ──
 
 const sinterDocs: Record<string, any> = {
   same1: sinterDoc("same1", "920 ℃", "相対密度は 73% だった"),
@@ -78,32 +78,7 @@ const inJapanese = () => {
   return () => syncLocale(before);
 };
 
-function CurrentVsProposed(args: CompareNotesViewProps) {
-  return (
-    <div>
-      {(["current", "proposed"] as const).map((explain) => (
-        <section key={explain}>
-          <h2 style={{ margin: 0, padding: "8px 16px", background: "var(--color-muted, #eee)", fontSize: 14 }}>
-            {explain === "current" ? "現状" : "改善案"}
-          </h2>
-          <div style={{ height: 400 }}>
-            <CompareNotesView {...args} explain={explain} />
-          </div>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-export const SameTemperature_CurrentVsProposed: Story = {
-  args: sameTemperature,
-  beforeEach: inJapanese,
-  render: (args) => <CurrentVsProposed {...args} />,
-};
-export const SameTemperature_Proposed: Story = { args: { ...sameTemperature, explain: "proposed" }, beforeEach: inJapanese };
-export const EmptyValue_CurrentVsProposed: Story = {
-  args: emptyValue,
-  beforeEach: inJapanese,
-  render: (args) => <CurrentVsProposed {...args} />,
-};
-export const EmptyValue_Proposed: Story = { args: { ...emptyValue, explain: "proposed" }, beforeEach: inJapanese };
+/** ステップの値は同じで、印の無い本文だけが違う（相対密度 73% と 71%） */
+export const SameInSteps: Story = { args: sameTemperature, beforeEach: inJapanese };
+/** 真ん中のノートに値が無い。800 ℃ は、空欄を飛ばして 750 ℃ と比べる */
+export const EmptyValueBetween: Story = { args: emptyValue, beforeEach: inJapanese };
