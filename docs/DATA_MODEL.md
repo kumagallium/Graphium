@@ -1505,6 +1505,27 @@ because it changes `wikiMeta` and not the body). The history
 panel interleaves snapshots with the automatic revision log into a
 single timeline ordered by timestamp.
 
+#### Automatic checkpoints
+
+Separate from version snapshots, the editor keeps copies of a note as it was **before** a save, for human notes only. They have no number or name.
+
+```ts
+type CheckpointMeta = {
+  id: string;
+  noteId: string;
+  contentAt: string;    // modifiedAt of the copied content
+  takenAt: string;
+  contentHash: string;  // SHA-256 of title + pages
+  reason?: "before_removal";
+};
+// checkpoint-index_<noteId> → CheckpointMeta[]
+// checkpoint_<id>           → GraphiumDocument without documentProvenance and chats
+```
+
+The keys use `_` rather than `:` so that they work with `listAppDataKeys` / `deleteAppData`.
+
+A copy is taken on the first write after app start, after 10 minutes without writes, every 30 minutes of continuous writing, or before a large removal (30% and at least 3 blocks, or 30% and at least 200 characters). All copies taken today are kept (up to 50 per note); older ones are thinned to the latest per content day plus the `before_removal` ones, and everything is dropped 30 days after `takenAt`. Permanently deleting a note deletes its copies. Restoring a checkpoint stores the current content as another checkpoint, not as a version.
+
 #### Sealed snapshots (evidence and external timestamps)
 
 A user-taken snapshot (one without `origin`) can be **sealed**: frozen as
@@ -5555,7 +5576,7 @@ Defined in `src/lib/storage/types.ts`. The methods cluster into:
   `readAppDataStrict`, which returns `null` only when the key is absent
   and throws when the read fails or the content is broken (used for the
   AI handling marks, §5.5). Used by the
-  index file, manual version snapshots (`snapshot-index:<noteId>` /
+  index file, automatic checkpoints (§2.4), manual version snapshots (`snapshot-index:<noteId>` /
   `snapshot:<snapshotId>`, see §2.4), material-scoped AI chats
   (`asset-chats:<fileId>`) and shared-entry AI chats
   (`shared-chats:<sharedId>`, both see §2.5), standalone chats not
