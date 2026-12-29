@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../../i18n";
 import { CompareNotesView, type CompareIndexNote } from "./CompareNotesView";
-import { sampleDoc } from "./sample";
+import { collectNoteValues } from "./compare-notes";
+import { sampleDoc, sinterDoc } from "./sample";
 
 afterEach(cleanup);
 
@@ -44,7 +45,7 @@ it("古い順に並べ、上から変わった値だけに印を付ける", asyn
   expect(cells).toEqual([
     ["230 °C", "7.2 cm"],
     ["250 °C*", "8.1 cm*"],
-    ["250 °C", "Not written"],
+    ["250 °C", "No value here"],
   ]);
   expect(screen.getByTestId("compare-same").textContent).toContain("40 min");
 });
@@ -94,4 +95,51 @@ it("値の無いノートは表に入れずに名前を出し、同じ値は下�
   expect(container.querySelectorAll("tbody tr:first-child td")).toHaveLength(2);
   expect(screen.getByRole("status").textContent).toContain("plain");
   expect(screen.getByTestId("compare-same").textContent).toContain("40 min");
+});
+
+const sinter: Record<string, any> = {
+  same1: sinterDoc("same1", "920 ℃", "Relative density 73%"),
+  same2: sinterDoc("same2", "920 ℃", "Relative density 71%"),
+  gap1: sinterDoc("gap1", "750 ℃"),
+  gap2: sinterDoc("gap2", ""),
+  gap3: sinterDoc("gap3", "800 ℃"),
+};
+const showSinter = (ids: string[], over: Partial<Parameters<typeof CompareNotesView>[0]> = {}) =>
+  show(ids, {
+    notes: ids.map((id, i) => ({ ...entry(id, `2026-0${i + 1}`), title: `Sample ${i + 1}` })),
+    loadDoc: async (id) => sinter[id],
+    ...over,
+  });
+
+it("ステップの値が同じなら、比べた範囲も示す", async () => {
+  showSinter(["same1", "same2"]);
+  await screen.findByTestId("compare-table");
+  expect(screen.getByText("The values compared in steps are the same.")).toBeTruthy();
+  expect(screen.getByText(/This table compares values in step fields/)).toBeTruthy();
+});
+
+it("空欄を飛ばして比べ、強調した値に比べた元を添え、値を押すとステップを開く", async () => {
+  const { props } = showSinter(["gap1", "gap2", "gap3"]);
+  const label = "800 ℃ (differs from 750 ℃ in “Sample 1”)";
+  const changed = await screen.findByRole("button", { name: label });
+  expect(changed.getAttribute("data-tooltip")).toBe(label);
+  expect(screen.getByText("No value here")).toBeTruthy();
+  expect(screen.getByText(/differ from the nearest value above/)).toBeTruthy();
+  expect(screen.getByText(/This table compares/)).toBeTruthy();
+  fireEvent.click(changed);
+  expect(props.onOpenStep).toHaveBeenCalledWith("gap3", "gap3-sinter");
+});
+
+it("ステップの外の印の値は比べない（範囲の説明の根拠）", () => {
+  const marked = (id: string) => ({
+    id,
+    type: "paragraph",
+    props: {},
+    content: [{ type: "text", text: "温度: 900 ℃", styles: { inlineAttribute: `${id}-v` } }],
+    children: [],
+  });
+  const page = (blocks: any[]) => ({ noteId: "n", title: "n", page: { blocks, labels: {} } });
+  expect(collectNoteValues(page([marked("out")]))).toEqual([]);
+  const step = { id: "s", type: "step", props: {}, content: [], children: [marked("in")] };
+  expect(collectNoteValues(page([marked("out"), step])).map((v) => v.value)).toEqual(["900 ℃"]);
 });

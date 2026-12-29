@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
+import { getLocale, syncLocale } from "../../i18n";
 import { CompareNotesView, type CompareIndexNote } from "./CompareNotesView";
-import { sampleDoc } from "./sample";
+import { sampleDoc, sinterDoc } from "./sample";
 
 const docs: Record<string, any> = {
   a: sampleDoc("a", "230 °C", "7.2 cm"),
@@ -42,3 +43,42 @@ type Story = StoryObj<typeof meta>;
 export const ThreeNotes: Story = {};
 export const TwoNotes: Story = { args: { noteIds: ["a", "b"] } };
 export const NothingDiffers: Story = { args: { noteIds: ["a", "b"], loadDoc: async () => docs.a } };
+
+// ── 比べた範囲・空欄・強調の説明。架空の焼結の記録を日本語で見る ──
+
+const sinterDocs: Record<string, any> = {
+  same1: sinterDoc("same1", "920 ℃", "相対密度は 73% だった"),
+  same2: sinterDoc("same2", "920 ℃", "相対密度は 71% だった"),
+  gap1: sinterDoc("gap1", "750 ℃"),
+  gap2: sinterDoc("gap2", ""),
+  gap3: sinterDoc("gap3", "800 ℃"),
+};
+const sinterEntry = (noteId: string, n: number): CompareIndexNote => ({
+  noteId,
+  title: `焼結 試料 ${n}（見本）`,
+  createdAt: `2026-11-0${n}`,
+  modifiedAt: "1",
+  steps: [{}],
+});
+const sameTemperature: Story["args"] = {
+  noteIds: ["same1", "same2"],
+  notes: [sinterEntry("same1", 1), sinterEntry("same2", 2)],
+  loadDoc: async (id) => sinterDocs[id] ?? null,
+};
+const emptyValue: Story["args"] = {
+  noteIds: ["gap1", "gap2", "gap3"],
+  notes: [sinterEntry("gap1", 1), sinterEntry("gap2", 2), sinterEntry("gap3", 3)],
+  loadDoc: async (id) => sinterDocs[id] ?? null,
+};
+
+/** このストーリーを開いている間だけ日本語にする */
+const inJapanese = () => {
+  const before = getLocale();
+  syncLocale("ja");
+  return () => syncLocale(before);
+};
+
+/** ステップの値は同じで、印の無い本文だけが違う（相対密度 73% と 71%） */
+export const SameInSteps: Story = { args: sameTemperature, beforeEach: inJapanese };
+/** 真ん中のノートに値が無い。800 ℃ は、空欄を飛ばして 750 ℃ と比べる */
+export const EmptyValueBetween: Story = { args: emptyValue, beforeEach: inJapanese };

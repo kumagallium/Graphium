@@ -183,7 +183,9 @@ export function CompareNotesView({
           <p className="m-0 text-muted-foreground">{t("compare.needTwo")}</p>
         ) : (
           <>
-            {comparison.different.length === 0 && <p className="m-0 mb-4">{t("compare.allSame")}</p>}
+            {comparison.different.length === 0 && (
+              <p className="m-0 mb-4">{t("compare.sameInSteps")}</p>
+            )}
             <div className="overflow-x-auto">
               <table className="w-max border-collapse border-y-2 border-foreground" data-testid="compare-table">
                 <thead>
@@ -250,9 +252,21 @@ export function CompareNotesView({
                         if (!cell) {
                           return (
                             <td key={c.key} className={cn("px-4 py-2 align-top text-xs text-muted-foreground whitespace-nowrap", align)}>
-                              {t("compare.notWritten")}
+                              {t("compare.emptyCell")}
                             </td>
                           );
+                        }
+                        const value = cell.value.replace(/\n/g, ", ");
+                        // 強調した値は、比べた元（上に向かって最初に値があるノート）を添える
+                        let changedFrom: string | undefined;
+                        if (cell.changed) {
+                          let from = row - 1;
+                          while (from >= 0 && !c.cells[from]) from -= 1;
+                          changedFrom = t("compare.changedFrom", {
+                            value,
+                            note: loaded.notes[from].title || untitled,
+                            from: c.cells[from]!.value.replace(/\n/g, ", "),
+                          });
                         }
                         return (
                           <td key={c.key} className={cn("p-0 align-top", cell.changed && "bg-primary/10")} data-changed={cell.changed || undefined}>
@@ -263,7 +277,8 @@ export function CompareNotesView({
                                 setSelected(id);
                                 onOpenStep(note.noteId, cell.stepId);
                               }}
-                              aria-label={cell.changed ? t("compare.changedValue", { value: cell.value.replace(/\n/g, ", ") }) : undefined}
+                              aria-label={changedFrom}
+                              data-tooltip={changedFrom}
                               className={cn(
                                 "block w-full max-w-72 px-4 py-2 whitespace-pre-line tabular-nums [overflow-wrap:anywhere] hover:bg-primary/15",
                                 align,
@@ -281,6 +296,7 @@ export function CompareNotesView({
                 </tbody>
               </table>
             </div>
+            <p className="m-0 mt-3 text-xs text-muted-foreground">{t("compare.scope")}</p>
             {comparison.different.some((c) => c.cells.some((x) => x?.changed)) && (
               <p className="m-0 mt-3 text-xs text-muted-foreground">
                 <span aria-hidden="true" className="mr-1.5 inline-block h-3 w-3 rounded-sm bg-primary/20 align-[-2px]" />

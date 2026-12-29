@@ -62,16 +62,17 @@ When you repeat the same work with one thing changed, you can see what you chang
 | A note you made with **Duplicate as new note** | **Compare side by side** under the title |
 | The note list | Select two or more notes that have steps, then **Compare side by side** in the bar |
 
-![Three Country loaf notes in one table. The columns are Water amount, Temperature, Loaf height and Score, and the values that changed from the note above are highlighted. The note of the selected value is open on the right at its Bake step](/screenshots/compare-notes.png)
+![Three Country loaf notes in one table. The columns are Water amount, Temperature, Loaf height and Score, and the values that differ from the nearest value above are highlighted. A line under the table says what was compared. The note of the selected value is open on the right at its Bake step](/screenshots/compare-notes.png)
 
-- Each row is a note, from the oldest at the top. The columns are only the values that differ. Highlighted values changed from the note above.
+- Each row is a note, from the oldest at the top. The columns are only the values that differ.
+- A highlighted value differs from the nearest value above it in the same column. Notes with no value there are skipped. Rest the pointer on a highlighted value to see which note and value it was compared with.
 - Values that are the same in every note are gathered under the table.
 - Click a value to open its step next to the table. When you correct it there, the table follows.
 - **Add a note** puts another note in the table. You can compare up to 30 notes.
 - A note with no values in its steps is left out of the table, and its name is shown above it.
 - The table only reads your notes and is not saved. It is built from the notes each time you open it.
 
-What it compares is what you wrote in steps: the [fields](#step-fields) and the text you labeled. Numbers in plain text do not appear. Values line up when the step name, the item they belong to and the parameter name are the same, so a step called "Bake" in one note and "Baking" in another becomes two columns. A value without a parameter name, such as "250 °C", is shown under its unit (in conditions, as "Condition (°C)").
+What it compares is what you wrote in steps: the [fields](#step-fields) and the text you labeled. Unmarked text and anything outside steps are not compared, so notes can still differ there even when every value in the table is the same. The line under the table says this too. **No value here** means only that this column has no value for that note; the note may still say it somewhere else. Values line up when the step name, the item they belong to and the parameter name are the same, so a step called "Bake" in one note and "Baking" in another becomes two columns. A value without a parameter name, such as "250 °C", is shown under its unit (in conditions, as "Condition (°C)").
 
 ### Step fields <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#step-fields}
 
