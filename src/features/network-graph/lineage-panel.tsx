@@ -221,7 +221,7 @@ export function LineagePanel({
         <div className="flex items-center gap-1.5 text-[10px] font-semibold text-muted-foreground">
           <GitBranch size={11} />
           {t("lineage.title")}
-          <span className="ml-1 text-muted-foreground/60 normal-case tracking-normal">
+          <span className="ml-1 text-text-tertiary normal-case tracking-normal">
             {totalAncestors}
           </span>
         </div>

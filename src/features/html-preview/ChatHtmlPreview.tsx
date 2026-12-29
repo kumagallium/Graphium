@@ -147,7 +147,7 @@ export function ChatHtmlPreview({
                 {replace && replaceName && <ReplaceHtmlButton name={replaceName} onReplace={() => replace.run(source)} />}
                 {/* 回答全体を入れるボタンは回答のいちばん下にある（長い回答では見えないので、ここで場所を知らせる） */}
                 {keepKind === "note" && (
-                  <span className="text-[11px] text-muted-foreground/80" data-test="chat-html-insert-hint">
+                  <span className="text-[11px] text-text-tertiary" data-test="chat-html-insert-hint">
                     {t("htmlPreview.answerInsertHint")}
                   </span>
                 )}

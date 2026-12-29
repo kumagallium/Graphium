@@ -176,13 +176,13 @@ export function RenameReviewDialog({
                       className="mt-1 w-full text-xs px-2 py-1 rounded border border-border bg-background text-foreground outline-none focus:border-primary transition-colors"
                     />
                     {r.duplicate && (
-                      <p className="text-[11px] text-muted-foreground/60 mt-0.5">
+                      <p className="text-[11px] text-text-tertiary mt-0.5">
                         {texts.duplicate}
                       </p>
                     )}
                     </>
                   ) : (
-                    <p className="text-[11px] text-muted-foreground/60 mt-0.5">{reason}</p>
+                    <p className="text-[11px] text-text-tertiary mt-0.5">{reason}</p>
                   )}
                 </div>
               </div>

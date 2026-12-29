@@ -90,7 +90,7 @@ export function NewNoteNameDialog({
               }
             }}
             placeholder={t("editor.titlePlaceholder")}
-            className="w-full bg-transparent text-foreground text-base placeholder:text-muted-foreground/60 focus:outline-none"
+            className="w-full bg-transparent text-foreground text-base placeholder:text-text-tertiary focus:outline-none"
           />
         </div>
 

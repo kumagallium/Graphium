@@ -38,7 +38,7 @@ const neutral = [
   { name: "surface", value: "#f5f8f5", tailwind: "bg-surface", desc: "サブ背景（ヘッダー・パネル区切り）" },
   { name: "surface-hover", value: "#edf3ed", tailwind: "bg-surface-hover", desc: "ホバー背景" },
   { name: "border-subtle", value: "#dce5dd", tailwind: "border-border-subtle", desc: "軽量ボーダー（パネル区切り線）" },
-  { name: "text-tertiary", value: "#8fa394", tailwind: "text-text-tertiary", desc: "第三階層テキスト（アイコン・プレースホルダー）" },
+  { name: "text-tertiary", value: "#5f7163", tailwind: "text-text-tertiary", desc: "第三階層テキスト（アイコン・プレースホルダー）" },
 ];
 const labelColors = [
   { name: "procedure", color: "#5b8fb9" },

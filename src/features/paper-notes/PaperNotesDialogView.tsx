@@ -176,7 +176,7 @@ function PickStage({ images = [], onPickFile, onPickMaterial, pickMessage, blank
           dragging ? "border-primary bg-primary/5" : "border-border bg-card"
         }`}
       >
-        <Upload size={20} className="text-muted-foreground/60" aria-hidden />
+        <Upload size={20} className="text-text-tertiary" aria-hidden />
         <button type="button" onClick={() => inputRef.current?.click()} className={primaryBtn}>
           {t("paperNotes.pickFile")}
         </button>

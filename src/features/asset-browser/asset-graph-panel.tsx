@@ -531,7 +531,7 @@ export function AssetGraphPanel({
       )}
       <span className="ml-auto flex items-center gap-2">
         {showLegend && (
-          <span className="text-[10px] text-muted-foreground/60">
+          <span className="text-[10px] text-text-tertiary">
             {t("asset.clickToNavigate")}
           </span>
         )}

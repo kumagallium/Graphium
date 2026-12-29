@@ -108,7 +108,7 @@ export function BulkRegenerateBlock(props: BulkRegenerateBlockProps) {
                   : "border-border text-muted-foreground hover:text-foreground"
               }`}
             >
-              {k.label} <span className="opacity-70">({k.count})</span>
+              {k.label} <span>({k.count})</span>
             </button>
           ))}
         </div>
@@ -190,7 +190,7 @@ export function BulkRegenerateBlock(props: BulkRegenerateBlockProps) {
           {progress.current && running && (
             <div className="text-[11px] text-muted-foreground truncate">
               {t("settings.maintenance.current")}: {progress.current}
-              {progress.currentModel && <span className="ml-2 opacity-70">— {progress.currentModel}</span>}
+              {progress.currentModel && <span className="ml-2">— {progress.currentModel}</span>}
             </div>
           )}
           {props.cancelling && running && (

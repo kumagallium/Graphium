@@ -91,7 +91,7 @@ export function StandaloneChatNav({
         ) : (
           groups.map((group) => (
             <div key={group.key} className="mt-3 first:mt-2">
-              <div className="px-2 pb-1 text-xs font-semibold text-muted-foreground/70">
+              <div className="px-2 pb-1 text-xs font-semibold text-text-tertiary">
                 {t(GROUP_LABEL_KEY[group.key])}
               </div>
               <ul className="space-y-0.5">

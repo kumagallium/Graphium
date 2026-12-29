@@ -216,7 +216,7 @@ function ProposedFileSidebar(props: typeof COMMON_PROPS) {
             <ArrowRight size={12} />
           </span>
           <span className="flex-1 text-left">{t("nav.notes")}</span>
-          <span className="text-xs text-muted-foreground/70 font-normal tabular-nums">{recentNotes.length}</span>
+          <span className="text-xs text-text-tertiary font-normal tabular-nums">{recentNotes.length}</span>
         </button>
 
         {/* ── ①' メモ（見出し風リンク） — ノートと同列 ── */}
@@ -233,7 +233,7 @@ function ProposedFileSidebar(props: typeof COMMON_PROPS) {
           </span>
           <span className="flex-1 text-left">{t("memo.title")}</span>
           {memoCount > 0 && (
-            <span className="text-xs text-muted-foreground/70 font-normal tabular-nums">{memoCount}</span>
+            <span className="text-xs text-text-tertiary font-normal tabular-nums">{memoCount}</span>
           )}
         </button>
 
@@ -266,7 +266,7 @@ function ProposedFileSidebar(props: typeof COMMON_PROPS) {
                 <span className="flex-1 text-left flex items-center gap-1.5">
                   {label}
                   {isExp && (
-                    <span className="text-[9px] uppercase tracking-wide text-muted-foreground/70 border border-muted-foreground/30 rounded px-1 py-px">
+                    <span className="text-[9px] uppercase tracking-wide text-text-tertiary border border-muted-foreground/30 rounded px-1 py-px">
                       exp
                     </span>
                   )}
@@ -680,7 +680,7 @@ function HeadingLink({ label, count, mb }: { label: string; count?: number; mb?:
       <span className="shrink-0 -ml-0.5" aria-hidden><ArrowRight size={12} /></span>
       <span className="flex-1 text-left">{label}</span>
       {typeof count === "number" && count > 0 && (
-        <span className="text-xs text-muted-foreground/70 font-normal tabular-nums">{count}</span>
+        <span className="text-xs text-text-tertiary font-normal tabular-nums">{count}</span>
       )}
     </div>
   );
@@ -692,7 +692,7 @@ function StaticSectionHeader({ title, count, open }: { title: string; count?: nu
       <span className="shrink-0 -ml-0.5">{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</span>
       <span className="flex-1 text-left">{title}</span>
       {typeof count === "number" && count > 0 && (
-        <span className="text-xs text-muted-foreground/70 font-normal">{count}</span>
+        <span className="text-xs text-text-tertiary font-normal">{count}</span>
       )}
     </div>
   );
@@ -1055,7 +1055,7 @@ function LocusUpperBlocks() {
         <div className="w-full flex items-center gap-1 px-0 pt-1 pb-1 text-xs font-semibold text-sidebar-foreground/40">
           <span className="shrink-0 -ml-0.5" aria-hidden><ArrowRight size={12} /></span>
           <span className="flex-1 text-left">{t("mobile.title")}</span>
-          <span className="text-xs text-muted-foreground/70 font-normal tabular-nums">2</span>
+          <span className="text-xs text-text-tertiary font-normal tabular-nums">2</span>
         </div>
       </div>
       <div className="px-4 pt-1 pb-1">
@@ -1129,7 +1129,7 @@ function CaseLocusRefined() {
         <div className="w-full flex items-center gap-1 pt-1 pb-1 text-xs font-semibold text-sidebar-foreground/40">
           <span className="shrink-0 -ml-0.5" aria-hidden><ArrowRight size={12} /></span>
           <span className="flex-1 text-left">{t("process.title")}</span>
-          <span className="text-xs text-muted-foreground/70 font-normal tabular-nums">4</span>
+          <span className="text-xs text-text-tertiary font-normal tabular-nums">4</span>
         </div>
       </div>
       <div className="px-4 pb-1">

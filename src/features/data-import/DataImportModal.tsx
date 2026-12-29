@@ -605,13 +605,13 @@ export function DataImportModal({
                           : "text-muted-foreground"
                     }`}
                   >
-                    <span className="w-8 text-right shrink-0 select-none opacity-60">{row}</span>
+                    <span className="w-8 text-right shrink-0 select-none">{row}</span>
                     <span className="truncate">{line}</span>
                   </div>
                 );
               })}
               {lines.length > PREVIEW_LINE_LIMIT && (
-                <div className="px-2 py-1 text-muted-foreground opacity-70">
+                <div className="px-2 py-1 text-text-tertiary">
                   {t("dataImport.truncated", {
                     count: String(lines.length - PREVIEW_LINE_LIMIT),
                   })}
@@ -689,7 +689,7 @@ export function DataImportModal({
                 <p className="text-[11px] text-muted-foreground">{t("dataImport.noTable")}</p>
               )}
               {effectiveRowCount > PREVIEW_ROW_LIMIT && (
-                <p className="mt-2 text-[11px] text-muted-foreground opacity-70">
+                <p className="mt-2 text-[11px] text-text-tertiary">
                   {t("dataImport.moreRows", {
                     count: String(effectiveRowCount - PREVIEW_ROW_LIMIT),
                   })}

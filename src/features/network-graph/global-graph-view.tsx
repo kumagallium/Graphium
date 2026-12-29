@@ -2586,7 +2586,7 @@ export function GlobalGraphCanvas({
             <Loader2 size={16} className="animate-spin shrink-0" aria-hidden="true" />
             {t("graph.layout.arranging")}
           </span>
-          <span className="text-xs text-muted-foreground/80">{t("graph.layout.arrangingHint")}</span>
+          <span className="text-xs text-text-tertiary">{t("graph.layout.arrangingHint")}</span>
         </div>
       )}
       {islandSummaries.length > 0 && (
@@ -2845,7 +2845,7 @@ function ContextLegend({
             }
           >
             {value}
-            <span className="opacity-70">{count}</span>
+            <span>{count}</span>
           </button>
         );
       })}
@@ -2870,7 +2870,7 @@ function ContextLegend({
             }}
           />
           {t("globalGraph.uncategorized")}
-          <span className="opacity-70">{uncategorized}</span>
+          <span>{uncategorized}</span>
         </button>
       )}
       {edgeData.edges.length > 0 && <span className="w-px h-3 bg-border mx-1" />}
@@ -2949,7 +2949,7 @@ function DisplayMenu({
         }`}
       >
         {label}
-        {activeCount > 0 && <span className="ml-1 opacity-70">{activeCount}</span>}
+        {activeCount > 0 && <span className="ml-1">{activeCount}</span>}
         <span className="ml-1 opacity-60">▾</span>
       </button>
       {open && (
@@ -2965,7 +2965,7 @@ function DisplayMenu({
             >
               <input type="checkbox" checked={it.checked} disabled={it.disabled} onChange={(e) => it.onChange(e.target.checked)} />
               {it.label}
-              {it.suffix && <span className="opacity-70">{it.suffix}</span>}
+              {it.suffix && <span className="text-text-tertiary">{it.suffix}</span>}
             </label>
           ))}
           {radio && (
@@ -3491,7 +3491,7 @@ export function GlobalGraphView({
               <span className="relative" ref={setSearchAnchor}>
                 <Search
                   size={12}
-                  className="absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground/60 pointer-events-none"
+                  className="absolute left-2 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none"
                 />
                 <input
                   type="text"
@@ -3516,7 +3516,7 @@ export function GlobalGraphView({
                   }}
                   {...listSearchInputProps}
                   placeholder={t("common.search")}
-                  className="text-xs pl-7 pr-8 py-1 rounded border border-border bg-background text-foreground placeholder:text-muted-foreground/60 w-44 focus:outline-none focus:ring-1 focus:ring-primary/40"
+                  className="text-xs pl-7 pr-8 py-1 rounded border border-border bg-background text-foreground placeholder:text-text-tertiary w-44 focus:outline-none focus:ring-1 focus:ring-primary/40"
                 />
                 {searchInput.trim() && (
                   <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground pointer-events-none">

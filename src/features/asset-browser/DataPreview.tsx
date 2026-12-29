@@ -258,7 +258,7 @@ function RawPanel({ lines, totalLines }: { lines: string[]; totalLines: number }
               {/* 行番号は選択・コピー・検索に含めない */}
               <span
                 data-find-skip
-                className="select-none shrink-0 text-right pr-3 pl-2 text-muted-foreground/60 tabular-nums"
+                className="select-none shrink-0 text-right pr-3 pl-2 text-text-tertiary tabular-nums"
                 style={{ width: `${digits + 2}ch` }}
               >
                 {i + 1}

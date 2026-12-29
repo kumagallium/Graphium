@@ -42,7 +42,7 @@ export function CheckpointRow({ contentAt, beforeRemoval, selected, onOpen, onRe
       <button type="button" className="whitespace-nowrap text-left text-muted-foreground">
         {formatCheckpointTime(contentAt, labels)}
       </button>
-      {beforeRemoval && <span className="whitespace-nowrap text-muted-foreground/70">{labels.beforeRemoval}</span>}
+      {beforeRemoval && <span className="whitespace-nowrap text-text-tertiary">{labels.beforeRemoval}</span>}
       {onRestore && (
         <button
           type="button"

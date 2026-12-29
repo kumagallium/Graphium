@@ -701,7 +701,7 @@ export function FileSidebar({
                   return next;
                 })
               }
-              className={`w-full rounded px-2 py-1 text-left text-xs text-sidebar-foreground/60 hover:text-sidebar-foreground ${indent ? "pl-7" : ""}`}
+              className={`w-full rounded px-2 py-1 text-left text-xs text-sidebar-foreground/75 hover:text-sidebar-foreground ${indent ? "pl-7" : ""}`}
             >
               {open ? t("nav.foldersShowLess") : t("nav.foldersShowMore", { count: String(all.length - 8) })}
             </button>
@@ -961,7 +961,7 @@ export function FileSidebar({
               （見方の重複は左ナビ IA 第 2 ラウンドで扱う / design.md 2026-08-31） */}
           <span className="flex-1 text-left">{t("nav.noteList")}</span>
           {noteCount > 0 && (
-            <span className="text-xs text-muted-foreground/70 font-normal tabular-nums">{noteCount}</span>
+            <span className="text-xs text-text-tertiary font-normal tabular-nums">{noteCount}</span>
           )}
         </button>
 
@@ -980,7 +980,7 @@ export function FileSidebar({
             className={`w-full flex items-center gap-1 px-4 pt-2 pb-1 text-xs font-semibold transition-colors ${
               chatActive
                 ? "text-primary"
-                : "text-sidebar-foreground/40 hover:text-sidebar-foreground/70"
+                : "text-sidebar-foreground/75 hover:text-sidebar-foreground"
             }`}
           >
             <span className="shrink-0 -ml-0.5" aria-hidden>
@@ -988,7 +988,7 @@ export function FileSidebar({
             </span>
             <span className="flex-1 text-left">{t("sidebar.chat")}</span>
             {chatCount > 0 && (
-              <span className="text-xs text-muted-foreground/70 font-normal tabular-nums">{chatCount}</span>
+              <span className="text-xs text-text-tertiary font-normal tabular-nums">{chatCount}</span>
             )}
           </button>
         )}
@@ -1006,7 +1006,7 @@ export function FileSidebar({
             className={`w-full flex items-center gap-1 px-4 pt-2 pb-1 text-xs font-semibold transition-colors ${
               templateActive
                 ? "text-primary"
-                : "text-sidebar-foreground/40 hover:text-sidebar-foreground/70"
+                : "text-sidebar-foreground/75 hover:text-sidebar-foreground"
             }`}
           >
             <span className="shrink-0 -ml-0.5" aria-hidden>
@@ -1033,7 +1033,7 @@ export function FileSidebar({
             title={(
               <span className="flex items-center gap-1">
                 {t("sidebar.knowledge")}
-                <Sparkles size={11} className="text-muted-foreground/60" />
+                <Sparkles size={11} className="text-text-tertiary" />
               </span>
             )}
             defaultOpen={false}
@@ -1050,7 +1050,7 @@ export function FileSidebar({
             title={(
               <span className="flex items-center gap-1">
                 {t("sidebar.knowledge")}
-                <Sparkles size={11} className="text-muted-foreground/60" />
+                <Sparkles size={11} className="text-text-tertiary" />
               </span>
             )}
             defaultOpen={false}
@@ -1203,7 +1203,7 @@ export function FileSidebar({
             </span>
             <span className="flex-1 text-left">{t("mobile.title")}</span>
             {mobileCount > 0 && (
-              <span className="text-xs text-muted-foreground/70 font-normal tabular-nums">{mobileCount}</span>
+              <span className="text-xs text-text-tertiary font-normal tabular-nums">{mobileCount}</span>
             )}
           </button>
         )}
@@ -1394,7 +1394,7 @@ export function FileSidebar({
               <ArrowRight size={12} />
             </span>
             <span className="flex-1 text-left">{t("process.title")}</span>
-            <span className="text-xs text-muted-foreground/70 font-normal tabular-nums">
+            <span className="text-xs text-text-tertiary font-normal tabular-nums">
               {processCount}
             </span>
           </button>
@@ -1651,7 +1651,7 @@ export function FileSidebar({
               {onOpenSearch && (
                 <button
                   onClick={onOpenSearch}
-                  className="flex-1 min-w-0 flex items-center gap-2 rounded-lg border border-sidebar-border px-2.5 py-1.5 text-sm text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors"
+                  className="flex-1 min-w-0 flex items-center gap-2 rounded-lg border border-sidebar-border px-2.5 py-1.5 text-sm text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors"
                 >
                   <Search size={14} className="shrink-0" />
                   <span className="flex-1 min-w-0 truncate text-left">{t("sidebar.search")}</span>
@@ -1716,7 +1716,7 @@ export function FileSidebar({
         {isTabs && onOpenSearch && (
           <button
             onClick={onOpenSearch}
-            className="w-full mb-1 flex items-center gap-2 rounded-lg border border-sidebar-border px-3 py-1.5 text-sm text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors"
+            className="w-full mb-1 flex items-center gap-2 rounded-lg border border-sidebar-border px-3 py-1.5 text-sm text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors"
           >
             <Search size={14} className="shrink-0" />
             <span className="flex-1 text-left">{t("sidebar.search")}</span>
@@ -1911,7 +1911,7 @@ export function FileSidebar({
               ))}
             </div>
             {renderSharedFoldersSection()}
-            <p className="m-0 mx-4 mt-2 border-t border-sidebar-border/50 pt-2 text-xs leading-relaxed text-sidebar-foreground/60">
+            <p className="m-0 mx-4 mt-2 border-t border-sidebar-border/50 pt-2 text-xs leading-relaxed text-sidebar-foreground/75">
               {t("sidebar.sharedScopeNewNote")}
             </p>
           </>

@@ -86,7 +86,7 @@ export function LinkedOriginSection({ entry, mediaIndex, onSwitchAsset, __test }
   return (
     <div className="flex flex-col gap-1.5" data-testid="linked-origin">
       {origins.length === 0 ? (
-        <span className="text-xs text-muted-foreground/60">{t("linkedFile.origin.none")}</span>
+        <span className="text-xs text-text-tertiary">{t("linkedFile.origin.none")}</span>
       ) : (
         <ul className="flex flex-col gap-1.5">
           {origins.map((o) => {
@@ -138,7 +138,7 @@ export function LinkedOriginSection({ entry, mediaIndex, onSwitchAsset, __test }
           {t("linkedFile.origin.saveFailed")}
         </div>
       )}
-      <div className="text-[11px] text-muted-foreground/80">{t("linkedFile.origin.note")}</div>
+      <div className="text-[11px] text-text-tertiary">{t("linkedFile.origin.note")}</div>
       {pickerAnchor && (
         <FilterPopup
           position={{ top: pickerAnchor.bottom + 4, left: pickerAnchor.left }}

@@ -175,7 +175,7 @@ const PROPOSAL_STATUS_CLASS: Record<ProposalStatus, string> = {
   open: "text-primary",
   adopted: "text-emerald-700 dark:text-emerald-400",
   stale: "text-amber-700 dark:text-amber-400",
-  missing: "text-muted-foreground/70",
+  missing: "text-text-tertiary",
 };
 
 // ── 行（SharedAssetItem）へのアクセサ ──
@@ -854,7 +854,7 @@ export function SharedLibraryTable({
                           {`v${entry.version ?? 1}`}
                           {/* 同じ id を上書きした回数。版は変わらないので、ここでしか見えない */}
                           {updateCount > 0 && (
-                            <span className="ml-1 text-[10px] text-muted-foreground/80">
+                            <span className="ml-1 text-[10px] text-text-tertiary">
                               · {t("library.updateCount", { count: String(updateCount) })}
                             </span>
                           )}

@@ -991,7 +991,7 @@ function NextQuestionsSection({
               <p className="text-sm text-foreground">{q.question}</p>
               <p className="text-xs text-muted-foreground mt-1">{q.why}</p>
               {q.needs === "external" && q.lookFor && (
-                <p className="text-xs text-muted-foreground/80 mt-0.5">
+                <p className="text-xs text-text-tertiary mt-0.5">
                   {t("wikiLint.questions.lookFor")}: {q.lookFor}
                 </p>
               )}
@@ -1267,7 +1267,7 @@ function IssueCard({
                     )}
                     <span
                       title={id}
-                      className={`flex-1 min-w-0 truncate ${alreadyArchived ? "text-muted-foreground/50 line-through" : "text-foreground"}`}
+                      className={`flex-1 min-w-0 truncate ${alreadyArchived ? "text-text-tertiary line-through" : "text-foreground"}`}
                     >
                       {resolveTitle(id)}
                     </span>
@@ -1343,7 +1343,7 @@ function IssueCard({
                         </button>
                       )}
                       {alreadyArchived && (
-                        <span className="text-xs text-muted-foreground/60 italic">
+                        <span className="text-xs text-text-tertiary italic">
                           {t("wikiLint.action.archivedBadge")}
                         </span>
                       )}

@@ -244,7 +244,7 @@ export function ContextTagPicker({
                 }
               }}
               placeholder={placeholderText}
-              className="w-full text-xs pl-6 pr-2 py-1 rounded border border-border bg-background text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-primary/40"
+              className="w-full text-xs pl-6 pr-2 py-1 rounded border border-border bg-background text-foreground placeholder:text-text-tertiary focus:outline-none focus:ring-1 focus:ring-primary/40"
               autoFocus
             />
           </div>
