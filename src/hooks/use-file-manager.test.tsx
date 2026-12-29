@@ -2431,14 +2431,69 @@ describe("useFileManager: ブロックからの派生は元のノートを保存
     expect(alertSpy.mock.calls).toEqual([[tStatic("editor.deriveFailed")]]);
   });
 
-  it("作った後で元に線を書けなければ、作ったノートを開いて伝える", async () => {
+  it("作ったノートは開かず、id を返す。フォルダを引き継ぎ、計画の表には足さない", async () => {
+    const mock = setupProvider({ "note-a": mockDoc("A", { noteContexts: ["合成"] }) });
+    const { result } = await openSource(mock);
+    let made: Awaited<ReturnType<typeof result.current.handleDeriveNote>> = null;
+    await act(async () => {
+      made = await result.current.handleDeriveNote("派生", "b1", undefined, {
+        target: targetOf("note-a", result.current.editorKey),
+        save: async () => true,
+      });
+    });
+    expect(result.current.activeFileId).toBe("note-a");
+    expect(made!.title).toBe("↳ 派生");
+    expect(mock.files.get(made!.newId)?.doc.noteContexts).toEqual(["合成"]);
+    expect(result.current.files.map((f) => f.id)).toContain(made!.newId);
+  });
+
+  it("作ったばかりのノートは取り消せる。書き足してあれば取り消さない", async () => {
+    const mock = setupProvider({ "note-a": mockDoc("A") });
+    const { result } = await openSource(mock);
+    const derive = async (title: string) => {
+      let made: Awaited<ReturnType<typeof result.current.handleDeriveNote>> = null;
+      await act(async () => {
+        made = await result.current.handleDeriveNote(title, "b1");
+      });
+      return made!;
+    };
+    const undo = async (note: { newId: string; title: string }) => {
+      let answer = "";
+      await act(async () => {
+        answer = await result.current.handleUndoNewNote(note);
+      });
+      return answer;
+    };
+    // 一覧に見えている（ゴミ箱に無い）か
+    const listed = (id: string) => result.current.noteIndex!.notes.some((n) => n.noteId === id);
+
+    const blank = await derive("空");
+    // 開いただけのエディタが保存した、空の段落 1 つは「書いていない」に数える
+    mock.files.get(blank.newId)!.doc.pages[0].blocks = [{ id: "p", type: "paragraph", content: [], children: [] }] as any;
+    expect(await undo(blank)).toBe("done");
+    expect(listed(blank.newId)).toBe(false);
+
+    const written = await derive("書いた");
+    mock.files.get(written.newId)!.doc.pages[0].blocks = [
+      { id: "p", type: "paragraph", content: [{ type: "text", text: "x", styles: {} }], children: [] },
+    ] as any;
+    expect(await undo(written)).toBe("edited");
+    expect(listed(written.newId)).toBe(true);
+
+    const renamed = await derive("改題");
+    mock.files.get(renamed.newId)!.doc.title = "別の題";
+    expect(await undo(renamed)).toBe("edited");
+    expect(listed(renamed.newId)).toBe(true);
+  });
+
+  it("作った後で元に線を書けなければ、一覧に載せて伝える", async () => {
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { mock, result, derive } = await openSource(setupProvider({ "note-a": mockDoc("A") }));
     mock.flags.failSaveFile = true;
     await derive();
-    await waitFor(() => expect(result.current.activeDoc?.title).toBe("↳ 派生"));
-    expect(result.current.files.map((f) => f.id)).toContain(result.current.activeFileId);
+    expect(result.current.activeFileId).toBe("note-a");
+    expect(result.current.files.map((f) => f.name)).toContain("↳ 派生.graphium.json");
     expect(alertSpy.mock.calls).toEqual([[tStatic("editor.deriveUnlinked")]]);
   });
 

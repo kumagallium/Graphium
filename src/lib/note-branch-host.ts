@@ -31,6 +31,7 @@ export type NoteBranchHost = {
     | { status: "failed" }
   >;
   undoSplit: UndoSplit;
+  undoNewNote: UndoNewNote;
 };
 
 /**
@@ -41,6 +42,9 @@ export type UndoSplit = (
   fileId: string,
   split: { before: GraphiumDocument; kept: GraphiumDocument; newId: string },
 ) => Promise<"done" | "edited">;
+
+/** 作ったばかりの空のノートを取り消す（ゴミ箱へ送る）。何か書いてあったら何もせず "edited" を返す */
+export type UndoNewNote = (note: { newId: string; title: string }) => Promise<"done" | "edited">;
 
 // 主の画面のエディタの「未保存を書き切って待つ」口（書けなければ false）。
 // 元に戻す前に、作り直されたエディタへ書き足した分があるかを確かめるために使う

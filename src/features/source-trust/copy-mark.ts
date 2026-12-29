@@ -6,7 +6,7 @@
 //   - 会話の回答から作るノート（引用・質問・回答を写す。isChatNoteExcluded）
 //   - 自分が共有した写しからの複製（isSharedCopySourceExcluded）
 //   - Excel の計算のノート（全部の表と式を写す。isMaterialCopySourceExcluded）
-//   - ノートを分ける・続きを書く（use-file-manager の handleCreateContinuationNote が、印もフォルダも写す）
+//   - ノートを分ける・続きを書く・ブロックから作る（use-file-manager の handleCreateContinuationNote が、印もフォルダも写す）
 //   - 素材の新しい版（carryMediaTrust。版のつながりだけでも効く。trust-resolve.ts の規則 3''）
 // 一部を取り出したもの（PDF の図・翻訳・手順など）は別の資料として扱い、引き継がない。
 

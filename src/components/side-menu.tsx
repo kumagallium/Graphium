@@ -43,7 +43,7 @@ import { useT, getDisplayLabelName } from "../i18n";
 import { SideMenuHint } from "./side-menu-hint";
 import { useLabelStore, useProvLabelsEnabled, type CoreLabel } from "../features/context-label";
 import { isBlockInsideStep } from "../blocks/step/view";
-import { canSplitNoteAt, getSplitNoteFn } from "../blocks/step/step-handoff";
+import { canSplitNoteAt, getContinueInNewNoteFn, getSplitNoteFn } from "../blocks/step/step-handoff";
 import { useLinkStore } from "../features/block-link/store";
 import {
   useMediaInlineLabelStoreOptional,
@@ -159,15 +159,25 @@ function SplitNoteMenuItem() {
   );
 }
 
-// DragHandle メニュー内: 派生ノート作成
+// DragHandle メニュー内: 派生ノート作成。ステップでは「続きを新しいノートで書く」と同じ操作にする
 function DeriveNoteMenuItem() {
   const Components = useComponentsContext()!;
+  const linkStore = useLinkStore();
   const editor = useBlockNoteEditor<any, any, any>();
   const t = useT();
   const block = useExtensionState(SideMenuExtension, {
     editor,
     selector: (state) => state?.block,
   });
+
+  const continueFn = block?.type === "step" ? getContinueInNewNoteFn(linkStore.noteId) : null;
+  if (block && continueFn) {
+    return (
+      <Components.Generic.Menu.Item className="bn-menu-item" onClick={() => continueFn(block.id)}>
+        {t("editor.continueInNewNote")}
+      </Components.Generic.Menu.Item>
+    );
+  }
 
   // 受け口の無い画面（ナレッジ・スキルのページ等）では項目を出さない
   if (!block || !openLinkDropdownFn) return null;
