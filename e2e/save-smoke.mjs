@@ -319,6 +319,11 @@ async function run() {
     });
     // 落ちたときだけ trace.zip に書き出す（通ったら捨てる）
     await context.tracing.start({ screenshots: true, snapshots: true });
+    // 要求の差し止めを、終わりまで有効にしておく（何にも当たらない相手を 1 つ置く）。
+    // 下の段は page.route / unroute で保存を遅らせる。差し止めが 1 つも無くなると仕組みごと止まり、
+    // その瞬間に飛んでいた要求が消えて、アプリに応答が返らないままになる（たまに「the note edit
+    // was not saved」で落ちていた原因。付け外しを繰り返すだけの小さな台本で再現する）
+    await context.route("**/__e2e-keep-interception-on__", (route) => route.continue());
     page = await context.newPage();
     recordPageEvents(page);
     // confirm / alert は自動 accept（保存失敗 alert 等で固まらないように）
