@@ -2,7 +2,8 @@
 //
 // 素材のピークは右端に ⋯ があるのに、ノートのピークには無かった。全画面のノートの ⋯ と
 // 同じ見た目・同じ文言で、ピークでも全画面と同じ結果になる項目だけを載せる:
-// Markdown・Word で書き出し / ナレッジに追加（未追加のノートだけ）/ アーカイブ / ゴミ箱へ。
+// 履歴に残す / AI でタイトル / 複製 / テンプレートとして保存 / Markdown・Word で書き出し /
+// 計画として扱う / ナレッジに追加（未追加のノートだけ）/ アーカイブ / ゴミ箱へ。
 // リンクのコピーは ⋯ の左のアイコン（CopyLinkButton）。
 // ヘッダーの並びは本物と同じ: 閉じる / 全画面 / 題 / 保存の状態 / リンク / ⋯。
 
@@ -36,7 +37,7 @@ function PeekHeaderFrame({
     color: "var(--color-text-tertiary)",
   } as const;
   return (
-    <div style={{ width: 440, marginLeft: "auto", background: "var(--color-card)", borderLeft: "1px solid var(--color-border-subtle)", minHeight: 240 }}>
+    <div style={{ width: 440, marginLeft: "auto", background: "var(--color-card)", borderLeft: "1px solid var(--color-border-subtle)", minHeight: 440 }}>
       <div
         style={{
           display: "flex",
@@ -84,6 +85,11 @@ type Story = StoryObj<typeof PeekNoteMenu>;
 /** ノートのピーク。⋯ を開いた状態（全部の項目） */
 export const NoteOpen: Story = {
   args: {
+    onTakeSnapshot: fn(),
+    onGenerateTitle: fn(),
+    onDuplicate: fn(),
+    onSaveAsTemplate: fn(),
+    onTogglePlan: fn(),
     onExportMarkdown: fn(),
     onExportDocx: fn(),
     onAddToKnowledge: fn(),
@@ -107,9 +113,20 @@ export const NoteOpen: Story = {
   },
 };
 
-/** 追加済みのノート（ナレッジに追加の項目は出ない。ヘッダーにはチップが出る） */
+/** 計画として扱っている、追加済みのノート（ナレッジに追加の項目は出ない。ヘッダーにはチップが出る） */
 export const NoteAlreadyInKnowledge: Story = {
-  args: { onExportMarkdown: fn(), onExportDocx: fn(), onArchive: fn(), onTrash: fn() },
+  args: {
+    onTakeSnapshot: fn(),
+    onGenerateTitle: fn(),
+    onDuplicate: fn(),
+    onSaveAsTemplate: fn(),
+    onTogglePlan: fn(),
+    isPlan: true,
+    onExportMarkdown: fn(),
+    onExportDocx: fn(),
+    onArchive: fn(),
+    onTrash: fn(),
+  },
   render: (args) => (
     <PeekHeaderFrame title="天然酵母の継ぎ足し 3 日目">
       <PeekNoteMenu {...args} />
@@ -163,6 +180,11 @@ export const ManualEnglish: Story = {
     },
   ],
   args: {
+    onTakeSnapshot: fn(),
+    onGenerateTitle: fn(),
+    onDuplicate: fn(),
+    onSaveAsTemplate: fn(),
+    onTogglePlan: fn(),
     onExportMarkdown: fn(),
     onExportDocx: fn(),
     onAddToKnowledge: fn(),

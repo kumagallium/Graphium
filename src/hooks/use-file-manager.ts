@@ -2192,6 +2192,13 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     [deriveWholeNote],
   );
 
+  // 指定したノートを複製する（サイドピークの ⋯ から）。開くのは呼び出し側
+  const handleDuplicateNote = useCallback(
+    (sourceNoteId: string): Promise<string | null> =>
+      deriveWholeNote({ sourceNoteId, openDerivedNote: false, processFork: false }),
+    [deriveWholeNote],
+  );
+
   // プロセス一覧からノート全体をフォークする。
   // 一覧で開いているノートとは別のノートを派生元にできるため、
   // アクティブノートを直接参照する handleDeriveWholeNote とは分ける。
@@ -5064,6 +5071,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     handleUndoSplitNote,
     handleCreateLinkedNote,
     handleDeriveWholeNote,
+    handleDuplicateNote,
     handleForkProcess,
     handleDeriveFromSnapshot,
     handleApplyRestoredNote,
