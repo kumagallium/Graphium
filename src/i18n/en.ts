@@ -2731,6 +2731,7 @@ export const en: Record<string, string> = ownTable({
   "process.forking": "Copying note\u2026",
   "process.forkFailed": "Could not copy the note. Please try again",
   "process.selectHint": "Pick a note on the left to see how its steps connect",
+  "process.backToList": "← List",
   "process.previewReadOnly": "View only \u2014 edit in the note",
 
   // ── ナビゲーション追加 ──

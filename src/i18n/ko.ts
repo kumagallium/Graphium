@@ -2594,6 +2594,7 @@ export const ko: Record<string, string> = {
   "process.forking": "노트를 복사하는 중…",
   "process.forkFailed": "노트를 복사하지 못했습니다. 다시 시도해 주세요",
   "process.selectHint": "왼쪽에서 노트를 고르면 스텝이 어떻게 이어지는지 여기에 표시됩니다",
+  "process.backToList": "← 목록",
   "process.previewReadOnly": "읽기 전용 — 편집은 노트에서",
 
   // ── ナビゲーション追加 ──

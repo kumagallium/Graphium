@@ -564,6 +564,7 @@ In the Steps view, grabbing the middle of a card moves it; the small ports at th
 - The counts in the sidebar and on the **Flows** tab are numbers of flows, not notes.
 - Under the title, a row shows the **flow** of its steps (**Ball milling → Hot pressing**), because what an experiment *is* comes across through its sequence long before its name does. Arrows appear only between steps that are actually linked.
 - Selecting a row draws the steps of **that row and the rows indented under it** as one figure on the right. Select the plan to see everything, or a row partway down to see only that part. Each note has its own frame, and the button beside a frame's title opens that note.
+- On a narrow screen such as a phone, only the list is shown. Press a row to switch to the figure, and **← List** to go back.
 - When the selected row continues another note, the step it continues is added as one dashed card.
 - When there is too much for one figure, Graphium asks you to select a row further down.
 - Search **matches step names too**, so "which notes did a sintering step" is findable without knowing what those notes were called. The whole flow around a match is shown, with the rows that do not match dimmed.
