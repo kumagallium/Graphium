@@ -6,6 +6,7 @@ import { t, useLocaleSubscription } from "../../i18n";
 import { toGenerationLanguage } from "../../lib/language";
 import { localizeAiError } from "../../lib/ai-error";
 import { getActiveProvider } from "../../lib/storage/registry";
+import { readAppDataFileStrict } from "../../lib/storage/app-data-file";
 import { readMediaIndex } from "../asset-browser/media-index";
 import { ensureAiGate, mediaAiBlockReason, withoutAiExcludedMedia } from "../source-trust/ai-gate";
 import { readTranscript } from "../meeting-recorder/api";
@@ -35,6 +36,18 @@ export type VoiceRoutingDialogProps = {
 };
 
 type AudioRecording = VoiceRecordingOption & { mimeType: string };
+
+/**
+ * 素材の索引を読む。readMediaIndex は、保存先によっては読み取りの失敗も「無い」も null で返すので、
+ * null のときだけ確かめ直す（読めないのに「音声の素材がまだありません」と言わないため）
+ */
+async function readRecordingIndex() {
+  const index = await readMediaIndex();
+  if (index) return index;
+  const stored = await readAppDataFileStrict<unknown>("media-index", ".graphium-media-index.json");
+  if (stored !== null) throw new Error("media index could not be read");
+  return null;
+}
 
 export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify }: VoiceRoutingDialogProps) {
   // 振り分けの言語（生成に未対応の UI 言語は en に寄せる。清書・要約と同じ取り方）
@@ -87,7 +100,7 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
     setPlayingId(null);
     audioFileIdRef.current = null;
     const [list, gateOk] = await Promise.all([
-      readMediaIndex().then(
+      readRecordingIndex().then(
         (index) => ({ index }),
         () => null,
       ),
@@ -157,7 +170,9 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
       }
       if (ac.signal.aborted) return;
       if (!segments || segments.length === 0) {
+        // 「もう一度」から来たときも、案内の出る一覧に戻す
         setNoTranscriptFileId(rec.fileId);
+        setStage("pick");
         return;
       }
       setSelected(rec);

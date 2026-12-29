@@ -3,8 +3,12 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ read: vi.fn(), gate: vi.fn(), block: vi.fn(), transcript: vi.fn() }));
+const m = vi.hoisted(() => ({ read: vi.fn(), gate: vi.fn(), block: vi.fn(), transcript: vi.fn(), strict: vi.fn() }));
 vi.mock("../asset-browser/media-index", () => ({ readMediaIndex: m.read }));
+vi.mock("../../lib/storage/app-data-file", async (original) => ({
+  ...(await original<typeof import("../../lib/storage/app-data-file")>()),
+  readAppDataFileStrict: m.strict,
+}));
 vi.mock("../source-trust/ai-gate", () => ({
   ensureAiGate: m.gate,
   mediaAiBlockReason: m.block,
@@ -30,6 +34,7 @@ const ok = () =>
 
 beforeEach(() => {
   m.read.mockReset().mockResolvedValue(index);
+  m.strict.mockReset().mockResolvedValue(null);
   m.gate.mockReset().mockResolvedValue({});
   m.block.mockReset().mockResolvedValue(null);
   m.transcript.mockReset().mockResolvedValue(JSON.stringify({ segments: [{ startMs: 0, text: "hello" }] }));
@@ -165,5 +170,36 @@ describe("VoiceRoutingDialog の失敗からの戻り方", () => {
     await act(async () => late(null));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(m.transcript.mock.calls).toEqual([["f2"]]);
+  });
+
+  // デスクトップ版の readMediaIndex は、読み取りの失敗も「無い」も null で返す
+  it.each([
+    ["読み取りに失敗した", () => m.strict.mockRejectedValueOnce(new Error("permission"))],
+    ["中身が壊れている", () => m.strict.mockResolvedValueOnce({ broken: true })],
+  ])("一覧が空で返っても、%sなら「まだありません」と言わず、読み直せる", async (_name, arrange) => {
+    m.read.mockResolvedValueOnce(null);
+    arrange();
+    show();
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't load the list of recordings.");
+    await press("Reload the list");
+    await screen.findByText("rec-one.wav");
+  });
+
+  it("素材の索引がまだ無ければ「まだありません」", async () => {
+    m.read.mockResolvedValue(null);
+    show();
+    await screen.findByText("No audio files yet");
+  });
+
+  it("「もう一度」のあとで文字起こしが無いと分かったら、一覧に戻って案内を出す", async () => {
+    m.block.mockResolvedValueOnce("load-failed");
+    m.transcript.mockResolvedValue(null);
+    show();
+    await press(/rec-one/);
+    await screen.findByRole("alert");
+    await press("Try again");
+    await screen.findByText(/This recording has no transcript yet/);
+    await screen.findByText("rec-two.wav");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
