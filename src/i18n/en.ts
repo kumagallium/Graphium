@@ -2149,6 +2149,8 @@ export const en: Record<string, string> = ownTable({
   "aiChat.toolStep.trace_lineage": "Traced the lineage",
   "aiChat.toolStep.list_entities": "Listed the recorded labels",
   "aiChat.stop": "Stop",
+  "aiChat.quotedImage": "Image: {name}",
+  "aiChat.quotedImageText": "Text read from the image:",
   "aiChat.sendHint": "{shortcut} to send",
   "aiChat.newChat": "+ New chat",
   "aiChat.noBackend": "AI features require the desktop app. They are not available in the browser version.",

@@ -931,6 +931,8 @@ To describe an image, select it and press **Add caption** at its bottom edge, th
 
 Captions are set the way figures are in a paper: a single line is centered under the figure, and longer text is aligned to the left. Captions of charts and Python results look the same. Figures are not numbered automatically. If you type the number yourself, as in "Figure 1. The crumb after baking", only the number is set in bold.
 
+Select an image and the toolbar shows the actions you use most. Alignment, caption, name, replace, download, and delete are under **More** (…) at the right end.
+
 ### Annotating an image <Badge type="tip" text="Added in v0.215.0 (2026-12-09)" /> {#annotating-an-image}
 
 You can draw text, arrows, rectangles and ellipses on top of an image — to point at a particular grain in a photo or a particular peak in a figure.
@@ -1009,7 +1011,7 @@ Select a handwriting image and **Write on it again** appears in the toolbar. Pre
 
 **Turning it into text**
 
-Select a finished handwriting image and the toolbar shows **Turn into text (AI reads it; you check before it goes below)**. Press it and the AI reads the image, then a screen opens for you to check the transcription. When you add it, the text goes right below the image, and the image stays, folded. The button appears when an [AI model](/ai-setup) is connected. To bring in a photo of notes written on paper, use **Import handwriting** in [Bringing handwritten notes on paper into steps](/labels-and-provenance#paper-notes).
+Select a finished handwriting image and open **More** (…) at the right end of the toolbar to find **Turn into text (AI reads it; you check before it goes below)**. Press it and the AI reads the image, then a screen opens for you to check the transcription. When you add it, the text goes right below the image, and the image stays, folded. The button appears when an [AI model](/ai-setup) is connected. To bring in a photo of notes written on paper, use **Import handwriting** in [Bringing handwritten notes on paper into steps](/labels-and-provenance#paper-notes).
 
 **Tools in the circle at the bottom right**
 

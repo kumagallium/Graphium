@@ -715,6 +715,56 @@
   max-width: calc(100vw - 24px);
 }
 
+/* 書式ツールバーの「…」の中（base/toolbar-more-menu.tsx）。帯と同じアイコンだけのボタンを、
+   名前つきの行にする。名前は読み上げ名（aria-label）をそのまま出す */
+.gph-toolbar-more {
+  display: flex;
+  flex-direction: column;
+}
+.gph-toolbar-more > .bn-button,
+.gph-toolbar-more > [data-delete-row] > .bn-button {
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--color-foreground);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+}
+.gph-toolbar-more > .bn-button:hover,
+.gph-toolbar-more > [data-delete-row] > .bn-button:hover {
+  background: var(--color-muted);
+}
+.gph-toolbar-more > .bn-button svg,
+.gph-toolbar-more > [data-delete-row] > .bn-button svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+.gph-toolbar-more > .bn-button::after,
+.gph-toolbar-more > [data-delete-row] > .bn-button::after {
+  content: attr(aria-label);
+}
+.gph-toolbar-more > [data-align-row] {
+  display: flex;
+  gap: 2px;
+}
+.gph-toolbar-more > [data-align-row]:not(:empty) {
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--color-border);
+}
+.gph-toolbar-more > [data-delete-row]:not(:empty) {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--color-border);
+}
+
 /* スラッシュ・@ メニューのグループ見出し（.bn-suggestion-menu-label）。
    shadcn 既定は 14px/500 で、項目の題名（16px/400・左に 18px のアイコン）より少し小さいだけ
    だったので、アイコンの無い行と見分けが付かなかった（独自項目にも base/slash-menu-icon で
