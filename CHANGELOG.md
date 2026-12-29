@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.234.26](https://github.com/kumagallium/Graphium/compare/v0.234.25...v0.234.26) - 2026-12-29
+
+- [fix] Clear an AI revision as soon as every change is decided by @kumagallium in https://github.com/kumagallium/Graphium/pull/2767
+- [feat] Numbered references in notes written or revised by an assistant by @kumagallium in https://github.com/kumagallium/Graphium/pull/2768
+- [feat] Keep reference numbers, rows and links together in AI revisions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2777
+
 ## [v0.234.25](https://github.com/kumagallium/Graphium/compare/v0.234.24...v0.234.25) - 2026-12-28
 
 - [docs] Mark term marks as added in v0.234.23 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2761
