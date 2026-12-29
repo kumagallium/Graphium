@@ -1547,6 +1547,46 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     [files, updateLoadedProcessIndexEntry, createProcessIndexScope],
   );
 
+  /** ノートごとの、素材の usedIn の同期の通し番号。遅れて終わった古い同期に、新しい同期や削除を上書きさせない */
+  const assetUsageSyncSeqRef = useRef(new Map<string, number>());
+  const nextAssetUsageSyncSeq = (noteId: string): number => {
+    const seq = (assetUsageSyncSeqRef.current.get(noteId) ?? 0) + 1;
+    assetUsageSyncSeqRef.current.set(noteId, seq);
+    return seq;
+  };
+
+  /**
+   * 書き終えたノートの、素材の usedIn（どのノートで使っているか）を索引へ反映する。失敗は投げない。
+   * 保存の順番待ち（savingRef）を持ったまま待たないこと（索引の読み込みが返らないと次の保存が止まる）
+   */
+  const syncNoteAssetUsage = useCallback(
+    async (noteId: string, doc: GraphiumDocument): Promise<void> => {
+      if (!mediaIndexRef.current || !doc.pages[0]) return;
+      const provider = storage();
+      const seq = nextAssetUsageSyncSeq(noteId);
+      try {
+        // mediaIndexRef.current（フックが控えている古いスナップショット）を
+        // そのまま土台にすると、投入口後追い OCR のように裏で長時間 latestIndex/
+        // ディスクへ直接書き込む処理と競合し、片方の更新を丸ごと消してしまう。
+        // readMediaIndex() で「ディスクと latestIndex のうち新しい方」を取り直して
+        // から usedIn を組み立てる（persistOcrTextPatch 等と同じ read-modify-write）。
+        const latest = (await readMediaIndex()) ?? mediaIndexRef.current;
+        // 読む間に、同じノートの次の保存・削除・保存先の切り替えがあったら書かない
+        if (!latest || storage() !== provider || assetUsageSyncSeqRef.current.get(noteId) !== seq) return;
+        // PROV ノートはトップレベル `sourcePdfFileId` で PDF を参照するので
+        // document-level の PDF 参照も渡して usedIn に反映する。
+        const usage = collectAssetUsage(noteId, doc);
+        const updated = syncUsedIn(latest, noteId, doc.title, usage.mediaMap, usage.docRefIds);
+        mediaIndexRef.current = updated;
+        setMediaIndex(updated);
+        await saveMediaIndex(updated);
+      } catch (err) {
+        console.warn("メディアインデックス保存失敗:", err);
+      }
+    },
+    [],
+  );
+
   // ノートを 1 件書く本体（handleSave と saveEditorDoc が共有する）。fileId が null なら新規作成。
   // 例外はそのまま投げる（呼び出し側が保存失敗を知らせる）。戻り値は書いたノートの id。
   // - activate: 新規作成したノートを開いているノートにする。そのエディタがもう画面に無い
@@ -1654,27 +1694,12 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         queueSaveIndex(updated);
       }
 
-      // メディアインデックスの usedIn を同期
-      if (mediaIndexRef.current) {
-        if (doc.pages[0]) {
-          // PROV ノートはトップレベル `sourcePdfFileId` で PDF を参照するので
-          // document-level の PDF 参照も渡して usedIn に反映する。
-          const { mediaMap, docRefIds: docPdfRefs } = collectAssetUsage(savedFileId, doc);
-          // mediaIndexRef.current（フックが控えている古いスナップショット）を
-          // そのまま土台にすると、投入口後追い OCR のように裏で長時間 latestIndex/
-          // ディスクへ直接書き込む処理と競合し、片方の更新を丸ごと消してしまう。
-          // readMediaIndex() で「ディスクと latestIndex のうち新しい方」を取り直して
-          // から usedIn を組み立てる（persistOcrTextPatch 等と同じ read-modify-write）。
-          const latest = (await readMediaIndex()) ?? mediaIndexRef.current;
-          const updated = syncUsedIn(latest, savedFileId, doc.title, mediaMap, docPdfRefs);
-          mediaIndexRef.current = updated;
-          setMediaIndex(updated);
-          saveMediaIndex(updated).catch((err) => console.warn("メディアインデックス保存失敗:", err));
-        }
-      }
+      // メディアインデックスの usedIn を同期。待たない — 待つと、素材の索引の読み込みに応答が
+      // 返らないとき、ノートは書けているのに保存の順番待ちが空かず、以後の保存がすべて止まる
+      void syncNoteAssetUsage(savedFileId, doc);
       return savedFileId;
     },
-    [setActiveFileId, files, filesLoading, updateLoadedProcessIndexEntry]
+    [setActiveFileId, files, filesLoading, updateLoadedProcessIndexEntry, syncNoteAssetUsage]
   );
 
   // 版に戻した内容を同じノートへ書き、開いていればエディタを作り直して反映する。
@@ -2568,7 +2593,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           queueSaveIndex(updated);
         }
         removeLoadedProcessIndexEntry(fileId);
-        // メディアインデックスから usedIn を除去
+        // メディアインデックスから usedIn を除去（途中の同期が、あとから書き戻さないようにする）
+        if (!isWiki) nextAssetUsageSyncSeq(fileId);
         if (mediaIndexRef.current) {
           const updated = removeNoteFromUsedIn(mediaIndexRef.current, fileId);
           mediaIndexRef.current = updated;
@@ -2790,21 +2816,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       // サイドピークの保存は syncUsedIn を通らないため、ピークで入れた画像や録音が、メインで
       // そのノートを保存するまで「使っていない素材」に見え、ノートのフォルダにも出なかった
       // （素材のフォルダは usedIn のノートから導く）。ノート（接頭辞なし）だけを対象にする
-      if (rawId === noteId && doc.pages[0] && mediaIndexRef.current) {
-        void (async () => {
-          try {
-            const latest = (await readMediaIndex()) ?? mediaIndexRef.current;
-            if (!latest) return;
-            const usage = collectAssetUsage(noteId, doc);
-            const updated = syncUsedIn(latest, noteId, doc.title, usage.mediaMap, usage.docRefIds);
-            mediaIndexRef.current = updated;
-            setMediaIndex(updated);
-            await saveMediaIndex(updated);
-          } catch (err) {
-            console.warn("メディアインデックス保存失敗:", err);
-          }
-        })();
-      }
+      if (rawId === noteId) void syncNoteAssetUsage(noteId, doc);
       if (noteIndexRef.current?.notes.some((n) => n.noteId === rawId)) {
         const updated = updateIndexEntry(noteIndexRef.current, rawId, doc);
         noteIndexRef.current = updated;
@@ -2812,7 +2824,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         queueSaveIndex(updated);
       }
     },
-    [setNoteIndex, queueSaveIndex, updateLoadedProcessIndexEntry]
+    [setNoteIndex, queueSaveIndex, updateLoadedProcessIndexEntry, syncNoteAssetUsage]
   );
 
   // ノート / Wiki のタイトル変更を、@メンションで参照している他ノートの本文ラベルへ

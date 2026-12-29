@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useFileManager, type EditorSaveTarget } from "./use-file-manager";
 import { getActiveProvider, registerProvider, setActiveProvider } from "../lib/storage/registry";
-import { clearMediaIndexCache } from "../features/asset-browser";
+import { clearMediaIndexCache, saveMediaIndex, type MediaIndex } from "../features/asset-browser";
 import { clearLatestProcessIndex } from "../features/network-graph/process-index";
 import type { StorageProvider } from "../lib/storage/types";
 import type { GraphiumDocument, GraphiumFile } from "../lib/document-types";
@@ -66,6 +66,10 @@ function setupProvider(wikiSeed: Record<string, GraphiumDocument>, noteSeed: Rec
   const wikiWrites: string[] = [];
   /** ノートへ書いた順（id と本文） */
   const noteWrites: { id: string; body: string }[] = [];
+  /** 素材の索引の読み込みに、応答が返らない状態か（true のあいだに始まった読み込みは返らないまま） */
+  let mediaIndexReadHangs = false;
+  const hungReads: (() => void)[] = [];
+  const mediaFiles: { id: string; name: string; mimeType: string; createdTime: string }[] = [];
   let hold: Promise<void> | null = null;
   let releaseHold: (() => void) | null = null;
   const provider = {
@@ -104,10 +108,16 @@ function setupProvider(wikiSeed: Record<string, GraphiumDocument>, noteSeed: Rec
       hold = null;
       if (waiting) await waiting;
     },
-    extractFileId: () => null,
+    extractFileId: (url: string) => url.startsWith("test-media://") ? url.slice("test-media://".length) : null,
+    deleteFile: async (id: string) => { noteFiles.delete(id); },
     getUserEmail: async () => "test@example.com",
-    listMediaFiles: async () => [],
-    readAppData: async (key: string) => appData.get(key) ?? null,
+    listMediaFiles: async () => mediaFiles,
+    readAppData: async (key: string) => {
+      if (key === "media-index" && mediaIndexReadHangs) {
+        await new Promise<void>((resolve) => { hungReads.push(resolve); });
+      }
+      return appData.get(key) ?? null;
+    },
     writeAppData: async (key: string, data: unknown) => { appData.set(key, data); },
     clearCache() {},
   } as unknown as StorageProvider;
@@ -117,6 +127,10 @@ function setupProvider(wikiSeed: Record<string, GraphiumDocument>, noteSeed: Rec
     noteFiles,
     noteWrites,
     wikiWrites,
+    appData,
+    hungReads,
+    mediaFiles,
+    setMediaIndexReadHangs: (hangs: boolean) => { mediaIndexReadHangs = hangs; },
     /** 次の saveWikiFile の応答を、返した関数を呼ぶまで止める */
     holdNextSave: () => {
       hold = new Promise<void>((resolve) => { releaseHold = resolve; });
@@ -248,5 +262,91 @@ describe("saveEditorDoc — 通常のノートで、ほかの保存の最中に�
     });
     // 待たずに書いたので、控えは作られない
     expect(result.current.editorSaveRetrySignal(target)).toBeNull();
+  });
+});
+
+describe("saveEditorDoc — 素材の索引の読み込みに応答が返らないとき", () => {
+  /** 素材 m1 を使っているノートの id（保存先に書かれた索引から） */
+  const usersOf = (appData: Map<string, unknown>) =>
+    ((appData.get("media-index") as MediaIndex | undefined)?.media ?? [])
+      .find((m) => m.fileId === "m1")?.usedIn.map((u) => u.noteId);
+
+  const imageDoc = (doc: GraphiumDocument): GraphiumDocument => {
+    const next = structuredClone(doc);
+    (next.pages[0].blocks as unknown[]).push({
+      id: "img", type: "image", props: { url: "test-media://m1" }, children: [],
+    });
+    return next;
+  };
+
+  async function readyWithMedia() {
+    const ctx = await ready();
+    ctx.mediaFiles.push({ id: "m1", name: "a.png", mimeType: "image/png", createdTime: "2026-01-01T00:00:00Z" });
+    // 起動時の素材の走査が終わるのを待つ（その読み込みを、保存の後処理のものと混ぜない）
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await saveMediaIndex({
+        version: 1,
+        updatedAt: new Date().toISOString(),
+        media: [{
+          fileId: "m1", name: "a.png", type: "image", mimeType: "image/png",
+          url: "test-media://m1", thumbnailUrl: "", uploadedAt: "2026-01-01T00:00:00Z", usedIn: [],
+        }],
+      } as MediaIndex);
+    });
+    await waitFor(() => expect(ctx.result.current.mediaIndex).not.toBeNull());
+    return ctx;
+  }
+
+  it("ノートの保存は終わり、次の保存も書ける", async () => {
+    const { result, target, editorDoc, noteFiles, hungReads, setMediaIndexReadHangs } = await readyWithMedia();
+    setMediaIndexReadHangs(true);
+    await act(async () => {
+      expect(await result.current.saveEditorDoc(target, editorDoc("1 回目"))).toBe(true);
+    });
+    // 後処理の読み込みは始まっていて、まだ返っていない
+    expect(hungReads.length).toBeGreaterThan(0);
+    expect(result.current.isSavingNow()).toBe(false);
+    expect(result.current.saving).toBe(false);
+    await act(async () => {
+      expect(await result.current.saveEditorDoc(target, editorDoc("2 回目"))).toBe(true);
+    });
+    expect(bodyOf(noteFiles.get("note-1"))).toContain("2 回目");
+  });
+
+  it("遅れて終わった古い同期は、新しい保存の使用先を巻き戻さない", async () => {
+    const { result, target, editorDoc, appData, hungReads, setMediaIndexReadHangs } = await readyWithMedia();
+    setMediaIndexReadHangs(true);
+    // 画像の無い 1 回目の同期が止まっているあいだに、画像を入れて保存する
+    await act(async () => {
+      await result.current.saveEditorDoc(target, editorDoc("画像なし"));
+    });
+    setMediaIndexReadHangs(false);
+    await act(async () => {
+      await result.current.saveEditorDoc(target, imageDoc(editorDoc("画像あり")));
+      await waitFor(() => expect(usersOf(appData)).toEqual(["note-1"]));
+    });
+    await act(async () => {
+      for (const release of hungReads) release();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(usersOf(appData)).toEqual(["note-1"]);
+  });
+
+  it("ノートを完全に削除したあとに終わった同期は、使用先を書き戻さない", async () => {
+    const { result, target, editorDoc, appData, hungReads, setMediaIndexReadHangs } = await readyWithMedia();
+    setMediaIndexReadHangs(true);
+    await act(async () => {
+      await result.current.saveEditorDoc(target, imageDoc(editorDoc("画像あり")));
+    });
+    // 後処理の読み込みは始まっていて、まだ返っていない
+    expect(hungReads.length).toBeGreaterThan(0);
+    setMediaIndexReadHangs(false);
+    await act(async () => {
+      await result.current.handlePermanentDelete("note-1");
+      for (const release of hungReads) release();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(usersOf(appData)).toEqual([]);
   });
 });
