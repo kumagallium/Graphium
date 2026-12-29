@@ -56,9 +56,14 @@ export type AutoSourceCheckProgress =
   | { phase: "checking"; index: number; total: number }
   | { phase: "fixing"; done: number; total: number };
 
-/** 手当てが最後まで済んだか（作り直したのにまだ合わないものは数えない） */
+/** 手当てが最後まで済んだか（作り直したのにまだ合わないもの・本文を変えていないものは数えない） */
 export function isFixed(d: AutoSourceCheckDone): boolean {
-  return d.ok && !d.stillFlagged;
+  return d.ok && !d.stillFlagged && d.step.kind !== "recheck";
+}
+
+/** 照合し直したら裏づけが見つかったか（本文は変えていないので、直した数にも済まなかった数にも入れない） */
+export function isClearedByRecheck(d: AutoSourceCheckDone): boolean {
+  return d.ok && !d.stillFlagged && d.step.kind === "recheck";
 }
 
 type MetaLike = { kind?: string; title?: string };

@@ -198,7 +198,7 @@ describe("useSourceCheck.recheckUndecided", () => {
       loadDoc: async (id) => docs.get(id) ?? null,
       saveWikiFile,
     })));
-    return { result, calls, saveWikiFile };
+    return { result, calls, saveWikiFile, docs, topic };
   }
   afterEach(() => vi.restoreAllMocks());
 
@@ -215,6 +215,23 @@ describe("useSourceCheck.recheckUndecided", () => {
     const { result, calls } = await setup({ claimHash: "sha256:old" });
     await act(async () => { await result.current.recheckUndecided("t1"); });
     expect(calls.map((c) => c.source).sort()).toEqual(["n1", "n2"]);
+  });
+
+  it.each([
+    ["確認した", { dismissed: true }],
+    ["結果を消した", null],
+  ])("待つあいだに人が%sなら巻き戻さない", async (_label, change) => {
+    const { result, saveWikiFile, docs, topic } = await setup();
+    vi.mocked(checkApi.callCheckSourcesApi).mockImplementation(async (_s, claims) => {
+      const old = topic.wikiMeta!.sourceCheck!;
+      docs.set("wiki:t1", { ...topic, wikiMeta: { ...topic.wikiMeta!, sourceCheck: change ? { ...old, ...change } : undefined } });
+      return { model: "m2", results: claims.map((c) => ({ claimId: c.id, verdict: "supported" as const, rationale: "ok" })) };
+    });
+    let merged: SourceCheckProfile | undefined;
+    await act(async () => { merged = await result.current.recheckUndecided("t1"); });
+    if (change) expect(saveWikiFile.mock.calls[0][1].wikiMeta?.sourceCheck?.dismissed).toBe(true);
+    else expect(saveWikiFile).not.toHaveBeenCalled();
+    expect(merged?.dismissed).toBe(change ? true : undefined);
   });
 
   it("中断されていれば何も書かない", async () => {

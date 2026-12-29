@@ -55,6 +55,7 @@ const doneResult: AutoUpkeepResult = {
   sourceCheck: [
     { step: { kind: "archive", wikiId: "c2", title: "強力粉は 30 分こねる" }, ok: true },
     { step: { kind: "revise", wikiId: "t4", title: "バターを入れる時機" }, ok: true },
+    { step: { kind: "recheck", wikiId: "t6", title: "焼成温度" }, ok: true, stillFlagged: true },
     { step: { kind: "rewrite", wikiId: "s1", title: "資料の要約: パン作りの手引き" }, ok: true },
     { step: { kind: "reconcile", wikiId: "t5", title: "一次発酵の目安" }, ok: true, stillFlagged: true },
   ],

@@ -37,7 +37,9 @@ export function mergeRecheck(saved: SourceCheckProfile, rechecked: SourceCheckPr
   const fresh = new Map(rechecked.entries.map((e) => [pairOf(e), e]));
   const entries = saved.entries.map((e) => fresh.get(pairOf(e)) ?? e);
   const verdict = aggregateDocumentVerdict([...groupByStatement({ ...saved, entries }).values()].map(aggregateVerdict));
-  return { ...saved, entries, verdict, checkedAt: rechecked.checkedAt, checkedBy: rechecked.checkedBy };
+  // 出典がどれも読めず AI を呼ばなかったとき（"local"）は、残した判定のモデル名を消さない
+  const checkedBy = rechecked.checkedBy === "local" ? saved.checkedBy : rechecked.checkedBy;
+  return { ...saved, entries, verdict, checkedAt: rechecked.checkedAt, checkedBy };
 }
 
 export type RevisionDecision =

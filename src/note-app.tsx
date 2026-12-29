@@ -21766,6 +21766,8 @@ export function NoteApp() {
                 sourceDone.push({ step, ok: false });
                 continue;
               }
+              // 待つあいだに人が「確認した」にしたら、手を付けない
+              if (rechecked.dismissed) continue;
               profile = held(rechecked);
             }
             const decision: RevisionDecision = step.kind === "revise"

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { SourceCheckEntry, SourceCheckProfile } from "../../lib/document-types";
+import { countFixed, countNotFixed } from "../wiki/auto-upkeep";
 import { decideRevision, mergeRecheck, undecidedSources } from "./recheck";
 
 const none = () => false;
@@ -36,6 +37,21 @@ describe("mergeRecheck", () => {
     const merged = mergeRecheck(saved, profile([entry("a", "s2", "supported")], { checkedAt: "new", checkedBy: "m2" }));
     expect(merged.entries.map((e) => e.verdict)).toEqual(["not-in-source", "supported", "supported"]);
     expect(merged).toMatchObject({ verdict: "supported", checkedAt: "new", checkedBy: "m2", claimHash: "h" });
+  });
+});
+
+describe("照合し直しの後始末", () => {
+  it("AI を呼ばなかったときは、前に照合したモデル名を残す", () => {
+    const saved = profile([entry("a", "s1", "not-in-source"), entry("a", "s2", "unclear")]);
+    expect(mergeRecheck(saved, profile([entry("a", "s2", "source-missing")], { checkedBy: "local" })).checkedBy).toBe("m1");
+  });
+  it("裏づけが見つかった照合し直しは、直した数にも済まなかった数にも入れない", () => {
+    const step = { kind: "recheck" as const, wikiId: "t", title: "t" };
+    const base = { tidy: [], checkedCount: 0, finishedAt: "" };
+    const cleared = { ...base, sourceCheck: [{ step, ok: true }] };
+    expect([countFixed(cleared), countNotFixed(cleared)]).toEqual([0, 0]);
+    const left = { ...base, sourceCheck: [{ step, ok: true, stillFlagged: true }] };
+    expect([countFixed(left), countNotFixed(left)]).toEqual([0, 1]);
   });
 });
 
