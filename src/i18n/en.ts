@@ -6577,6 +6577,8 @@ export const en: Record<string, string> = ownTable({
   "videoPhotos.trashAskSize": "Move the original video ({size}) to the trash?",
   "videoPhotos.trash": "Move to trash",
   "videoPhotos.keep": "Keep the video",
+  "videoPhotos.discardConfirm": "Close and discard {n} photo(s)?",
+  "videoPhotos.discard": "Discard and close",
   "booklet.bind": "Make one PDF",
   "booklet.next": "Add to the end",
   "booklet.new": "New PDF",

@@ -5,6 +5,7 @@ import { BookletReading, type BookletEntry } from "../booklet/BookletReading";
 import { buildBookletPdf, readBookletPdf, readJpegPage, type JpegPage } from "../booklet/booklet-pdf";
 import { bookletPages } from "../booklet/page-order";
 import { useT } from "../../i18n";
+import { confirmAction } from "../../ui/confirm-dialog";
 import { holdBackgroundWork } from "../../lib/background-work";
 import { VideoPhotosDialogView, type PageScan, type VideoPhotosStage } from "./VideoPhotosDialogView";
 import { readFrameRate } from "./mp4-frame-rate";
@@ -57,6 +58,8 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, booklets 
   const urlsRef = useRef(new Set<string>());
   const scanAbortRef = useRef<AbortController | null>(null);
   const savedRef = useRef(new Set<string>());
+  /** 素材に入れ終えた写真の id（閉じる前の確認で、残りの枚数を数える） */
+  const savedIdsRef = useRef(new Set<string>());
   const addedRef = useRef(0);
   const aliveRef = useRef(true);
 
@@ -197,7 +200,7 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, booklets 
           key: `${photo.id}@${photo.time}/${rotation}/${split ? n : "-"}`,
           name: photoFileName(videoName, i + 1, photo.time, split ? (n === 0 ? "L" : "R") : undefined),
         }));
-        if (parts.every((p) => savedRef.current.has(p.key))) continue;
+        if (parts.every((p) => savedRef.current.has(p.key))) { savedIdsRef.current.add(photo.id); continue; }
         const gutter = split ? gutters.get(photo.id) ?? { left: 0.5, right: 0.5 } : null;
         const blobs = await renderPhoto(full, rotation, gutter);
         for (const [n, part] of parts.entries()) {
@@ -205,6 +208,7 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, booklets 
           await onSavePhoto(new File([blobs[n]], part.name, { type: "image/jpeg" }));
           savedRef.current.add(part.key);
         }
+        savedIdsRef.current.add(photo.id);
       }
       if (!aliveRef.current) return;
       setSavedCount(outputCount(photos, split));
@@ -284,10 +288,24 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, booklets 
     return g ? { ...p, gutter: (g.left + g.right) / 2 } : p;
   }) : photos;
 
+  // 拾った写真は閉じると消えるので、まだ入れていないものがあるときだけ確かめる
+  const close = async () => {
+    if (saving) return;
+    // 「素材に入れる」ボタンと同じ数え方（左右に分けるときは 1 見開きで 2 枚）
+    const unsaved = stage === "done" ? 0 : outputCount(photos.filter((p) => !savedIdsRef.current.has(p.id)), split);
+    if (unsaved > 0) {
+      const ok = await confirmAction(t("videoPhotos.discardConfirm", { n: String(unsaved) }), {
+        confirmLabel: t("videoPhotos.discard"), destructive: true,
+      });
+      if (!ok) return;
+    }
+    onClose();
+  };
+
   return (
     <VideoPhotosDialogView
       stage={stage}
-      onClose={() => { if (!saving) onClose(); }}
+      onClose={() => void close()}
       videoName={videoName}
       videoUrl={videoUrl}
       videoRef={videoRef}

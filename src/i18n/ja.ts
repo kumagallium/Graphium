@@ -6579,6 +6579,8 @@ export const ja: Record<string, string> = {
   "videoPhotos.trashAskSize": "元の動画（{size}）をゴミ箱に移動しますか？",
   "videoPhotos.trash": "ゴミ箱に移動",
   "videoPhotos.keep": "動画を残す",
+  "videoPhotos.discardConfirm": "{n} 枚を捨てて閉じますか？",
+  "videoPhotos.discard": "捨てて閉じる",
   "booklet.bind": "1 冊の PDF にする",
   "booklet.next": "続きに足す",
   "booklet.new": "新しい PDF",

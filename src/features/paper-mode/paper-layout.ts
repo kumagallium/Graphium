@@ -183,7 +183,7 @@ export function findPaperSheetWidth(row: Element | null): number | null {
 }
 
 /**
- * PROV パネルを自動で開くか。モバイルは全画面表示なので常に開く（従来どおり）。
+ * PROV パネルを自動で開くか。モバイルはパネルが全画面になって本文を覆うので、自動では開かない。
  * デスクトップでは、従来の幅判定（fitsByWidth）を満たし、かつ今出ている用紙を隠さないときだけ開く。
  * paperFrameWidth が null（用紙が出ていない）なら用紙の判定はしない。
  */
@@ -193,7 +193,7 @@ export function shouldAutoOpenProvPanel(args: {
   paperFrameWidth: number | null;
   panelWidth: number;
 }): boolean {
-  if (!args.isDesktop) return true;
+  if (!args.isDesktop) return false;
   const hidesPaper =
     args.paperFrameWidth !== null &&
     wouldHidePaperSheet(args.paperFrameWidth, args.panelWidth);
