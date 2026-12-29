@@ -29,6 +29,8 @@ mod core_host;
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod sandbox_host;
 mod export_folder;
+// 保存先と共有フォルダに同じフォルダを使わせない確かめ（iPad でも使う）
+mod folder_roles;
 #[cfg(target_os = "ios")]
 mod ios_audio;
 #[cfg(target_os = "ios")]
@@ -1213,6 +1215,46 @@ fn set_graphium_root(window: tauri::WebviewWindow, path: Option<String>) -> Resu
     }
     write_graphium_root(path)?;
     get_graphium_root()
+}
+
+/// 共有フォルダに選んでよいかを確かめる（画面が登録の前に呼ぶ）。
+/// この端末の保存先と、ほかの端末の保存先（ノートの索引があり、共有フォルダとして使った跡が無い）は
+/// 断る（エラーの頭は `SHARED_ROOT_IS_SAVE_FOLDER`）。
+/// 確かめられないとき（届かない・時間切れなど）は通す。判定の本体は `folder_roles.rs`
+#[tauri::command]
+async fn check_shared_root_choice(window: tauri::WebviewWindow, root: String) -> Result<(), String> {
+    require_main_window(&window)?;
+    let picked = validate_root(&root)?;
+    let data_root = graphium_root().ok();
+    shared_off_main(move || folder_roles::shared_root_choice(picked, data_root))
+        .await
+        .unwrap_or(Ok(()))
+}
+
+/// 保存先に選んでよいかを確かめる（画面が `set_graphium_root` の前に呼ぶ）。
+/// 登録済みの共有フォルダ（エラーの頭は `SAVE_FOLDER_IS_SHARED_ROOT`）と、共有フォルダとして
+/// 使われているフォルダ（`SAVE_FOLDER_HOLDS_SHARES`）は断る。
+/// 確かめられないときは通す。判定の本体は `folder_roles.rs`
+#[tauri::command]
+async fn check_graphium_root_choice(
+    window: tauri::WebviewWindow,
+    path: Option<String>,
+    shared_roots: Vec<String>,
+) -> Result<(), String> {
+    require_main_window(&window)?;
+    let picked = save_folder_choice_target(path)?;
+    shared_off_main(move || folder_roles::save_folder_choice(picked, shared_roots))
+        .await
+        .unwrap_or(Ok(()))
+}
+
+/// 保存先の確かめで見るフォルダ。path が無い・空なら「デフォルトに戻す」なので、既定の場所を見る
+/// （`write_graphium_root` が既定に戻す条件と同じ）
+fn save_folder_choice_target(path: Option<String>) -> Result<PathBuf, String> {
+    match path {
+        Some(p) if !p.trim().is_empty() => Ok(PathBuf::from(p.trim())),
+        _ => default_graphium_root(),
+    }
 }
 
 /// 保存先を設定ファイルに書く。`None` か空文字なら既定に戻す。無いフォルダは作る
@@ -2910,7 +2952,7 @@ fn get_media_path(file_id: String) -> Result<String, String> {
 
 // TS 側 TYPE_TO_FOLDER（src/lib/storage/shared/local-folder.ts）と揃えること。
 // Knowledge（wiki）は "knowledge" 1 フォルダに集約（内部分類は entry の extra.wikiKind）。
-const SHARED_ENTRY_TYPES: &[&str] = &[
+pub(crate) const SHARED_ENTRY_TYPES: &[&str] = &[
     "notes",
     "references",
     "data-manifests",
@@ -2930,7 +2972,7 @@ fn validate_entry_type(t: &str) -> Result<(), String> {
 }
 
 /// uuidv7 形式（version=7、variant=10xx）のチェック。
-fn validate_id(id: &str) -> Result<(), String> {
+pub(crate) fn validate_id(id: &str) -> Result<(), String> {
     if id.len() != 36 {
         return Err(format!("無効な id 長さ: {id}"))
     }
@@ -6441,7 +6483,6 @@ fn same_place_root(ledger_root: &str, now: &Path) -> bool {
 }
 
 /// 別スレッドで f を走らせ、結果を受け取る口を返す（呼び出し側が recv_timeout で待つ）
-#[cfg(test)]
 fn spawn_probe<T: Send + 'static>(
     f: impl FnOnce() -> T + Send + 'static,
 ) -> std::sync::mpsc::Receiver<T> {
@@ -6453,8 +6494,7 @@ fn spawn_probe<T: Send + 'static>(
 }
 
 /// 別スレッドで f を走らせ、timeout で打ち切る（時間切れは None。スレッドは放置する）
-#[cfg(test)]
-fn run_with_timeout<T: Send + 'static>(
+pub(crate) fn run_with_timeout<T: Send + 'static>(
     timeout: Duration,
     f: impl FnOnce() -> T + Send + 'static,
 ) -> Option<T> {
@@ -7878,6 +7918,8 @@ pub fn run() {
             get_graphium_root,
             start_app_heartbeat,
             set_graphium_root,
+            check_shared_root_choice,
+            check_graphium_root_choice,
             detect_legacy_drive_layout,
             migrate_legacy_drive_layout,
             shared_list,

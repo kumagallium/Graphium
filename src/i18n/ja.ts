@@ -1371,6 +1371,10 @@ export const ja: Record<string, string> = {
   "settings.saveDir.restartNote": "変更を全体に反映するには Graphium を再起動してください。",
   "settings.saveDir.pickFailed": "フォルダの選択に失敗しました",
   "settings.saveDir.saveFailed": "保存先の更新に失敗しました",
+  "settings.saveDir.isRegisteredShared": "このフォルダは共有フォルダに登録してあります。保存先にするには、先に共有フォルダの一覧から外してください。",
+  "settings.saveDir.looksShared": "このフォルダは共有フォルダとして使われています。保存先には別のフォルダを選んでください。",
+  "settings.saveDir.defaultIsShared": "デフォルトの場所は共有フォルダとして使われているため、戻せません。",
+  "settings.saveDir.defaultIsRegisteredShared": "デフォルトの場所は共有フォルダに登録してあります。戻すには、先に共有フォルダの一覧から外してください。",
   "settings.saveDir.restoreFailed": "前回選んだ保存先を開けなかったため、端末の中の置き場を使っています（{reason}）。「変更…」でフォルダを選び直してください。",
   // ── Author identity（team-shared-storage Phase 0） ──
   "settings.identity.title": "あなたの名前",
@@ -1391,6 +1395,7 @@ export const ja: Record<string, string> = {
   "settings.shared.rootLabel": "フォルダの場所",
   "settings.sharedFolders.add": "共有フォルダを追加",
   "settings.sharedFolders.alreadyAdded": "このフォルダはもう登録してあります。",
+  "settings.sharedFolders.isSaveFolder": "このフォルダは Graphium の保存先として使われています。共有フォルダには別のフォルダを選んでください。",
   "settings.sharedFolders.permissionNote": "誰が読めるかは、NAS やフォルダの権限で決まります。Graphium の中に権限の設定はありません。名前は自分の画面でだけ使う呼び名です。",
   "settings.sharedFolders.unnamed": "名前のない共有フォルダ",
   "settings.sharedFolders.namePlaceholder": "名前（例: 組織全体・部署 A）",

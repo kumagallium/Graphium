@@ -44,6 +44,8 @@ Two things to know before you switch:
 - Existing notes are not moved automatically. Copy the contents of the old folder into the new one before you continue working.
 - Restart Graphium after changing the location so it takes effect everywhere.
 
+Graphium refuses a folder that is in your shared folders list, and a folder it recognizes as a shared folder by the files in it: your own notes would be written where everyone who can open that folder can read them. It cannot tell for a folder that is still empty.
+
 ::: tip Sync without a cloud account
 The settings hint says it best: point the save location at a Dropbox-, Google Drive-, or OneDrive-synced folder and your notes follow you across machines — no OAuth, no extra service. For this kind of sync, Graphium itself never talks to the cloud; the sync client does.
 :::
@@ -91,7 +93,7 @@ Sharing publishes a copy of a note into a folder your whole team can reach — a
 
 Open **Settings** → **Sharing**, then go to **Shared folder**:
 
-1. Press **Choose folder** (or **Add a shared folder**) and pick the team-visible folder where published notes go. A name field appears in its row, filled in with the folder's name — keep it or type what the folder is for, then press Enter.
+1. Press **Choose folder** (or **Add a shared folder**) and pick the team-visible folder where published notes go. A name field appears in its row, filled in with the folder's name — keep it or type what the folder is for, then press Enter. Graphium refuses a folder it recognizes as a Graphium save folder — this device's, another device's, or one that was a save folder before. If that happens, create a new folder for sharing and choose it. To open the same notes on two devices, choose the same folder as the [save folder](#changing-the-storage-folder) on both instead.
 2. There is nothing more to set up. Images, PDFs, and other media in what you share go into a `_blobs` folder that Graphium creates inside the shared folder the first time it needs one, so the same people can read them. To keep them somewhere else, click the row to open its details and use **Choose another place** under **Large files folder (images, PDFs, etc.)**; **Use the shared folder** puts it back. Once a place is set, the same button reads **Change**. <Badge type="tip" text="Changed in v0.123.1 (2026-11-06)" />
 3. Press **Check connection** to run a full round trip (write → read → verify → delete) against the folder.
 

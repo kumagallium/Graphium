@@ -9,6 +9,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { isTauri } from "./platform";
 import { getInProcessBackend } from "./in-process-backend";
 import { localizeIpadFolderError, rethrowLocalized } from "./storage/ipad-folder-error";
+import { assertGraphiumRootChoice, localizeFolderChoiceRefusal } from "./storage/folder-choice";
+import { getSharedFolders } from "./storage/shared/config";
 
 /**
  * iPad 向けのビルドか（中核を画面の中で動かす形）。iPad はアプリの外のパスを直に書けないので、
@@ -40,6 +42,9 @@ export async function setGraphiumRoot(path: string | null): Promise<GraphiumRoot
   if (!isTauri()) {
     throw new Error("setGraphiumRoot is desktop-only");
   }
+  // 共有フォルダと同じ場所・共有フォルダとして使われているフォルダは断る。
+  // 共有フォルダの一覧は画面の設定（localStorage）にあるので、ここから渡す
+  await assertGraphiumRootChoice(path, getSharedFolders().map((f) => f.root));
   const info = await invoke<GraphiumRootInfo>("set_graphium_root", { path });
   // 起動検知のハートビートも新しい保存先へ向け直す（ベストエフォート。失敗しても設定は成功）
   try {
@@ -57,7 +62,14 @@ export async function setGraphiumRoot(path: string | null): Promise<GraphiumRoot
  */
 export async function chooseGraphiumRoot(current?: string): Promise<GraphiumRootInfo | null> {
   if (isIpadBuild()) {
-    return await invoke<GraphiumRootInfo | null>("ios_choose_storage_folder").catch(rethrowLocalized);
+    // 選ぶ・確かめる・保存先にする、を Rust が 1 回で行うので、共有フォルダの一覧を一緒に渡す
+    return await invoke<GraphiumRootInfo | null>("ios_choose_storage_folder", {
+      sharedRoots: getSharedFolders().map((f) => f.root),
+    }).catch((err) => {
+      const refusal = localizeFolderChoiceRefusal(err);
+      if (refusal) throw new Error(refusal);
+      return rethrowLocalized(err);
+    });
   }
   const picked = await pickGraphiumRoot(current);
   if (!picked) return null;
