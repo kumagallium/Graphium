@@ -3054,6 +3054,8 @@ export const ko: Record<string, string> = {
   "autoTidy.line.reconcile": "양쪽 견해를 함께 적음: '{title}'",
   "autoTidy.line.revise": "출처와 일치하지 않는 문장을 고침: '{title}'",
   "autoTidy.line.reviseStill": "'{title}' 페이지의 출처와 일치하지 않는 문장을 고쳤지만, 아직 일치하지 않는 문장이 남아 있습니다",
+  "autoTidy.line.recheck": "'{title}' 페이지를 다시 대조해 출처에 적혀 있음을 확인했습니다(본문은 그대로)",
+  "autoTidy.line.recheckStill": "'{title}' 페이지를 다시 대조했지만 판단할 수 없는 출처가 남았습니다(본문은 그대로)",
   "autoTidy.cancel": "중지",
   "autoTidy.interrupted": "중지했습니다({count}건은 정리함). 멈춘 곳 이후의 수정은 하지 않았습니다",
   "autoTidy.sourceFixing": "출처와 일치하지 않는 항목을 고치는 중({done} / {total})",

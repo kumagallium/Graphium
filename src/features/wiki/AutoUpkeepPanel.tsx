@@ -228,6 +228,10 @@ function SourceCheckLine({ done, onOpenWiki }: { done: AutoSourceCheckDone; onOp
           ? done.stillFlagged
             ? t("autoTidy.line.reviseStill", { title })
             : t("autoTidy.line.revise", { title })
+        : step.kind === "recheck"
+          ? done.stillFlagged
+            ? t("autoTidy.line.recheckStill", { title })
+            : t("autoTidy.line.recheck", { title })
           : done.stillFlagged
             ? t("autoTidy.line.rewriteStill", { title })
             : t("autoTidy.line.rebuild", { title });
