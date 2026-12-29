@@ -164,6 +164,9 @@ it("自動保存を待たずに派生しても、元と先の両方に線が付�
   await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1), { timeout: 10_000 });
   await sleep(5500);
   const derivedId = await create.mock.results[0].value;
+  // 元のノートに留まり、新しいノートは横に開く。取り消しの知らせも出る
+  expect(window.location.hash).toContain(a);
+  expect(view.container.ownerDocument.querySelector(`[data-note-root=${JSON.stringify(derivedId)}]`)).not.toBeNull();
   const source = await provider.loadFile(a);
   expect(source.title).toBe("EDITED");
   expect(source.noteLinks).toEqual([{ targetNoteId: derivedId, sourceBlockId: "page-uuid-c-h", type: "derived_from" }]);

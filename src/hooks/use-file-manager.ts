@@ -176,7 +176,8 @@ import { isNewNotesOnA4 } from "../features/settings/store";
 import { applyMentionRenameToDoc } from "../features/block-link/mention-rename";
 import { normalizeTableRowIdentities } from "../lib/table-row-identity";
 import { applyLiveBodyWidth, applyLiveExternalDocDetailed, applyLiveMentionRename, flushPeekSaves, hasPendingPeekEdits } from "../lib/peek-save-queue";
-import { getMainNoteSaver, getPlanRowApplier, type UndoSplit } from "../lib/note-branch-host";
+import { isBlankDocument } from "../features/paper-notes/blank-note";
+import { getMainNoteSaver, getPlanRowApplier, type UndoNewNote, type UndoSplit } from "../lib/note-branch-host";
 import {
   bodyWidthOfDoc,
   bulkWidthCandidates,
@@ -218,10 +219,12 @@ export type DeriveSource = {
   save: () => Promise<boolean>;
 };
 
-/** 派生で元のノートに足した線と、書いた来歴（開いているエディタが持つ分をそろえる） */
+/** ブロックから作ったノートと、元のノートに足した線・書いた来歴（開いているエディタが持つ分をそろえる） */
 export type DerivedLink = {
-  link: NoteLink;
-  documentProvenance: GraphiumDocument["documentProvenance"];
+  newId: string;
+  title: string;
+  /** 元のノートに線を書けなかったときは無い */
+  source?: { link: NoteLink; documentProvenance: GraphiumDocument["documentProvenance"] };
 };
 
 // ストレージプロバイダー経由のファイル操作ヘルパー
@@ -1893,122 +1896,6 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     });
   }, []);
 
-  // 派生ノートを別ファイルとして作成
-  const handleDeriveNote = useCallback(
-    async (
-      derivedTitle: string,
-      sourceBlockId: string,
-      sourceBodyWidth?: BodyWidth,
-      from?: DeriveSource,
-    ): Promise<DerivedLink | null> => {
-      setDeriving(true);
-      try {
-        // 元の id は、始めに決めて最後まで使う（保存を待つあいだに別のノートへ移りうる）
-        let sourceId = activeFileIdRef.current;
-        if (from) {
-          // まず元を書き切る。まだ保存していない新しいノートには id が無く、線を張れない
-          while (savingRef.current) {
-            await new Promise<void>((resolve) => savingReleaseWaitersRef.current.add(resolve));
-          }
-          const noticesBefore = saveFailureNoticesRef.current;
-          const saved = await from.save();
-          sourceId = saved ? resolveEditorTargetKey(from.target) : null;
-          if (!sourceId) {
-            // 保存の失敗は saveEditorDoc が知らせている。それ以外（待つあいだに移った等）はここで伝える
-            if (saveFailureNoticesRef.current === noticesBefore) alert(tStatic("editor.deriveFailed"));
-            return null;
-          }
-        }
-        // ナレッジ・スキルのページはノートの保存先に無く、元への線を張れない（入口も出していない）
-        if (sourceId?.startsWith("wiki:") || sourceId?.startsWith("skill:")) return null;
-        // 元を読めないときは、作る前にやめる（作ってからだと、つながらないノートが残る）。
-        // 書けることは、直前の元の保存（from.save）で確かめてある。
-        // 新しい版のアプリが保存した元からも派生しない（元へ派生の印を書けず、孤児のノートが残るため）
-        if (sourceId) {
-          const source = await loadFile(sourceId);
-          if (isNewerDocumentVersion(source)) {
-            alert(tStatic("noteVersionGate.notChanged"));
-            return null;
-          }
-        }
-        // 派生先ノートを作成
-        const now = new Date().toISOString();
-        let newDoc: GraphiumDocument = stampDocumentVersion({
-          version: BASE_DOCUMENT_VERSION,
-          title: `↳ ${derivedTitle}`,
-          // 本文の幅は元のノートに従う（設定「新しいノートを A4 の幅で始める」は見ない）
-          ...definedBodyWidthFields(sourceBodyWidth),
-          pages: [{ id: "main", title: `↳ ${derivedTitle}`, blocks: [], labels: {}, provLinks: [], knowledgeLinks: [] }],
-          derivedFromNoteId: sourceId ?? undefined,
-          derivedFromBlockId: sourceBlockId,
-          createdAt: now,
-          modifiedAt: now,
-        });
-        // ドキュメント来歴: 手動派生ノート作成を記録（派生元は EditActivity.used に残す）
-        newDoc = await recordRevision(newDoc, null, "human_derivation", {
-          sources: newDoc.derivedFromNoteId ? [newDoc.derivedFromNoteId] : undefined,
-        });
-        newDoc = normalizeTableRowIdentities(newDoc);
-        const newFileId = await createFile(newDoc.title, newDoc);
-        // 一覧の更新が届く前の保存で、新しいノートへの線が「孤児」として外されないように
-        freshNoteIdsRef.current.add(newFileId);
-
-        // 元ノートに noteLinks を追加して保存（Drive から最新を読み直して provenance を引き継ぐ）
-        const link: NoteLink = { targetNoteId: newFileId, sourceBlockId, type: "derived_from" };
-        let updatedSource: GraphiumDocument | null = null;
-        let unlinked = false;
-        try {
-          if (sourceId) {
-            const latestDoc = await loadFile(sourceId);
-            const noteLinks = [...(latestDoc.noteLinks ?? []), link];
-            let updatedDoc: GraphiumDocument = { ...latestDoc, noteLinks, modifiedAt: now };
-            // ドキュメント来歴: 派生元として記録
-            updatedDoc = await recordRevision(updatedDoc, latestDoc.pages[0], "derive_source", { force: true });
-            await saveFile(sourceId, updatedDoc);
-            // キャッシュも更新（次回 handleOpenFile でキャッシュから読む際に最新を返すため）
-            docCacheRef.current.set(sourceId, updatedDoc);
-            // 別のノートへ移っていたら、開いているノートは差し替えない
-            if (activeFileIdRef.current === sourceId) setActiveDoc(updatedDoc);
-            updatedSource = updatedDoc;
-          }
-        } catch (err) {
-          // ノートはもう作ってある。一覧に載せて開き、つながらなかったことを伝える
-          console.error("派生元への線を書けませんでした:", err);
-          unlinked = true;
-        }
-
-        // ファイル一覧を更新
-        setFiles((prev) => [
-          { id: newFileId, name: `↳ ${derivedTitle}.graphium.json`, modifiedTime: now, createdTime: now },
-          ...prev,
-        ]);
-
-        // インデックスを更新（派生先ノート + 元ノート両方）
-        if (noteIndexRef.current) {
-          let updated = updateIndexEntry(noteIndexRef.current, newFileId, newDoc);
-          if (sourceId && updatedSource) {
-            updated = updateIndexEntry(updated, sourceId, updatedSource);
-          }
-          noteIndexRef.current = updated;
-          setNoteIndex(updated);
-          queueSaveIndex(updated);
-        }
-
-        // 派生先ノートを開く
-        handleOpenFile(newFileId);
-        if (unlinked) alert(tStatic("editor.deriveUnlinked"));
-        return updatedSource ? { link, documentProvenance: updatedSource.documentProvenance } : null;
-      } catch (err) {
-        console.error("派生ノートの作成に失敗:", err);
-        alert(tStatic("editor.deriveFailed"));
-        return null;
-      } finally {
-        setDeriving(false);
-      }
-    },
-    [handleOpenFile, setActiveFileId]
-  );
-
   // `@` メニューの「新規ノートを作成」用。空ノートを作って ID を返すだけで、
   // ナビゲーションはしない（呼び出し側が本文に @リンクを挿入し、開いているノートに
   // 留まる）。クリック解決はタイトル逆引きのため、作成と同時に files / index へ
@@ -3498,6 +3385,121 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       }
     },
     [updateLoadedProcessIndexEntry, syncPlanRows],
+  );
+
+  // ブロックから新しいノートを作る（⠿「ここから新しいノートを作る」）。開くのは呼び出し側（横に開く）。
+  // 元のノートに線を書けなかったときは、link の無い結果を返す（ノートはもう作ってある）
+  const handleDeriveNote = useCallback(
+    async (
+      derivedTitle: string,
+      sourceBlockId: string,
+      sourceBodyWidth?: BodyWidth,
+      from?: DeriveSource,
+    ): Promise<DerivedLink | null> => {
+      setDeriving(true);
+      try {
+        // 元の id は、始めに決めて最後まで使う（保存を待つあいだに別のノートへ移りうる）
+        let sourceId = activeFileIdRef.current;
+        if (from) {
+          // まず元を書き切る。まだ保存していない新しいノートには id が無く、線を張れない
+          while (savingRef.current) {
+            await new Promise<void>((resolve) => savingReleaseWaitersRef.current.add(resolve));
+          }
+          const noticesBefore = saveFailureNoticesRef.current;
+          const saved = await from.save();
+          sourceId = saved ? resolveEditorTargetKey(from.target) : null;
+          if (!sourceId) {
+            // 保存の失敗は saveEditorDoc が知らせている。それ以外（待つあいだに移った等）はここで伝える
+            if (saveFailureNoticesRef.current === noticesBefore) alert(tStatic("editor.deriveFailed"));
+            return null;
+          }
+        }
+        // ナレッジ・スキルのページはノートの保存先に無く、元への線を張れない（入口も出していない）
+        if (sourceId?.startsWith("wiki:") || sourceId?.startsWith("skill:")) return null;
+        // 元を読めないときは、作る前にやめる（作ってからだと、つながらないノートが残る）。
+        // 書けることは、直前の元の保存（from.save）で確かめてある。
+        // 新しい版のアプリが保存した元からも派生しない（元へ派生の印を書けず、孤児のノートが残るため）
+        if (!sourceId) return null;
+        const source = await loadFile(sourceId);
+        if (isNewerDocumentVersion(source)) {
+          alert(tStatic("noteVersionGate.notChanged"));
+          return null;
+        }
+        const title = `↳ ${derivedTitle}`;
+        // フォルダ・「AI の扱い」の印・一覧への載せ方は、続きのノートと同じ
+        const newFileId = await handleCreateContinuationNote({
+          sourceNoteId: sourceId,
+          sourceBlockId,
+          title,
+          bodyWidth: sourceBodyWidth,
+          noteContexts: source.noteContexts ?? [],
+          // 計画の表に行を足すのは、ステップの続きだけ
+          skipPlanSync: true,
+        });
+        if (!newFileId) {
+          alert(tStatic("editor.deriveFailed"));
+          return null;
+        }
+
+        // 元ノートに noteLinks を追加して保存（Drive から最新を読み直して provenance を引き継ぐ）
+        const link: NoteLink = { targetNoteId: newFileId, sourceBlockId, type: "derived_from" };
+        let updatedSource: GraphiumDocument | null = null;
+        try {
+          const latestDoc = await loadFile(sourceId);
+          const noteLinks = [...(latestDoc.noteLinks ?? []), link];
+          let updatedDoc: GraphiumDocument = { ...latestDoc, noteLinks, modifiedAt: new Date().toISOString() };
+          // ドキュメント来歴: 派生元として記録
+          updatedDoc = await recordRevision(updatedDoc, latestDoc.pages[0], "derive_source", { force: true });
+          await saveFile(sourceId, updatedDoc);
+          // キャッシュも更新（次回 handleOpenFile でキャッシュから読む際に最新を返すため）
+          docCacheRef.current.set(sourceId, updatedDoc);
+          // 別のノートへ移っていたら、開いているノートは差し替えない
+          if (activeFileIdRef.current === sourceId) setActiveDoc(updatedDoc);
+          updatedSource = updatedDoc;
+        } catch (err) {
+          // ノートはもう作ってある。つながらなかったことを伝える
+          console.error("派生元への線を書けませんでした:", err);
+          alert(tStatic("editor.deriveUnlinked"));
+        }
+
+        if (updatedSource && noteIndexRef.current) {
+          const updated = updateIndexEntry(noteIndexRef.current, sourceId, updatedSource);
+          noteIndexRef.current = updated;
+          setNoteIndex(updated);
+          queueSaveIndex(updated);
+        }
+        return {
+          newId: newFileId,
+          title,
+          ...(updatedSource ? { source: { link, documentProvenance: updatedSource.documentProvenance } } : {}),
+        };
+      } catch (err) {
+        console.error("派生ノートの作成に失敗:", err);
+        alert(tStatic("editor.deriveFailed"));
+        return null;
+      } finally {
+        setDeriving(false);
+      }
+    },
+    [handleCreateContinuationNote]
+  );
+
+  // 作ったばかりの続きのノートを取り消す。計画の行を外し、ゴミ箱へ送る。
+  // 何か書いてあったら、消してしまうので取り消さない
+  const handleUndoNewNote = useCallback<UndoNewNote>(
+    async ({ newId, title }) => {
+      const saver = getMainNoteSaver(newId);
+      if (saver && !(await saver())) throw new Error("未保存の編集を保存できませんでした");
+      const peek = flushPeekSaves(newId);
+      if (peek && !(await peek).saved) throw new Error("横で開いているノートを保存できませんでした");
+      const doc = await loadFile(newId);
+      if (doc.title !== title || !isBlankDocument(doc.pages[0]?.blocks ?? [])) return "edited";
+      // ゴミ箱へ送る前に外す（送ったあとは計画から辿れない）
+      await syncPlanRows("", newId, null);
+      if (!(await handleDeleteMany([newId]))) throw new Error("ゴミ箱へ送れませんでした");
+      return "done";
+    },
+    [handleDeleteMany, syncPlanRows],
   );
 
   // 分けて作ったノートの、作った時点の中身（「元に戻す」の前に、書き足しが無いかを比べる）
@@ -5079,6 +5081,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     handleSaveNoteById,
     handleDeriveNote,
     handleCreateContinuationNote,
+    handleUndoNewNote,
     handleSplitNote,
     handleUndoSplitNote,
     handleCreateLinkedNote,

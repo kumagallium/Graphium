@@ -150,6 +150,7 @@ import { LabelStoreProvider, ProvLabelsEnabledProvider, useProvLabelsEnabled, us
 import { LinkStoreProvider, useLinkStore } from "@features/block-link/store";
 import { registerOpenNoteEditor } from "@/lib/open-note-editors";
 import { getNoteBranchHost } from "@/lib/note-branch-host";
+import { showNewNoteNotice } from "@/features/derivation/new-note-notice";
 import {
   setContinueInNewNoteFn,
   setNoteDerivations,
@@ -2379,6 +2380,8 @@ function SidePeekInner({
         // 開ける面が無ければ、このノートに「続きは…へ」の行を残すだけにする
         if (open) leavePeek(() => open(newId));
         else void doSaveRef.current();
+        // 元に戻したら、この面を元のノートに戻す
+        showNewNoteNotice({ newId, title }, () => open?.(noteId));
       })();
     }, "peek");
     return () => setContinueInNewNoteFn(noteId, null, "peek");

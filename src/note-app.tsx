@@ -905,6 +905,7 @@ import { insertPhotoBlock, pickImage, pickPhotosAndVideos } from "./features/not
 import { CaptureDock, memoNoteTool, onNewMemoRequest } from "./features/note-tools/CaptureDock";
 import { useToastAvoidance } from "./features/note-tools/toast-avoid";
 import { showUndoNotice } from "./ui/undo-toast";
+import { showNewNoteNotice } from "./features/derivation/new-note-notice";
 import { AudioRecorderSheet } from "./features/mobile-capture/AudioRecorderSheet";
 import { isAudioRecordingSupported } from "./features/mobile-capture/audio-recorder";
 import { UrlBookmarkModal } from "./features/asset-browser/UrlBookmarkModal";
@@ -4137,6 +4138,7 @@ function NoteEditorInner({
   // エディタから後で書くと開き直した同じノートの編集を上書きしうる）。保存先はエディタを
   // 開いた時点で固定しているので、切り替え先のノートへ書くことはない（saveTargetRef）。
   const markDirtyRef = useRef<() => void>(() => {});
+  const hasUnsavedRef = useRef<() => boolean>(() => false);
   // 取り込みのような「まとまった量が一度に入る」編集は、3 秒の自動保存待ちに
   // 賭けずその場で保存する（待っている間にノートを閉じたり切り替えたりしても失わない）。
   // markDirtyRef と同じく useAutoSave がこの位置より後で宣言されるため ref 経由。
@@ -5308,6 +5310,7 @@ function NoteEditorInner({
   }, [hasUnsaved, hasUndecided, takeUnsaved, restoreUnsaved, pendingSaves, setDirty, trackSave]);
   markDirtyRef.current = markDirty;
   saveNowRef.current = saveNow;
+  hasUnsavedRef.current = hasUnsaved;
   // 保存前の新しいノートで、ノートの id が要る操作（声で書く・紙の写真から入れる）を押したとき:
   // ボタンを保存まで隠すと、1 文字打った瞬間に現れて見出しの並びがずれる。ボタンは最初から出し、
   // 押したらその場で保存して、id が付いてから続ける。初回保存でエディタは作り直されず、
@@ -8444,7 +8447,13 @@ function NoteEditorInner({
     );
   }, [mainEditor]);
 
-  // スコープ派生ボタン → 別ノートとして作成
+  // 作ったノートを横に開き、右下に「元に戻す」を出す
+  const openNewNoteBeside = useCallback((note: { newId: string; title: string }) => {
+    setSidePeekNoteId(note.newId);
+    showNewNoteNotice(note, () => setSidePeekNoteId((current) => (current === note.newId ? null : current)));
+  }, []);
+
+  // ⠿「ここから新しいノートを作る」→ 新しいノートを作って横に開く
   useEffect(() => {
     // ナレッジ・スキルのページはノートの保存先に無く、元への線を張れない。登録しなければ項目も出ない
     if (isWikiDoc || initialDoc?.source === "skill") return;
@@ -8479,20 +8488,25 @@ function NoteEditorInner({
             },
           );
           if (linked) {
-            // エディタが持つ線と来歴にも足す。足さないと、次の保存が派生の線を消す
-            noteLinksRef.current = [...noteLinksRef.current, linked.link];
-            setCurrentProvenance(linked.documentProvenance);
+            if (linked.source) {
+              // エディタが持つ線と来歴にも足す。足さないと、次の保存が派生の線を消す
+              noteLinksRef.current = [...noteLinksRef.current, linked.source.link];
+              setCurrentProvenance(linked.source.documentProvenance);
+            }
+            openNewNoteBeside(linked);
           }
         } finally {
           restoringRef.current = false;
           editor.isEditable = wasEditable;
           restoreLockRef.current = false;
           setRestoring(false);
+          // 作っている間に入った変更（幅の切り替えなど）は書かずに持っているので、ここで書く
+          if (hasUnsavedRef.current()) saveNowRef.current?.();
         }
       })();
     });
     return () => { setOpenLinkDropdownFn(null); };
-  }, [onDeriveNote, writeAsIs, isWikiDoc, initialDoc?.source]);
+  }, [onDeriveNote, writeAsIs, isWikiDoc, initialDoc?.source, openNewNoteBeside]);
 
   // ── ステップの続きを別のノートへ（提案・試作） ──
   // 入口を出すのは、書ける自分のノートだけ（読むだけ・ゴミ箱・ナレッジ・スキル・テンプレート・
@@ -8602,13 +8616,13 @@ function NoteEditorInner({
         setTimeout(() => saveNowRef.current?.(), 0);
         // 元のステップのできたものを、新しいノートの最初のステップの候補に出す
         setPageOrigin(newId, { noteId: fileId, stepId });
-        setSidePeekNoteId(newId);
+        openNewNoteBeside({ newId, title });
         // 新しいノートの最初のステップに、元のステップのできたものを候補で出せるようにする
         setTimeout(() => requestLatestProcessIndexRefresh(), 400);
       })();
     });
     return () => setContinueInNewNoteFn(fileId, null);
-  }, [canBranchNote, fileId, onCreateContinuationNote, noteIndex, markDirty]);
+  }, [canBranchNote, fileId, onCreateContinuationNote, noteIndex, markDirty, openNewNoteBeside]);
 
   // 「ここでノートを分ける」: 切り口から下を新しいノートへ移し、横に開く。
   // 手順は版に戻すときと同じ（入力を止める → 未保存を書き切る → 古いエディタの書き込みを止める）
@@ -12765,9 +12779,10 @@ export function NoteApp() {
       createContinuation: fm.handleCreateContinuationNote,
       splitNote: fm.handleSplitNote,
       undoSplit: fm.handleUndoSplitNote,
+      undoNewNote: fm.handleUndoNewNote,
     });
     return () => setNoteBranchHost(null);
-  }, [fm.handleCreateContinuationNote, fm.handleSplitNote, fm.handleUndoSplitNote]);
+  }, [fm.handleCreateContinuationNote, fm.handleSplitNote, fm.handleUndoSplitNote, fm.handleUndoNewNote]);
   // 使わない設定の種別を除いたナレッジの一覧。点検・手入れ・関連ページなど「並べて見せる・
   // まとめて処理する」ところで使う。チャットの検索・索引の手入れ・書き出しは fm.wikiFiles の
   // まま（データは残しているため）
