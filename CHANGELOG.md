@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.234.31](https://github.com/kumagallium/Graphium/compare/v0.234.30...v0.234.31) - 2026-12-29
+
+- [fix] Keep note rows to one label and drop hints that do not apply by @kumagallium in https://github.com/kumagallium/Graphium/pull/2795
+- [feat] Keep the image toolbar short and make Ask AI work on images by @kumagallium in https://github.com/kumagallium/Graphium/pull/2796
+- [feat] Say when and what changed in the history panel by @kumagallium in https://github.com/kumagallium/Graphium/pull/2797
+- [feat] Use line icons instead of emoji across the interface by @kumagallium in https://github.com/kumagallium/Graphium/pull/2799
+- [fix] Refuse a save folder as a shared folder, and the other way round by @kumagallium in https://github.com/kumagallium/Graphium/pull/2798
+
 ## [v0.234.30](https://github.com/kumagallium/Graphium/compare/v0.234.29...v0.234.30) - 2026-12-29
 
 - [feat] List the titles of unshared sources before sharing a note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2790
