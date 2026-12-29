@@ -5,7 +5,8 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, ChevronDown } from "lucide-react";
 import type { DocumentProvenance, RevisionSummary, RevisionEntity, BlockContentDiff, EditActivity, EditAgent } from "./types";
-import { useT } from "../../i18n";
+import { getDisplayLabelName, useT } from "../../i18n";
+import { loadAuthorIdentity } from "../identity/store";
 import { activityTypeLabelKey } from "./activity-label";
 import type { SnapshotMeta } from "../version-snapshots/types";
 import { SnapshotRow, formatDateTime, type SnapshotRowSeal } from "../version-snapshots/SnapshotRow";
@@ -79,9 +80,12 @@ function truncate(text: string, max = 80): string {
 /** 変更サマリを人間が読める形式に変換 */
 function formatSummary(summary: RevisionSummary, t: ReturnType<typeof useT>): string[] {
   const parts: string[] = [];
-  if (summary.blocksAdded > 0) parts.push(`+${summary.blocksAdded} ${t("history.blocks")}`);
-  if (summary.blocksRemoved > 0) parts.push(`-${summary.blocksRemoved} ${t("history.blocks")}`);
-  if (summary.blocksModified > 0) parts.push(`~${summary.blocksModified} ${t("history.blocks")}`);
+  const count = (key: string, n: number) => {
+    if (n > 0) parts.push(t(key as never, { n: String(n) }));
+  };
+  count("history.added", summary.blocksAdded);
+  count("history.changed", summary.blocksModified);
+  count("history.removed", summary.blocksRemoved);
   // 声で入った段落（声で書く・録音から入れる）。AI が整えたものがあれば内訳を添える
   const voice = summary.voiceInputs ?? [];
   if (voice.length > 0) {
@@ -100,11 +104,13 @@ function formatSummary(summary: RevisionSummary, t: ReturnType<typeof useT>): st
   if (mediaLabels.length > 0) parts.push(t("history.mediaLabels" as never, { n: String(mediaLabels.length) }));
   const tableMeta = summary.tableMetaChanged ?? [];
   if (tableMeta.length > 0) parts.push(t("history.tableMeta" as never, { n: String(tableMeta.length) }));
-  if (summary.labelsChanged.length > 0) parts.push(`${t("history.labels")}: ${summary.labelsChanged.join(", ")}`);
-  if (summary.provLinksAdded > 0) parts.push(`+${summary.provLinksAdded} prov links`);
-  if (summary.provLinksRemoved > 0) parts.push(`-${summary.provLinksRemoved} prov links`);
-  if (summary.knowledgeLinksAdded > 0) parts.push(`+${summary.knowledgeLinksAdded} knowledge links`);
-  if (summary.knowledgeLinksRemoved > 0) parts.push(`-${summary.knowledgeLinksRemoved} knowledge links`);
+  if (summary.labelsChanged.length > 0) {
+    parts.push(t("history.labelsChanged" as never, { names: summary.labelsChanged.map((l) => getDisplayLabelName(String(l))).join(", ") }));
+  }
+  count("history.stepLinksAdded", summary.provLinksAdded);
+  count("history.stepLinksRemoved", summary.provLinksRemoved);
+  count("history.linksAdded", summary.knowledgeLinksAdded);
+  count("history.linksRemoved", summary.knowledgeLinksRemoved);
   return parts;
 }
 
@@ -112,6 +118,18 @@ function formatSummary(summary: RevisionSummary, t: ReturnType<typeof useT>): st
 function activityTypeLabel(type: string, t: ReturnType<typeof useT>): string {
   const key = activityTypeLabelKey(type);
   return key ? t(key as never) : type;
+}
+
+/** 誰の操作か。自分の編集と、名前の分からない人の編集では出さない（null） */
+function agentName(agent: EditAgent, t: ReturnType<typeof useT>): { name: string; email?: string } | null {
+  // モデルの分からない記録は、ラベルが "ai" になっている
+  if (agent.type === "ai") return { name: String(agent.label).toLowerCase() === "ai" ? "AI" : `AI ${agent.label}` };
+  if (agent.type === "instrument") return { name: `${t("history.agent.instrument")} ${agent.label}` };
+  const author = agent.author;
+  if (!author?.name) return null;
+  const me = loadAuthorIdentity();
+  if (me && me.name === author.name && me.email === author.email) return null;
+  return { name: author.name, email: author.email };
 }
 
 /** RevisionSummary から変更ブロック ID を集約 */
@@ -142,13 +160,15 @@ function ContentDiffView({ diffs }: { diffs: BlockContentDiff[] }) {
     <div className="mt-1.5 space-y-1 border-t border-border/50 pt-1.5">
       {diffs.map((diff, i) => {
         const { icon, color } = diffTypeStyle(diff.type);
+        const known = diff.type === "add" || diff.type === "remove" || diff.type === "modify";
         return (
           <div key={i} className="text-xs leading-relaxed">
             <div className="flex items-start gap-1">
               <span className={`font-bold ${color} shrink-0 w-3 text-center`}>{icon}</span>
-              <span className="font-mono text-muted-foreground/60 shrink-0">
-                {diff.blockId.slice(0, 8)}
-              </span>
+              {/* 知らない種類は見せる文が無いので、id で指す */}
+              {!known && (
+                <span className="font-mono text-muted-foreground/60 shrink-0">{(diff as BlockContentDiff).blockId.slice(0, 8)}</span>
+              )}
               <div className="min-w-0 flex-1">
                 {diff.type === "modify" && diff.before && (
                   <div className="text-red-600/70 dark:text-red-400/70 line-through break-all">
@@ -198,6 +218,12 @@ function RevisionCard({
   const hasBlocks = getChangedBlockIds(rev.summary).length > 0;
   const hasDiffs = rev.summary.contentDiff && rev.summary.contentDiff.length > 0;
   const clickable = hasBlocks || hasDiffs;
+  const who = agent ? agentName(agent, t) : null;
+  // ふつうの編集は、したこと（追加・変更・削除）だけで分かる。種類を出すのは、それ以外の操作と、書くことが無いとき
+  const typeLabel =
+    activity && (activity.type !== "human_edit" || summaryParts.length === 0)
+      ? activityTypeLabel(activity.type, t)
+      : null;
 
   return (
     <div
@@ -208,31 +234,19 @@ function RevisionCard({
         clickable ? "cursor-pointer hover:border-primary/50" : "",
       ].join(" ")}
     >
-      {/* 細いパネル（下限 300px）では ID と日時が詰まって日時が 2 行に折れるので、
-          収まらないときは日時が次の行へ落ちる（日時は 1 行のまま） */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2">
-        <span className="font-mono text-muted-foreground">{rev.id}</span>
-        <span className="whitespace-nowrap text-muted-foreground">{formatDateTime(rev.savedAt)}</span>
+      {/* 細いパネル（下限 300px）では日時と名前が詰まるので、収まらないときは名前が次の行へ落ちる */}
+      <div className="flex flex-wrap items-center justify-between gap-x-2 text-muted-foreground">
+        <span className="whitespace-nowrap">{formatDateTime(rev.savedAt)}</span>
+        {who && <span data-tooltip={who.email}>{who.name}</span>}
       </div>
-      <div className="flex items-center gap-1.5">
-        {activity && (
-          <span className="px-1 py-0.5 rounded text-xs font-semibold bg-primary/10 text-primary">
-            {activityTypeLabel(activity.type, t)}
-          </span>
-        )}
-        {agent && (() => {
-          // 人間エージェントは AuthorIdentity > email > label の順で表示する
-          const isHuman = agent.type === "human";
-          const displayName = isHuman ? (agent.author?.name ?? agent.label) : agent.label;
-          const subText = isHuman ? (agent.author?.email ?? agent.email) : agent.email;
-          return (
-            <span className="text-muted-foreground">
-              {agent.type === "ai" ? "AI" : agent.type === "instrument" ? t("history.agent.instrument") : ""} {displayName}
-              {subText && <span className="ml-1 text-muted-foreground/60">({subText})</span>}
-            </span>
-          );
-        })()}
-      </div>
+      {(typeLabel || summaryParts.length > 0) && (
+        <div className="text-foreground">
+          {typeLabel && (
+            <span className="mr-1.5 rounded bg-primary/10 px-1 py-0.5 font-semibold text-primary">{typeLabel}</span>
+          )}
+          {summaryParts.join(t("history.separator"))}
+        </div>
+      )}
       {/* 成長タイムライン: この操作が取り込んだソース（EditActivity.used） */}
       {activity && activity.used && activity.used.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 pt-0.5">
@@ -262,9 +276,6 @@ function RevisionCard({
             );
           })}
         </div>
-      )}
-      {summaryParts.length > 0 && (
-        <div className="text-muted-foreground">{summaryParts.join(" | ")}</div>
       )}
       {/* テキスト差分の展開表示（選択時） */}
       {isSelected && hasDiffs && <ContentDiffView diffs={rev.summary.contentDiff!} />}
