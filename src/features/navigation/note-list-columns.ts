@@ -16,6 +16,9 @@ import type { ColumnPlan, HideableColumn } from "../../lib/responsive-columns";
 
 export type NoteListHideableColumn = "author" | "createdAt" | "sourceDate" | "folder" | "labels" | "knowledge";
 
+/** タイトルを詰めても収まらない枠（iPad の縦）でだけ隠す列。削除の操作を画面の中に残す */
+export type NoteListLastResortColumn = "outgoing" | "incoming";
+
 /** タイトル列の最小幅（日本語で 1 行 12 字前後。これを割るなら列を隠す） */
 export const NOTE_LIST_TITLE_MIN_WIDTH = 240;
 
@@ -59,11 +62,13 @@ export interface NoteListColumnOptions {
    * （絞り込みの操作は列ヘッダにしか無い）ので、幅が足りなくても残して横スクロールに任せる
    */
   pinned?: ReadonlySet<NoteListHideableColumn>;
+  /** 並べ替えに使っている参照の列は、最後の手段でも隠さない */
+  sortedLinkColumn?: NoteListLastResortColumn;
 }
 
 export function buildNoteListColumnPlan(
   opts: NoteListColumnOptions,
-): ColumnPlan<NoteListHideableColumn> {
+): ColumnPlan<NoteListHideableColumn | NoteListLastResortColumn> {
   const W = NOTE_LIST_COLUMN_WIDTH;
   const pinned = opts.pinned ?? new Set<NoteListHideableColumn>();
   const order: HideableColumn<NoteListHideableColumn>[] = [
@@ -91,6 +96,10 @@ export function buildNoteListColumnPlan(
   return {
     baseWidth,
     hideable,
+    lastResort: (["outgoing", "incoming"] as const)
+      .filter((key) => (key === "outgoing" ? opts.hasOutgoing : opts.hasIncoming) !== false)
+      .filter((key) => key !== opts.sortedLinkColumn)
+      .map((key) => ({ key, width: W.linkCount })),
     floorWidth: baseWidth - (NOTE_LIST_TITLE_MIN_WIDTH - NOTE_LIST_TITLE_COMPACT_MIN_WIDTH),
   };
 }

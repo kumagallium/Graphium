@@ -83,5 +83,9 @@ export async function resetDemo(dbName: string): Promise<void> {
     req.onerror = () => resolve();
     req.onblocked = () => resolve();
   });
+  // 順路のある見本は行き先を外す（残すと「リンクで来た」扱いになり、順路が始まらない）
+  if (state.status === "ready" && state.bundle.tour) {
+    history.replaceState(null, "", `${location.pathname}${location.search}`);
+  }
   location.reload();
 }

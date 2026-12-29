@@ -392,6 +392,46 @@ describe("runSourceCheck", () => {
       expect(entry.quote).toBe("融点は 800℃ だった");
     });
 
+    it.each([
+      ["書いてあるの降格は、控えた一節が原文にあれば戻す", "supported", "融点は 800℃ だった", { verdict: "supported", rationale: "元の理由", downgraded: { from: "supported", reason: "no-quote" } }],
+      ["文の数値が一節に無ければ戻さない", "supported", "その後、試料を室温まで冷却した", { verdict: "unclear", rationale: "断り書き", downgraded: { from: "supported", reason: "no-quote" } }],
+      ["控えた一節が原文に無ければ戻さず、理由を残す", "supported", "融点は 900℃ だった", { verdict: "unclear", rationale: "断り書き", downgraded: { from: "supported", reason: "no-quote" } }],
+      ["食い違うの降格は、一節があっても戻さない", "contradicted", "融点は 800℃ だった", { verdict: "unclear", rationale: "断り書き", downgraded: { from: "contradicted", reason: "no-quote" } }],
+    ] as const)("%s", async (_name, from, passage, expected) => {
+      const c1 = { ...claim("c1", ["pdf:doc-1"]), statement: "融点は 800℃ である。", passages: { "pdf:doc-1": passage } };
+      const callApi = vi.fn(async (_s: CheckSourcesApiSource, claims: CheckSourcesApiClaim[]): Promise<CheckSourcesApiResult> => ({
+        model: "m",
+        results: claims.map((c) => ({
+          claimId: c.id, verdict: "unclear" as const, rationale: "断り書き",
+          downgraded: { from, reason: "no-quote" as const, rationale: "元の理由" },
+        })),
+      }));
+      const result = await runSourceCheck(planSourceCheck([c1]), {
+        statementsById: new Map([[c1.id, c1]]), deps: pdfDeps("実験結果として融点は800℃だった。その後、試料を室温まで冷却した。", [0]), language: "ja", callApi, logger: noopLogger,
+      });
+      const entry = result.profiles.get("c1")!.entries[0];
+      expect(entry).toMatchObject(expected);
+    });
+
+    it.each([
+      ["原文に無い抜粋を返したときは、一節があっても戻さない", "quote-not-found", "融点は 800℃ だった", "融点は 800℃ だった。", "unclear"],
+      ["単位の大文字小文字が違う一節では戻さない", "no-quote", "強度は 10 MPa だった", "強度は 10 mPa だった。", "unclear"],
+      ["数値の無い文も、一節が原文にあれば戻す", "no-quote", "焼成後の試料に割れが生じた", "焼成後の試料に割れが生じた。", "supported"],
+    ] as const)("%s", async (_name, reason, passage, text, verdict) => {
+      const c1 = { ...claim("c1", ["pdf:doc-1"]), statement: passage, passages: { "pdf:doc-1": passage } };
+      const callApi = vi.fn(async (_s: CheckSourcesApiSource, claims: CheckSourcesApiClaim[]): Promise<CheckSourcesApiResult> => ({
+        model: "m",
+        results: claims.map((c) => ({
+          claimId: c.id, verdict: "unclear" as const, rationale: "断り書き",
+          downgraded: { from: "supported" as const, reason, rationale: "元の理由" },
+        })),
+      }));
+      const result = await runSourceCheck(planSourceCheck([c1]), {
+        statementsById: new Map([[c1.id, c1]]), deps: pdfDeps(text, [0]), language: "ja", callApi, logger: noopLogger,
+      });
+      expect(result.profiles.get("c1")!.entries[0].verdict).toBe(verdict);
+    });
+
     it("文に印の付いた一節があれば、詳細に出すため entry に載せる（判定は AI のまま）", async () => {
       const c1 = { ...claim("c1", ["pdf:doc-1"]), unverifiedPassages: { "pdf:doc-1": "融点は 810℃ だった" } };
       const plan = planSourceCheck([c1]);

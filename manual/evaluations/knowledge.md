@@ -452,6 +452,7 @@ Newest first. The inputs, counts and detailed results of each round are in the l
 
 | Date | What changed | The record from then |
 |---|---|---|
+| 2026-12-30 | The source check now matches quotes broken by PDF line breaks, and uses the stored passage as evidence that the source says so | [Source passages behind sentences](/evaluations/sentence-passages) |
 | 2026-12-28 | I added marks on topic titles in notes as a prototype, off by default | [Section on this page](#term-marks) |
 | 2026-12-27 | For models on your own server, extracting the facts once is now the default. `gemma-4-31B` and `gemma-4-12B` answer without thinking | [Section on this page](#own-server) |
 | 2026-12-27 | I put the 12 measurements so far on this page | — |

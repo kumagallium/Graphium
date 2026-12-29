@@ -3660,6 +3660,22 @@ body[data-note-tools-menu] .bn-suggestion-menu {
   }
 }
 
+/* 触る端末: チャットの回答の下などの小さいボタンは、押す所を 32px にして間を空ける */
+@media (pointer: coarse) {
+  .gph-answer-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    min-height: 32px;
+  }
+  .gph-answer-actions,
+  .gph-answer-actions > div,
+  .gph-answer-actions > div > span {
+    gap: 8px;
+  }
+}
+
 /* 上の指定で行が高くなるぶん、高さの低い端末（iPhone SE など）では左ナビの下段を固定せず、
    一覧と一緒にスクロールさせる（固定のままだと一覧が 3 行ほどしか見えない） */
 @media (pointer: coarse) and (max-width: 767px) and (max-height: 820px) {

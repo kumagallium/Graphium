@@ -43,6 +43,8 @@ export type EditProposalCardProps = {
   onOpenTarget?: () => void;
   /** 文字の直しを、本文に重ねて見る。渡すと、文字の直しの一覧は畳んで出す */
   onReviewInBody?: () => void;
+  /** 外の AI から届いた案。捨てる言葉を「見送る」にする */
+  received?: boolean;
   /** 反映中（ボタンを止める） */
   busy?: boolean;
   /** チャートの案を実物の図で描くための表（対象の文書から集めたもの）。無ければ文字の要約だけ */
@@ -60,6 +62,7 @@ export function EditProposalCard({
   onDecline,
   onUndo,
   onOpenTarget,
+  received,
   onReviewInBody,
   busy,
   chartTables,
@@ -143,6 +146,7 @@ export function EditProposalCard({
               busy={busy}
               onApply={() => onApply([c.id])}
               onDecline={() => onDecline([c.id])}
+              received={received}
               chartTables={chartTables}
               onEditAfter={onEditAfter ? (after) => onEditAfter(c.id, after) : undefined}
             />
@@ -171,7 +175,7 @@ export function EditProposalCard({
                 onClick={() => onDecline(shownPending)}
                 disabled={busy}
               >
-                {t("editProposal.declineAll")}
+                {t(received ? "chartOffer.dismissAll" : "editProposal.declineAll")}
               </button>
               <button
                 type="button"
@@ -192,6 +196,7 @@ export function EditProposalCard({
 function ChangeRow({
   change,
   busy,
+  received,
   onApply,
   onDecline,
   chartTables,
@@ -199,6 +204,7 @@ function ChangeRow({
 }: {
   change: EditProposalChange;
   busy?: boolean;
+  received?: boolean;
   onApply: () => void;
   onDecline: () => void;
   chartTables?: ChartCardTable[];
@@ -239,7 +245,7 @@ function ChangeRow({
       <div className="flex items-center gap-2 px-2 py-1">
         <span className="text-xs font-medium text-muted-foreground">{opLabel}</span>
         <span className="ml-auto">
-          <StatusOrActions status={change.status} busy={busy} onApply={onApply} onDecline={onDecline} />
+          <StatusOrActions status={change.status} busy={busy} received={received} onApply={onApply} onDecline={onDecline} />
         </span>
       </div>
       {change.status === "busy" && (
@@ -533,11 +539,13 @@ function ChartChangeBody({ before, after }: { before: string; after: string }) {
 function StatusOrActions({
   status,
   busy,
+  received,
   onApply,
   onDecline,
 }: {
   status: EditProposalStatus;
   busy?: boolean;
+  received?: boolean;
   onApply: () => void;
   onDecline: () => void;
 }) {
@@ -552,7 +560,7 @@ function StatusOrActions({
           disabled={busy}
         >
           <X size={12} aria-hidden />
-          {t("editProposal.decline")}
+          {t(received ? "chartOffer.dismiss" : "editProposal.decline")}
         </button>
         <button
           type="button"
@@ -570,7 +578,7 @@ function StatusOrActions({
     status === "applied"
       ? "editProposal.statusApplied"
       : status === "declined"
-        ? "editProposal.statusDeclined"
+        ? received ? "chartOffer.dismissed" : "editProposal.statusDeclined"
         : status === "stale"
           ? "editProposal.statusStale"
           : "editProposal.statusFailed";

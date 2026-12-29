@@ -401,6 +401,7 @@ const WIKI_FIXES: Record<keyof WikiMeta, Fix> = {
           blockId: str,
           quoteLocation: object({ page: num, pageEnd: num, paragraph: num }),
           passageNotFound: str,
+          downgraded: object({ from: str, reason: str }),
           missingReason: str,
           statement: str,
           statementBlockId: str,

@@ -40,8 +40,8 @@ When the work moves to another day, or someone else takes over partway, you can 
 
 | What you want | What to do | What you get |
 |---|---|---|
-| Move steps you have already written | Point at the boundary between two steps and press **Split the page here** | The steps below the boundary move to a new note |
-| Start the part you have not written yet | Press **Continue in a new page** under the last step, or choose the same item in any step's drag handle (⠿) menu | An empty note. The original stays as it is |
+| Move steps you have already written | Point at the boundary between two steps and press **Split the note here** | The steps below the boundary move to a new note |
+| Start the part you have not written yet | Press **Continue in a new note** under the last step, or choose the same item in any step's drag handle (⠿) menu | An empty note. The original stays as it is |
 
 ![After splitting before Bake: a “Continues in” row stays under Ferment in Country loaf, and the Bake note open beside it already lists Fermented dough under Used](/screenshots/step-split-note.png)
 
@@ -474,7 +474,7 @@ Provenance has a second axis: not just "how was the result made," but "how was t
 
 ## Derived notes
 
-When a new experiment builds on an old one, don't copy-paste — derive. The note menu (**⋯**) has **Duplicate as new note**, and the drag handle (⠿) menu has **Derive new page** for branching from a single block: the new note opens beside the original and keeps its folders and AI marks. On a step, that menu item is [Continue in a new page](#continue-in-another-note). A duplicate opens as a new note carrying a **Derived note** banner with a **Source note** link back to the original, and the derivation is recorded in both notes' histories and in the lineage graph. If **Don't reference** applies to the original, the duplicate gets a **Don't reference** mark of its own ([choosing what AI may reference](/ai-chat-and-ask#choosing-what-ai-may-reference)).
+When a new experiment builds on an old one, don't copy-paste — derive. The note menu (**⋯**) has **Duplicate as new note**, and the drag handle (⠿) menu has **Derive new note** for branching from a single block: the new note opens beside the original and keeps its folders and AI marks. On a step, that menu item is [Continue in a new note](#continue-in-another-note). A duplicate opens as a new note carrying a **Derived note** banner with a **Source note** link back to the original, and the derivation is recorded in both notes' histories and in the lineage graph. If **Don't reference** applies to the original, the duplicate gets a **Don't reference** mark of its own ([choosing what AI may reference](/ai-chat-and-ask#choosing-what-ai-may-reference)).
 
 ## Turning a URL, PDF, or Word file into a pre-labeled note
 

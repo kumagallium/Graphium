@@ -336,6 +336,28 @@ describe("矢印の先の吸い付き", () => {
   });
 });
 
+describe("狭い図の文字の注釈", () => {
+  const toPx = () => ({ x: 90, y: 10 });
+  const text = (t: string) => ({ id: "t", kind: "text", color: "blue", size: "m", at: { x: 1, y: 1 }, text: t }) as ChartAnnotation;
+
+  it("右へはみ出す文字は枠の中へ寄せる", () => {
+    const g: any = annotationGraphic(text("不純物 MgO"), toPx, 100, "s", { x: 0, width: 100 });
+    expect(g.x).toBeLessThan(90);
+    expect(g.x).toBeGreaterThanOrEqual(0);
+    expect(g.style.width).toBeUndefined();
+  });
+
+  it("枠より長い文字は折り返す", () => {
+    const g: any = annotationGraphic(text("とても長い注釈の文字をここに書いたとき"), toPx, 100, "s", { x: 0, width: 100 });
+    expect(g.style.overflow).toBe("breakAll");
+    expect(g.x).toBeLessThanOrEqual(4);
+  });
+
+  it("枠を渡さなければ位置は変えない", () => {
+    expect((annotationGraphic(text("不純物 MgO"), toPx, 100, "s") as any).x).toBe(90);
+  });
+});
+
 describe("表示（graphic と custom series）", () => {
   const toPx = (p: { x: unknown; y: number }) => ({ x: (p.x as number) * 10, y: p.y * 10 });
 

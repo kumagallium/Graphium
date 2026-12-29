@@ -815,6 +815,11 @@ export type SourceQuoteLocation = {
   paragraph?: number;
 };
 
+export type SourceCheckDowngrade = {
+  from: "supported" | "contradicted";
+  reason: "no-quote" | "quote-not-found";
+};
+
 export type SourceCheckEntry = {
   /** derivedFromNotes の要素そのまま（prefix 込み）。knownMissingReason で出典が無いとき（1-c の
    *  "not-recorded"）は対応する出典が無いため、代わりに対象ドキュメントの wikiId を入れる。 */
@@ -832,6 +837,12 @@ export type SourceCheckEntry = {
   /** その文を書いたとき AI が写したが、資料の文字に見つからなかった一節（本文の `|?|` の印）。
    *  読む人に見せるためだけに持つ。判定には使わない */
   passageNotFound?: string;
+  /**
+   * AI は from と答えたが、抜粋を原文で確かめられなかったときの記録。判定は "unclear" になる。
+   * "supported" と一緒に付いていれば、控えた一節で裏づけを確かめて戻したもの。
+   * no-quote: 抜粋が返らなかった / quote-not-found: 返った抜粋が原文に無い
+   */
+  downgraded?: SourceCheckDowngrade;
   /** verdict が "source-missing" のときの理由 */
   missingReason?: SourceMissingReason;
   sourceTextOrigin?: "stored" | "refetched" | "extracted";

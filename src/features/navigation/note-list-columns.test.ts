@@ -4,6 +4,7 @@ import {
   SCROLLBAR_SLACK,
   requiredWidth,
   resolveHiddenCount,
+  resolveLastResortCount,
   tableMinWidth,
 } from "../../lib/responsive-columns";
 import {
@@ -232,5 +233,26 @@ describe("buildWikiListColumnPlan", () => {
     const plan = buildWikiListColumnPlan(opts);
     const hidden = resolveHiddenCount(976, plan);
     expect(requiredWidth(plan, hidden)).toBeLessThanOrEqual(976);
+  });
+});
+
+describe("参照の列（最後の手段）", () => {
+  const base = { hasCheckbox: true, hasActions: true, hasLabels: false } as const;
+  const dropped = (width: number, opts: Parameters<typeof buildNoteListColumnPlan>[0] = base) => {
+    const plan = buildNoteListColumnPlan(opts);
+    return (plan.lastResort ?? []).slice(0, resolveLastResortCount(width, plan)).map((c) => c.key);
+  };
+
+  it("詰めた表が収まる枠では隠さない", () => {
+    expect(dropped(549)).toEqual([]);
+  });
+
+  it("iPad の縦では参照先、参照元の順に隠す", () => {
+    expect(dropped(516)).toEqual(["outgoing"]);
+    expect(dropped(464)).toEqual(["outgoing", "incoming"]);
+  });
+
+  it("並べ替えに使っている参照の列は残す", () => {
+    expect(dropped(464, { ...base, sortedLinkColumn: "outgoing" })).toEqual(["incoming"]);
   });
 });

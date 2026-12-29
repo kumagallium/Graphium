@@ -296,7 +296,7 @@ type GraphiumDocument = {
 
 | Kind | Written by | Direction |
 |---|---|---|
-| **Derivation** | "Derive", creating a note from a table row, the slash "New note", the meeting note's minutes note, splitting a note at a step, "Continue in a new page" under a step — every flow that *creates* a note from this one | This note → the new note. The new note always stores this note in `derivedFromNoteId` |
+| **Derivation** | "Derive", creating a note from a table row, the slash "New note", the meeting note's minutes note, splitting a note at a step, "Continue in a new note" under a step — every flow that *creates* a note from this one | This note → the new note. The new note always stores this note in `derivedFromNoteId` |
 | **Connection** | An `@` mention in the body, pasting a note link, linking a table row to an existing note | None. A later note often mentions an earlier one ("as in @Trial 5"), so the data alone cannot say which came first |
 
 An entry X → Y is a derivation exactly when Y's `derivedFromNoteId` is X;
@@ -4043,10 +4043,11 @@ type SourceCheckEntry = {
   sourceKind: SourceCheckSourceKind;
   verdict: SourceCheckVerdict;
   rationale: string;                // 1-2 sentences, UI language
-  quote?: string;                   // kept only when verified verbatim against the source text
+  quote?: string;                   // kept only when found in the source text
   blockId?: string;                 // set only when quote resolves to exactly one note block
   quoteLocation?: SourceQuoteLocation; // PDF page or Word paragraph; set only when the quote's position is unambiguous
   passageNotFound?: string; // new-format pages only: the passage the AI copied for this sentence (marked `|?|` in topicMarkdown) that was not found in the source. Shown to the reader; never affects the verdict
+  downgraded?: { from: "supported" | "contradicted"; reason: "no-quote" | "quote-not-found" }; // the model answered `from`, but its quote was missing or not in the source. The verdict is then "unclear", or "supported" when the passage kept for the sentence backed it instead
   missingReason?: SourceMissingReason;
   sourceTextOrigin?: "stored" | "refetched" | "extracted";
   sourceTextHash?: string;          // "sha256:<hex>" of the exact source text read for the check; set only when the source text could be read (never on "source-missing"). Recorded only
@@ -4095,10 +4096,20 @@ type SourceCheckProfile = {
      of the same topic being `not-in-source` or worse — a topic is only
      `supported` overall when every one of its statements is.
 - **Quote verification is fail-closed.** A `quote` is kept only when it
-  appears verbatim (NFKC-normalized, whitespace-collapsed) in the source
-  text that was actually shown to the model. A `supported` or
+  appears in the source text that was actually shown to the model, compared
+  after NFKC and whitespace collapsing. If that fails, differences that PDF
+  extraction leaves behind are ignored too (`src/lib/quote-fold.ts`: spaces
+  next to non-ASCII characters, hyphens between two parts of a Latin word, dash and
+  Japanese punctuation shapes). Letter case, bracketed numbers and spaces
+  between ASCII characters still have to match, because they can change a
+  value or a unit. A `supported` or
   `contradicted` verdict that arrives without a verifiable quote is
-  downgraded to `unclear` rather than trusted on the model's word alone;
+  downgraded to `unclear` rather than trusted on the model's word alone,
+  and `downgraded` records what the model had answered and why it was not
+  accepted. A `supported` downgraded for `no-quote` is restored when the passage kept for
+  that sentence is found in the source and contains every number of the
+  sentence: the passage then serves as the quote and `downgraded` stays. A `quote-not-found` or a downgraded
+  `contradicted` is never restored;
   other verdicts simply lose the unverifiable quote and keep their verdict.
   `blockId` is filled in only when the quote is contained by exactly one
   block of the source note — an ambiguous or cross-block match is left

@@ -49,6 +49,13 @@ The same string match the app uses decided whether a passage was "found". It ign
 
 **Changed later.** In the next release, a passage that can't be found is no longer removed. It is kept with a mark, the page shows *(the passage the AI copied isn't in the source)* after the sentence, and the source check details show it. Passages are now also checked against the source's whole text, so a passage from a note that was edited afterwards is caught too.
 
+**Measured and changed on 2026-12-30.** I counted why the source check so often says *Couldn't tell*, using about 15,000 judgments saved in my own library. Of about 5,800 such results, 5,102 were cases where the AI had answered *stated* or *differs*, but its quote couldn't be confirmed in the source, so the answer was withdrawn. I found two causes.
+
+- The quote match was much stricter than the passage match. Of 2,777 PDF passages known to be in their source, it missed 588 (21%). It now ignores the spaces and hyphens that PDF line breaks leave behind, and misses 111 (4%). It is still stricter than the passage match on purpose. Ignoring letter case and bracketed numbers would treat 10 MPa and 10 mPa, or [110] and [001], as the same.
+- A stored passage found in the source wasn't used for the judgment. Now, if the AI answered that the source says so but gave no quote, and the passage contains every number in the sentence, the passage counts as the evidence. If the AI gave a quote that isn't in the source, the answer stays withdrawn, because it may have misread the source. This can cover at most 1,290 (25%) of the 5,104 withdrawn answers at the time of the recount.
+
+Both are estimates from saved records. I have not run a model to measure the judgments after the change. For the withdrawn answers, the records don't say whether the AI left out the quote or reworded it. The reason is now recorded.
+
 ## Limits
 
 - One model only (`gpt-oss-120b`). Claude and Copilot models were not measured.
