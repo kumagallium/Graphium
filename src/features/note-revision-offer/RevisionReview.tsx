@@ -2,7 +2,9 @@
 //
 // - 差分は、案を出した時点・いまの本文・案の 3 つで、本文が変わるたびに作り直す。取り込んだ所は本文と案が
 //   同じになって消え、⌘Z で戻せばまた出る。取り込んだかどうかを別に覚えない
-// - 案のファイルは、全部決めてからバーを閉じるまで残す（1 件ずつ決められるように）
+// - 案は、全部決めた時点で受け取り待ちから消す（バーを閉じるのを待つと、取り込んだのに残って見える）。
+//   バーを閉じる前に ⌘Z で戻したら、案も戻す
+// - 取り込んだあとに同じ所を自分で書き足しても、もう一度は聞かない
 // - 版を残すのは、この案から最初に取り込むときの 1 回だけ
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -15,6 +17,7 @@ import type { AdoptProposalOutcome } from "../sharing/NoteProposalsPanel";
 import { computeProposalDiff, type ProposalDiff } from "../sharing/proposal-diff";
 import type { NoteRevisionOffer } from "./offer-file";
 import { offerDocs, type AdoptRevisionOfferRequest } from "./offer-docs";
+import { editedAfterAdoption, rememberAdopted, type AdoptedItems } from "./adopted-items";
 import { buildRevisionRows, type RevisionRows } from "./revision-rows";
 
 export type RevisionReviewSource = {
@@ -27,16 +30,20 @@ export type RevisionReviewSource = {
   keepVersion: () => Promise<boolean>;
   /** 選んだ変更を取り込む（版は残さず、案も消さない） */
   onAdopt: (request: AdoptRevisionOfferRequest) => Promise<AdoptProposalOutcome>;
-  /** 全部決めた案を、受け取り待ちから消す */
-  onFinish: (offerId: string) => void | Promise<void>;
+  /** 全部決めた案を、受け取り待ちから消す（offers にはバーを閉じるまで残す） */
+  onSettle: (offer: NoteRevisionOffer) => void | Promise<void>;
+  /** 取り込みを元に戻したので、消した案を受け取り待ちに戻す */
+  onReopen: (offer: NoteRevisionOffer) => void | Promise<void>;
+  /** バーを閉じた（別のノートへ移ったときも） */
+  onClose: (offerId: string) => void;
 };
 
 /** 決めたこと。やめた分は差分の項目の id で、取り込んだ分は行の id と項目で持つ（表は 1 つの行が中身を変えて何度か出る）。
  * バーを閉じて開き直しても続きから見られるように、画面の外に持つ（保存はしない） */
-type Progress = { accepted: Set<string>; declined: Set<string>; versionKept: boolean };
+type Progress = { accepted: Set<string>; adopted: AdoptedItems; declined: Set<string>; versionKept: boolean };
 const progressOf = new Map<string, Progress>();
 const progress = (offerId: string): Progress => {
-  const hit = progressOf.get(offerId) ?? { accepted: new Set(), declined: new Set(), versionKept: false };
+  const hit = progressOf.get(offerId) ?? { accepted: new Set(), adopted: new Map(), declined: new Set(), versionKept: false };
   progressOf.set(offerId, hit);
   return hit;
 };
@@ -61,7 +68,6 @@ type Props = {
   turn: number;
 };
 
-const NONE: ReadonlySet<string> = new Set();
 const keysOf = (built: RevisionRows) => built.rows.map((r) => `${r.id}|${(built.ids.get(r.id) ?? []).join("|")}`);
 const EMPTY: RevisionRows = { rows: [], ids: new Map() };
 /** 本文を打っている間は差分を作り直さず、手が止まってから作る（印は本文の動きに合わせてずれる） */
@@ -89,8 +95,9 @@ export function RevisionReview({ editor, paneEl, onStart, source, offer, turn }:
       const diff = computeProposalDiff({ base: docs.base, mine, theirs: docs.theirs });
       const build = (declined: ReadonlySet<string>) =>
         buildRevisionRows(diff, mine.pages[0]?.blocks ?? [], docs.theirs.pages[0]?.blocks ?? [], t, declined);
-      const built = build(done.declined);
-      return { diff, theirs: docs.theirs, ...built, open: keysOf(done.declined.size > 0 ? build(NONE) : built) };
+      const edited = editedAfterAdoption(diff, done.adopted);
+      const built = build(new Set([...done.declined, ...edited]));
+      return { diff, theirs: docs.theirs, ...built, open: keysOf(done.declined.size > 0 ? build(edited) : built) };
     },
     [fixedOffer, t, done],
   );
@@ -162,7 +169,10 @@ export function RevisionReview({ editor, paneEl, onStart, source, offer, turn }:
         const outcome = selected.size > 0
           ? await sourceRef.current.onAdopt({ offer: fixedOffer, mine, theirs: now.theirs, diff: now.diff, selected })
           : { applied: 0, skipped: [] };
-        if (outcome.applied > 0) for (const key of keysOf({ rows: hits, ids: now.ids })) done.accepted.add(key);
+        if (outcome.applied > 0) {
+          for (const key of keysOf({ rows: hits, ids: now.ids })) done.accepted.add(key);
+          rememberAdopted(done.adopted, now.diff, selected);
+        }
         const missed = outcome.applied === 0 ? rowIds.length : rowIds.length - hits.length + outcome.skipped.filter((s) => s !== "multiple-pages").length;
         if (missed > 0) setNote(t("editReview.failed", { count: String(missed) }));
       } catch (err) {
@@ -185,15 +195,20 @@ export function RevisionReview({ editor, paneEl, onStart, source, offer, turn }:
     [done, model, recompute],
   );
 
-  // ── 全部決めて閉じたら（別のノートへ移ったときも）、案を消す ──
+  // ── 全部決めたら、バーを閉じるのを待たずに案を消す。元に戻したら案も戻す ──
+  // 開いた時点で取り込む変更が残っていない案（前に取り込み終えたのに残っていたもの）も、ここで消える
   const taken = [...done.accepted].filter((id) => !open.has(id)).length;
+  const settled = ready && !busy && rows.length === 0;
   const settledRef = useRef(false);
-  settledRef.current = ready && !busy && rows.length === 0 && taken + done.declined.size > 0;
+  useEffect(() => {
+    if (settledRef.current === settled) return;
+    settledRef.current = settled;
+    void (settled ? sourceRef.current.onSettle(fixedOffer) : sourceRef.current.onReopen(fixedOffer));
+  }, [settled, fixedOffer]);
   useEffect(
     () => () => {
-      if (!settledRef.current) return;
-      progressOf.delete(fixedOffer.id);
-      void sourceRef.current.onFinish(fixedOffer.id);
+      if (settledRef.current) progressOf.delete(fixedOffer.id);
+      sourceRef.current.onClose(fixedOffer.id);
     },
     [fixedOffer.id],
   );

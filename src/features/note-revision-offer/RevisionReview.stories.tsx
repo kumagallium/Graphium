@@ -1,5 +1,5 @@
 // 外の AI の改訂案を、本文に重ねて見せる（右は「AI の改訂案」のパネル）。
-// ✓ と × で 1 件ずつ決め、全部決めてバーを閉じると案が消える。取り込みは見本用の簡単な差し替え。
+// ✓ と × で 1 件ずつ決め、全部決めると案が消える（バーを閉じる前に ⌘Z で戻すと、案も戻る）。取り込みは見本用の簡単な差し替え。
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useCallback, useEffect, useState } from "react";
@@ -67,6 +67,7 @@ const OFFER: NoteRevisionOffer = {
 function Demo() {
   // 決めた記録は案の ID ごとに残る。開き直したら最初から試せるように、ID を毎回変える
   const [offers, setOffers] = useState<NoteRevisionOffer[]>(() => [{ ...OFFER, id: `${OFFER.id}-${Date.now().toString(36)}` }]);
+  const [held, setHeld] = useState<NoteRevisionOffer[]>([]);
   const [title, setTitle] = useState(TITLE);
   const [editor, setEditor] = useState<any>(null);
   const [pane, setPane] = useState<HTMLElement | null>(null);
@@ -96,7 +97,19 @@ function Demo() {
             editor={editor}
             docKey="story-note"
             paneEl={pane}
-            revision={{ offers, title, resolveMine, keepVersion: async () => true, onAdopt: adopt, onFinish: remove }}
+            revision={{
+              offers: [...offers, ...held],
+              title,
+              resolveMine,
+              keepVersion: async () => true,
+              onAdopt: adopt,
+              onSettle: (offer) => {
+                setHeld([offer]);
+                remove(offer.id);
+              },
+              onReopen: (offer) => setOffers([offer]),
+              onClose: () => setHeld([]),
+            }}
           />
           <h1 className="px-14 pt-4 text-2xl font-bold">{title}</h1>
           <div className="py-4">
