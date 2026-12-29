@@ -487,6 +487,7 @@ import {
 } from "./features/note-revision-offer/NoteRevisionOffersPanel";
 import type { AdoptRevisionOfferRequest } from "./features/note-revision-offer/offer-docs";
 import { startRevisionReview } from "./features/ai-assistant/edit-proposal/review/review-store";
+import { adoptedOfferLinks } from "./features/note-revision-offer/offer-links";
 import { revisionOfferAgentLabel } from "./features/note-revision-offer/offer-file";
 import { loadAuthorIdentity } from "./features/identity";
 import {
@@ -8956,6 +8957,8 @@ function NoteEditorInner({
         doneToast?: (count: number) => string;
         /** 呼び出し側が取り込む前の版を残し済み */
         versionKept?: boolean;
+        /** 取り込みで入った「@題」のつながり（外の AI の改訂案だけ） */
+        linksOf?: (before: any[], after: any[]) => { link: BlockLink; label: string }[];
       },
     ) => {
       const editor = editorRef.current;
@@ -8987,8 +8990,16 @@ function NoteEditorInner({
       // 3) 本文をエディタへ。document 全体を 1 回で差し替えると undo も 1 回で戻る。
       //    相手の本文が混ざるので、ノートを開くときと同じ関所を通す（保存して開き直せばどのみち通る形にそろえる）
       withProtectionBypass(() => editor.replaceBlocks(editor.document, sanitizeBlocks(page.blocks) as any));
-      // 4) ラベル / PROV リンクは確定値で反映（保存経路はストアを読むため）
-      applyAdoptedPageAnnotations({ labelStore, linkStore, page });
+      // 4) ラベル / PROV リンクは確定値で反映（保存経路はストアを読むため）。
+      //    新しいつながりは回答の反映と同じ控えに入れる（⌘Z で行が消えたら外れ、戻れば戻る）
+      const links = (record.linksOf?.(request.mine.pages[0]?.blocks ?? [], page.blocks) ?? []).filter(
+        ({ link }) =>
+          !answerSession.added.some((a) => a.link.sourceBlockId === link.sourceBlockId && a.link.targetNoteId === link.targetNoteId),
+      );
+      answerSession.added.push(...links);
+      const addedLinks = links.map((l) => l.link);
+      page.knowledgeLinks = [...(page.knowledgeLinks ?? []), ...addedLinks];
+      applyAdoptedPageAnnotations({ labelStore, linkStore, page, addedLinks });
       // 5) 題名（提案側の題名を選んでいたときだけ変わる）
       if (result.doc.title && result.doc.title !== title) setTitle(result.doc.title);
 
@@ -9012,7 +9023,7 @@ function NoteEditorInner({
       if (record.doneToast) showVersionToast(record.doneToast(result.applied));
       return { applied: result.applied, skipped: result.skipped };
     },
-    [handleTakeSnapshot, labelStore, linkStore, title, currentProvenance, markDirty, showVersionToast, t],
+    [handleTakeSnapshot, labelStore, linkStore, answerSession, title, currentProvenance, markDirty, showVersionToast, t],
   );
 
   const handleAdoptProposal = useCallback(
@@ -9060,9 +9071,10 @@ function NoteEditorInner({
           agentLabel: revisionOfferAgentLabel(request.offer),
           sources: [`ai-revision:${request.offer.id}`],
         }),
+        linksOf: (before, after) => adoptedOfferLinks(request.offer, before, after, noteIndex?.notes ?? []),
         ...how,
       }),
-    [adoptSelectedChanges],
+    [adoptSelectedChanges, noteIndex],
   );
   const handleAdoptRevisionOffer = useCallback(
     async (request: AdoptRevisionOfferRequest) => {

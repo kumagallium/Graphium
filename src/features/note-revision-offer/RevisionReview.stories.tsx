@@ -64,9 +64,30 @@ const OFFER: NoteRevisionOffer = {
   summary: { replaced: 3, inserted: 1, deleted: 1, titleChanged: true },
 };
 
-function Demo() {
+/** 番号のある文を取り込むと、参考文献の行も一緒に入る案 */
+const CITED: NoteRevisionOffer = {
+  ...OFFER,
+  id: "story-revision-cited",
+  reason: "Added the sources for the proofing conditions.",
+  proposed: {
+    title: TITLE,
+    blocks: [
+      BASE[0],
+      line("ferment", "First proof: 28 °C for 60 min[1]. The dough doubled in size.", "bulletListItem"),
+      BASE[2],
+      BASE[3],
+      line("next", "Try a shorter second proof[2]."),
+      line("refs", "References", "heading", { level: 2 }),
+      line("r1", "[1] Proofing log, November"),
+      line("r2", "[2] Paper notebook, page 12"),
+    ],
+  },
+  summary: { replaced: 2, inserted: 3, deleted: 0, titleChanged: false },
+};
+
+function Demo({ offer = OFFER, start = MINE }: { offer?: NoteRevisionOffer; start?: unknown[] }) {
   // 決めた記録は案の ID ごとに残る。開き直したら最初から試せるように、ID を毎回変える
-  const [offers, setOffers] = useState<NoteRevisionOffer[]>(() => [{ ...OFFER, id: `${OFFER.id}-${Date.now().toString(36)}` }]);
+  const [offers, setOffers] = useState<NoteRevisionOffer[]>(() => [{ ...offer, id: `${offer.id}-${Date.now().toString(36)}` }]);
   const [held, setHeld] = useState<NoteRevisionOffer[]>([]);
   const [title, setTitle] = useState(TITLE);
   const [editor, setEditor] = useState<any>(null);
@@ -113,7 +134,7 @@ function Demo() {
           />
           <h1 className="px-14 pt-4 text-2xl font-bold">{title}</h1>
           <div className="py-4">
-            <SandboxEditor initialContent={MINE as any} onEditorReady={ready} />
+            <SandboxEditor initialContent={start as any} onEditorReady={ready} />
           </div>
         </div>
         <div className="flex w-[320px] shrink-0 flex-col rounded-lg border border-border">
@@ -146,3 +167,4 @@ function Demo() {
 const meta: Meta<typeof Demo> = { title: "Features/NoteRevisionOffer/InBody", component: Demo, parameters: { layout: "fullscreen" } };
 export default meta;
 export const InBody: StoryObj<typeof Demo> = {};
+export const WithReferences: StoryObj<typeof Demo> = { args: { offer: CITED, start: BASE } };

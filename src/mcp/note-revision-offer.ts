@@ -20,7 +20,6 @@
 
 import { CITATIONS_HOWTO, citationsSchema } from "./citations-input";
 import {
-  findReferenceSection,
   numberReferences,
   referenceRow,
   referencesHeadingBlock,
@@ -51,6 +50,7 @@ import {
   revisionOfferKey,
   sanitizeRevisionText,
   type NoteRevisionOffer,
+  type RevisionOfferLink,
   type RevisionOfferSummary,
 } from "../features/note-revision-offer/offer-file";
 import { displayClientName } from "../features/material-offer/offer-file";
@@ -73,6 +73,7 @@ import type { ToolContext } from "./tools";
 import { writeFileAtomic } from "./upkeep/atomic-write";
 import { isDocExcluded } from "./trust";
 import type { GraphiumDocument } from "../lib/document-types";
+import { findReferenceSection } from "../lib/note-references";
 import { appDataDir, isNoteTrashed, notesDir, parseNoteJson, readNoteIndex, resolveGraphiumRoot, vaultExists, canonicalIdResolver } from "./vault";
 import { MAX_ARG_BODY, MAX_ARG_NAME, MAX_ARG_QUERY } from "./input-limits";
 
@@ -216,7 +217,7 @@ export function applyRevisionEdits(
   resolveImage?: MaterialImageResolver,
   references: readonly Reference[] = [],
   numbering: Omit<NumberingContext, "touched"> = {},
-): { blocks: Block[]; summary: Omit<RevisionOfferSummary, "titleChanged"> } {
+): { blocks: Block[]; links: RevisionOfferLink[]; summary: Omit<RevisionOfferSummary, "titleChanged"> } {
   const panelCtx: PanelContext = { panels, used: new Set<number>() };
   const imageCtx: ImageContext | undefined = resolveImage ? { resolve: resolveImage, count: { images: 0 } } : undefined;
   const out = structuredClone(blocks) as Block[];
@@ -318,8 +319,12 @@ export function applyRevisionEdits(
   }
   append(tail);
   inserted += tail.length;
+  /** 足した一覧の行が指すノート。取り込むときに、アプリがつながりとして記録する */
+  const links: RevisionOfferLink[] = [];
   if (numbered.added.length > 0) {
-    const rows = numbered.added.map(({ number, ref }) => referenceRow(number, ref).block);
+    const made = numbered.added.map(({ number, ref }) => referenceRow(number, ref));
+    const rows = made.map((r) => r.block);
+    links.push(...made.flatMap((r) => (r.link?.targetNoteId ? [{ blockId: r.link.sourceBlockId, noteId: r.link.targetNoteId }] : [])));
     const section = findReferenceSection(out);
     if (section) {
       out.splice(referenceRowPosition(out, section), 0, ...rows);
@@ -329,7 +334,7 @@ export function applyRevisionEdits(
     }
     inserted += rows.length;
   }
-  return { blocks: out, summary: { replaced, inserted, deleted } };
+  return { blocks: out, links, summary: { replaced, inserted, deleted } };
 }
 
 export type ProposeNoteRevisionInput = {
@@ -475,6 +480,7 @@ export async function proposeNoteRevision(
     base: { title: baseTitle, blocks: page.blocks },
     proposed: { title: titleChanged ? nextTitle : baseTitle, blocks: applied.blocks },
     summary,
+    ...(applied.links.length ? { links: applied.links } : {}),
   };
   const body = JSON.stringify(offer);
   if (body.length > REVISION_OFFER_MAX_CHARS) throw new RevisionError("案が大きすぎます。直しを分けて出してください");

@@ -18,6 +18,7 @@ import { computeProposalDiff, type ProposalDiff } from "../sharing/proposal-diff
 import type { NoteRevisionOffer } from "./offer-file";
 import { offerDocs, type AdoptRevisionOfferRequest } from "./offer-docs";
 import { editedAfterAdoption, rememberAdopted, type AdoptedItems } from "./adopted-items";
+import { inSet, notIn, orphanReferenceRows, referenceRowsFor } from "./reference-rows";
 import { buildRevisionRows, type RevisionRows } from "./revision-rows";
 
 export type RevisionReviewSource = {
@@ -103,10 +104,13 @@ export function RevisionReview({ editor, paneEl, onStart, source, offer, turn }:
   );
 
   // ── 本文が変わるたびに、重ねる中身を作り直す ──
+  /** いま見せている行を作ったときの差分 */
+  const shownRef = useRef<{ diff: ProposalDiff; mine: any[]; theirs: any[] } | null>(null);
   const recompute = useCallback(() => {
     const view = viewOf(editor);
     if (!view || view.isDestroyed || view.composing) return;
     const next = rowsFor({ title, pages: [{ id: "page-1", title, blocks: editor.document }] } as unknown as GraphiumDocument);
+    shownRef.current = { diff: next.diff, mine: editor.document, theirs: next.theirs.pages[0]?.blocks ?? [] };
     setOpen(new Set(next.open));
     setModel({ rows: next.rows, ids: next.ids });
     setReady(true);
@@ -166,11 +170,15 @@ export function RevisionReview({ editor, paneEl, onStart, source, offer, turn }:
         const shown = new Map(rows.map((r) => [r.id, JSON.stringify(r)]));
         const hits = now.rows.filter((r) => rowIds.includes(r.id) && shown.get(r.id) === JSON.stringify(r));
         const selected = new Set(hits.flatMap((r) => now.ids.get(r.id) ?? []));
+        // 番号 [n] のある文を取り込むときは、参考文献の一覧のその行も一緒に入れる
+        const along = new Set(referenceRowsFor(now.diff, now.theirs.pages[0]?.blocks ?? [], inSet(selected), { skip: inSet(done.declined) }));
+        for (const id of along) selected.add(id);
+        const alongRows = now.rows.filter((r) => !hits.includes(r) && (now.ids.get(r.id) ?? []).some((id) => along.has(id)));
         const outcome = selected.size > 0
           ? await sourceRef.current.onAdopt({ offer: fixedOffer, mine, theirs: now.theirs, diff: now.diff, selected })
           : { applied: 0, skipped: [] };
         if (outcome.applied > 0) {
-          for (const key of keysOf({ rows: hits, ids: now.ids })) done.accepted.add(key);
+          for (const key of keysOf({ rows: [...hits, ...alongRows], ids: now.ids })) done.accepted.add(key);
           rememberAdopted(done.adopted, now.diff, selected);
         }
         const missed = outcome.applied === 0 ? rowIds.length : rowIds.length - hits.length + outcome.skipped.filter((s) => s !== "multiple-pages").length;
@@ -189,7 +197,13 @@ export function RevisionReview({ editor, paneEl, onStart, source, offer, turn }:
   const decline = useCallback(
     (rowIds: string[]) => {
       if (busyRef.current) return;
+      const before = new Set(done.declined);
       for (const id of rowIds.flatMap((r) => model.ids.get(r) ?? [r])) done.declined.add(id);
+      // 引く文が無くなった参考文献の行も、一緒にやめる
+      const shown = shownRef.current;
+      if (shown) {
+        for (const id of orphanReferenceRows(shown.diff, shown.mine, shown.theirs, notIn(before), notIn(done.declined))) done.declined.add(id);
+      }
       recompute();
     },
     [done, model, recompute],

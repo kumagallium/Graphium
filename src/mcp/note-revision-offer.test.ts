@@ -482,6 +482,12 @@ describe("改訂案の参考文献", () => {
     expect(texts(blocks)).toEqual(["x[2][1]", "References", "[1] @実験メモ", "[2] @実験メモ"]);
   });
 
+  it("足した一覧の行が指すノートを、案に書く", () => {
+    const { blocks, links } = applyRevisionEdits([para("a", "x")] as any, [insert("y[[cite:1]][[cite:2]]")], [], undefined, [{ label: "甲", noteId: "n2" }, { label: "紙" }]);
+    const row = (blocks as any[]).find((b) => JSON.stringify(b).includes("@甲"));
+    expect(links).toEqual([{ blockId: row.id, noteId: "n2" }]);
+  });
+
   it("同じノートで待っている案と番号が重ならない", async () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "graphium-revise-refs-")));
     try {

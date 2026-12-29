@@ -163,6 +163,55 @@ describe("形が変わる題と戻し方", () => {
     const page = doc("t", [item], { wikiMeta: { kind: "topic" } });
     expect(withoutHiddenRefs(page, root, hidden).pages[0].blocks).toEqual([]);
   });
+
+  describe("人のノートの、AI の道具が書いた参考文献の行", () => {
+    const at = (title: string) => text(`@${title}`, { textColor: "blue" });
+    const row = (id: string, ...content: unknown[]) => ({ ...para(...content), id });
+    const note = (blocks: unknown[], links: [string, string, string?][]) => {
+      const d = doc("t", blocks);
+      d.pages[0].knowledgeLinks = links.map(([sourceBlockId, targetNoteId, createdBy = "ai"], i) => ({
+        id: `l${i}`, sourceBlockId, targetBlockId: "", targetNoteId, type: "reference", layer: "knowledge", createdBy,
+      })) as never;
+      return d;
+    };
+
+    it("引いたノートを知らせなくなったら、行ごと落とす。題が変わっていても落とす", () => {
+      const hidden = exclude("SECRET_REF");
+      const body = row("p", text("本文[1][2]。"));
+      const live = row("r2", text("[2] "), text("紙のメモ"));
+      const page = note([body, row("r1", text("[1] "), at("前の題")), live, row("r3", at("SECRET_REF"))], [["r1", "ex-0"], ["r3", "ex-0"]]);
+      const out = withoutHiddenRefs(page, root, hidden).pages[0];
+      expect(out.blocks).toEqual([body, live]);
+      expect(out.knowledgeLinks).toEqual([]);
+      expect(page.pages[0].blocks).toHaveLength(4);
+    });
+
+    it("行に書き足した文字、文の途中の @、利用者が入れた @ は残す", () => {
+      const hidden = exclude("SECRET_REF");
+      const mine = row("r2", text("[2] "), at("SECRET_REF"));
+      const inline = row("p", text("詳しくは "), at("SECRET_REF"));
+      const page = note(
+        [row("r1", text("[1] "), at("SECRET_REF"), text(" 3 ページ目")), mine, inline],
+        [["r1", "ex-0"], ["r2", "ex-0", "human"], ["p", "ex-0"]],
+      );
+      expect(withoutHiddenRefs(page, root, hidden).pages[0].blocks).toEqual([row("r1", text("[1] "), text(" 3 ページ目")), mine, inline]);
+    });
+
+    it("題に続けて打った文字、@ が 2 つある文、@ を差し替えた行を失わない", () => {
+      const hidden = exclude("SECRET_REF");
+      writeFileSync(join(root, "notes", "open.json"), JSON.stringify(doc("公開", [para(text("x"))])));
+      const two = row("p", at("公開"), text(" と "), at("SECRET_REF"), text(" を比べた"));
+      const swapped = row("r2", text("[2] "), at("公開"));
+      const page = note(
+        [row("r1", text("[1] "), at("SECRET_REF の3ページ目が大事")), two, swapped],
+        [["r1", "ex-0"], ["p", "ex-0"], ["p", "open"], ["r2", "ex-0"], ["r2", "open", "human"]],
+      );
+      const out = withoutHiddenRefs(page, root, hidden).pages[0].blocks as any[];
+      expect(out.slice(1)).toEqual([two, swapped]);
+      expect(JSON.stringify(out[0])).toContain("の3ページ目が大事");
+      expect(JSON.stringify(out[0])).not.toContain("SECRET_REF");
+    });
+  });
 });
 
 describe("配る文と読み出しの残り", () => {

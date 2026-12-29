@@ -46,6 +46,10 @@ export type RevisionOfferSummary = {
   titleChanged: boolean;
 };
 
+/** 案が足すブロックの中の「@題」が指すノート（参考文献の一覧の行） */
+export type RevisionOfferLink = { blockId: string; noteId: string };
+const MAX_OFFER_LINKS = 200;
+
 export type NoteRevisionOffer = {
   version: 1;
   id: string;
@@ -60,6 +64,8 @@ export type NoteRevisionOffer = {
   base: RevisionOfferPage;
   proposed: RevisionOfferPage;
   summary: RevisionOfferSummary;
+  /** 取り込んだときに記録するつながり（無い案もある） */
+  links?: RevisionOfferLink[];
 };
 
 export function revisionOfferKey(id: string): string {
@@ -156,6 +162,16 @@ export function revisionOfferNoteId(raw: unknown): string | null {
   return typeof n === "string" && n.length > 0 && n.length <= 200 ? n : null;
 }
 
+/** 形の合わないつながりだけを捨てる（つながりが無くても、題から開けるので、案ごと断らない） */
+function readLinks(raw: unknown): RevisionOfferLink[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, MAX_OFFER_LINKS).flatMap((l: any) =>
+    typeof l?.blockId === "string" && BLOCK_ID_PATTERN.test(l.blockId) && typeof l.noteId === "string" && l.noteId.length > 0 && l.noteId.length <= 200
+      ? [{ blockId: l.blockId, noteId: l.noteId }]
+      : [],
+  );
+}
+
 function readCount(v: unknown): number | null {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 10_000 ? v : null;
 }
@@ -185,6 +201,7 @@ export function parseNoteRevisionOffer(raw: unknown, now: number = Date.now()): 
   const inserted = readCount(s.inserted);
   const deleted = readCount(s.deleted);
   if (replaced === null || inserted === null || deleted === null || typeof s.titleChanged !== "boolean") return null;
+  const links = readLinks(m.links);
   return {
     version: 1,
     id: m.id as string,
@@ -196,6 +213,7 @@ export function parseNoteRevisionOffer(raw: unknown, now: number = Date.now()): 
     base,
     proposed,
     summary: { replaced, inserted, deleted, titleChanged: s.titleChanged },
+    ...(links.length ? { links } : {}),
   };
 }
 

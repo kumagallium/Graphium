@@ -56,7 +56,7 @@ describe("取り込みの手順", () => {
     expect(start).toBeGreaterThan(-1);
     return source.slice(start, start + length);
   };
-  const steps = sliceFrom("const adoptSelectedChanges = useCallback(", 3200);
+  const steps = sliceFrom("const adoptSelectedChanges = useCallback(", 4200);
   const proposal = sliceFrom("const handleAdoptProposal = useCallback(", 800);
   const aiRevision = sliceFrom("const adoptRevision = useCallback(", 2600);
 
@@ -78,7 +78,13 @@ describe("取り込みの手順", () => {
   });
 
   it("ラベルと PROV リンクをストアへ反映する（次の保存で巻き戻さない）", () => {
-    expect(steps).toContain("applyAdoptedPageAnnotations({ labelStore, linkStore, page })");
+    expect(steps).toContain("applyAdoptedPageAnnotations({ labelStore, linkStore, page, addedLinks })");
+  });
+
+  it("改訂案のつながりは元に戻せる控えに入れ、共有の「変更の提案」からは持ち込まない", () => {
+    expect(steps).toContain("answerSession.added.push(...links)");
+    expect(aiRevision).toContain("linksOf: (before, after) => adoptedOfferLinks(request.offer, before, after,");
+    expect(proposal).not.toContain("linksOf");
   });
 
   it("来歴を force で 1 行残し、最後に保存を予約する", () => {
