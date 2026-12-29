@@ -18,6 +18,7 @@ import {
   type GraphLayoutPositions,
 } from "./graph-layout";
 import { ownGet, ownSet } from "../../lib/own-table";
+import { isTouchDevice } from "../../lib/touch-device";
 
 /**
  * 範囲選択を使ったことがあるか（端末ごと・グラフ横断）。
@@ -127,7 +128,8 @@ export function useGraphLayout(scope: string | null): UseGraphLayoutResult {
   const positions = ready && scope ? getGraphLayout(scope) : null;
 
   // 動かせるグラフ（scope あり）で、まだ範囲選択を知らない人にだけ出す
-  const showSelectionHint = !!scope && !selectionLearned;
+  // Shift を押しながらの操作なので、指で触る端末には出さない
+  const showSelectionHint = !!scope && !selectionLearned && !isTouchDevice();
 
   return { ready, positions, save, reset, hasSaved, resetSeq, showSelectionHint };
 }

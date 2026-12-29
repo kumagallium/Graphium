@@ -5410,13 +5410,6 @@ function GroundingKbTab() {
           <KbEntryRow key={entry.id} entry={entry} onDelete={handleDelete} />
         ))}
       </div>
-
-      <div className="text-xs text-muted-foreground pt-3">
-        {t("settings.grounding.editHint")}{" "}
-        <code className="text-xs bg-muted px-1 rounded">
-          public/grounding-kb/seed.v1.json
-        </code>
-      </div>
     </div>
   );
 }
@@ -5473,7 +5466,7 @@ function KbEntryRow({
           aria-label={t("settings.grounding.deleteAria")}
           data-tooltip={
             seed
-              ? t("settings.grounding.deleteSeedBlocked")
+              ? t("settings.grounding.seedBadgeTooltip")
               : t("settings.grounding.deleteTooltip")
           }
           className={`ml-auto p-1 rounded transition-colors ${

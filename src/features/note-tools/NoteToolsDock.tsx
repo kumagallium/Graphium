@@ -17,6 +17,7 @@ import { createPortal } from "react-dom";
 import { Plus, X } from "lucide-react";
 import { useT } from "../../i18n";
 import { avoidToLeft } from "./avoid-geometry";
+import { isTouchDevice } from "../../lib/touch-device";
 
 export type NoteTool = {
   id: string;
@@ -211,15 +212,6 @@ export function openMenuNearDock(open: () => void, isShown: () => boolean): void
     window.clearInterval(timer);
     delete document.body.dataset[MENU_FLAG];
   }, 200);
-}
-
-export function isTouchDevice(): boolean {
-  return (
-    typeof navigator !== "undefined" &&
-    navigator.maxTouchPoints > 0 &&
-    typeof window !== "undefined" &&
-    !!window.matchMedia?.("(pointer: coarse)").matches
-  );
 }
 
 type ViewProps = {

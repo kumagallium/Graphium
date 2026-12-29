@@ -65,6 +65,63 @@ const LABEL_HEX: Record<string, string> = ownTable({
   result: "#c26356",
 });
 
+/**
+ * ラベル列に出す札を 1 つ選ぶ。並ぶ組はどのノートもほぼ同じなので、ステップの有無が分かればよい。
+ * 絞り込み中は、選んだラベルを出す（なぜ残っているかが分かるように）
+ */
+function pickShownLabel(labels: readonly string[], filter: readonly string[]): string | undefined {
+  return labels.find((l) => filter.includes(l)) ?? labels.find((l) => l === "procedure") ?? labels[0];
+}
+
+function LabelBadge({ label }: { label: string }) {
+  const color = LABEL_HEX[label] ?? "#8fa394";
+  return (
+    <span
+      className="inline-block text-xs font-semibold rounded-full whitespace-nowrap"
+      style={{
+        padding: "0px 6px",
+        backgroundColor: color + "18",
+        color: labelInk(color),
+        border: `1px solid ${color}38`,
+        lineHeight: 1.6,
+      }}
+    >
+      {getDisplayLabelName(label)}
+    </span>
+  );
+}
+
+/** ラベル列の中身。札 1 つと「+N」で 1 行に収め、「+N」に乗せると残りの名前が、押すと全部の札が出る（もう一度押すと畳む） */
+function LabelCell({ labels, filter }: { labels: readonly string[]; filter: readonly string[] }) {
+  const [open, setOpen] = useState(false);
+  const shown = pickShownLabel(labels, filter);
+  if (shown === undefined) return null;
+  const rest = labels.filter((l) => l !== shown);
+  const restNames = rest.map((l) => getDisplayLabelName(l)).join(" · ");
+  return (
+    <div className={cn("flex items-center gap-1", open && "flex-wrap")}>
+      <LabelBadge label={shown} />
+      {open && rest.map((l) => <LabelBadge key={l} label={l} />)}
+      {rest.length > 0 && (
+        <button
+          type="button"
+          className="px-1 text-[11px] text-muted-foreground hover:text-foreground"
+          onClick={(e) => {
+            // 行を押したときの「ノートを開く」に渡さない
+            e.stopPropagation();
+            setOpen((v) => !v);
+          }}
+          aria-expanded={open}
+          aria-label={restNames}
+          data-tooltip={open ? undefined : restNames}
+        >
+          {open ? "−" : `+${rest.length}`}
+        </button>
+      )}
+    </div>
+  );
+}
+
 // FilterPopup の左側に置く小さな色チップ
 function LabelDot({ color }: { color: string }) {
   return (
@@ -1204,26 +1261,7 @@ export function NoteListView({
                   {/* PROV ラベル列: ヘッダと揃えて、ラベルが全体で 0 件なら列ごと隠す */}
                   {labelFilterOptions.length > 0 && (
                     <td className={cn("py-2 px-3", hide.has("labels") && "hidden")}>
-                      <div className="flex flex-wrap gap-1">
-                        {entry.labels.map((label) => {
-                          const color = LABEL_HEX[label] ?? "#8fa394";
-                          return (
-                            <span
-                              key={label}
-                              className="inline-block text-xs font-semibold rounded-full whitespace-nowrap"
-                              style={{
-                                padding: "0px 6px",
-                                backgroundColor: color + "18",
-                                color: labelInk(color),
-                                border: `1px solid ${color}38`,
-                                lineHeight: 1.6,
-                              }}
-                            >
-                              {getDisplayLabelName(label)}
-                            </span>
-                          );
-                        })}
-                      </div>
+                      <LabelCell labels={entry.labels} filter={labelFilter} />
                     </td>
                   )}
                   {/* 文脈ラベル列: 設定済みはピル（最大2個+「+N」）、未設定は hover で「+文脈」 */}
