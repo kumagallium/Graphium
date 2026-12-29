@@ -1421,7 +1421,7 @@ Edits from the last three seconds are also written when you close a peek, switch
 
 ## History and versions
 
-Every save is kept. The **History** tab in the right panel lists what changed (blocks, labels) and who changed it: human edits carry the name and email from your author profile ([Settings](/settings) → **Sharing** → **Your name**), AI edits carry an **AI** badge and the model that made them, with entry types like **Edit**, **Derive**, **AI Generate**, and **Template**. Changes inside a table cell, and changes that only touch formatting (bold, a link's address, an inline formula), are kept as edits too.
+Every save is kept. The **History** tab in the right panel lists when each save was made and what changed, such as "1 added, 2 changed"; press an entry to read the text that changed. Your own edits carry no name. Edits by other people show the name from their author profile ([Settings](/settings) → **Sharing** → **Your name**), with the email on hover, and AI edits show **AI** and the model that made them. Anything other than a plain edit also shows its type, like **Derive**, **AI Generate**, or **Template**. Changes inside a table cell, and changes that only touch formatting (bold, a link's address, an inline formula), are kept as edits too.
 
 ![The history panel with a pinned version and the revision list](/screenshots/history.png)
 

@@ -81,7 +81,7 @@ describe("履歴パネルの手入れの操作の節", () => {
     await waitFor(() => expect(b.ensureLoaded).toHaveBeenCalled());
     expect(screen.queryByText(t("maintenance.section.title"))).toBeNull();
     // 履歴そのものは出る
-    expect(screen.getByText(/rev_001/)).toBeTruthy();
+    expect(screen.getByText(t("history.added", { n: "1" }))).toBeTruthy();
   });
 
   it("該当が無くても続きがあるときは、読み込み済みの範囲に無い旨と「さらに読み込む」を出す", async () => {
@@ -94,7 +94,7 @@ describe("履歴パネルの手入れの操作の節", () => {
 
   it("maintenance を渡さなければ節は出ない（ノートの履歴）", async () => {
     renderPanel(undefined);
-    expect(screen.getByText(/rev_001/)).toBeTruthy();
+    expect(screen.getByText(t("history.added", { n: "1" }))).toBeTruthy();
     expect(screen.queryByText(t("maintenance.section.title"))).toBeNull();
   });
 });
