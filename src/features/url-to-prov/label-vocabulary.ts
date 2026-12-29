@@ -12,6 +12,7 @@
 // ノートが 1,000 件になっても送る量は変わらない。
 
 import type { NoteIndexEntry } from "../navigation/index-file";
+import { splitAttrLabel } from "../../lib/attr-label";
 import { normalizeNfc } from "../../lib/normalize-text";
 
 export type ProvVocabulary = {
@@ -41,12 +42,6 @@ const MAX_LABEL_LENGTH = 40;
 export const VOCABULARY_CHAR_BUDGET = 4000;
 
 const EMPTY: ProvVocabulary = { step: [], material: [], tool: [], output: [], attributeKey: [] };
-
-/** `rpm: 300` → `rpm`。キーが無ければ null（activity-graph-adapter の splitAttrLabel と同じ規則） */
-function attributeKeyOf(label: string): string | null {
-  const m = label.match(/^([^:：]{1,24})[:：]\s*(.+)$/);
-  return m ? m[1].trim() : null;
-}
 
 function normalize(text: string): string | null {
   const s = normalizeNfc(text).replace(/\s+/g, " ").trim();
@@ -94,7 +89,7 @@ export function collectLabelVocabulary(notes: NoteIndexEntry[] | null | undefine
     for (const s of note.steps ?? []) bump(counters.step, s.text ?? "");
     for (const il of note.inlineLabels ?? []) {
       if (il.label === "attribute") {
-        const key = attributeKeyOf(il.text ?? "");
+        const key = splitAttrLabel(il.text ?? "").key;
         if (key) bump(counters.attributeKey, key);
       } else if (il.label === "material" || il.label === "tool" || il.label === "output") {
         bump(counters[il.label], il.text ?? "");
@@ -132,7 +127,7 @@ export function collectLabelInventory(notes: NoteIndexEntry[] | null | undefined
     for (const s of note.steps ?? []) bump(counters.step, s.text ?? "");
     for (const il of note.inlineLabels ?? []) {
       if (il.label === "attribute") {
-        const key = attributeKeyOf(il.text ?? "");
+        const key = splitAttrLabel(il.text ?? "").key;
         if (key) bump(counters.attributeKey, key);
       } else if (il.label === "material" || il.label === "tool" || il.label === "output") {
         bump(counters[il.label], il.text ?? "");

@@ -32,6 +32,7 @@ import {
   Code,
 } from "lucide-react";
 import { useBlockAlignmentStoreOptional, type BlockAlignment } from "../features/block-alignment";
+import { supportsAlignment } from "../features/block-alignment/supports-alignment";
 import { useTableMetaStoreOptional } from "../features/table-meta/store";
 import { SideMenuExtension } from "@blocknote/core/extensions";
 import { resolveMemoBlockLabel } from "../features/mobile-capture/block-label";
@@ -560,7 +561,7 @@ export function AlignmentMenuItems() {
     selector: (state) => state?.block,
   });
 
-  if (!block) return null;
+  if (!block || !supportsAlignment(block.type)) return null;
   // textAlignment プロパティを持つブロックは標準プロパティで、持たないブロックは
   // サイドストアで配置を保存する。ストアが無い文脈では非対応ブロックは出さない。
   const supportsNativeAlign = Boolean(

@@ -818,6 +818,11 @@ describe("splitAttrLabel は比や時刻を割らない", () => {
     "混合比 1:3",
     "比1：3",
     "10:30",
+    "Ca : Co = 3 : 4",
+    "Ca:Co=3:4",
+    "Ca：Co＝3：4",
+    "Mg : Si : Sn = 2 : 1 : 0",
+    "Bi : Te = 2.00 : 3.05 (原子比)",
   ])("%s は全体が値", (label) => {
     expect(splitAttrLabel(label)).toEqual({ key: null, value: label });
   });
@@ -828,7 +833,29 @@ describe("splitAttrLabel は比や時刻を割らない", () => {
     ["雰囲気：Ar", "雰囲気", "Ar"],
     ["混合比: 1:3", "混合比", "1:3"],
     ["D50: 3 µm", "D50", "3 µm"],
+    ["組成: x = 0.1", "組成", "x = 0.1"],
+    ["雰囲気: Ar", "雰囲気", "Ar"],
+    ["温度: 900 °C", "温度", "900 °C"],
   ])("%s は項目名と値に割る", (label, key, value) => {
+    expect(splitAttrLabel(label)).toEqual({ key, value });
+  });
+});
+
+describe("splitAttrLabel は「名前: A/B = 3:4」の項目名を残す", () => {
+  it.each([
+    ["雰囲気: Ar/H2 = 95:5", "雰囲気", "Ar/H2 = 95:5"],
+    ["雰囲気：Ar/H2 = 95:5", "雰囲気", "Ar/H2 = 95:5"],
+    ["溶媒: water/EtOH = 1:1", "溶媒", "water/EtOH = 1:1"],
+    ["仕込み比: Ca/Co = 3:4", "仕込み比", "Ca/Co = 3:4"],
+    ["混合比: x = 1:2", "混合比", "x = 1:2"],
+    ["開始: t = 10:30", "開始", "t = 10:30"],
+    ["倍率: M = 1:10000", "倍率", "M = 1:10000"],
+    ["Ca : Co = 3 : 4", null, "Ca : Co = 3 : 4"],
+    ["Ca:Co=3:4", null, "Ca:Co=3:4"],
+    ["Ca：Co＝3：4", null, "Ca：Co＝3：4"],
+    ["Li : Ni : Mn = 1 : 0.5 : 1.5", null, "Li : Ni : Mn = 1 : 0.5 : 1.5"],
+    ["比 A:B = 1:2", null, "比 A:B = 1:2"],
+  ])("%s → 項目名 %s", (label, key, value) => {
     expect(splitAttrLabel(label)).toEqual({ key, value });
   });
 });

@@ -6252,6 +6252,7 @@ export const en: Record<string, string> = ownTable({
   "compare.count": "{count} notes",
   "compare.note": "Note",
   "compare.value": "Value",
+  "compare.conditionWithUnit": "Condition ({unit})",
   "compare.unnamedStep": "Unnamed step",
   "compare.notWritten": "Not written",
   "compare.legend": "Highlighted values changed from the note above",

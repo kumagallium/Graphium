@@ -71,7 +71,7 @@ When you repeat the same work with one thing changed, you can see what you chang
 - A note with no values in its steps is left out of the table, and its name is shown above it.
 - The table only reads your notes and is not saved. It is built from the notes each time you open it.
 
-What it compares is what you wrote in steps: the [fields](#step-fields) and the text you labeled. Numbers in plain text do not appear. Values line up when the step name, the item they belong to and the parameter name are the same, so a step called "Bake" in one note and "Baking" in another becomes two columns. A value without a parameter name, such as "250 °C", is shown under its unit.
+What it compares is what you wrote in steps: the [fields](#step-fields) and the text you labeled. Numbers in plain text do not appear. Values line up when the step name, the item they belong to and the parameter name are the same, so a step called "Bake" in one note and "Baking" in another becomes two columns. A value without a parameter name, such as "250 °C", is shown under its unit (in conditions, as "Condition (°C)").
 
 ### Step fields <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#step-fields}
 
@@ -80,6 +80,7 @@ Under each step title are three fields: **Used** (materials and tools), **Condit
 - **+ Material or tool** and **+ Output** add a name. For **+ Material or tool**, choose **Material** or **Tool** before you type.
 - **+ Amount, model…** on a row (**+ Amount, etc.** on an output) adds an item as a name and a value. Once a row has an item, a small **+** adds more. A material, tool or output takes up to five items.
 - **+ Condition** adds a name and a value. **+ Next stage** turns the conditions into a small table with numbered stages.
+- After adding with a **+** button, press **Enter** to keep going: the next empty line opens. For a condition, **Enter** on the name moves to the value, and **Enter** on the value moves to the next name. **Enter** on an empty line, or **Esc**, ends.
 - Click a name or a value to edit it. The **×** that appears on a row removes it.
 - If you add a name that is already there, the field says it is already there and nothing changes.
 

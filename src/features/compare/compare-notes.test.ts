@@ -125,4 +125,34 @@ describe("compareNotes", () => {
       same: [],
     });
   });
+
+  it("名前の無い条件の列は、条件だと分かる印を付ける（比は割らない）", () => {
+    const note = (id: string, time: string, ratio: string): CompareNote => ({
+      noteId: id,
+      title: id,
+      page: {
+        blocks: [
+          step(`${id}-s`, "混合", [
+            {
+              id: `${id}-p`,
+              type: "paragraph",
+              props: {},
+              content: [
+                text(time, { inlineAttribute: `${id}1` }),
+                text(" / "),
+                text(ratio, { inlineAttribute: `${id}2` }),
+              ],
+              children: [],
+            },
+          ]),
+        ],
+      },
+    });
+    const r = compareNotes([note("a", "30 分", "Ca : Co = 3 : 4"), note("b", "60 分", "Ca : Co = 1 : 1")]);
+    expect(r.different.map((c) => [c.item, c.unnamedCondition])).toEqual([
+      ["分", true],
+      ["Ca : Co", undefined],
+    ]);
+    expect(r.different[1].cells[0]?.value).toBe("3 : 4");
+  });
 });

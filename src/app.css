@@ -1659,6 +1659,12 @@ body[data-prov-labels-off="true"] [data-inline-label] {
   visibility: visible;
 }
 
+/* ステップは寄せない。右寄せで保存されたステップも、見出しと欄が崩れないようにする */
+.bn-block-content[data-content-type="step"][data-text-alignment] {
+  justify-content: flex-start;
+  text-align: left;
+}
+
 .gph-step-header {
   container-type: inline-size;
   /* 帯を区切りの線と同じ右端まで届かせる（ブロックの右 padding の分） */

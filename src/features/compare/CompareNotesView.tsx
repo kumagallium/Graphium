@@ -129,8 +129,15 @@ export function CompareNotesView({
   const untitled = t("nav.untitled");
   const count = loaded?.notes.length ?? rows.length;
 
-  const itemName = (c: CompareColumn) =>
-    c.kind === "used" ? t("stepFields.used") : c.kind === "made" ? t("stepFields.made") : c.item || t("compare.value");
+  const itemName = (c: CompareColumn) => {
+    if (c.kind === "used") return t("stepFields.used");
+    if (c.kind === "made") return t("stepFields.made");
+    if (!c.unnamedCondition) return c.item || t("compare.value");
+    // 単位だけでは何の列か分からない。「°C・12 時間」のような値の残りは単位として出さない
+    return c.item && !/[・、,]|\s\d/.test(c.item)
+      ? t("compare.conditionWithUnit", { unit: c.item })
+      : t("stepFields.conditions");
+  };
   const stepName = (c: CompareColumn) => c.step || t("compare.unnamedStep");
 
   // 同じステップの列に、見出しを 1 つだけ出す
@@ -291,7 +298,7 @@ export function CompareNotesView({
                         {cols.map((c) => (
                           <span key={c.key}>
                             <span className="mr-1.5 text-muted-foreground">
-                              {[c.owner, c.kind === "value" && !c.item ? "" : itemName(c)].filter(Boolean).join(" ")}
+                              {[c.owner, c.kind === "value" && !c.item && !c.unnamedCondition ? "" : itemName(c)].filter(Boolean).join(" ")}
                             </span>
                             {c.cells[0]?.value.replace(/\n/g, ", ")}
                           </span>

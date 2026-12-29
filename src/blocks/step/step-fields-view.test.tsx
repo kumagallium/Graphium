@@ -58,6 +58,9 @@ describe("AddRow", () => {
     fireEvent.keyDown(name, { key: "Enter", isComposing: true });
     expect(onAdd).not.toHaveBeenCalled();
     fireEvent.keyDown(name, { key: "Enter" });
+    // 値の欄がある行は、項目名の Enter では足さずに値へ進む
+    expect(onAdd).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByPlaceholderText("値"), { key: "Enter" });
     expect(onAdd).toHaveBeenCalledExactlyOnceWith("温度", "");
   });
 });

@@ -40,6 +40,8 @@ export type CompareColumn = {
   owner?: string;
   /** 項目名。名前の無い値は単位、それも無ければ空 */
   item: string;
+  /** 項目名の無い条件（item は見分けるための単位か空）。見出しで条件の列だと示す */
+  unnamedCondition?: true;
   /** ノートと同じ並び。書いていなければ null */
   cells: (CompareCell | null)[];
 };
@@ -124,7 +126,14 @@ export function collectNoteValues(note: CompareNote): Found[] {
     const stepLabel = nth > 1 ? `${name} (${nth})` : name;
     const stepKey = JSON.stringify([fold(name), nth]);
 
-    const push = (kind: CompareColumnKind, owner: string | undefined, item: string, value: string, unit = "") => {
+    const push = (
+      kind: CompareColumnKind,
+      owner: string | undefined,
+      item: string,
+      value: string,
+      unit = "",
+      unnamedCondition = false,
+    ) => {
       if (!value.trim()) return;
       const base = JSON.stringify([stepKey, kind, fold(owner ?? ""), fold(item), fold(unit)]);
       const count = (seenKeys.get(base) ?? 0) + 1;
@@ -135,13 +144,15 @@ export function collectNoteValues(note: CompareNote): Found[] {
         step: stepLabel,
         ...(owner ? { owner } : {}),
         item: item || unit,
+        ...(unnamedCondition ? { unnamedCondition: true as const } : {}),
         value: value.trim(),
         stepId: step.id,
       });
     };
-    const pushText = (owner: string | undefined, name: string, value: string) => {
+    const pushText = (owner: string | undefined, name: string, value: string, condition = false) => {
       const named = name ? { item: name, value } : splitNamed(value);
-      push("value", owner, named.item, named.value, named.item ? "" : trailingUnit(named.value));
+      const unit = named.item ? "" : trailingUnit(named.value);
+      push("value", owner, named.item, named.value, unit, condition && !named.item);
     };
 
     // calcTableIds・metas は渡さない。欄では表のまま残す表も、値を読むだけなら読める
@@ -156,7 +167,7 @@ export function collectNoteValues(note: CompareNote): Found[] {
 
     push("used", undefined, "", names(fields.used));
     pushEntities(fields.used);
-    for (const cond of fields.conditions) pushText(undefined, cond.name, cond.value);
+    for (const cond of fields.conditions) pushText(undefined, cond.name, cond.value, true);
     fields.stages?.headers.forEach((header, col) => {
       const values = fields.stages!.rows.map((r) => r[col]?.trim() || "–");
       if (values.some((v) => v !== "–")) push("value", undefined, header, values.join(" → "));
