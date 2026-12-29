@@ -4912,6 +4912,8 @@ export const en: Record<string, string> = ownTable({
   "intake.next": "What you can do next",
   "intake.moreItems": "{count} more",
   "intake.search": "Search your notes",
+  "intake.searchEverything": "Search notes and materials",
+  "intake.searchEverythingHint": "Also searches what you brought in before.",
   "intake.graph": "See connections",
   "intake.askAi": "Ask AI",
   "intake.setupAi": "Set up AI",

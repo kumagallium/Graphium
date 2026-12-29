@@ -131,6 +131,28 @@ describe("IntakeModal の完了画面", () => {
   });
 });
 
+describe("完了画面の「探す」の文言", () => {
+  const state = doneState({ materials: 2, mediaFileIds: ["f1", "f2"] });
+  const labels = (searchEntry?: "notes" | "everything") => {
+    const { container, unmount } = render(
+      <LocaleProvider>
+        <IntakeModal open onClose={() => {}} onFilesSelected={() => {}} state={state} searchEntry={searchEntry} />
+      </LocaleProvider>,
+    );
+    const out = buttonLabels(container);
+    unmount();
+    return out;
+  };
+
+  it("既定は「ノートを検索する」のまま。案では文言だけが変わり、ボタンの並びは同じ", () => {
+    const now = labels();
+    expect(now).toContain("Search your notes");
+    expect(labels("everything")).toEqual(
+      now.map((l) => (l === "Search your notes" ? "Search notes and materials" : l)),
+    );
+  });
+});
+
 describe("完了画面の「AI に聞く」", () => {
   const state = doneState({ notes: 1, materials: 1, createdNoteIds: ["n1"], mediaFileIds: ["f1"] });
 
