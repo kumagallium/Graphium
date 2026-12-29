@@ -1435,13 +1435,15 @@ Knowledge pages you've edited by hand get a version automatically, right before 
 
 ### Automatic checkpoints {#automatic-checkpoints}
 
-While you edit your own notes, Graphium automatically keeps copies of the content as it was before saving, at intervals and before large deletions. The copies appear in the **History** tab as quiet rows with a date and **Restore this version**; click a row to read it. A copy taken just before a large part of the note disappeared is marked **Before deletion**.
+While you edit your own notes, Graphium automatically keeps copies of the content as it was before saving, at intervals and before large deletions. The copies appear in the **History** tab as quiet rows with a date and **Restore**; click a row to read it. A copy taken just before a large part of the note disappeared is marked **Before deletion**.
 
 - Copies from today and yesterday are all kept (up to 50 per note per day). For earlier days, one per day is kept, plus the **Before deletion** ones
 - Copies are removed 30 days after they were taken
 - Restoring also keeps what you had just before, so you can switch back
 - Photos and other media files themselves are not part of a copy, so media you have permanently deleted does not come back
 - Permanently deleting a note deletes its copies too
+
+![The body of a note has been deleted. The history panel lists two copies, Today marked Before deletion and Yesterday, each with Restore. The first one is open beside the note with its text.](/screenshots/history-checkpoints.png)
 
 ### Seal as evidence <Badge type="tip" text="Added in v0.127.0 (2026-11-09)" /> {#seal-as-evidence}
 
