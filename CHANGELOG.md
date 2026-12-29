@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.234.30](https://github.com/kumagallium/Graphium/compare/v0.234.29...v0.234.30) - 2026-12-29
+
+- [feat] List the titles of unshared sources before sharing a note by @kumagallium in https://github.com/kumagallium/Graphium/pull/2790
+- [feat] Open a note made from a block beside the original, with undo by @kumagallium in https://github.com/kumagallium/Graphium/pull/2791
+- [feat] Show the flow list alone on narrow screens and open the figure on press by @kumagallium in https://github.com/kumagallium/Graphium/pull/2792
+- [feat] Use the same words for step contents in notes, figures and lists by @kumagallium in https://github.com/kumagallium/Graphium/pull/2793
+
 ## [v0.234.29](https://github.com/kumagallium/Graphium/compare/v0.234.28...v0.234.29) - 2026-12-29
 
 - [docs] Mark automatic checkpoints as added in v0.234.27 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2784
