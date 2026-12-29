@@ -163,7 +163,10 @@ export function UpdateBanner() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
+          // 狭い窓では 1〜2 字ずつ折らず、部品ごと次の行へ送る
+          flexWrap: "wrap",
           gap: 12,
+          rowGap: 6,
           padding: "6px 16px",
           background: "var(--color-success-bg)",
           borderBottom: "1px solid var(--notice-ok-border)",
@@ -230,7 +233,10 @@ export function UpdateBanner() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
+          // 狭い窓では 1〜2 字ずつ折らず、部品ごと次の行へ送る
+          flexWrap: "wrap",
           gap: 12,
+          rowGap: 6,
           padding: "6px 16px",
           background: "var(--color-success-bg)",
           borderBottom: "1px solid var(--notice-ok-border)",

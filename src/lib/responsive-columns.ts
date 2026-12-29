@@ -37,6 +37,11 @@ export interface ColumnPlan<K extends string = string> {
    * （境目はタイトルの最小幅を守る前提の baseWidth で決め、隠しきった後の最後の手段として使う）
    */
   floorWidth?: number;
+  /**
+   * 隠せる列を全部隠し、タイトルを詰めた floorWidth でも収まらないときだけ、先頭から隠す列
+   * （幅は baseWidth・floorWidth に含めて書く）
+   */
+  lastResort?: readonly HideableColumn<K>[];
 }
 
 function sumWidths(cols: readonly HideableColumn[]): number {
@@ -60,6 +65,16 @@ export function resolveHiddenCount(available: number, plan: ColumnPlan): number 
     if (available >= requiredWidth(plan, k)) return k;
   }
   return n;
+}
+
+/** lastResort の列を先頭から何個隠すか。隠せる列を全部隠した枠でだけ使う */
+export function resolveLastResortCount(available: number, plan: ColumnPlan): number {
+  const cols = plan.lastResort ?? [];
+  if (!(available > 0)) return 0;
+  let width = tableMinWidth(plan, true) + SCROLLBAR_SLACK;
+  let k = 0;
+  while (k < cols.length && available < width) width -= cols[k++].width;
+  return k;
 }
 
 /**

@@ -601,15 +601,15 @@ export function MemoGalleryView({
     <div className="flex-1 flex overflow-hidden bg-background">
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
       {/* ヘッダー */}
-      <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
+      <div className="flex flex-wrap items-center gap-3 px-6 py-4 border-b border-border">
         <button
           onClick={onBack}
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+          className="whitespace-nowrap text-sm text-muted-foreground hover:text-foreground transition-colors"
         >
           {t("common.back")}
         </button>
-        <h1 className="text-base font-semibold text-foreground">{showConnections ? t("memoConnection.listHeading") : t("memo.title")}</h1>
-        <span className="text-xs text-muted-foreground">
+        <h1 className="whitespace-nowrap text-base font-semibold text-foreground">{showConnections ? t("memoConnection.listHeading") : t("memo.title")}</h1>
+        <span className="whitespace-nowrap text-xs text-muted-foreground">
           {loading ? t("common.loading") : t("memo.count", { count: String(showConnections ? connectionItems.length : captures.length) })}
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">

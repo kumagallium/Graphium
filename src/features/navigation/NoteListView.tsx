@@ -28,7 +28,6 @@ import { useListPeekKeys } from "../../hooks/use-list-peek-keys";
 import { useResponsiveColumns } from "../../hooks/use-responsive-columns";
 import { useIsDesktop } from "../../hooks/use-media-query";
 import { LinkCountBadge } from "./LinkCountBadge";
-import { tableMinWidth } from "../../lib/responsive-columns";
 import {
   NOTE_LIST_TITLE_COMPACT_MIN_WIDTH,
   NOTE_LIST_TITLE_MIN_WIDTH,
@@ -554,6 +553,8 @@ export function NoteListView({
     hasLabels: hasLabelColumn,
     hasSourceDate: hasSourceDateColumn,
     pinned: pinnedColumns,
+    sortedLinkColumn:
+      sortKey === "outgoingLinkCount" ? "outgoing" : sortKey === "incomingLinkCount" ? "incoming" : undefined,
   });
   const cols = useResponsiveColumns(columnPlan);
   const hide = cols.hidden;
@@ -915,7 +916,7 @@ export function NoteListView({
             </div>
           )
         ) : (
-          <table ref={cols.tableRef} className="w-full text-sm" style={{ minWidth: twoLineRows ? undefined : tableMinWidth(columnPlan, cols.allHidden) }}>
+          <table ref={cols.tableRef} className="w-full text-sm" style={{ minWidth: twoLineRows ? undefined : cols.minWidth }}>
             {!twoLineRows && (<thead>
               <tr className="text-left text-xs font-semibold bg-secondary text-secondary-foreground border-b border-border">
                 {/* チェックボックス列 */}
@@ -935,7 +936,7 @@ export function NoteListView({
                 </th>
                 {showOutgoing && (
                   <th
-                    className="py-2 px-2 w-[72px] whitespace-nowrap cursor-pointer hover:text-foreground text-center"
+                    className={cn("py-2 px-2 w-[72px] whitespace-nowrap cursor-pointer hover:text-foreground text-center", hide.has("outgoing") && "hidden")}
                     onClick={() => handleSort("outgoingLinkCount")}
                     data-tooltip={t("nav.outgoingTooltip")}
                   >
@@ -944,7 +945,7 @@ export function NoteListView({
                 )}
                 {showIncoming && (
                   <th
-                    className="py-2 px-2 w-[72px] whitespace-nowrap cursor-pointer hover:text-foreground text-center"
+                    className={cn("py-2 px-2 w-[72px] whitespace-nowrap cursor-pointer hover:text-foreground text-center", hide.has("incoming") && "hidden")}
                     onClick={() => handleSort("incomingLinkCount")}
                     data-tooltip={t("nav.incomingTooltip")}
                   >
@@ -1249,12 +1250,12 @@ export function NoteListView({
                   </td>
                   {!twoLineRows && (<>
                   {showOutgoing && (
-                    <td className="py-2 px-2 text-center">
+                    <td className={cn("py-2 px-2 text-center", hide.has("outgoing") && "hidden")}>
                       <LinkCountBadge direction="outgoing" count={entry.outgoingLinkCount} />
                     </td>
                   )}
                   {showIncoming && (
-                    <td className="py-2 px-2 text-center">
+                    <td className={cn("py-2 px-2 text-center", hide.has("incoming") && "hidden")}>
                       <LinkCountBadge direction="incoming" count={entry.incomingLinkCount} />
                     </td>
                   )}
