@@ -1,4 +1,4 @@
-// 共有する文書が「共有先に無い資料」をどれだけ持っているかを数え、共有の前に聞く。
+// 共有する文書が持っている「共有先に無い資料」を見つけ、題を並べて、共有の前に聞く。
 //
 // なぜ要るか:
 //   トピック・回答などのナレッジは、複数のノートから作られる。ページには、元ノートの一節
@@ -6,7 +6,7 @@
 //   元ノートの題（本文の `@<題>`）がそのまま入る。ノートでも、@ でつないだ相手の題が
 //   読める写しの来歴（.prov.jsonld）に出る。共有したのはこのページだけなのに、
 //   共有していないノートの一節や題が共有フォルダの読み手に見えてしまう。
-//   作った本人もそれに気づけないので、共有の前に数を出して選んでもらう。
+//   作った本人もそれに気づけないので、共有の前に題を並べて選んでもらう。
 //
 // 「共有先にある」とは:
 //   手元のノート・ナレッジを開いて sharedRef があり、その共有エントリが共有先と同じ共有フォルダに
@@ -127,15 +127,42 @@ export async function resolveUnsharedSourceIds(
 
 type Translate = (key: string, vars?: Record<string, string>) => string;
 
-/** 確認の本文（テストからも使う） */
-export function unsharedSourcesWarningText(count: number, isKnowledge: boolean, t: Translate): string {
-  return t(isKnowledge ? "share.unsharedSources.knowledge" : "share.unsharedSources.note", {
-    count: String(count),
-  });
+/** 確認に並べる題の数の上限。超えた分は件数だけ出す */
+export const MAX_TITLES_SHOWN = 5;
+
+/** 確認の中身。message の下に items（題）を並べ、その下に note を出す */
+export type UnsharedSourcesQuestion = { message: string; items: string[]; note: string };
+
+/**
+ * 確認の中身を組む（テストからも使う）。題の分かるものを先に並べ、分からないものは件数だけ出す
+ * （id を見せても、何のことか分からない）
+ */
+export function unsharedSourcesQuestion(
+  ids: Iterable<string>,
+  isKnowledge: boolean,
+  t: Translate,
+  titleOf: (id: string) => string | null = () => null,
+): UnsharedSourcesQuestion {
+  const titles = [...ids].map((id) => titleOf(id)?.trim() || null);
+  const known = titles.filter((title): title is string => title !== null);
+  const items = known.slice(0, MAX_TITLES_SHOWN);
+  const more = known.length - items.length;
+  const unknown = titles.length - known.length;
+  const kind = isKnowledge ? "knowledge" : "note";
+  if (more > 0) items.push(t("share.unsharedSources.more", { count: String(more) }));
+  if (unknown > 0) items.push(t("share.unsharedSources.untitled", { count: String(unknown) }));
+  return {
+    message: t(`share.unsharedSources.${kind}`),
+    items,
+    note: t(`share.unsharedSources.${kind}Strip`),
+  };
 }
 
 /** 共有の前に聞いた答え。strip = 外して共有、keep = そのまま共有、cancel = 共有しない */
 export type UnsharedSourcesDecision = "strip" | "keep" | "cancel";
+
+/** 確認を出して答えを返すもの（テストで差し替える） */
+export type AskUnsharedSources = (question: UnsharedSourcesQuestion) => ChoiceAnswer | Promise<ChoiceAnswer>;
 
 /**
  * 共有先に無い資料があれば、外すか聞く。無ければ聞かずに "keep"（外すものが無い）。
@@ -145,14 +172,18 @@ export async function confirmUnsharedSources(
   unshared: ReadonlySet<string>,
   isKnowledge: boolean,
   t: Translate,
-  ask: (message: string) => ChoiceAnswer | Promise<ChoiceAnswer> = (m) =>
-    chooseAction(m, {
+  ask: AskUnsharedSources = ({ message, items, note }) =>
+    chooseAction(message, {
+      items,
+      note,
       confirmLabel: t("share.unsharedSources.strip"),
       secondaryLabel: t("share.unsharedSources.keep"),
     }),
+  /** 確認に並べる題。shownIds を省くと unshared をすべて並べる */
+  names: { titleOf?: (id: string) => string | null; shownIds?: Iterable<string> } = {},
 ): Promise<UnsharedSourcesDecision> {
   if (unshared.size === 0) return "keep";
-  const answer = await ask(unsharedSourcesWarningText(unshared.size, isKnowledge, t));
+  const answer = await ask(unsharedSourcesQuestion(names.shownIds ?? unshared, isKnowledge, t, names.titleOf));
   return answer === "confirm" ? "strip" : answer === "secondary" ? "keep" : "cancel";
 }
 
@@ -163,7 +194,7 @@ export type DecideHiddenSourcesOptions = ResolveUnsharedDeps & {
   isKnowledge: boolean;
   t: Translate;
   /** テスト用（省くとアプリ内の 3 択） */
-  ask?: (message: string) => ChoiceAnswer | Promise<ChoiceAnswer>;
+  ask?: AskUnsharedSources;
 };
 
 /**

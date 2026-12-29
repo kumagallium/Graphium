@@ -5438,9 +5438,9 @@ function NoteEditorInner({
   const askHiddenSources = useCallback(
     async (doc: GraphiumDocument, targetRoot: string): Promise<Set<string> | null> => {
       const selfIds = fileId ? [fileId, fileId.replace(/^(wiki|skill):/, "")] : [];
-      return askSourcesToHide(doc, targetRoot, { selfIds, isKnowledge: !!isWikiDoc, t });
+      return askSourcesToHide(doc, targetRoot, { selfIds, isKnowledge: !!isWikiDoc, t, known: knownTargets });
     },
-    [fileId, isWikiDoc, t],
+    [fileId, isWikiDoc, t, knownTargets],
   );
   // このノートが共有の計画のどの行の記録かを、手元の計画ノートの表から組む（plan-row-ref.ts）。
   // 計画の行ではない・計画が共有に出ていないときは null（何も添えない）

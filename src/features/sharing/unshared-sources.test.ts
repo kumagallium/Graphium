@@ -4,10 +4,12 @@ import { buildNoteProvJsonLdText } from "../prov-export/note-jsonld-text";
 import { stripUnsharedSources } from "./strip-memo-traces";
 import {
   MAX_SOURCES_TO_CHECK,
+  MAX_TITLES_SHOWN,
   collectReferencedSourceIds,
   confirmUnsharedSources,
   decideHiddenSources,
   resolveUnsharedSourceIds,
+  unsharedSourcesQuestion,
 } from "./unshared-sources";
 
 const t = (key: string, vars?: Record<string, string>) => `${key}:${vars?.count ?? ""}`;
@@ -110,10 +112,29 @@ describe("confirmUnsharedSources", () => {
   it("3 択の答えを決めに読み替える", async () => {
     const ids = new Set(["a", "b"]);
     let message = "";
-    expect(await confirmUnsharedSources(ids, true, t, (m) => ((message = m), "confirm"))).toBe("strip");
-    expect(message).toBe("share.unsharedSources.knowledge:2");
+    expect(await confirmUnsharedSources(ids, true, t, (q) => ((message = q.message), "confirm"))).toBe("strip");
+    expect(message).toBe("share.unsharedSources.knowledge:");
     expect(await confirmUnsharedSources(ids, false, t, () => "secondary")).toBe("keep");
     expect(await confirmUnsharedSources(ids, false, t, () => "cancel")).toBe("cancel");
+  });
+});
+
+describe("unsharedSourcesQuestion", () => {
+  it("題を並べ、多い分と題の分からない分は件数にまとめる", () => {
+    const ids = ["gone", "a", "b", "c", "d", "e", "f", "g"];
+    const q = unsharedSourcesQuestion(ids, false, t, (id) => (id === "gone" ? " " : `題 ${id}`));
+    expect(q.message).toBe("share.unsharedSources.note:");
+    expect(q.note).toBe("share.unsharedSources.noteStrip:");
+    expect(q.items).toEqual([
+      ...["a", "b", "c", "d", "e"].map((id) => `題 ${id}`),
+      "share.unsharedSources.more:2",
+      "share.unsharedSources.untitled:1",
+    ]);
+  });
+  it("ちょうど上限までなら「ほか」を出さず、id は見せない", () => {
+    const ids = Array.from({ length: MAX_TITLES_SHOWN }, (_, i) => `id${i}`);
+    expect(unsharedSourcesQuestion(ids, true, t, (id) => id.toUpperCase()).items).toHaveLength(MAX_TITLES_SHOWN);
+    expect(unsharedSourcesQuestion(ids, true, t).items).toEqual([`share.unsharedSources.untitled:${MAX_TITLES_SHOWN}`]);
   });
 });
 

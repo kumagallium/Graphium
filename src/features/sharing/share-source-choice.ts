@@ -6,13 +6,16 @@ import { repairDocumentShape } from "../../lib/document-shape";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { LocalFolderSharedProvider } from "../../lib/storage/shared";
 import { getActiveProvider } from "../../lib/storage/registry";
-import type { ChoiceAnswer } from "../../ui/confirm-dialog";
+import { liveBlocksOf } from "../block-lifecycle/live-blocks";
+import { mentionLabelsInBlock } from "../block-link/mention-paste";
 import { confirmCrossFolderCitations, findCrossFolderCitations } from "./cross-folder";
+import { findGoneLinks, targetLookup, withoutGoneLinks, type KnownTargets } from "./gone-links";
 import { ensureSharedEntryRoots, getSharedLibrarySnapshot, reloadSharedLibrary } from "./shared-library-store";
 import {
   collectReferencedSourceIds,
   confirmUnsharedSources,
   resolveUnsharedSourceIds,
+  type AskUnsharedSources,
 } from "./unshared-sources";
 
 type Translate = (key: string, vars?: Record<string, string>) => string;
@@ -90,8 +93,35 @@ export type AskSourcesOptions = SourceLookupOptions & {
   isKnowledge: boolean;
   t: Translate;
   /** テスト用（省くとアプリ内の 3 択） */
-  ask?: (message: string) => ChoiceAnswer | Promise<ChoiceAnswer>;
+  ask?: AskUnsharedSources;
+  /** 題を引く手元の一覧（省くと、開いた文書の題・素材の最新の一覧・本文の `@…` だけで引く） */
+  known?: KnownTargets;
 };
+
+/**
+ * 本文の `@…` から引いた、資料の題。消したノートなど、手元で開けない相手のため。
+ * どの `@…` がどの資料かは記録に無いので、ブロックに両方が 1 つずつのときだけ使う
+ */
+function titlesInText(doc: GraphiumDocument): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const page of doc.pages ?? []) {
+    if (!page) continue;
+    const links = [...(page.knowledgeLinks ?? []), ...(page.provLinks ?? []), ...(doc.noteLinks ?? [])];
+    const idsAt = new Map<string, Set<string>>();
+    for (const link of links) {
+      const id = link?.targetNoteId;
+      if (typeof id !== "string" || !link.sourceBlockId) continue;
+      idsAt.set(link.sourceBlockId, (idsAt.get(link.sourceBlockId) ?? new Set()).add(id));
+    }
+    for (const [blockId, block] of liveBlocksOf(page.blocks)) {
+      const [id, another] = idsAt.get(blockId) ?? [];
+      if (!id || another) continue;
+      const labels = [...mentionLabelsInBlock(block, true)];
+      if (labels.length === 1 && !out.has(id)) out.set(id, labels[0]);
+    }
+  }
+  return out;
+}
 
 /** 外す候補があれば聞く。戻り値: 外す id（そのまま・候補なしは空）。共有をやめたときは null */
 export async function askSourcesToHide(
@@ -99,8 +129,29 @@ export async function askSourcesToHide(
   targetRoot: string,
   opts: AskSourcesOptions,
 ): Promise<Set<string> | null> {
-  const found = await findSourcesToHide(doc, targetRoot, opts);
-  const decision = await confirmUnsharedSources(found, opts.isKnowledge, opts.t, opts.ask);
+  // 確かめるために開いた文書の題を、確認に並べる題として控える
+  const opened = new Map<string, string>();
+  const load = opts.loadDoc ?? loadFromActiveProvider;
+  const found = await findSourcesToHide(doc, targetRoot, {
+    ...opts,
+    loadDoc: async (id) => {
+      const source = await load(id);
+      if (source?.title) opened.set(id, source.title);
+      return source;
+    },
+  });
+  if (found.size === 0) return new Set();
+  // 本文から `@…` を消した相手は、記録が残っていても共有では外れるので並べない。
+  // 外す候補（found）は変えない。それしか無いときは、何のことか分かるように並べる
+  const known = opts.known ?? {};
+  const visible = new Set(collectReferencedSourceIds(withoutGoneLinks(doc, findGoneLinks(doc, known)), opts.selfIds));
+  const shownIds = [...found].filter((id) => visible.has(id));
+  const { labelOf } = targetLookup(known);
+  const inText = titlesInText(doc);
+  const decision = await confirmUnsharedSources(found, opts.isKnowledge, opts.t, opts.ask, {
+    titleOf: (id) => opened.get(id) ?? labelOf(id) ?? inText.get(id) ?? null,
+    shownIds: shownIds.length > 0 ? shownIds : found,
+  });
   if (decision === "cancel") return null;
   return decision === "strip" ? found : new Set();
 }

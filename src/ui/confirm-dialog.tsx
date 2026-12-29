@@ -31,6 +31,10 @@ export type ConfirmOptions = {
   destructive?: boolean;
   /** 本文の下に出すリンク（例: プライバシーポリシー）。押すと OS のブラウザで開く */
   link?: { label: string; href: string };
+  /** 本文の下に並べる対象の名前（例: 共有先の人に見える題）。多いときは呼ぶ側が数を絞る */
+  items?: readonly string[];
+  /** 名前の一覧の下に薄く出す補足（例: 「ほか 7 件」、選んだときに何が起きるか） */
+  note?: string;
 };
 
 /** 3 択の答え。confirm = 主のボタン、secondary = 2 つ目のボタン、cancel = 取り消し・閉じる・Esc */
@@ -130,6 +134,7 @@ export function ConfirmHost() {
       role="alertdialog"
       aria-modal="true"
       aria-label={pending.message}
+      aria-describedby={pending.items?.length || pending.note ? "confirm-dialog-detail" : undefined}
       data-testid="confirm-dialog"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) answer(false);
@@ -143,10 +148,28 @@ export function ConfirmHost() {
     >
       <div className="bg-background border border-border rounded-lg shadow-2xl w-[90%] max-w-md max-h-[90dvh] flex flex-col p-5 gap-4">
         {/* 本文が長いときは本文だけスクロールし、ボタンは常に見える位置に置く */}
-        <p className="text-sm text-foreground flex items-start gap-2 whitespace-pre-wrap break-words min-h-0 overflow-y-auto">
-          {pending.destructive && <AlertTriangle size={16} className="mt-0.5 shrink-0 text-destructive" />}
-          <span className="min-w-0">{pending.message}</span>
-        </p>
+        <div className="min-h-0 overflow-y-auto space-y-3">
+          <p className="text-sm text-foreground flex items-start gap-2 whitespace-pre-wrap break-words">
+            {pending.destructive && <AlertTriangle size={16} className="mt-0.5 shrink-0 text-destructive" />}
+            <span className="min-w-0">{pending.message}</span>
+          </p>
+          {(!!pending.items?.length || pending.note) && (
+            <div id="confirm-dialog-detail" className="space-y-3">
+              {!!pending.items?.length && (
+                <ul className="rounded-md border border-border divide-y divide-border text-sm text-foreground">
+                  {pending.items.map((item, i) => (
+                    <li key={i} className="px-3 py-1.5" title={item}>
+                      <span className="line-clamp-2 break-words">{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {pending.note && (
+                <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">{pending.note}</p>
+              )}
+            </div>
+          )}
+        </div>
         {pending.link && (
           <a
             href={pending.link.href}
