@@ -131,9 +131,14 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
 
   const route = useCallback(
     async (rec: AudioRecording) => {
+      // 確かめている間に閉じた・別の録音を押したら、その先（AI への送信）へ進まない
+      abortRef.current?.abort();
+      const ac = new AbortController();
+      abortRef.current = ac;
       setNoTranscriptFileId(null);
       // 送る直前に確かめる（選んだあとに印が付くこともある）
       const blocked = await mediaAiBlockReason(rec.fileId);
+      if (ac.signal.aborted) return;
       if (blocked) {
         setSelected(rec);
         // 印が付いた録音は何度やっても送れない。確かめられないだけなら、同じ録音で確かめ直す
@@ -145,10 +150,12 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
       try {
         segments = parseTranscriptSegments(await readTranscript(rec.fileId));
       } catch (e) {
+        if (ac.signal.aborted) return;
         setSelected(rec);
         fail(errorText(e), "retry");
         return;
       }
+      if (ac.signal.aborted) return;
       if (!segments || segments.length === 0) {
         setNoTranscriptFileId(rec.fileId);
         return;
@@ -156,8 +163,6 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
       setSelected(rec);
       setProgress(null);
       setStage("routing");
-      const ac = new AbortController();
-      abortRef.current = ac;
       try {
         const out = await routeVoiceRecord({
           steps,

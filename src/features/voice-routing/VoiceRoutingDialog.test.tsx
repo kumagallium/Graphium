@@ -140,4 +140,30 @@ describe("VoiceRoutingDialog の失敗からの戻り方", () => {
     expect(screen.queryByText("rec-one.wav")).toBeNull();
     expect(screen.getByRole("status").textContent).toBe("Loading...");
   });
+
+  it.each([
+    ["参照設定を確かめている間", () => m.block],
+    ["文字起こしを読んでいる間", () => m.transcript],
+  ])("%sに閉じたら、AI に送らない", async (_name, target) => {
+    let late!: (v: unknown) => void;
+    target().mockReturnValueOnce(new Promise((r) => (late = r)));
+    const view = show();
+    await press(/rec-one/);
+    await act(async () => {});
+    view.rerender(dialog(false));
+    await act(async () => late(target() === m.block ? null : JSON.stringify({ segments: [{ startMs: 0, text: "hello" }] })));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("確かめている間に別の録音を押したら、あとの 1 件だけを送る", async () => {
+    let late!: (v: unknown) => void;
+    m.block.mockReturnValueOnce(new Promise((r) => (late = r)));
+    show();
+    await press(/rec-one/);
+    await press(/rec-two/);
+    await screen.findByDisplayValue("tidied");
+    await act(async () => late(null));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(m.transcript.mock.calls).toEqual([["f2"]]);
+  });
 });
