@@ -4,7 +4,7 @@
 
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { FolderOpen, Loader2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { DELIMITED_FILE_ACCEPT } from "../data-import/file-kind";
@@ -350,7 +350,7 @@ export function MediaPickerModal({
                     {t("asset.uploading")}
                   </>
                 ) : (
-                  <>📁 {t("asset.uploadNew")}</>
+                  <><FolderOpen size={13} aria-hidden /> {t("asset.uploadNew")}</>
                 )}
                 <input
                   type="file"

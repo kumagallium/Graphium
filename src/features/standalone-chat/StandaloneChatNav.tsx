@@ -9,6 +9,7 @@
 import { useRef, useState } from "react";
 import { Trash2, MessageSquare, Pencil } from "lucide-react";
 import { useT } from "../../i18n";
+import { stripAttachmentSuffix } from "../ai-assistant/attachment-suffix";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { groupChatsByDate, type ChatNavGroupKey } from "./nav-groups";
@@ -51,7 +52,7 @@ export function StandaloneChatNav({
 
   const startRename = (chat: StandaloneChatSummary) => {
     closedRef.current = false;
-    setDraft(chat.title ?? chat.firstQuestion);
+    setDraft(chat.title ?? stripAttachmentSuffix(chat.firstQuestion));
     setEditingId(chat.id);
   };
 
@@ -61,7 +62,7 @@ export function StandaloneChatNav({
     const next = draft.trim();
     setEditingId(null);
     // 空・変わっていないときは保存しない（題が無い会話は最初の質問が見出しなので、それとも比べる）
-    if (!next || next === (chat.title ?? chat.firstQuestion)) return;
+    if (!next || next === (chat.title ?? stripAttachmentSuffix(chat.firstQuestion))) return;
     onRename?.(chat.id, next);
   };
 
@@ -98,7 +99,7 @@ export function StandaloneChatNav({
                   const active = chat.id === activeChatId;
                   // 送る前の会話（取り込み後の「AI に聞く」）は題も質問も無いので、仮の名前を出す
                   const label =
-                    chat.title ?? (chat.messageCount === 0 ? t("standaloneChat.newChatTitle") : chat.firstQuestion);
+                    chat.title ?? (chat.messageCount === 0 ? t("standaloneChat.newChatTitle") : stripAttachmentSuffix(chat.firstQuestion));
                   return (
                     <li key={chat.id} className="group relative">
                       {editingId === chat.id ? (

@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pencil } from "lucide-react";
+import { KindIcon } from "./media-type-icon";
 import { IconButton } from "@/ui/icon-button";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { memoIdOfPeekEntry, type MediaIndexEntry } from "./media-index";
@@ -173,7 +174,7 @@ export function MemoPreviewCard({
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12, color: "var(--ink-3)", fontSize: 12 }}>
-        <span aria-hidden>🗒️</span>
+        <KindIcon kind="memo" size={14} />
         <span>{new Date(entry.uploadedAt).toLocaleString()}</span>
         {onEditMemo && !editing && (
           <IconButton
@@ -249,7 +250,7 @@ export function MediaPreview({ entry, onSaveSelectionAsMemo, onSaveImageAsAsset,
     default:
       return (
         <div className="flex items-center justify-center">
-          <span className="text-6xl">📎</span>
+          <KindIcon kind="file" size={48} className="text-muted-foreground" />
         </div>
       );
   }

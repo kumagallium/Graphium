@@ -1,12 +1,14 @@
+import type { ReactNode } from "react";
+import { Handshake, HardDrive, LockOpen, Timer } from "lucide-react";
 import { useI18n } from "../i18n";
 
 export function Trust() {
   const { t } = useI18n();
-  const cards: Array<{ icon: string; title: string; body: string }> = [
-    { icon: "🤝", title: t("trust.ai.title"), body: t("trust.ai.body") },
-    { icon: "💾", title: t("trust.storage.title"), body: t("trust.storage.body") },
-    { icon: "🔓", title: t("trust.open.title"), body: t("trust.open.body") },
-    { icon: "⏱", title: t("trust.seal.title"), body: t("trust.seal.body") },
+  const cards: Array<{ icon: ReactNode; title: string; body: string }> = [
+    { icon: <Handshake size={22} />, title: t("trust.ai.title"), body: t("trust.ai.body") },
+    { icon: <HardDrive size={22} />, title: t("trust.storage.title"), body: t("trust.storage.body") },
+    { icon: <LockOpen size={22} />, title: t("trust.open.title"), body: t("trust.open.body") },
+    { icon: <Timer size={22} />, title: t("trust.seal.title"), body: t("trust.seal.body") },
   ];
 
   return (

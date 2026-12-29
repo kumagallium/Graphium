@@ -363,11 +363,6 @@ function tryConvertAssetLinkPaste(e: ClipboardEvent, fileId: string, ops: NoteLi
   return true;
 }
 
-/** 素材候補のラベル先頭の種類アイコン（📄 / 🧾 / 🖼）を外した素材名 */
-export function assetMentionName(suggestion: Pick<ReferenceSuggestion, "label">): string {
-  return suggestion.label.replace(/^(📄|🧾|🖼)\s*/, "");
-}
-
 /**
  * @ メニューで選んだ素材を本文に入れる。
  * 画像はその場に見えるインライン画像（クリックで素材ピーク）。PDF・文書・データは
@@ -391,7 +386,7 @@ export function insertAssetMention(
     recordLink?: boolean;
   },
 ): void {
-  const name = assetMentionName(suggestion);
+  const name = suggestion.label;
   const delayMs = ops.delayMs ?? 100;
   if (suggestion.assetType === "image") {
     setTimeout(() => {

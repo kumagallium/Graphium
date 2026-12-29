@@ -170,7 +170,7 @@ describe("getAssetSuggestions — 打った文字で全素材から絞る", () =
     const nfd = [asset("j1", "データ.txt".normalize("NFD"), "2025-01-01T00:00:00.000Z")];
     const hits = getAssetSuggestions({ media: nfd } as any, "データ");
     expect(hits.map((s) => s.id)).toEqual(["j1"]);
-    expect(hits[0].label).toBe("🧾 データ.txt".normalize("NFC"));
+    expect(hits[0].label).toBe("データ.txt".normalize("NFC"));
   });
 });
 
@@ -198,14 +198,14 @@ describe("getAssetSuggestions", () => {
     expect(suggestions.map((s) => s.id).sort()).toEqual(["c1", "d1", "i1", "p1"]);
   });
 
-  it("画像素材は 🖼 のラベルで assetType を持つ（選ぶとインライン画像として埋まる）", () => {
+  it("画像素材は assetType を持つ（選ぶとインライン画像として埋まる）", () => {
     const idx = { media: [media({ fileId: "i1", name: "写真.png", type: "image" })] } as any;
     const sug = getAssetSuggestions(idx)[0];
-    expect(sug.label).toBe("🖼 写真.png");
+    expect(sug.label).toBe("写真.png");
     expect(sug.assetType).toBe("image");
   });
 
-  it("データ素材は 🧾、それ以外は 📄 のラベルで、assetType を持つ", () => {
+  it("素材のラベルは名前だけで、種類は assetType に持つ", () => {
     const idx = {
       media: [
         media({ fileId: "p1", name: "論文.pdf", type: "pdf" }),
@@ -215,9 +215,9 @@ describe("getAssetSuggestions", () => {
     const suggestions = getAssetSuggestions(idx);
     const pdf = suggestions.find((s) => s.id === "p1")!;
     const data = suggestions.find((s) => s.id === "c1")!;
-    expect(pdf.label).toBe("📄 論文.pdf");
+    expect(pdf.label).toBe("論文.pdf");
     expect(pdf.assetType).toBe("pdf");
-    expect(data.label).toBe("🧾 測定.csv");
+    expect(data.label).toBe("測定.csv");
     expect(data.assetType).toBe("data");
   });
 

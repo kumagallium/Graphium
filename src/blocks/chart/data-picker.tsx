@@ -9,6 +9,7 @@
 
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { FolderOpen } from "lucide-react";
 import { useT } from "../../i18n";
 import type { MediaIndex, MediaIndexEntry } from "../../features/asset-browser/media-index";
 import { DELIMITED_FILE_ACCEPT } from "../../features/data-import/file-kind";
@@ -160,7 +161,7 @@ export function ChartDataPickerModal({
           {onPickLocalFile && (
             <div className="mb-3">
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-border text-foreground transition-colors hover:bg-muted cursor-pointer">
-                📁 {t("asset.uploadNew")}
+                <FolderOpen size={13} aria-hidden /> {t("asset.uploadNew")}
                 <input
                   type="file"
                   accept={DELIMITED_FILE_ACCEPT}

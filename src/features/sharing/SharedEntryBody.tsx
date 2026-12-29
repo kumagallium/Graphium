@@ -253,7 +253,7 @@ function replaceUnresolvableMedia(blocks: any[]): any[] {
         content: [
           {
             type: "text",
-            text: `📎 ${name} — ${t("share.preview.mediaNotIncluded")}`,
+            text: `${name} — ${t("share.preview.mediaNotIncluded")}`,
             styles: { italic: true },
           },
         ],
@@ -284,7 +284,7 @@ export function replaceUnresolvableHtmlBlocks(blocks: any[], resolved: Set<strin
           content: [
             {
               type: "text",
-              text: `📎 ${name} — ${t("share.preview.mediaNotIncluded")}`,
+              text: `${name} — ${t("share.preview.mediaNotIncluded")}`,
               styles: { italic: true },
             },
           ],

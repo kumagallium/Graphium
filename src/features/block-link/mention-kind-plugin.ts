@@ -1,7 +1,8 @@
-// 保存済みのノートに残る「@🤖 Topic: 題」の、種類の英語だけを画面で隠す。
+// ナレッジのページへのリンク「@🤖 題」の 🤖 を、画面では線の印で見せる。
+// 保存済みのノートに残る「@🤖 Topic: 題」の、種類の英語は隠す。
 //
 // 文書は書き換えない（ProseMirror の decoration で見た目だけ変える）。保存・コピー・クリックは
-// 今までどおり元の文字で働く。今の形（@🤖 題）で入れたものには何もしない。
+// 今までどおり元の文字で働く。今の形（@🤖 題）には隠す所が無い。
 
 import { Plugin, PluginKey } from "prosemirror-state";
 import { Decoration, DecorationSet } from "prosemirror-view";
@@ -9,6 +10,9 @@ import type { Node as PMNode } from "prosemirror-model";
 import { createExtension } from "@blocknote/core";
 import { Extension as TiptapExtension } from "@tiptap/core";
 import { LEGACY_MENTION_HEAD } from "./wiki-mention-label";
+
+/** ナレッジのページの名前の先頭に付く印（`@🤖 題`・一覧の `🤖 題`） */
+const AI_MARK = /(?:^|@)🤖(?= )/gu;
 
 const mentionKindPluginKey = new PluginKey<DecorationSet>("mentionKind");
 
@@ -24,6 +28,11 @@ export function buildMentionKindDecorations(doc: PMNode): DecorationSet {
     let run = "";
     let start = 0;
     const flush = () => {
+      // 🤖 の文字は、上に線の印を重ねて見せる（文字の幅はそのまま残る）
+      for (const m of run.matchAll(AI_MARK)) {
+        const from = start + m.index + m[0].length - "🤖".length;
+        decorations.push(Decoration.inline(from, from + "🤖".length, { class: "gm-mention-ai" }));
+      }
       for (const m of run.matchAll(LEGACY_MENTION_HEAD)) {
         const to = start + m.index + m[0].length;
         decorations.push(Decoration.inline(to - m[1].length, to, { class: "gm-mention-kind" }));

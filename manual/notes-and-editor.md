@@ -218,8 +218,8 @@ The full menu, top to bottom:
 | **Label** | Mark a table or media block as an Entity in the provenance graph — see [Labels & provenance](/labels-and-provenance). |
 | **Name this table** | Give a table a name, shown above it where a caption belongs and used as its reference name in charts. Tables only. |
 | **Read text from image** | On-device OCR for image blocks — see [Materials & citations](/materials-and-citations). How other OCR engines compare on handwriting: [Can a downloaded model read handwriting that the built-in OCR cannot?](/evaluations/ocr-engines). |
-| **📝 Add memo** | Attach a memo to this block; it shows up in the Memos panel. |
-| **🔗 Derive new page** | Open a new note beside this one that records where it came from. On a step, this item is **Continue in a new page**. |
+| **Add memo** | Attach a memo to this block; it shows up in the Memos panel. |
+| **Derive new page** | Open a new note beside this one that records where it came from. On a step, this item is **Continue in a new page**. |
 | **Ask AI** | Ask AI about this block (headings and steps pass their whole section). Hidden until AI is set up — see [AI setup](/ai-setup). |
 
 ![The drag-handle menu on a paragraph](/screenshots/drag-handle-menu.png)
@@ -577,7 +577,7 @@ Opening a note that uses columns in an **older version of Graphium** silently re
 
 - **Callout** is a note box with an icon; pick a variant: **Note**, **Info**, **Success**, **Warning**, or **Danger**.
 - **Putting several lines into a quote or callout** <Badge type="tip" text="Added in v0.85.3 (2026-10-01)" /> — a quote or callout holds one block of text, with line breaks inside it. Inside one, `Enter` starts a new line rather than a new block; press `Enter` again on an empty last line to leave it and continue with a paragraph below (`Enter` in an empty quote or callout turns it back into a paragraph). When you paste several paragraphs with the cursor inside one, they all go in, one line each, instead of only the first line going in and the rest landing below it. You can also drag paragraphs in by their handle (⠿): drop them on the quote or callout itself — a green outline labeled **Move inside** marks it — and they go in as lines of their own. Where they go follows the pointer: over the upper half of a line they go in before it, over the lower half after it, and a green line between the lines shows the spot. Dropping near its top or bottom edge, or between blocks, still just moves the paragraphs before or after it. Images, tables, and other blocks that aren't text stay as they are.
-- **Bookmark** shows a URL as a card ("🔗 Enter a URL"); inserting one opens a picker so you can reuse an already-registered URL.
+- **Bookmark** shows a URL as a card ("Enter a URL"); inserting one opens a picker so you can reuse an already-registered URL.
 - **PDF** embeds a PDF right in the note (insert one from the slash menu). A PDF or Word file you drop or paste onto the note goes in as a one-line file row instead: press its name to open it beside the note.
 
 ## Custom blocks <Badge type="tip" text="Added in v0.182.0 (2026-12-02)" /> {#tool-panels}
@@ -1389,7 +1389,7 @@ Type `@` anywhere in the text to open the link menu. Candidates are grouped:
 |---|---|
 | **This note** | Headings inside the current note. |
 | **Other notes** | Your other notes, most recent first. |
-| **AI Knowledge** | Knowledge-layer pages. The kind (Topic, Claim, and so on) appears on the right; the text gets "@🤖 title". |
+| **AI Knowledge** | Knowledge-layer pages. The kind (Topic, Claim, and so on) appears on the right; the text gets "@", an AI mark, and the title. |
 | **Document materials** | Materials from your library — PDF and Word for citing sources, and (inside a table cell) data files and images. |
 | **New** | **Create a new note…** — name it in a dialog, and it is created and linked in one step. |
 

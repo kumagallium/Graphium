@@ -7,6 +7,12 @@ import { describe, expect, it } from "vitest";
 import { buildSnippet } from "./snippet";
 
 describe("buildSnippet", () => {
+  it("ナレッジへのリンクの印と、以前の形の種類の英語は出さず、強調の範囲も合う", () => {
+    const s = buildSnippet("前回は @🤖 焼結 と @🤖 Topic: 発酵 を見た", ["発酵"]);
+    expect(s.text).toBe("前回は @焼結 と @発酵 を見た");
+    expect(s.ranges.map((r) => s.text.slice(r.start, r.end))).toEqual(["発酵"]);
+  });
+
   it("当たった語の周辺を切り出し、範囲を返す", () => {
     const text = `${"前".repeat(50)}湿度が高いと試薬が劣化する${"後".repeat(100)}`;
     const s = buildSnippet(text, ["劣化", "湿度"], { before: 10, after: 30 });

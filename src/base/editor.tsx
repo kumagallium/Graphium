@@ -114,6 +114,8 @@ import { stepContinuationExtension } from "@/blocks/step/step-continuation-plugi
 import { citationNumberExtension } from "@/features/wiki/citation-number-plugin";
 import { referenceMarksExtension } from "@/features/note-references/reference-marks-plugin";
 import { mentionKindExtension } from "@features/block-link/mention-kind-plugin";
+import { suggestionKind, suggestionTitle } from "@features/block-link/wiki-mention-label";
+import { KindIcon } from "@features/asset-browser/media-type-icon";
 import { termMentionExtension } from "@features/term-mention/term-mention-plugin";
 import { editReviewExtension } from "@/features/ai-assistant/edit-proposal/review/review-plugin";
 import { voiceAskMarkExtension } from "@/features/voice-writing/ask-mark";
@@ -1823,7 +1825,8 @@ function SandboxEditorInner({
               ...fullSuggestions.filter((s) => s.createTitle !== undefined),
             ];
       const toItem = (s: any) => ({
-        title: s.label,
+        title: suggestionTitle(s),
+        icon: <KindIcon kind={suggestionKind(s)} size={16} />,
         group: s.group,
         // 同名ノート区別用の 2 行目（shadcn の SuggestionMenu.Item が描画する）
         subtext: s.subtext,

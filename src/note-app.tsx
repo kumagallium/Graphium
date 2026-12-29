@@ -696,6 +696,7 @@ import type { SourceTopicStageDeps } from "./features/wiki/topic-stage";
 import { findSourceDrift, type SourceDrift } from "./features/wiki/source-drift";
 import { SourceDriftNotice } from "./features/wiki/SourceDriftNotice";
 import { relinkTopicMentions } from "./features/wiki/topic-mention-links";
+import { suggestionKind, suggestionTitle } from "./features/block-link/wiki-mention-label";
 import { useHashRouter, readPeekFromHash, type AppRoute, type RouteActions } from "./hooks/use-hash-router";
 import {
   WikiListView, WikiLogView, WikiLintView, type WikiLintTab, WikiBanner, WikiContextDrawer, findRelatedBySharedSources,
@@ -1224,7 +1225,7 @@ async function autoArchiveEmptyWiki(
       {
         id: `auto-archive:${crypto.randomUUID()}`,
         status: "success" as const,
-        noteTitle: `\u{1F5C4} ${tStatic("ingest.autoArchived", { count: String(candidates.length) })}`,
+        noteTitle: tStatic("ingest.autoArchived", { count: String(candidates.length) }),
         result: candidates.map((c) => c.title).join(", "),
       },
     ],
@@ -8329,13 +8330,15 @@ function NoteEditorInner({
       // 打った文字で全件から先に絞る（上位だけに切ってから絞ると古いものが出ない）
       const assets = getAssetSuggestions(mediaIndex, query).map((sug) => ({
         label: sug.label,
-        insert: `@${sug.label.replace(/^(📄|🧾|🖼)\s*/, "")}`,
+        kind: sug.assetType ?? "file",
+        insert: `@${sug.label}`,
       }));
       const notes = getNoteSuggestions(files, undefined, noteIndex, query, {
         // 本文ヒットは使わない（空を渡して語彙索引を引かせない）
         bodyHits: { note: new Map(), wiki: new Map() },
       }).map((sug) => ({
-        label: sug.label,
+        label: suggestionTitle(sug),
+        kind: suggestionKind(sug),
         insert: `@${sug.label}`,
       }));
       return [...assets, ...notes]
@@ -17969,7 +17972,7 @@ export function NoteApp() {
           {
             id: pipelineId,
             status: "generating" as const,
-            noteTitle: "🧠 Knowledge pipeline",
+            noteTitle: "Knowledge pipeline",
             stages: pipelineStages,
           },
         ],
@@ -20352,7 +20355,7 @@ export function NoteApp() {
           {
             id: `${report.toastIdPrefix}:${crypto.randomUUID()}`,
             status: "success" as const,
-            noteTitle: `\u{1F5C4} ${tStatic("wikiLint.bulk.archivedToast", { count: String(wikiIds.length) })}`,
+            noteTitle: tStatic("wikiLint.bulk.archivedToast", { count: String(wikiIds.length) }),
             result: titles.join(", "),
             ...(done.recorded
               ? { action: maintenanceUndoAction({ runId: done.runId, operationId: done.operationId }) }

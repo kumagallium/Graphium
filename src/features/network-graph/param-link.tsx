@@ -12,6 +12,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight } from "lucide-react";
+import { KindIcon } from "../asset-browser/media-type-icon";
 import { t } from "../../i18n";
 import { useFloatingPlacement } from "../../ui/floating-position";
 
@@ -82,8 +83,8 @@ export function ParamLinkButton({
   );
 }
 
-/** @入力の候補。label は一覧表示用（絵文字可）、insert は確定時にセルへ入る値 */
-export type ParamLinkSuggestion = { label: string; insert: string };
+/** @入力の候補。label と kind（種類の線の印）は一覧表示用、insert は確定時にセルへ入る値 */
+export type ParamLinkSuggestion = { label: string; kind: string; insert: string };
 
 let paramLinkSuggestions: ((query: string) => ParamLinkSuggestion[]) | null = null;
 
@@ -228,6 +229,7 @@ export function ParamValueField({
                   color: "var(--color-foreground)",
                 }}
               >
+                <KindIcon kind={sug.kind} size={12} className="mr-1.5 inline-block align-[-2px] text-muted-foreground" />
                 {sug.label}
               </div>
             ))}

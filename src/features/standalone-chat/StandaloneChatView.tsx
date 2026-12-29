@@ -8,7 +8,8 @@
 
 import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { useEffect, useCallback, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { Bot, X } from "lucide-react";
+import { stripAttachmentSuffix } from "../ai-assistant/attachment-suffix";
 import { MentionAssetIcon } from "../ai-assistant/chat-mention";
 import { NavBackButton } from "../../components/NavBackButton";
 import { ManualLinks } from "../app-help/ManualLinks";
@@ -128,7 +129,7 @@ export function StandaloneChatView({
     if (unsentEdit) composeRef.current?.(unsentEdit.text);
   }, [unsentEdit]);
 
-  const firstQuestion = messages.find((m) => m.role === "user")?.content;
+  const firstQuestion = stripAttachmentSuffix(messages.find((m) => m.role === "user")?.content ?? "");
   const displayTitle = title || firstQuestion || t("standaloneChat.newChatTitle");
   // まだ何も話していない（読み込み中でもない）= 新しいチャットの空状態
   const isEmpty = messages.length === 0 && !loading;
@@ -151,7 +152,8 @@ export function StandaloneChatView({
               key={note.id}
               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs max-w-[200px] bg-violet-100 dark:bg-violet-900/30 text-violet-700 dark:text-violet-300"
             >
-              <span className="truncate">{note.isWiki ? `🤖 ${note.title}` : note.title}</span>
+              {note.isWiki && <Bot size={11} aria-hidden className="shrink-0" />}
+              <span className="truncate">{note.title}</span>
               {onRemoveAttachedNote && (
                 <button
                   onClick={() => onRemoveAttachedNote(note.id)}

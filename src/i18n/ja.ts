@@ -207,12 +207,12 @@ export const ja: Record<string, string> = {
   "noteTitle.bulk.failed": "{count} 件は変更できませんでした",
   "noteTitle.empty": "本文がありません",
   "noteTitle.needsSummary": "録音のまとめがありません。音声ノートで「まとめる」を押すと付けられます",
-  "editor.derive": "🔗 ここから新しいノートを作る",
-  "editor.continueInNewNote": "🔗 続きを新しいノートで書く",
+  "editor.derive": "ここから新しいノートを作る",
+  "editor.continueInNewNote": "続きを新しいノートで書く",
   "editor.newNoteDone": "新しいノートを作りました",
   "editor.newNoteUndoEdited": "もう書き足しているので、元に戻しませんでした。",
   "editor.newNoteUndoFailed": "元に戻せませんでした。",
-  "editor.splitNote": "✂️ ここから下を新しいノートへ移す",
+  "editor.splitNote": "ここから下を新しいノートへ移す",
   "editor.splitNoteDone": "ここから下を「{title}」へ移しました",
   "editor.deriveWholeNote": "複製して新しいノートを作る",
   "editor.deriveWholeNoteHint": "中身をコピーした新しいノートを開きます。元のノートとのつながりは来歴に残ります",
@@ -2579,7 +2579,7 @@ export const ja: Record<string, string> = {
   "aiChat.editAndResend": "再実行",
   "aiChat.cancelEdit": "キャンセル",
   "aiChat.editDiscardNote": "再実行すると、これ以降の会話は置き換わります。",
-  "aiChat.editAttachmentsNote": "📎 {titles} も再送信されます",
+  "aiChat.editAttachmentsNote": "{titles} も再送信されます",
   "aiChat.regenerate": "回答を再生成",
   "aiChat.forkFromHere": "ここから新しいチャット",
   "aiChat.forkedFrom": "分岐",
@@ -4506,8 +4506,8 @@ export const ja: Record<string, string> = {
   "composer.scope.webSearchMissing": "Web 検索が未設定です。Web を見ずに回答します。検索 MCP サーバー（例: Tavily）を追加すると使えます。",
   "composer.scope.webSearchMissingCta": "設定を開く",
   // チャット回答のソース見出し（外部 web / 内部ノートを区別）
-  "chat.sources.fromNotes": "📓 ノート内の知識",
-  "chat.sources.fromWeb": "🌐 Web の出典",
+  "chat.sources.fromNotes": "ノート内の知識",
+  "chat.sources.fromWeb": "Web の出典",
   "composer.insertProv.systemHint": "次の説明を実験・作業の手順に分解してください。各手順は H2 見出し (## ...) として書き、見出し先頭に [[label:procedure]] を付けてください。手順本文では、材料は [[m]]...[[/m]]、道具は [[t]]...[[/t]]、条件は [[a]]...[[/a]]、結果は [[o]]...[[/o]] でテキスト範囲を囲んで示してください（ブロック先頭の [手順]/[材料]/[ツール]/[結果] ラベルは使わないでください）。",
   "aiChat.runFailed": "AI 実行に失敗しました",
 
@@ -5010,7 +5010,7 @@ export const ja: Record<string, string> = {
 
   // カスタムブロック
   "block.pdf.placeholder": "PDF ファイルをドラッグ＆ドロップ、またはスラッシュメニューから挿入",
-  "block.bookmark.placeholder": "🔗 URL を入力してください",
+  "block.bookmark.placeholder": "URL を入力してください",
 
   // 共通
   "common.openMenu": "メニューを開く",
@@ -5053,7 +5053,7 @@ export const ja: Record<string, string> = {
   "memo.composerPlaceholder": "メモを書く…",
   "memo.composerPlaceholderMention": "メモを書く… @ でつなげる",
   // ブロック紐付きメモ
-  "memo.addToBlock": "📝 メモを追加",
+  "memo.addToBlock": "メモを追加",
   "memo.showLinkedBlock": "クリックで該当ブロックを表示",
   "memo.attachedSection": "このノートに付けたメモ",
   "memo.quotedSection": "このノートで引用しているメモ",
