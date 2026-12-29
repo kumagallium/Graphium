@@ -15,6 +15,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { buildIndexEntry } from "../features/navigation/index-file";
 import { markAsterismSent, SentLedgerCorruptError } from "./asterism-sent";
 import { NOTE_PREVIEW_TOOL_META, notePreviewResult } from "./app-tools";
+import { CITATIONS_HOWTO, citationsSchema } from "./citations-input";
 import { createNote } from "./create-note";
 import { panelsSchema } from "./app-panel-blocks";
 import { exportAsterismKnowledge } from "./export-knowledge";
@@ -713,8 +714,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         "数式（文中は $…$、独立した式は行に単独の $$ … $$）と上付き・下付き（<sup> / <sub>）も、" +
         "get_note が返すのと同じ表記で書けば数式・書式として保存される。" +
         "誰がどの経路で書いたかは来歴として記録される。作成後、Graphium を再読み込みすると一覧に出る。" +
-        "citations を指定すると本文末尾に " +
-        "References 節を作る（実在する noteId は @リンク、存在しない id は文字のまま残す）。" +
+        CITATIONS_HOWTO +
         "ほかの MCP の道具を呼んで出た画面（MCP Apps のパネル）も panels で置ける（本文に行だけの <!-- panel:0 --> を書いた位置に入る）。" +
         "画像を入れるときは、先に add_material で画像ファイルを素材として置き、返りの id を使って、body に行だけの ![説明](material:<id>) を書く。" +
         "その位置に素材の画像が入り、説明は画像の下に出る（20 枚まで。外の URL は画像にならず、文字のまま残る）。" +
@@ -725,13 +725,7 @@ export function registerTools(server: McpServer, ctx: ToolContext = {}): void {
         body: z.string().max(MAX_ARG_BODY).describe("Markdown 本文（行だけの ![説明](material:<素材 id>) は素材の画像になる）"),
         sessionId: z.string().max(MAX_ARG_NAME).optional().describe("呼び出し側のセッション識別子"),
         model: z.string().max(MAX_ARG_NAME).optional().describe("書いた LLM のモデル ID（例: claude-opus-5）"),
-        citations: z
-          .array(z.object({ id: z.string().max(MAX_ARG_NAME), title: z.string().max(MAX_ARG_NAME).optional() })).max(MAX_ARG_ITEMS)
-          .optional()
-          .describe(
-            "回答が引いた Graphium 内のノート/ページの参照。本文末尾に References 節として付く。" +
-              "id が実在するノートを指していれば @リンクになり、存在しなければ文字のまま残る",
-          ),
+        citations: citationsSchema,
         folder: z
           .string().max(MAX_ARG_NAME)
           .optional()

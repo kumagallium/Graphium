@@ -426,3 +426,79 @@ describe("改訂案の画像の守り（攻撃者目線の点検で見つけた�
     expect(parseNoteRevisionOffer(raw("graphium-media://x"), now)).not.toBeNull();
   });
 });
+
+describe("改訂案の参考文献", () => {
+  const heading = (id: string, text: string) => ({ id, type: "heading", props: { level: 2 }, content: [{ type: "text", text, styles: {} }], children: [] });
+  const texts = (blocks: any[]) =>
+    blocks.map((b) => b.content.map((c: any) => c.text ?? c.content.map((x: any) => x.text).join("")).join(""));
+  const insert = (markdown: string, at: object = {}) => ({ op: "insert" as const, markdown, ...at });
+
+  it("一覧が無いノートでは、末尾に References を作って 1 から番号を振る", () => {
+    const { blocks, summary } = applyRevisionEdits([para("a", "本文。")] as any, [insert("足した文[[cite:1]]。")], [], undefined, [
+      { label: "記録", url: "https://example.com/a" },
+    ]);
+    expect(texts(blocks)).toEqual(["本文。", "足した文[1]。", "References", "[1] 記録"]);
+    expect(summary.inserted).toBe(3);
+  });
+
+  it("既にある一覧の続きの番号を振り、同じ資料は同じ番号を使う。本文は一覧の前に入る", () => {
+    const row = { ...para("r1", ""), content: [{ type: "text", text: "[1] ", styles: {} }, { type: "link", href: "https://example.com/a", content: [{ type: "text", text: "記録", styles: {} }] }] };
+    const note = [para("a", "本文[1]。"), heading("h", "参考文献"), row, para("r4", "[4] 紙のメモ"), para("e", "")];
+    const { blocks } = applyRevisionEdits(note as any, [insert("足した文[[cite:1]][[cite:2]]。")], [], undefined, [
+      { label: "新しい記録", noteId: "n9" },
+      { label: "別の題", url: "https://example.com/a" },
+    ]);
+    expect(texts(blocks)).toEqual(["本文[1]。", "足した文[5][1]。", "参考文献", "[1] 記録", "[4] 紙のメモ", "[5] @新しい記録", ""]);
+  });
+
+  it("消す行の番号は使い回さない", () => {
+    const note = [para("a", "本文。"), heading("h", "References"), para("r1", "[1] 紙のメモ")];
+    const { blocks } = applyRevisionEdits(
+      note as any,
+      [{ op: "delete", blockId: "r1" }, { op: "replace", blockId: "a", markdown: "直した[[cite:1]]。" }],
+      [], undefined, [{ label: "紙のメモ" }],
+    );
+    expect(texts(blocks)).toEqual(["直した[2]。", "References", "[2] 紙のメモ"]);
+  });
+
+  it("番号の直後に半角の括弧があっても、文字を失わない。コードの中は番号にしない", () => {
+    const { blocks } = applyRevisionEdits([para("a", "x")] as any, [insert("値[[cite:1]](表2)を参照。`[[cite:9]]`")], [], undefined, [{ label: "z" }]);
+    expect(texts(blocks)[1]).toBe("値[1](表2)を参照。[[cite:9]]");
+  });
+
+  it("行を消したあとの本文に残った番号は使わない。一覧の後ろの文より前に行を足す", () => {
+    const note = [para("a", "前[2]。"), heading("h", "References"), para("r1", "[1] 甲"), para("t", "追記")];
+    const { blocks } = applyRevisionEdits(note as any, [{ op: "insert", after: "a", markdown: "後[[cite:1]]。" }], [], undefined, [{ label: "乙" }]);
+    expect(texts(blocks)).toEqual(["前[2]。", "後[3]。", "References", "[1] 甲", "[3] 乙", "追記"]);
+  });
+
+  it("同じ題の別のノートは別の資料、題を変えて書いた行も id が同じなら同じ資料", () => {
+    const note = [heading("h", "References"), para("r1", "[1] @実験メモ")];
+    const { blocks } = applyRevisionEdits(
+      note as any, [insert("x[[cite:1]][[cite:2]]")], [], undefined,
+      [{ label: "実験メモ", noteId: "n2" }, { label: "別の題", noteId: "n1" }],
+      { rowNotes: new Map([["r1", "n1"]]) },
+    );
+    expect(texts(blocks)).toEqual(["x[2][1]", "References", "[1] @実験メモ", "[2] @実験メモ"]);
+  });
+
+  it("同じノートで待っている案と番号が重ならない", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "graphium-revise-refs-")));
+    try {
+      for (const d of ["notes", "wiki", "appdata"]) mkdirSync(join(root, d), { recursive: true });
+      writeFileSync(join(root, "notes", "n1.json"), JSON.stringify(sampleNote()));
+      const propose = async (title: string) => {
+        const { id } = await proposeNoteRevision({ noteId: "n1", edits: [insert("文[[cite:1]]")], citations: [{ title }] }, { root });
+        return texts((JSON.parse(readFileSync(join(root, "appdata", `${revisionOfferKey(id)}.json`), "utf8")).proposed.blocks as any[]).slice(-1))[0];
+      };
+      expect(await propose("甲")).toBe("[1] 甲");
+      expect(await propose("乙")).toBe("[2] 乙");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("無い番号を指した直しは断る", () => {
+    expect(() => applyRevisionEdits([para("a", "x")] as any, [insert("y[[cite:3]]")], [], undefined, [{ label: "z" }])).toThrow(RevisionError);
+  });
+});

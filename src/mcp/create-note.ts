@@ -20,20 +20,23 @@ import { randomUUID } from "node:crypto";
 import type { BlockLink } from "../lib/block-link-types";
 import type { GraphiumDocument } from "../lib/document-types";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../lib/document-version";
-import { makeProps, markdownToBlocks, parseInlineContent, type Block } from "./markdown-to-blocks";
+import { markdownToBlocks, type Block } from "./markdown-to-blocks";
+import {
+  referenceRow,
+  referencesHeadingBlock,
+  finishCiteMarks,
+  markCites,
+  resolveReferences,
+  type CitationInput,
+  type Reference,
+} from "./note-references";
 import { newNoteWidthDocFields } from "../features/paper-mode/new-note-draft";
 import { normalizeFolderScope } from "../features/note-context/folder-scope";
 import { normalizeSourceDateKind, parseSourceDate, type SourceDateKind } from "../lib/source-date";
 import { startsNewNotesOnA4 } from "./feature-flags";
-import { notesDir, readNote, resolveGraphiumRoot, canonicalIdResolver } from "./vault";
+import { notesDir, resolveGraphiumRoot } from "./vault";
 import { checkPanelCount, markdownWithPanelsToBlocks, remainingPanelBlocks, type PanelPlacement } from "./app-panel-blocks";
 import { markdownWithImagesToBlocks, vaultMaterialImageResolver } from "./material-image-blocks";
-
-/** 回答が引いた Graphium 内のページ/ノートの参照。id は noteId（wiki も同じ id 空間で読める） */
-export type CitationInput = {
-  id: string;
-  title?: string;
-};
 
 export type CreateNoteInput = {
   title: string;
@@ -49,9 +52,8 @@ export type CreateNoteInput = {
   /** MCP クライアント名（claude-desktop / claude-code など）。initialize の clientInfo 由来 */
   client?: string;
   /**
-   * 回答が引いた Graphium 内のページ/ノートの参照。指定すると本文末尾に
-   * References 節を作る。実在する id は @リンク、実在しない id は文字のまま残す
-   * （落とさない）。
+   * 本文の根拠にした資料（ノート・外のページ・題だけ）。指定すると、本文の `[[cite:N]]` が [N] になり、
+   * 末尾に番号つきの References 節ができる。実在しない id は文字のまま残す（落とさない）。
    */
   citations?: CitationInput[];
   /**
@@ -95,65 +97,14 @@ function resolveAuthor(): { username: string; email?: string } {
   return user;
 }
 
-/**
- * citations から本文末尾に付ける References ブロックを組む。
- * 見た目・knowledgeLinks の形は wiki-service.ts の buildSourceReferenceBlocks に揃える。
- * 実在する id（root の notes/ または wiki/ にある）だけ @リンクにし、実在しない id は
- * 文字のまま残す（読者に見えなくなるのを避けるため落とさない）。
- */
-function buildCitationReferenceBlocks(
-  citations: CitationInput[],
-  root: string,
-): { blocks: Block[]; knowledgeLinks: BlockLink[] } {
-  const blocks: Block[] = [];
-  const knowledgeLinks: BlockLink[] = [];
-  if (citations.length === 0) return { blocks, knowledgeLinks };
-
-  blocks.push({
-    id: randomUUID(),
-    type: "heading",
-    props: makeProps({ level: 2 }),
-    content: parseInlineContent("References"),
-    children: [],
-  });
-
-  const canonical = canonicalIdResolver(root);
-  for (const given of citations) {
-    // リンク先の id は、実際のファイル名の表記で保存する
-    const citation = { ...given, id: canonical(given.id) || given.id };
-    const note = readNote(citation.id, root);
-    const resolvedTitle = citation.title?.trim() || note?.title || citation.id;
-    const blockId = randomUUID();
-    if (note) {
-      blocks.push({
-        id: blockId,
-        type: "bulletListItem",
-        props: makeProps(),
-        content: [{ type: "text", text: `@${resolvedTitle}`, styles: { textColor: "blue" } }],
-        children: [],
-      });
-      knowledgeLinks.push({
-        id: randomUUID(),
-        sourceBlockId: blockId,
-        targetBlockId: "",
-        targetNoteId: citation.id,
-        type: "reference",
-        layer: "knowledge",
-        createdBy: "ai",
-      });
-    } else {
-      // 実在しない id はリンクにせず文字のまま残す（既存の引用の扱いと同じ。落とさない）
-      blocks.push({
-        id: blockId,
-        type: "bulletListItem",
-        props: makeProps(),
-        content: parseInlineContent(resolvedTitle),
-        children: [],
-      });
-    }
-  }
-
-  return { blocks, knowledgeLinks };
+/** citations から本文末尾に付ける参考文献の節（見出しと「[1] 題」の行）を組む */
+function buildReferenceSection(refs: readonly Reference[]): { blocks: Block[]; knowledgeLinks: BlockLink[] } {
+  if (refs.length === 0) return { blocks: [], knowledgeLinks: [] };
+  const rows = refs.map((ref, i) => referenceRow(i + 1, ref));
+  return {
+    blocks: [referencesHeadingBlock(), ...rows.map((r) => r.block)],
+    knowledgeLinks: rows.flatMap((r) => (r.link ? [r.link] : [])),
+  };
 }
 
 export function buildNoteDocument(input: CreateNoteInput, root = resolveGraphiumRoot()): GraphiumDocument {
@@ -166,7 +117,9 @@ export function buildNoteDocument(input: CreateNoteInput, root = resolveGraphium
   };
   if (input.model?.trim()) generatedBy.model = input.model.trim();
 
-  const refs = buildCitationReferenceBlocks(input.citations ?? [], root);
+  const references = resolveReferences(input.citations, root);
+  const refs = buildReferenceSection(references);
+  const body = references.length ? markCites(input.body, references.map((_, i) => i + 1)) : input.body;
   const panels = checkPanelCount(input.panels);
   const used = new Set<number>();
   // 画像の枚数は、パネルで区切られた本文をまたいで数える
@@ -177,9 +130,10 @@ export function buildNoteDocument(input: CreateNoteInput, root = resolveGraphium
     /material:/i.test(md)
       ? markdownWithImagesToBlocks(md, resolveImage, "body", markdownToBlocks, imageCount, "keep")
       : markdownToBlocks(md);
-  const bodyBlocks = panels.length
-    ? markdownWithPanelsToBlocks(input.body, panels, used, "body", toBlocks)
-    : toBlocks(input.body);
+  const parsed = panels.length
+    ? markdownWithPanelsToBlocks(body, panels, used, "body", toBlocks)
+    : toBlocks(body);
+  const bodyBlocks = references.length ? finishCiteMarks(parsed) : parsed;
   const panelTail = panels.length ? remainingPanelBlocks(panels, used) : [];
 
   const doc: GraphiumDocument = stampDocumentVersion({
