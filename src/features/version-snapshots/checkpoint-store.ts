@@ -129,7 +129,13 @@ export async function saveCheckpoint(
     };
     // 全文を先に書く（一覧が指す全文が必ずあるように）
     await provider.writeAppData!(docKey(meta.id), content);
-    await writeThinned(provider, noteId, [...raw, meta], now, true);
+    try {
+      await writeThinned(provider, noteId, [...raw, meta], now, true);
+    } catch (err) {
+      // 一覧に載らない全文は残さない（消せなくても、元の失敗を伝える）
+      await removeKey(provider, docKey(meta.id)).catch(() => {});
+      throw err;
+    }
   });
 }
 

@@ -78,7 +78,8 @@ export async function flushEditorsBeforeExit(timeoutMs = EXIT_FLUSH_TIMEOUT_MS):
     saves = flushAllEditorSaves();
     // 取り込みのまとめ書きで索引に書き残しがあれば、エディタの書き出しと一緒に書く（無ければ何もしない）
     const extra = runExtraExitFlushes();
-    saves = saves ? Promise.all([saves, extra]) : extra;
+    // エディタの書き出しが始めた書き残し（本文の控えなど）も待てるよう、書き出しの後にもう一度見る
+    saves = saves ? Promise.all([saves, extra]).then(runExtraExitFlushes) : extra;
   } catch (e) {
     console.error("[exit] 未保存の書き出しを始められませんでした", e);
     return false;

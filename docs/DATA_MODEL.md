@@ -1524,7 +1524,7 @@ type CheckpointMeta = {
 
 The keys use `_` rather than `:` so that they work with `listAppDataKeys` / `deleteAppData`.
 
-A copy is taken on the first write after app start, after 10 minutes without writes, every 30 minutes of continuous writing, or before a large removal (30% and at least 3 blocks, or 30% and at least 200 characters). All copies taken today are kept (up to 50 per note); older ones are thinned to the latest per content day plus the `before_removal` ones, and everything is dropped 30 days after `takenAt`. Permanently deleting a note deletes its copies. Restoring a checkpoint stores the current content as another checkpoint, not as a version.
+A copy is taken on the first write after app start, after 10 minutes without writes, every 30 minutes of continuous writing, or before a large removal (the body becoming empty; 30% and at least 3 blocks or 200 characters; or 20 blocks or 1000 characters regardless of the ratio). This covers editor saves and writes to closed notes that change the body. All copies taken today and yesterday are kept (up to 50 per note per day); older ones are thinned to the latest per content day plus the `before_removal` ones, and everything is dropped 30 days after `takenAt`. A copy that fails to be written is held in memory and retried on the next save. Permanently deleting a note deletes its copies. Restoring a checkpoint stores the current content as another checkpoint, not as a version.
 
 #### Sealed snapshots (evidence and external timestamps)
 

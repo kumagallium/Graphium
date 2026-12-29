@@ -1435,9 +1435,9 @@ Knowledge pages you've edited by hand get a version automatically, right before 
 
 ### Automatic checkpoints {#automatic-checkpoints}
 
-You don't have to save a version to get back text you deleted or overwrote. While you edit your own notes, Graphium keeps a copy of the content as it was before saving. The copies appear in the **History** tab as quiet rows with a date and **Restore this version**; click a row to read it. A copy taken just before a large part of the note disappeared is marked **Before deletion**.
+While you edit your own notes, Graphium automatically keeps copies of the content as it was before saving, at intervals and before large deletions. The copies appear in the **History** tab as quiet rows with a date and **Restore this version**; click a row to read it. A copy taken just before a large part of the note disappeared is marked **Before deletion**.
 
-- Today's copies are all kept (up to 50 per note). For earlier days, one per day is kept, plus the **Before deletion** ones
+- Copies from today and yesterday are all kept (up to 50 per note per day). For earlier days, one per day is kept, plus the **Before deletion** ones
 - Copies are removed 30 days after they were taken
 - Restoring also keeps what you had just before, so you can switch back
 - Photos and other media files themselves are not part of a copy, so media you have permanently deleted does not come back

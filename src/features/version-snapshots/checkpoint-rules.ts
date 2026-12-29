@@ -1,6 +1,7 @@
 // 控え（checkpoint）をいつ取り、どれを残すかの判断。保存先に触れない純粋関数だけを置く。
 
 import type { GraphiumDocument } from "../../lib/document-types";
+import { blockToPlainText } from "../prov-generator/plain-text";
 
 /** 閾値はここだけに置く */
 export const CHECKPOINT_RULES = {
@@ -12,10 +13,13 @@ export const CHECKPOINT_RULES = {
   removalRatio: 0.3,
   removalMinBlocks: 3,
   removalMinChars: 200,
+  /** 割合によらず、これだけ減れば大きく消えたと見る */
+  removalBlocks: 20,
+  removalChars: 1000,
   /** takenAt からこの日数を過ぎたら消す */
   retentionDays: 30,
-  /** 今日の分の上限（ノートごと） */
-  maxToday: 50,
+  /** 全部残す日（今日と昨日）の、1 日ごとの上限（ノートごと） */
+  maxPerDay: 50,
 } as const;
 
 export type CheckpointReason = "before_removal";
@@ -51,6 +55,9 @@ function inlineLength(content: unknown): number {
   return inlineLength(content.content);
 }
 
+/** 本文を props に持つブロック（content が無い） */
+const PROP_BODY_TYPES = new Set(["math", "htmlPreview", "python", "diagram", "calc"]);
+
 function bodyStats(doc: GraphiumDocument) {
   const ids = new Set<string>();
   let chars = 0;
@@ -60,7 +67,7 @@ function bodyStats(doc: GraphiumDocument) {
     for (const block of blocks) {
       if (!isRecord(block)) continue;
       if (typeof block.id === "string") ids.add(block.id);
-      const length = inlineLength(block.content);
+      const length = PROP_BODY_TYPES.has(String(block.type)) ? blockToPlainText(block).length : inlineLength(block.content);
       chars += length;
       // 空の段落 1 つだけ、は「何も無い」。画像などは文字が無くても中身がある
       if (length > 0 || (block.type !== undefined && block.type !== "paragraph")) empty = false;
@@ -79,11 +86,14 @@ export function hasEmptyBody(doc: GraphiumDocument): boolean {
 export function isLargeRemoval(prev: GraphiumDocument, next: GraphiumDocument): boolean {
   const before = bodyStats(prev);
   const after = bodyStats(next);
+  // 中身があったのに空になるのは、長さによらず大きい
+  if (after.empty && !before.empty) return true;
   let removed = 0;
   for (const id of before.ids) if (!after.ids.has(id)) removed++;
-  const { removalRatio, removalMinBlocks, removalMinChars } = CHECKPOINT_RULES;
-  if (removed >= removalMinBlocks && removed >= before.ids.size * removalRatio) return true;
+  const { removalRatio, removalMinBlocks, removalMinChars, removalBlocks, removalChars } = CHECKPOINT_RULES;
   const lost = before.chars - after.chars;
+  if (removed >= removalBlocks || lost >= removalChars) return true;
+  if (removed >= removalMinBlocks && removed >= before.ids.size * removalRatio) return true;
   return lost >= removalMinChars && lost >= before.chars * removalRatio;
 }
 
@@ -112,12 +122,16 @@ export function decideCheckpoint(
   now: number,
   clock: CheckpointClock | undefined,
 ): CheckpointDecision | null {
-  // フォルダだけの保存は更新日時を進めない（keepModifiedAtForFolderChange）
-  if (prev.modifiedAt && prev.modifiedAt === next.modifiedAt) return null;
+  // フォルダだけの保存は更新日時を進めない（keepModifiedAtForFolderChange）。
+  // 日時を進めずに本文を書く経路があっても落とさないよう、中身も比べる
+  if (prev.modifiedAt && prev.modifiedAt === next.modifiedAt && checkpointContentKey(prev) === checkpointContentKey(next)) {
+    return null;
+  }
   const removal = isLargeRemoval(prev, next);
   const due =
     removal ||
     !clock ||
+    now < clock.lastWriteAt || // 端末の時計が戻ったら区切りと見る
     now - clock.lastWriteAt >= CHECKPOINT_RULES.idleMs ||
     now - clock.lastTakenAt >= CHECKPOINT_RULES.continuousMs;
   if (!due) return { take: false, clock: { lastWriteAt: now, lastTakenAt: clock.lastTakenAt } };
@@ -139,21 +153,26 @@ const time = (iso: string) => new Date(iso).getTime() || 0;
 
 /**
  * 消してよい控えの id。
- * 今日取った分は全部（上限あり）、前の日の分は内容の日ごとに最新の 1 件と「消す前」を残す。
+ * 今日と昨日に取った分は全部（日ごとに上限あり。翌日に気づいても戻せるように）、
+ * それより前は内容の日ごとに最新の 1 件と「消す前」を残す。
  * 期限は取った時刻で数える（古いノートを今日消した控えが、すぐ消えないように）
  */
 export function checkpointsToDrop(metas: CheckpointMeta[], now: number): Set<string> {
   const drop = new Set<string>();
-  const today = localDay(new Date(now).toISOString());
+  const dayBefore = new Date(now);
+  dayBefore.setDate(dayBefore.getDate() - 1);
+  const recent = new Map<string, CheckpointMeta[]>(
+    [new Date(now), dayBefore].map((d) => [localDay(d.toISOString()), []]),
+  );
   const limit = CHECKPOINT_RULES.retentionDays * 24 * 60 * 60 * 1000;
-  const todays: CheckpointMeta[] = [];
   const latestOfDay = new Map<string, CheckpointMeta>();
   const older: CheckpointMeta[] = [];
   for (const meta of metas) {
+    const sameDay = recent.get(localDay(meta.takenAt));
     if (now - time(meta.takenAt) > limit && time(meta.takenAt) > 0) {
       drop.add(meta.id);
-    } else if (localDay(meta.takenAt) === today) {
-      todays.push(meta);
+    } else if (sameDay) {
+      sameDay.push(meta);
     } else {
       older.push(meta);
       const day = localDay(meta.contentAt);
@@ -165,9 +184,10 @@ export function checkpointsToDrop(metas: CheckpointMeta[], now: number): Set<str
     if (meta.reason !== "before_removal" && latestOfDay.get(localDay(meta.contentAt)) !== meta) drop.add(meta.id);
   }
   // 上限を超えた分は、「消す前」でない古いものから外す
-  const overflow = todays.length - CHECKPOINT_RULES.maxToday;
-  if (overflow > 0) {
-    const order = [...todays].sort(
+  for (const list of recent.values()) {
+    const overflow = list.length - CHECKPOINT_RULES.maxPerDay;
+    if (overflow <= 0) continue;
+    const order = [...list].sort(
       (a, b) =>
         Number(a.reason === "before_removal") - Number(b.reason === "before_removal") ||
         time(a.takenAt) - time(b.takenAt),
