@@ -101,4 +101,24 @@ describe("confirmAction", () => {
     expect(await confirmAction("yes?")).toBe(true);
     expect(await confirmAction("no?")).toBe(false);
   });
+
+  it("対象の名前と補足を並べ、読み上げの説明にもつなぐ。無ければ何も足さない", async () => {
+    mountHost();
+    let p!: Promise<boolean>;
+    act(() => {
+      p = confirmAction("Share?", { items: ["Note A", "Note A"], note: "Yours stays." });
+    });
+    const dialog = screen.getByTestId("confirm-dialog");
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Note A", "Note A"]);
+    expect(document.getElementById(dialog.getAttribute("aria-describedby")!)?.textContent).toContain("Yours stays.");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await p;
+    act(() => {
+      p = confirmAction("Plain?");
+    });
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.getByTestId("confirm-dialog").hasAttribute("aria-describedby")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await p;
+  });
 });

@@ -214,6 +214,56 @@ describe("共有先に無い資料の扱いは必ず渡す", () => {
     expect([...present!]).toEqual([]);
   });
 
+  describe("確認に並べる題", () => {
+    const itemsFor = async (doc: GraphiumDocument, opts: Partial<Parameters<typeof askSourcesToHide>[2]> = {}) => {
+      let items: string[] = [];
+      const hidden = await askSourcesToHide(doc, ROOT, {
+        selfIds: ["n1"],
+        isKnowledge: false,
+        t: (k, v) => `${k}:${v?.count ?? ""}`,
+        loadDoc: async () => null,
+        ask: (q) => ((items = q.items), "confirm"),
+        ...opts,
+      });
+      return { items, hidden: [...hidden!] };
+    };
+    const blue = (id: string, ...titles: string[]) => ({
+      id,
+      type: "paragraph",
+      content: titles.map((title) => ({ type: "text", text: `@${title}`, styles: { textColor: "blue" } })),
+    });
+    const line = (targetNoteId: string, sourceBlockId: string) => ({ targetNoteId, sourceBlockId, type: "reference" });
+
+    it("開けたノートは、いまの題を出す", async () => {
+      const { items } = await itemsFor(linking(), { loadDoc: async () => note("Renamed title") });
+      expect(items).toEqual(["Renamed title"]);
+    });
+
+    it("素材は、素材の名前を出す", async () => {
+      const doc = note("Public", [blue("b1", "x.pdf")], { noteLinks: [line("pdf:f1", "b1")] } as never);
+      const media = [{ fileId: "f1", name: "x.pdf", type: "pdf", url: "" }] as never;
+      expect((await itemsFor(doc, { known: { mediaIndex: media } })).items).toEqual(["x.pdf"]);
+    });
+
+    it("開けないノートは本文の @ の題を出し、どれか決められないときは件数だけ出す", async () => {
+      expect((await itemsFor(linking())).items).toEqual(["Secret title"]);
+      const two = note("Public", [blue("b1", "A", "B")], { noteLinks: [line("a", "b1"), line("b", "b1")] } as never);
+      expect((await itemsFor(two)).items).toEqual(["share.unsharedSources.untitled:2"]);
+    });
+
+    it("本文から消した相手は並べないが、外す候補には残す", async () => {
+      const titles: Record<string, string> = { secret: "Secret title", removed: "Removed title" };
+      const doc = linking();
+      doc.pages[0].blocks.push({ id: "b2", type: "paragraph", content: [{ type: "text", text: "no mention", styles: {} }] } as never);
+      doc.pages[0].knowledgeLinks = [
+        { id: "k", targetBlockId: "", layer: "knowledge", createdBy: "human", ...line("removed", "b2") },
+      ] as never;
+      const { items, hidden } = await itemsFor(doc, { loadDoc: async (id) => note(titles[id]) });
+      expect(items).toEqual(["Secret title"]);
+      expect(hidden.sort()).toEqual(["removed", "secret"]);
+    });
+  });
+
   it("提案は扱いを聞く。やめれば何も書かない", async () => {
     chooseMock.mockResolvedValue("cancel");
     const r = await shareProposal(
