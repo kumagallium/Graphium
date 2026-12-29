@@ -18,7 +18,7 @@ Graphium deliberately does not bind `⌘⇧N` (`Ctrl+Shift+N` on Windows/Linux) 
 
 ### Title with AI <Badge type="tip" text="Added in v0.92.3 (2026-10-21)" /> {#title-with-ai}
 
-The title field of a new note is empty and shows "New note" in grey; a note you leave untitled is saved under that name. Press **Enter** in the title to move to the body. If you would rather name it once it is written, open **⋯** at the top right and choose **Title with AI**. Your AI model reads the note and replaces the current title. While it works, the item reads "Writing a title…".
+The title field of a new note is empty and shows "New note" in grey; a note you leave untitled is saved under that name. Press **Enter** in the title to move to the body. If you would rather name it once it is written, open **⋯** at the top right, or **⋯** in the side peek, and choose **Title with AI**. Your AI model reads the note and replaces the current title. While it works, the item reads "Writing a title…".
 
 - After the swap, "Title updated" appears at the bottom right. **Undo** there brings the previous title back (`⌘Z` in the title field does not).
 - If you change the title yourself while the AI is still working, your title stays.
@@ -64,11 +64,21 @@ Select notes in [the notes list](#the-notes-list), then choose **More** → **Ti
 
 <Badge type="tip" text="Added in v0.83.6 (2026-09-29)" /> Clicking a row opens that note in the side peek and marks the row with a green bar on its left edge. Press `↓` / `↑` to switch to the next or previous note, so you can read down the list one note at a time; `Enter` opens the note full screen. With the keyboard, `Tab` into the list puts a focus frame on a row: `↑` / `↓` move between rows, `Enter` opens it, `Space` selects it, and `Esc` closes the side peek and returns to the row. When you open a note while the list search box has words in it, it scrolls to them. Switching with the keys doesn't add to the browser history, so going back returns you to where you were before you clicked. See also [Keyboard shortcuts](/shortcuts#notes-list).
 
-<Badge type="tip" text="Added in v0.101.5 (2026-10-28)" /> The side peek has its own `⋯` menu at the right end of its header, with the items that work the same as in the full view: **Markdown (.md)** and **Word (.docx)**, **Add to Knowledge** for a note that is not in Knowledge yet, and — for a regular note that is not archived or in the trash — **Archive** and **Move to trash**. The peek saves and closes first, then archives or trashes the note. A [Knowledge](/knowledge-layer) page in the side peek has **Markdown (.md)** and **Word (.docx)**.
+<Badge type="tip" text="Added in v0.101.5 (2026-10-28)" /> The side peek has its own `⋯` menu at the right end of its header, with the items that work the same as in the full view.
+
+- Every note and [Knowledge](/knowledge-layer) page: **Markdown (.md)** and **Word (.docx)**.
+- A note that is not in Knowledge yet: **Add to Knowledge**.
+- A regular note that is not archived or in the trash:
+  - **Save version**, **Save as template** and **Treat as a plan**.
+  - **[Title with AI](#title-with-ai)**, when an AI model is set up.
+  - **Duplicate as new note**. The copy opens in the side peek.
+  - **Archive** and **Move to trash**. The peek saves and closes first, then archives or trashes the note.
+
+PDF and provenance exports, sharing and page width are in the full view only.
 
 To copy the link, press the link icon to the left of `⋯`, as in the full view.
 
-![The ⋯ menu in a note's side peek: Markdown (.md), Word (.docx), Add to Knowledge, Archive, and Move to trash, with the link icon to the left of ⋯](/screenshots/side-peek-menu.png)
+![The ⋯ menu in a note's side peek: Save version, Title with AI, Duplicate as new note, Save as template, Markdown (.md), Word (.docx), Treat as a plan, Add to Knowledge, Archive, and Move to trash, with the link icon to the left of ⋯](/screenshots/side-peek-menu.png)
 
 ### Open in a separate window <Badge type="tip" text="Added in v0.130.0 (2026-11-13)" /> {#open-in-a-separate-window}
 

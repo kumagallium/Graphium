@@ -37,7 +37,7 @@ function PeekHeaderFrame({
     color: "var(--color-text-tertiary)",
   } as const;
   return (
-    <div style={{ width: 440, marginLeft: "auto", background: "var(--color-card)", borderLeft: "1px solid var(--color-border-subtle)", minHeight: 240 }}>
+    <div style={{ width: 440, marginLeft: "auto", background: "var(--color-card)", borderLeft: "1px solid var(--color-border-subtle)", minHeight: 440 }}>
       <div
         style={{
           display: "flex",
