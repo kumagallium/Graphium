@@ -56,7 +56,7 @@ import {
   OCR_CAPABLE_BLOCK_TYPES,
 } from "../features/media-ocr";
 import { ownGet } from "../lib/own-table";
-import { quoteMediaHider } from "../features/source-trust/quote-gate";
+import { quoteImageBlock, quoteMediaHider } from "../features/source-trust/quote-gate";
 
 // 派生ノート作成用のグローバルコールバック
 let openLinkDropdownFn: ((params: {
@@ -238,6 +238,7 @@ function AiAssistantMenuItem() {
   });
   const aiAssistant = useAiAssistant();
   const tableMetaStore = useTableMetaStoreOptional();
+  const ocrStore = useMediaOcrStoreOptional();
 
   if (!block || !aiAssistant.aiAvailable) return null;
 
@@ -245,6 +246,11 @@ function AiAssistantMenuItem() {
     <Components.Generic.Menu.Item
       className="bn-menu-item"
       onClick={async () => {
+        if (block.type === "image") {
+          const quotedImage = await quoteImageBlock(block, sanitizeOcrText(ocrStore?.getEntry(block.id)?.text) ?? "");
+          if (quotedImage) aiAssistant.openChat({ sourceBlockIds: [block.id], quotedMarkdown: quotedImage });
+          return;
+        }
         // 見出し・step は「まとまり」なので配下ごと AI に渡す
         const targetBlocks: any[] =
           block.type === "heading" || block.type === "step"

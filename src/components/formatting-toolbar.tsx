@@ -47,7 +47,11 @@ import { withScriptStyleButtons } from "../base/script-style-button";
 import { ownGet } from "../lib/own-table";
 import { withAlignableButtons } from "../base/align-button";
 import { usePeekNoteId } from "../lib/peek-note-id";
-import { quoteSelectedText } from "../features/source-trust/quote-gate";
+import { quoteImageBlock, quoteMediaHider, quoteSelectedText } from "../features/source-trust/quote-gate";
+import { sanitizeOcrText } from "../lib/ocr-text";
+import { peekNoteBlockedFromAi } from "../features/source-trust/peek-note-gate";
+import { blocksToMarkdown } from "../features/markdown-export/blocks-to-markdown";
+import { ImageToolbarMoreMenu } from "../base/toolbar-more-menu";
 import { withLocalizedPreviewButton } from "../base/file-preview-button";
 
 type InlineLabelKey = keyof typeof LABEL_TO_STYLE;
@@ -208,7 +212,30 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
   // ツールバーを出さない（全 hooks の後で判定する）
   if (isToolbarlessBlockSelection(editor)) return null;
 
+  const standardItems = withAlignableButtons(
+    withSafeDownloadButton(
+      withLocalizedPreviewButton(withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems))),
+    ),
+  );
+
+  /** 画像などのブロックを引用してチャットを開く（文字の選択が無いので、⠿ メニューと同じくブロックを渡す） */
+  const askAboutMedia = async (blockId: string) => {
+    const block = editor.getBlock(blockId);
+    if (!block || (await peekNoteBlockedFromAi(peekNoteId))) return;
+    if (block.type === "image") {
+      const quotedImage = await quoteImageBlock(block, sanitizeOcrText(ocrStore?.getEntry(blockId)?.text) ?? "");
+      if (quotedImage) aiAssistant.openChat({ sourceBlockIds: [blockId], quotedMarkdown: quotedImage });
+      return;
+    }
+    const hideMedia = await quoteMediaHider([block]);
+    if (!hideMedia) return;
+    const quotedMarkdown = await blocksToMarkdown(editor, [block], { documentBlocks: editor.document, hideMedia });
+    aiAssistant.openChat({ sourceBlockIds: [blockId], quotedMarkdown });
+  };
+
+  const aiLabel = mediaSel ? t("editor.aiAssistant") : t("editor.askAi");
   const handleAiClick = async () => {
+    if (mediaSel) return askAboutMedia(mediaSel.blockId);
     const selection = editor.getSelection();
     const blockIds = selection?.blocks?.map((b: any) => b.id) ?? [];
     const quoted = await quoteSelectedText(editor, peekNoteId);
@@ -266,7 +293,9 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
       <div className="flex items-center" style={{ gap: "inherit" }}>
         {/* 上付き・下付きは取り消し線の直後（サイドピークの既定ツールバーと同じ並び） */}
         {/* ダウンロードは開き方を差し替えた版（safe-download-button.tsx）。プレビューの切り替えは訳した版 */}
-        {withAlignableButtons(withSafeDownloadButton(withLocalizedPreviewButton(withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems)))))}
+        {/* 画像は載せる操作が多く、並べ切ると上の文を隠し、スマホでは画面からはみ出す。よく使うものだけを
+            帯に残し、標準のボタンは末尾の「…」に入れる */}
+        {!selectedImageUrl && standardItems}
         {/* 画像から文字を読む / 読んだ文字を見る。画像をクリックすれば必ず目に入るので、
             ドラッグハンドルのメニューより見つけやすい主導線になる。 */}
         {ocrStore && mediaSel?.blockType === "image" && selectedImageUrl && (
@@ -299,18 +328,6 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
               url={selectedImageUrl}
             />
           )}
-        {/* 手書きの画像をテキストにする（AI が読み、確かめてから画像のすぐ下に入れる。画像は畳んで残す） */}
-        {mediaSel?.blockType === "image" && transcribeFileId && (
-          <ImageTranscribeToolbarButton
-            key={`transcribe-${mediaSel.blockId}`}
-            editor={editor}
-            source={{
-              blockId: mediaSel.blockId,
-              fileId: transcribeFileId,
-              name: String((selectedImageBlock?.props as any)?.name ?? ""),
-            }}
-          />
-        )}
         {/* 横のパネル（素材のサイドピーク）で大きく見る。全画面表示や素材の情報もそこから */}
         {mediaSel?.blockType === "image" && imagePeekFileId && (
           <ImageOpenPeekButton
@@ -343,14 +360,29 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
         {aiAssistant.aiAvailable && (
           <button
             onClick={handleAiClick}
-            aria-label={t("editor.askAi")}
-            data-tooltip={t("editor.askAi")}
+            aria-label={aiLabel}
+            data-tooltip={aiLabel}
             // サイズ・角丸は BlockNote 標準ボタン（36px 角・rounded-md）に合わせる
             className="bn-button inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-violet-100 text-violet-500 transition-colors"
             data-test="aiButton"
           >
             <Bot size={18} />
           </button>
+        )}
+        {mediaSel && selectedImageUrl && (
+          <ImageToolbarMoreMenu key={`more-${mediaSel.blockId}`} items={standardItems}>
+            {/* 手書きの画像をテキストにする（AI が読み、確かめてから画像のすぐ下に入れる。画像は畳んで残す） */}
+            {transcribeFileId && (
+              <ImageTranscribeToolbarButton
+                editor={editor}
+                source={{
+                  blockId: mediaSel.blockId,
+                  fileId: transcribeFileId,
+                  name: String((selectedImageBlock?.props as any)?.name ?? ""),
+                }}
+              />
+            )}
+          </ImageToolbarMoreMenu>
         )}
       </div>
       {/* ラベルバー: ボタン自体を 2 行目に置き、ショートカットキーをボタン内に

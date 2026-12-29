@@ -2002,6 +2002,8 @@ export const ko: Record<string, string> = {
   "aiChat.toolStep.trace_lineage": "내력을 거슬러 올라감",
   "aiChat.toolStep.list_entities": "기록된 라벨을 살펴봄",
   "aiChat.stop": "중지",
+  "aiChat.quotedImage": "이미지: {name}",
+  "aiChat.quotedImageText": "이미지에서 읽은 글자:",
   "aiChat.sendHint": "{shortcut} 키로 보내기",
   "aiChat.newChat": "+ 새 채팅",
   "aiChat.noBackend": "AI 기능에는 데스크톱 앱이 필요합니다. 브라우저 버전에서는 쓸 수 없습니다.",

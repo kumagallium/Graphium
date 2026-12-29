@@ -8,6 +8,7 @@
 import { parseDataTableSource } from "../../blocks/data-table/source";
 import { t } from "../../i18n";
 import { isPlainObject } from "../../lib/shape";
+import { getActiveProvider } from "../../lib/storage/registry";
 import { ensureAiGate, isMediaExcludedFromAi } from "./ai-gate";
 import { peekNoteBlockedFromAi } from "./peek-note-gate";
 
@@ -70,4 +71,40 @@ export async function quoteSelectedText(editor: any, peekNoteId: string | null):
   const body: string = state.doc.textBetween(from, to, "\n").trim();
   if (body === "") window.alert(t("trust.materialBlocked"));
   return body || null;
+}
+
+/**
+ * 画像のブロックを引用にしたときの文字（名前・キャプション・読み取った文字）。null なら引用しない（理由はここで出す）。
+ * Markdown にした画像は、AI が開けない URL か、画像のデータそのもの（data:）の長い文字列になるので使わない
+ */
+export async function quoteImageBlock(block: any, ocrText: string): Promise<string | null> {
+  const props = isPlainObject(block?.props) ? block.props : {};
+  let fileId: string | null = null;
+  try {
+    fileId = getActiveProvider().extractFileId(String(props.url ?? ""));
+  } catch {
+    // 素材ではない画像（外の URL・貼り込んだデータ）
+  }
+  if (fileId) {
+    try {
+      await ensureAiGate();
+    } catch {
+      window.alert(t("trust.loadFailed"));
+      return null;
+    }
+    if (isMediaExcludedFromAi(fileId)) {
+      window.alert(t("trust.materialBlocked"));
+      return null;
+    }
+  }
+  const name = String(props.name ?? "").trim();
+  const caption = String(props.caption ?? "").trim();
+  const text = ocrText.trim();
+  return [
+    t("aiChat.quotedImage", { name: name || "-" }),
+    caption,
+    text && `${t("aiChat.quotedImageText")}\n${text}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }

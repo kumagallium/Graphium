@@ -2147,6 +2147,8 @@ export const ja: Record<string, string> = {
   "aiChat.toolStep.trace_lineage": "来歴をたどった",
   "aiChat.toolStep.list_entities": "記録されたラベルを見た",
   "aiChat.stop": "停止",
+  "aiChat.quotedImage": "画像: {name}",
+  "aiChat.quotedImageText": "画像に写っている文字（読み取り）:",
   "aiChat.sendHint": "{shortcut} で送信",
   "aiChat.newChat": "+ 新しいチャット",
   "aiChat.noBackend": "AI 機能にはデスクトップ版が必要です。ブラウザ版では利用できません。",
