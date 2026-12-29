@@ -156,6 +156,15 @@ describe("LinkedFileView", () => {
     await screen.findByText(/doesn.t open this kind of file/);
   });
 
+  it("見つからないときだけ、次の手を 1 行出す", async () => {
+    setup({ state: "missing" });
+    await screen.findByText(/choose it from its new location with “Link a file from a registered folder”|If it moved/);
+    cleanup();
+    setup({ state: "unreachable" });
+    await screen.findByText("Can't reach the folder");
+    expect(screen.queryByText(/If it moved/)).toBeNull();
+  });
+
   it("ほかのエラーは、ふつうの「うまくいきませんでした」", async () => {
     const fns = setup({ state: "ok", size: 2048, mtimeMs: MTIME });
     await screen.findByText("No change");

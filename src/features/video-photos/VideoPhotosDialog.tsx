@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Booklet } from "../booklet/BookletBindStage";
 import { BookletReading, type BookletEntry } from "../booklet/BookletReading";
+import { PdfViewer } from "../asset-browser/PdfViewer";
 import { buildBookletPdf, readBookletPdf, readJpegPage, type JpegPage } from "../booklet/booklet-pdf";
 import { bookletPages } from "../booklet/page-order";
 import { useT } from "../../i18n";
@@ -230,6 +231,9 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, booklets 
   const [savedBooklet, setSavedBooklet] = useState<BookletEntry>();
   const [lastPage, setLastPage] = useState<{ id: string; url: string }>();
   const target = booklets.find((b) => b.id === targetId) ?? null;
+  const [savedName, setSavedName] = useState("");
+  // できた PDF は同じ窓の中で開く。窓を閉じると、元の動画を片付ける問いに答えられなくなる
+  const [previewing, setPreviewing] = useState(false);
 
   // つなぎ目を見せるため、足す先の最後のページを読む。読めなくても保存のときにもう一度確かめるので、絵を出さないだけにする
   const loadBookletRef = useRef(loadBooklet);
@@ -272,7 +276,9 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, booklets 
       const saved = await onSaveBooklet({ blob: buildBookletPdf(all), name, pages: all.length, appendTo: target?.id ?? null });
       if (!aliveRef.current) return;
       setSavedBooklet(saved);
-      setSavedMessage(t(target ? "booklet.appended" : "booklet.created", { name, n: String(all.length) }));
+      // {name} は残す。画面で、押すと開ける名前に差し替える
+      setSavedMessage(t(target ? "booklet.appended" : "booklet.created", { n: String(all.length) }));
+      setSavedName(name);
       setStage("done");
     } catch (err) {
       console.warn("[booklet] PDF にできませんでした:", err);
@@ -336,6 +342,10 @@ export function VideoPhotosDialog({ videoName, loadVideo, onSavePhoto, booklets 
         onBack: () => { setNotice(undefined); setStage("review"); }, onSave: () => void saveBooklet(),
       }}
       savedMessage={savedMessage}
+      savedName={savedName}
+      onOpenSaved={savedBooklet ? () => setPreviewing(true) : undefined}
+      preview={previewing && savedBooklet ? <PdfViewer entry={savedBooklet} /> : undefined}
+      onClosePreview={() => setPreviewing(false)}
       savedCount={savedCount}
       reading={savedBooklet && <BookletReading entry={savedBooklet} prominent />}
       videoSize={videoSize}

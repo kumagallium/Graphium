@@ -13,6 +13,9 @@ import type { SummaryUtterance } from "../meeting-recorder/summary-service";
 import type { TranscriptSegment } from "../meeting-recorder/transcript-format";
 import { END_OF_NOTE, type RoutedRecord, type RoutingStep } from "./types";
 
+/** 録音が長すぎる。同じ録音を送り直しても通らないので、画面は別の録音を選ばせる */
+export class RecordingTooLongError extends CleanupMessageError {}
+
 type ServerEntry = { id: string; kind: "memo" | "skip"; step: number | null; memo: string };
 
 async function routeOnce(
@@ -35,7 +38,7 @@ async function routeOnce(
     }),
   });
   // 文言のキー（voiceRouting.tooLarge / voiceRouting.badOutput）は UI 担当が i18n に足す
-  if (res.status === 413) throw new CleanupMessageError(t("voiceRouting.tooLarge"));
+  if (res.status === 413) throw new RecordingTooLongError(t("voiceRouting.tooLarge"));
   if (res.status === 502) throw new CleanupMessageError(await badOutputMessage(res, t("voiceRouting.badOutput")));
   if (!res.ok) throw await aiErrorFromResponse(res, `Voice routing failed (${res.status})`);
   const json = (await res.json()) as { entries?: unknown; currentStep?: unknown; model?: unknown };

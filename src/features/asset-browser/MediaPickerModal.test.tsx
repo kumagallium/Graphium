@@ -37,3 +37,17 @@ describe("MediaPickerModal: 挿入の形の受け渡し", () => {
     expect(onSelect).toHaveBeenCalledWith(entry, "link", "embed");
   });
 });
+
+describe("MediaPickerModal: 題", () => {
+  it("渡した題を出す（長い名前は省略表示）", () => {
+    const title = "続きのページを足す: とても長い名前のノート";
+    render(
+      <LocaleProvider>
+        <MediaPickerModal mediaIndex={createEmptyIndex()} mediaType="video" title={title} onSelect={() => {}} onClose={() => {}} />
+      </LocaleProvider>,
+    );
+    const heading = screen.getByRole("heading", { name: title });
+    expect(heading.className).toContain("truncate");
+    expect(heading.title).toBe(title);
+  });
+});

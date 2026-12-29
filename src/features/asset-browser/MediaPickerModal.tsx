@@ -38,6 +38,8 @@ export type MediaPickerModalProps = {
    */
   onSelect: (entry: MediaIndexEntry, displayMode: AssetDisplayMode, requestedMode?: AssetDisplayMode) => void;
   onClose: () => void;
+  /** 題。省くと「{種類}を選ぶ」。長いと省略表示 */
+  title?: string;
   /** 新規アップロード（File → URL を返す） */
   onUpload?: (file: File) => Promise<string>;
   /**
@@ -65,6 +67,7 @@ export function MediaPickerModal({
   mediaType,
   onSelect,
   onClose,
+  title,
   onUpload,
   onPickLocalFile,
   onAddUrlBookmark,
@@ -228,10 +231,10 @@ export function MediaPickerModal({
       <div className="bg-background border border-border rounded-lg shadow-2xl w-[600px] max-w-[calc(100vw-2rem)] max-h-[70vh] flex flex-col overflow-hidden">
         {/* ヘッダー */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
-          <h2 className="text-sm font-semibold text-foreground">
-            {t("asset.pickTitle", { type: typeLabel })}
+          <h2 className="min-w-0 truncate text-sm font-semibold text-foreground" title={title}>
+            {title ?? t("asset.pickTitle", { type: typeLabel })}
           </h2>
-          <span className="text-[10px] text-muted-foreground">
+          <span className="shrink-0 text-[10px] text-muted-foreground">
             {t("asset.count", { count: String(filtered.length) })}
           </span>
           <button

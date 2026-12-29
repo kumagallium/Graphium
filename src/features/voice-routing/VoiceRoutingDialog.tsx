@@ -12,7 +12,7 @@ import { readTranscript } from "../meeting-recorder/api";
 import { parseTranscriptSegments } from "../meeting-recorder/transcript-format";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { collectAllSteps } from "../../blocks/step/view";
-import { routeVoiceRecord } from "./routing-service";
+import { RecordingTooLongError, routeVoiceRecord } from "./routing-service";
 import { insertRecordsIntoSteps, recordingStartFromName } from "./apply-records";
 import { logVoiceInput } from "../voice-writing/voice-input-log";
 import { exclude, restore, setMemo, setStep, toInsertItems } from "./review-state";
@@ -46,6 +46,7 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
   const [selected, setSelected] = useState<AudioRecording | null>(null);
   const [records, setRecords] = useState<RoutedRecord[]>([]);
   const [errorMessage, setErrorMessage] = useState("");
+  const [tooLong, setTooLong] = useState(false);
   const [playingId, setPlayingId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -75,6 +76,7 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
     setNoTranscriptFileId(null);
     setSelected(null);
     setRecords([]);
+    setTooLong(false);
     setPlayingId(null);
     audioFileIdRef.current = null;
     setSteps(collectAllSteps(getEditor()?.document ?? []).map((s) => ({ blockId: s.blockId, title: s.title })));
@@ -105,6 +107,7 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
   const route = useCallback(
     async (rec: AudioRecording) => {
       setNoTranscriptFileId(null);
+      setTooLong(false);
       // 送る直前に確かめる（選んだあとに印が付くこともある）
       const blocked = await mediaAiBlockReason(rec.fileId);
       if (blocked) {
@@ -145,6 +148,7 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
       } catch (e) {
         if (ac.signal.aborted) return;
         setErrorMessage(errorText(e));
+        setTooLong(e instanceof RecordingTooLongError);
         setStage("error");
       } finally {
         if (abortRef.current === ac) abortRef.current = null;
@@ -251,6 +255,8 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
       onApply={apply}
       errorMessage={errorMessage}
       onRetry={() => selected && void route(selected)}
+      // 録音を選ぶ段に戻るだけ（録音の素材は消さない）
+      onPickAnother={tooLong ? () => setStage("pick") : undefined}
     />
   ) : null;
 

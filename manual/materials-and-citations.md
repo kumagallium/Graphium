@@ -167,7 +167,7 @@ After picking up the turned pages, you can make one PDF with the pages in order 
 
 1. Pick up the pages as above, and leave out the photos you do not need.
 2. Press **Make one PDF** and give it a name. For something read from the right page first, such as a Japanese book set vertically, tick **Right page first (for books that open from the right)** (shown when spreads are split).
-3. Press the button that shows the number of pages. The PDF goes into **Documents**.
+3. Press the button that shows the number of pages. The PDF goes into **Documents**. On the screen that says it was made, press the name to look at the PDF right there. **Back** returns to that screen.
 
 **When you have written more, add it to the end.** Film the next pages, choose **Add more pages** in the **⋯** menu of the PDF, and pick that video. The last page so far and the first new pages are shown side by side, so check that they run on before you add them.
 
@@ -352,7 +352,7 @@ Open a linked file and you see its **Linked folder**, **Location in the folder**
 |---|---|---|
 | **No change** | The size and modified time match what was recorded. | Nothing. |
 | **The original has changed** | The size or modified time differs. The file may have been edited. | Compare the two columns (**Recorded** and **Current**). If the new version is the one you want to keep citing, press **Record the current state**; the earlier record stays in the history (the latest 20 are kept). |
-| **The original can't be found** | The folder is reachable but the file is not there. It may have been moved or renamed. | Look for the file in the folder. If it moved, link it again from its new location. |
+| **The original can't be found** | The folder is reachable but the file is not there. It may have been moved or renamed. | Look for the file in the folder. If it moved, use **Link a file from a registered folder** to link it again from its new location (it becomes a separate material). |
 | **Can't reach the folder** | The folder can't be reached right now. | Check that the drive or sync is connected, then press **Check again**. |
 | **Not registered on this device** | This device does not have that folder registered. | Register the folder in Settings. The folder is matched by the marker file Graphium leaves in it (below), so registering the same folder again reconnects the links. |
 

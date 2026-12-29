@@ -41,6 +41,8 @@ export type VoiceRoutingDialogViewProps = {
   // error
   errorMessage?: string;
   onRetry?: () => void;
+  /** 渡すと「もう一度」の代わりに「別の録音を選ぶ」を出す（送り直しても通らない失敗） */
+  onPickAnother?: () => void;
 };
 
 const ghostBtn =
@@ -152,7 +154,7 @@ function RoutingStage({ progress, onCancel }: VoiceRoutingDialogViewProps) {
   );
 }
 
-function ErrorStage({ errorMessage, onRetry, onClose }: VoiceRoutingDialogViewProps) {
+function ErrorStage({ errorMessage, onRetry, onPickAnother, onClose }: VoiceRoutingDialogViewProps) {
   const t = useT();
   return (
     <>
@@ -165,8 +167,8 @@ function ErrorStage({ errorMessage, onRetry, onClose }: VoiceRoutingDialogViewPr
         <button type="button" onClick={onClose} className={ghostBtn}>
           {t("voiceRouting.close")}
         </button>
-        <button type="button" onClick={onRetry} className={primaryBtn}>
-          {t("voiceRouting.retry")}
+        <button type="button" onClick={onPickAnother ?? onRetry} className={primaryBtn}>
+          {t(onPickAnother ? "voiceRouting.pickAnother" : "voiceRouting.retry")}
         </button>
       </div>
     </>
