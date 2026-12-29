@@ -71,6 +71,11 @@ export async function statusOf(doc: GraphiumDocument | null): Promise<FolderShar
   return (await isChangedSinceShared(doc)) ? "changed" : "current";
 }
 
+/** 共有フォルダの一覧に、この共有 id の写しが見えているか（共有をやめたノートの判定はここが土台） */
+export function hasListedCopy(entryRoots: Readonly<Record<string, string>>, sharedId: string): boolean {
+  return !!ownGet(entryRoots, sharedId);
+}
+
 /**
  * 共有の記録はあるのに、共有フォルダに写しが見つからないノートを分ける（共有をやめた・届かない・
  * 登録を外した）。「変更がある」として出すと、やめた共有がまとめて元に戻り、選んだ共有先が
@@ -81,7 +86,7 @@ export function markMissingCopies(
   entryRoots: Readonly<Record<string, string>>,
 ): FolderShareItem[] {
   return items.map((i) =>
-    (i.status === "changed" || i.status === "current") && !(i.sharedId && ownGet(entryRoots, i.sharedId))
+    (i.status === "changed" || i.status === "current") && !(i.sharedId && hasListedCopy(entryRoots, i.sharedId))
       ? { ...i, status: "missing" }
       : i,
   );

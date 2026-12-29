@@ -26,6 +26,7 @@ import { FolderTree } from "../features/note-context/FolderTree";
 import { useTrustFile } from "../features/source-trust/trust-store";
 import { folderMarksOf } from "../features/source-trust/trust-resolve";
 import { buildFolderTree, collectFolderSource } from "../features/note-context/folder-tree-model";
+import { useGoneSharedIds } from "../features/sharing/shared-library-store";
 import { isTauri } from "../lib/platform";
 import type { WikiKind } from "../lib/document-types";
 import { type RecentNote } from "../features/navigation";
@@ -514,9 +515,14 @@ export function FileSidebar({
   // フォルダの「AI の扱い」の印（木の行に出す）
   const trustFile = useTrustFile();
   const folderTrustMarks = useMemo(() => folderMarksOf(trustFile), [trustFile]);
-  const folderData = useMemo(
-    () => collectFolderSource(noteIndex?.notes ?? []),
+  const sharedEntryIds = useMemo(
+    () => (noteIndex?.notes ?? []).flatMap((n) => (n.sharedEntryId ? [n.sharedEntryId] : [])),
     [noteIndex],
+  );
+  const goneSharedIds = useGoneSharedIds(sharedEntryIds);
+  const folderData = useMemo(
+    () => collectFolderSource(noteIndex?.notes ?? [], goneSharedIds),
+    [noteIndex, goneSharedIds],
   );
   // 親フォルダ選択時に子を含めた文脈フィルタへ展開するためのツリー
   // （FolderTree も内部で組むが軽い計算なので二重でよしとする）

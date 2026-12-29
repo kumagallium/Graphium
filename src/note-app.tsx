@@ -557,7 +557,13 @@ import {
   refreshSharedLibrary,
   getSharedLibraryRoot,
   getSharedEntryRoot,
-  resolveShareTarget,
+  planShare,
+  prepareThenRecheck,
+  prepareMove,
+  type SharePlan,
+  reshareInitialRoot,
+  copyElsewhereNotice,
+  useSharedCopyGone,
   findOwnCopyByContent,
   isOwnCopyUnplaced,
   readSharedEntryBody,
@@ -5300,6 +5306,10 @@ function NoteEditorInner({
   // sharedRefState は handleSave の上で宣言済み（buildDocument 結果への再注入用）
   const [shareBusy, setShareBusy] = useState(false);
   const isShared = !!sharedRefState;
+  // 共有をやめた後も sharedRef は残す（引用・コメントの id を保つ）。写しがどこにも無いと
+  // 言い切れるときだけ未共有に見せ、もう一度の共有は確認を通す
+  const sharedCopyGone = useSharedCopyGone(sharedRefState?.type === "proposal" ? undefined : sharedRefState?.id);
+  const showAsShared = isShared && !sharedCopyGone;
   const sharedRoot = getSharedRoot();
   const sharedAuthor = loadAuthorIdentity();
   const shareDisabledReason = !isTauri()
@@ -5324,6 +5334,7 @@ function NoteEditorInner({
     : t("share.privateHistoryExcludedHint");
   // 共有フォルダが 2 件以上で初めて共有するときは、置き場を選ぶダイアログを挟む（§26 PR3）
   const [shareFolderDialogOpen, setShareFolderDialogOpen] = useState(false);
+  const [shareDialogNotice, setShareDialogNotice] = useState<string | null>(null);
   // 本文の `@…` がだれを指すかを引く材料（消した相手の記録を、共有するものに残さないため）
   const knownTargets = useMemo(
     () => ({ noteId: chatStorageId ?? undefined, noteIndex: rawNoteIndex ?? noteIndex ?? null, mediaIndex: mediaIndex?.media ?? null }),
@@ -5374,17 +5385,26 @@ function NoteEditorInner({
       window.alert(t("noteVersionGate.unknownBlocksNotShared"));
       return;
     }
-    // 初回と、共有コピーがどこにも無い再共有（共有をやめた後など）は、置き場を選んでもらう
-    if (!chosenRoot && (needsSharedFolderChoice(!!sharedRefState) || (await isOwnCopyUnplaced(sharedRefState?.id)))) {
-      setShareFolderDialogOpen(true);
+    // 共有先の小窓を出すか、どこへ書くか（share-target.ts の planShare）。
+    // 再共有は読み直してから決めるので、その間も処理中にする
+    if (sharedRefState) setShareBusy(true);
+    const plan = await planShare(sharedRefState, chosenRoot).finally(() => setShareBusy(false));
+    // 書かないと決まったときの知らせ方（押した直後と、書く直前の確かめ直しで共通）
+    const stopShare = (stop: Exclude<SharePlan, { kind: "write" }>) => {
+      if (stop.kind === "confirm") {
+        setShareDialogNotice(stop.foundIn ? copyElsewhereNotice(stop.foundIn) : null);
+        setShareFolderDialogOpen(true);
+        return;
+      }
+      const reason =
+        stop.kind === "unverified" ? t("share.failed.cannotVerify") : shareTargetFailureMessage(sharedRefState?.id);
+      window.alert(t("share.failed") + ": " + reason);
+    };
+    if (plan.kind !== "write") {
+      stopShare(plan);
       return;
     }
-    // 初回は選んだ共有フォルダ（省けば既定の共有先）へ。再共有は自分の共有コピーがあるフォルダへ（届かないときは書かない）
-    const shareTarget = await resolveShareTarget(sharedRefState, chosenRoot);
-    if (!shareTarget) {
-      window.alert(t("share.failed") + ": " + shareTargetFailureMessage(sharedRefState?.id));
-      return;
-    }
+    const { target: shareTarget, asFirst } = plan;
     setShareBusy(true);
     try {
       // 最新の編集を含めて build。
@@ -5396,14 +5416,19 @@ function NoteEditorInner({
       const docWithRef: GraphiumDocument = sharedRefState
         ? { ...baseDoc, sharedRef: sharedRefState }
         : baseDoc;
-      // 共有先と違う共有フォルダにあるものを引用していたら、続けるか聞く（§26 PR4）
-      if (!(await confirmCrossFolderCitations(findCrossFolderCitations(docWithRef, shareTarget.root), shareTarget.root, t))) {
-        return;
-      }
-      // 共有先に無い資料（共有していないノートの一節や題）が入っていたら、外すか聞く
-      const hideSourceIds = await askHiddenSources(docWithRef, shareTarget.root);
-      if (!hideSourceIds) return;
-      const planRow = await resolvePlanRow(docWithRef);
+      const checked = await prepareThenRecheck(sharedRefState, chosenRoot, plan, async () => {
+        // 共有先と違う共有フォルダにあるものを引用していたら、続けるか聞く（§26 PR4）
+        if (!(await confirmCrossFolderCitations(findCrossFolderCitations(docWithRef, shareTarget.root), shareTarget.root, t))) {
+          return null;
+        }
+        // 共有先に無い資料（共有していないノートの一節や題）が入っていたら、外すか聞く
+        const hideSourceIds = await askHiddenSources(docWithRef, shareTarget.root);
+        if (!hideSourceIds) return null;
+        return { hideSourceIds, planRow: await resolvePlanRow(docWithRef) };
+      });
+      if (checked.kind === "stop") stopShare(checked.plan);
+      if (checked.kind !== "ready") return;
+      const { hideSourceIds, planRow } = checked.prepared;
       // Wiki（Knowledge ページ）は type: "knowledge" として共有する
       const result = await (isWikiDoc ? shareKnowledge : shareNote)(docWithRef, {
         root: shareTarget.root,
@@ -5454,14 +5479,16 @@ function NoteEditorInner({
         void saveSharedNoteLink(result.doc.sharedRef.id, fileId);
       }
       setShareFolderDialogOpen(false);
-      const baseMessage = result.isUpdate ? t("share.successReshare") : t("share.successFirst");
+      // 共有をやめた後の出し直しは、記録があっても初回の知らせにする
+      const isUpdate = result.isUpdate && !asFirst;
+      const baseMessage = isUpdate ? t("share.successReshare") : t("share.successFirst");
       // 計画の行の記録として出たときは、どの計画のどの行かを 1 行で伝える（添えたものを隠さない）
       const successMessage = planRow
         ? baseMessage + "\n" + t("share.planRowAttached", { plan: planRow.planTitle || t("library.untitled"), row: planRow.ref.rowName })
         : baseMessage;
       // 読める写しだけ置けなかったときは、共有の成功に 1 行足して知らせる（共有は成功している）
       const readableCopyFailed = "readableCopy" in result && result.readableCopy === "failed";
-      if (options?.quiet && !readableCopyFailed && (!planRow || result.isUpdate)) return;
+      if (options?.quiet && !readableCopyFailed && (!planRow || isUpdate)) return;
       window.alert(readableCopyFailed ? successMessage + "\n" + t("share.readableCopyFailed") : successMessage);
     } finally {
       setShareBusy(false);
@@ -5521,10 +5548,19 @@ function NoteEditorInner({
       }
       const baseDoc = await buildDocument();
       const docWithRef: GraphiumDocument = { ...baseDoc, sharedRef: sharedRefState };
-      if (!(await confirmCrossFolderCitations(findCrossFolderCitations(docWithRef, toRoot), toRoot, t))) return;
-      // 移した先に無い資料も、共有のときと同じく外すか聞く
-      const hideSourceIds = await askHiddenSources(docWithRef, toRoot);
-      if (!hideSourceIds) return;
+      // 移す元の写しが無くなっていたら移さない（やめた共有を別のフォルダに作らないため）
+      const checked = await prepareMove(sharedRefState, moveFromRoot, async () => {
+        if (!(await confirmCrossFolderCitations(findCrossFolderCitations(docWithRef, toRoot), toRoot, t))) return null;
+        // 移した先に無い資料も、共有のときと同じく外すか聞く
+        return askHiddenSources(docWithRef, toRoot);
+      });
+      if (checked.kind === "stop") {
+        setMoveFolderDialogOpen(false);
+        window.alert(t(checked.source === "absent" ? "share.move.sourceGone" : "share.failed.folderUnreachable"));
+        return;
+      }
+      if (checked.kind !== "ready") return;
+      const hideSourceIds = checked.prepared;
       // 移した先の封筒は新しく書くので、計画の行との対応もここで組み直して添える。
       // 組み直せないとき（計画の複製を片付けたあと等）は、元のフォルダの封筒の対応を引き継ぐ
       // （移した先にはまだ封筒が無く、shareNote の「前の版の対応を残す」が効かない）
@@ -9923,6 +9959,7 @@ function NoteEditorInner({
       <ShareToFolderDialog
         open={shareFolderDialogOpen}
         sharedId={sharedRefState?.id}
+        notice={shareDialogNotice}
         itemTitle={title}
         busy={shareBusy}
         onConfirm={(root) => handleShare(root)}
@@ -10056,7 +10093,7 @@ function NoteEditorInner({
         {/* 提案として共有しているノートは「共有」ではなく提案の状態を出す
             （このノート自身が共有されているわけではない） */}
         {/* 右上の共有ボタンが出るときは、状態はボタンが見せるのでバッジは出さない */}
-        {isShared && !isProposalShared && !showShareButton && (
+        {showAsShared && !isProposalShared && !showShareButton && (
           <span
             className="text-[10px] px-1.5 py-0.5 rounded-md bg-primary/10 text-primary shrink-0 inline-flex items-center gap-1"
             data-tooltip={t("share.badgeTooltip")}
@@ -10108,10 +10145,16 @@ function NoteEditorInner({
         )}
         {showShareButton && (
           <ShareButton
-            state={!isShared ? "private" : changedSinceShared ? "changed" : "shared"}
+            state={!showAsShared ? "private" : changedSinceShared ? "changed" : "shared"}
             busy={shareBusy}
             folders={getSharedFolders().map((f) => ({ root: f.root, name: sharedFolderLabel(f) }))}
-            folderRoot={sharedRefState ? (ownGet(getSharedLibrarySnapshot().entryRoots, sharedRefState.id) ?? null) : sharedRoot}
+            folderRoot={
+              !sharedRefState
+                ? sharedRoot
+                : sharedCopyGone
+                  ? reshareInitialRoot(sharedRefState.id)
+                  : (ownGet(getSharedLibrarySnapshot().entryRoots, sharedRefState.id) ?? null)
+            }
             hint={sharePrivateHistoryHint}
             disabledReason={shareDisabledReason}
             onShare={(root) => void handleShare(root, { quiet: true })}
@@ -10192,7 +10235,7 @@ function NoteEditorInner({
           onMoveShared={
             // 自分の共有コピーがあり、移す先がある（共有フォルダが 2 件以上）ときだけ
             // 表示できないブロックがあって読むだけのあいだは出さない（移すと手元の本文を書き戻すため）
-            !templateEditing && !isSkillDoc && !isProposalShared && !unknownBlocksLocked && sharedRefState && getSharedFolders().length > 1
+            !templateEditing && !isSkillDoc && !isProposalShared && !unknownBlocksLocked && sharedRefState && !sharedCopyGone && getSharedFolders().length > 1
               ? () => void openMoveShared()
               : undefined
           }
@@ -10219,7 +10262,7 @@ function NoteEditorInner({
               ? `${sharePrivateHistoryHint}\n${t("proposal.adopt.shareHint", { count: String(adoptedProposalCount) })}`
               : sharePrivateHistoryHint
           }
-          isShared={isShared}
+          isShared={showAsShared}
           shareBusy={shareBusy}
           fullWidth={fullWidth}
           onToggleFullWidth={
@@ -16521,16 +16564,17 @@ export function NoteApp() {
     const author = loadAuthorIdentity();
     if (!author || !getSharedLibraryRoot()) {
       alert("Identity not registered or shared root not configured.");
-      return;
+      return false;
     }
     // 出し先が決まらないときは、この id が見えている共有フォルダすべてから外す
     const result = await unshareOwnCopy(entry.id, author);
     if (!result.ok) {
       alert(result.error ? `Unshare failed: ${result.error}` : tStatic("share.failed.folderUnreachable"));
-      return;
+      return false;
     }
     notifySharedLibraryChanged();
     if (result.mayRemain) alert(tStatic("share.unshare.mayRemain"));
+    return true;
   }, []);
 
   // 共有ノート内の画像・ファイル（extra.blobs）を自分の素材として取り込む。

@@ -63,6 +63,7 @@ import type {
   MediaType,
 } from "./media-index";
 import { SharedBadge } from "./share-media-dialog";
+import { useSharedCopyGone } from "../sharing/shared-library-store";
 import { MaterialActionsMenu } from "./material-actions-menu";
 import { MEMO_QUOTE_COLOR } from "../memo-quote/memo-quote";
 import type { ExcelToCalcResult } from "../excel-calc/types";
@@ -232,7 +233,8 @@ export function MaterialDetailHeader({
     }
   }, [editName, entry, onRename]);
 
-  const isShared = !!entry.sharedRef;
+  const sharedCopyGone = useSharedCopyGone(entry.sharedRef?.id);
+  const isShared = !!entry.sharedRef && !sharedCopyGone;
   const usageNoteCount = new Set(entry.usedIn.map((u) => u.noteId)).size;
   // 属するフォルダ（自分で付けたもの + 使われているノートのフォルダ）。
   // 呼び出し側は開いた時点の entry を握っているので、フォルダは最新のインデックスから読む

@@ -94,6 +94,8 @@ export function collectFolderSource(
     archivedAt?: string;
     sharedEntryId?: string;
   }[],
+  /** 共有をやめて写しが無いと分かっている共有 id（共有の件数に入れない） */
+  goneSharedIds: ReadonlySet<string> = new Set(),
 ): {
   folders: { value: string; count: number }[];
   unfiledCount: number;
@@ -113,7 +115,7 @@ export function collectFolderSource(
   return {
     folders: aggregateNoteContexts(live),
     unfiledCount,
-    sharedFolders: aggregateNoteContexts(live.filter((n) => !!n.sharedEntryId)),
+    sharedFolders: aggregateNoteContexts(live.filter((n) => !!n.sharedEntryId && !goneSharedIds.has(n.sharedEntryId))),
   };
 }
 

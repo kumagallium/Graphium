@@ -30,6 +30,9 @@ export function writeStringTable(key: string, table: Record<string, string>): vo
 }
 
 const readAll = () => readStringTable(KEY);
+
+/** 控えの表をまとめて読む（一覧の印のように、件数ぶん引くとき） */
+export const readOwnCopyRoots = (): Record<string, string> => readAll();
 const writeAll = (map: Record<string, string>) => writeStringTable(KEY, map);
 
 export function getOwnCopyRoot(id: string): string | null {

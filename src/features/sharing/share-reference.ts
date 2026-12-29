@@ -8,6 +8,7 @@
 //
 // 設計詳細: docs/internal/team-shared-storage-design.md §3 Share アクション
 
+import { noteSharedCopyWritten } from "./shared-library-store";
 import type { AuthorIdentity } from "../document-provenance/types";
 import type {
   MediaIndexEntry,
@@ -122,6 +123,7 @@ export async function shareReference(
 
     const hash = await computeSharedEntryHash(baseSharedEntry, body);
     await provider.write(baseSharedEntry, body);
+    noteSharedCopyWritten(id);
     // 出し先を選び直して書いたときは、控えもそこに合わせる
     if (isUpdate) updateOwnCopyRoot(id, options.sharedRoot);
 

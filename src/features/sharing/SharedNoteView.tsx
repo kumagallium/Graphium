@@ -127,7 +127,7 @@ export type SharedNoteViewProps = {
   onOpenEntry?: (id: string) => void;
   onForkNote: (sharedId: string) => Promise<void>;
   onForkKnowledge: (sharedId: string) => Promise<void>;
-  onUnshare: (entry: SharedEntry) => Promise<void>;
+  onUnshare: (entry: SharedEntry) => Promise<boolean | void>;
   /** テンプレートから新規ノート（未指定なら操作を出さない） */
   onCreateNoteFromTemplate?: (sharedId: string) => Promise<unknown>;
   /**

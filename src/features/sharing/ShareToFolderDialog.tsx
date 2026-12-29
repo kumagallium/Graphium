@@ -10,7 +10,7 @@ import { Loader2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { getSharedFolders, getSharedRoot } from "../../lib/storage/shared";
 import { SharedFolderPicker } from "./SharedFolderPicker";
-import { isOwnCopyFolderUnregistered } from "./share-target";
+import { isOwnCopyFolderUnregistered, reshareInitialRoot } from "./share-target";
 
 export type ShareToFolderDialogProps = {
   open: boolean;
@@ -29,6 +29,8 @@ export type ShareToFolderDialogProps = {
   excludeRoot?: string | null;
   /** 共有済みのものを出し直すときの共有 id（出した先が登録から外れていれば、そう伝える） */
   sharedId?: string | null;
+  /** 押した後の確認で分かったこと（選んだ先でないフォルダに写しがある等） */
+  notice?: string | null;
 };
 
 export function ShareToFolderDialog({
@@ -40,20 +42,24 @@ export function ShareToFolderDialog({
   mode = "share",
   excludeRoot,
   sharedId,
+  notice,
 }: ShareToFolderDialogProps) {
   const t = useT();
   const isMove = mode === "move";
   // 移すときは、いまのフォルダを選択肢から外す
   const choices = getSharedFolders().filter((f) => f.root !== excludeRoot);
-  const initialRoot = () =>
-    isMove ? (choices[0]?.root ?? "") : (getSharedRoot() ?? "");
+  // 出し直すときは、前の出し先が分からなければ選ばせる（reshareInitialRoot）
+  const initialRoot = () => {
+    if (isMove) return choices[0]?.root ?? "";
+    return (sharedId ? reshareInitialRoot(sharedId) : getSharedRoot()) ?? "";
+  };
   const [root, setRoot] = useState<string>(initialRoot);
 
   // 開くたびに既定の共有先（移すときは残りの先頭）から始める（前回選んだ先を黙って引き継がない）
   useEffect(() => {
     if (open) setRoot(initialRoot());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, excludeRoot, isMove]);
+  }, [open, excludeRoot, isMove, sharedId]);
 
   if (!open) return null;
   // 出した先が登録から外れたときは、残りが 1 件でも示して、押して確定してもらう
@@ -86,9 +92,11 @@ export function ShareToFolderDialog({
             alwaysShow
           />
         ) : (
-          <SharedFolderPicker value={root} onChange={setRoot} disabled={busy} alwaysShow={unregistered} />
+          // 出し直しは、1 件でも共有先の名前を見せてから押してもらう
+          <SharedFolderPicker value={root} onChange={setRoot} disabled={busy} alwaysShow={!!sharedId} />
         )}
         {unregistered && <p className="text-xs text-foreground">{t("share.folder.unregisteredNotice")}</p>}
+        {notice && <p className="text-xs text-foreground">{notice}</p>}
         {isMove && <p className="text-[11px] text-muted-foreground">{t("share.move.note")}</p>}
         <div className="flex justify-end gap-2">
           <button

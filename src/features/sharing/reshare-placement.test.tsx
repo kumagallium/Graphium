@@ -129,10 +129,14 @@ describe("ノートと素材メニューの配線", () => {
   const src = (...parts: string[]) => readFileSync(join(import.meta.dirname, "..", "..", ...parts), "utf-8");
 
   it("置き場が決まらない再共有は、書く前に選択ダイアログを開く", () => {
-    expect(src("note-app.tsx")).toContain("(await isOwnCopyUnplaced(sharedRefState?.id))");
+    // 分岐そのものは planShare の試験（own-copy-gone.test.ts）で守る
+    expect(src("note-app.tsx")).toContain("await planShare(sharedRefState, chosenRoot)");
     expect(src("features", "asset-browser", "material-actions-menu.tsx")).toContain(
-      "(await isOwnCopyUnplaced(entry.sharedRef?.id))",
+      "await planShare(entry.sharedRef, chosenRoot)",
     );
+    // 確認の小窓の後、書く直前にもう一度確かめる
+    expect(src("note-app.tsx")).toContain("await prepareThenRecheck(sharedRefState, chosenRoot, plan,");
+    expect(src("note-app.tsx")).toContain("await prepareMove(sharedRefState, moveFromRoot,");
     // 選ぶダイアログには共有 id を渡す（出した先が登録から外れたことを伝えるため）
     expect(src("note-app.tsx")).toContain("sharedId={sharedRefState?.id}");
     expect(src("features", "asset-browser", "material-actions-menu.tsx")).toContain("sharedId={entry.sharedRef?.id}");
