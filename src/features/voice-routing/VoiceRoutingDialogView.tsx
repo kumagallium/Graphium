@@ -12,13 +12,17 @@ import { canApply, sortByTime, unresolvedCount } from "./review-state";
 
 export type VoiceRoutingStage = "pick" | "routing" | "review" | "error";
 
+/** エラー画面から先へ進む方法: 一覧を読み直す / 別の録音を選ぶ / 同じ録音でもう一度 */
+export type VoiceRoutingRecovery = "reload" | "pickAnother" | "retry";
+
 export type VoiceRecordingOption = { fileId: string; name: string; uploadedAt: string };
 
 export type VoiceRoutingDialogViewProps = {
   stage: VoiceRoutingStage;
   onClose: () => void;
   // pick
-  recordings?: VoiceRecordingOption[];
+  /** null は読み込み中 */
+  recordings?: VoiceRecordingOption[] | null;
   /** 文字起こしが無かった録音（その行の下に案内を出す） */
   noTranscriptFileId?: string | null;
   onPick?: (fileId: string) => void;
@@ -40,6 +44,9 @@ export type VoiceRoutingDialogViewProps = {
   onApply?: () => void;
   // error
   errorMessage?: string;
+  errorRecovery?: VoiceRoutingRecovery;
+  onReload?: () => void;
+  onPickAnother?: () => void;
   onRetry?: () => void;
 };
 
@@ -95,6 +102,16 @@ export function VoiceRoutingDialogView(props: VoiceRoutingDialogViewProps) {
 
 function PickStage({ recordings = [], noTranscriptFileId, onPick }: VoiceRoutingDialogViewProps) {
   const t = useT();
+  if (recordings === null) {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 py-10">
+        <Loader2 size={20} className="animate-spin text-primary" aria-hidden />
+        <p role="status" className="text-xs text-muted-foreground">
+          {t("common.loading")}
+        </p>
+      </div>
+    );
+  }
   if (recordings.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center gap-2 py-10">
@@ -152,8 +169,20 @@ function RoutingStage({ progress, onCancel }: VoiceRoutingDialogViewProps) {
   );
 }
 
-function ErrorStage({ errorMessage, onRetry, onClose }: VoiceRoutingDialogViewProps) {
+function ErrorStage({
+  errorMessage,
+  errorRecovery = "retry",
+  onReload,
+  onPickAnother,
+  onRetry,
+  onClose,
+}: VoiceRoutingDialogViewProps) {
   const t = useT();
+  const action = {
+    reload: { label: t("voiceRouting.reload"), run: onReload },
+    pickAnother: { label: t("voiceRouting.pickAnother"), run: onPickAnother },
+    retry: { label: t("voiceRouting.retry"), run: onRetry },
+  }[errorRecovery];
   return (
     <>
       <div className="flex-1 px-4 py-8">
@@ -165,8 +194,8 @@ function ErrorStage({ errorMessage, onRetry, onClose }: VoiceRoutingDialogViewPr
         <button type="button" onClick={onClose} className={ghostBtn}>
           {t("voiceRouting.close")}
         </button>
-        <button type="button" onClick={onRetry} className={primaryBtn}>
-          {t("voiceRouting.retry")}
+        <button type="button" onClick={action.run} className={primaryBtn}>
+          {action.label}
         </button>
       </div>
     </>

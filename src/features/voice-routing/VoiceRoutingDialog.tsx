@@ -12,7 +12,7 @@ import { readTranscript } from "../meeting-recorder/api";
 import { parseTranscriptSegments } from "../meeting-recorder/transcript-format";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { collectAllSteps } from "../../blocks/step/view";
-import { routeVoiceRecord } from "./routing-service";
+import { routeVoiceRecord, VoiceRoutingTooLargeError } from "./routing-service";
 import { insertRecordsIntoSteps, recordingStartFromName } from "./apply-records";
 import { logVoiceInput } from "../voice-writing/voice-input-log";
 import { exclude, restore, setMemo, setStep, toInsertItems } from "./review-state";
@@ -20,6 +20,7 @@ import type { RoutedRecord, RoutingStep } from "./types";
 import {
   VoiceRoutingDialogView,
   type VoiceRecordingOption,
+  type VoiceRoutingRecovery,
   type VoiceRoutingStage,
 } from "./VoiceRoutingDialogView";
 
@@ -39,17 +40,20 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
   // 振り分けの言語（生成に未対応の UI 言語は en に寄せる。清書・要約と同じ取り方）
   const language = toGenerationLanguage(useLocaleSubscription());
   const [stage, setStage] = useState<VoiceRoutingStage>("pick");
-  const [recordings, setRecordings] = useState<AudioRecording[]>([]);
+  const [recordings, setRecordings] = useState<AudioRecording[] | null>(null);
   const [steps, setSteps] = useState<RoutingStep[]>([]);
   const [noTranscriptFileId, setNoTranscriptFileId] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [selected, setSelected] = useState<AudioRecording | null>(null);
   const [records, setRecords] = useState<RoutedRecord[]>([]);
   const [errorMessage, setErrorMessage] = useState("");
+  const [recovery, setRecovery] = useState<VoiceRoutingRecovery>("retry");
   const [playingId, setPlayingId] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioFileIdRef = useRef<string | null>(null);
+  // 一覧の読み込みの世代。読み直し・閉じたあとに、古い読み込みの結果を反映しない
+  const loadGenRef = useRef(0);
 
   const stopAudio = useCallback(() => {
     audioRef.current?.pause();
@@ -58,43 +62,66 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
 
   // 閉じる・アンマウントのときは、走っている振り分けと再生を止める
   const stopAll = useCallback(() => {
+    loadGenRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
     audioRef.current?.pause();
   }, []);
   useEffect(() => stopAll, [stopAll]);
 
-  // 開いたとき: ステップ（開いた時点のもの）と音声の素材（新しい順）を取る
-  useEffect(() => {
-    if (!open) {
-      stopAll();
-      return;
-    }
-    let cancelled = false;
+  const fail = useCallback((message: string, next: VoiceRoutingRecovery) => {
+    setErrorMessage(message);
+    setRecovery(next);
+    setStage("error");
+  }, []);
+
+  // 録音の一覧（新しい順）を読む。開いたとき・読み直し・別の録音を選ぶ、のどれもここを通る。
+  // 毎回 AI の参照設定を確かめ直す。「参照しない」の録音は選ばせず、確かめられないうちは 1 件も出さない
+  const loadRecordings = useCallback(async () => {
+    const gen = ++loadGenRef.current;
     setStage("pick");
+    setRecordings(null);
     setNoTranscriptFileId(null);
     setSelected(null);
     setRecords([]);
     setPlayingId(null);
     audioFileIdRef.current = null;
+    const [list, gateOk] = await Promise.all([
+      readMediaIndex().then(
+        (index) => ({ index }),
+        () => null,
+      ),
+      ensureAiGate().then(
+        () => true,
+        () => false,
+      ),
+    ]);
+    if (gen !== loadGenRef.current) return;
+    if (!gateOk) {
+      fail(t("trust.loadFailed"), "reload");
+      return;
+    }
+    if (!list) {
+      fail(t("voiceRouting.listFailed"), "reload");
+      return;
+    }
+    const audios = withoutAiExcludedMedia(list.index?.media ?? [])
+      .filter((m) => m.type === "audio" && !m.archivedAt)
+      .sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : a.uploadedAt > b.uploadedAt ? -1 : 0))
+      .map((m) => ({ fileId: m.fileId, name: m.name, uploadedAt: m.uploadedAt, mimeType: m.mimeType }));
+    setRecordings(audios);
+  }, [fail]);
+
+  // 開いたとき: ステップ（開いた時点のもの）と音声の素材を取る
+  useEffect(() => {
+    if (!open) {
+      stopAll();
+      // 次に開いた瞬間に、前の候補が見えないようにする
+      setRecordings(null);
+      return;
+    }
     setSteps(collectAllSteps(getEditor()?.document ?? []).map((s) => ({ blockId: s.blockId, title: s.title })));
-    // 「参照しない」の録音は選ばせない。印を確かめられないうちは 1 件も出さない
-    void Promise.all([readMediaIndex(), ensureAiGate().then(() => true, () => false)]).then(([index, gateOk]) => {
-      if (cancelled) return;
-      if (!gateOk) {
-        setErrorMessage(t("trust.loadFailed"));
-        setStage("error");
-        return;
-      }
-      const audios = withoutAiExcludedMedia(index?.media ?? [])
-        .filter((m) => m.type === "audio" && !m.archivedAt)
-        .sort((a, b) => (a.uploadedAt < b.uploadedAt ? 1 : a.uploadedAt > b.uploadedAt ? -1 : 0))
-        .map((m) => ({ fileId: m.fileId, name: m.name, uploadedAt: m.uploadedAt, mimeType: m.mimeType }));
-      setRecordings(audios);
-    });
-    return () => {
-      cancelled = true;
-    };
+    void loadRecordings();
     // open の切り替わりだけで取り直す（getEditor は参照が変わっても意味が変わらない）
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -108,18 +135,18 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
       // 送る直前に確かめる（選んだあとに印が付くこともある）
       const blocked = await mediaAiBlockReason(rec.fileId);
       if (blocked) {
-        setErrorMessage(t(blocked === "excluded" ? "trust.materialBlocked" : "trust.loadFailed"));
         setSelected(rec);
-        setStage("error");
+        // 印が付いた録音は何度やっても送れない。確かめられないだけなら、同じ録音で確かめ直す
+        if (blocked === "excluded") fail(t("trust.materialBlocked"), "pickAnother");
+        else fail(t("trust.loadFailed"), "retry");
         return;
       }
       let segments;
       try {
         segments = parseTranscriptSegments(await readTranscript(rec.fileId));
       } catch (e) {
-        setErrorMessage(errorText(e));
         setSelected(rec);
-        setStage("error");
+        fail(errorText(e), "retry");
         return;
       }
       if (!segments || segments.length === 0) {
@@ -144,15 +171,15 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
         setStage("review");
       } catch (e) {
         if (ac.signal.aborted) return;
-        setErrorMessage(errorText(e));
-        setStage("error");
+        // 長すぎる録音は送り直しても同じなので、選び直してもらう
+        fail(errorText(e), e instanceof VoiceRoutingTooLargeError ? "pickAnother" : "retry");
       } finally {
         if (abortRef.current === ac) abortRef.current = null;
       }
     },
     // errorText は t だけに依存する
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [steps, language],
+    [steps, language, fail],
   );
 
   // 「やめる」: 振り分け中なら止めて選び直しへ、確かめる画面なら閉じる
@@ -233,7 +260,7 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
       recordings={recordings}
       noTranscriptFileId={noTranscriptFileId}
       onPick={(fileId) => {
-        const rec = recordings.find((r) => r.fileId === fileId);
+        const rec = recordings?.find((r) => r.fileId === fileId);
         if (rec) void route(rec);
       }}
       progress={progress}
@@ -250,6 +277,9 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
       onRestore={(id) => setRecords((rs) => restore(rs, id))}
       onApply={apply}
       errorMessage={errorMessage}
+      errorRecovery={recovery}
+      onReload={() => void loadRecordings()}
+      onPickAnother={() => void loadRecordings()}
       onRetry={() => selected && void route(selected)}
     />
   ) : null;
