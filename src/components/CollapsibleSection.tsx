@@ -109,7 +109,7 @@ export function CollapsibleSection({
           >
             <span className="flex-1 text-left truncate">{title}</span>
             {typeof count === "number" && count > 0 && (
-              <span className="text-xs text-muted-foreground/70 font-normal">{count}</span>
+              <span className="text-xs text-text-tertiary font-normal">{count}</span>
             )}
           </button>
         </div>
@@ -123,7 +123,7 @@ export function CollapsibleSection({
           <span className="shrink-0 -ml-0.5">{chevron}</span>
           <span className="flex-1 text-left">{title}</span>
           {typeof count === "number" && count > 0 && (
-            <span className="text-xs text-muted-foreground/70 font-normal">{count}</span>
+            <span className="text-xs text-text-tertiary font-normal">{count}</span>
           )}
         </button>
       )}

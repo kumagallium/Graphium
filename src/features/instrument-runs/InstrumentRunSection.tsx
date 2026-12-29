@@ -60,7 +60,7 @@ export function InstrumentRunSection({ groups, busy, onAdopt, onDismiss, notices
                 <div className="text-muted-foreground">
                   {counts.map(([s, n]) => t(`instrument.status.${s}` as never) + ` ${n}`).join(" · ")}
                 </div>
-                <div className="text-muted-foreground/80 [overflow-wrap:anywhere]">
+                <div className="text-text-tertiary [overflow-wrap:anywhere]">
                   {titles.join(" · ")}
                   {more > 0 && t("instrument.row.more", { count: String(more) })}
                 </div>

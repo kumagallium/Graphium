@@ -136,7 +136,7 @@ export function WikiLogView({ onBack, onOpenWiki }: Props) {
                           <span className="text-[10px] font-medium text-muted-foreground">
                             {entry.type in EVENT_ICONS ? t(`wikiLog.type.${entry.type}`) : entry.type}
                           </span>
-                          <span className="text-[10px] text-muted-foreground/60">
+                          <span className="text-[10px] text-text-tertiary">
                             {Number.isNaN(Date.parse(entry.timestamp)) ? "" : formatRelativeTime(entry.timestamp)}
                           </span>
                         </div>

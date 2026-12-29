@@ -163,7 +163,7 @@ function SourceInfoRows({ entry }: { entry: MediaIndexEntry }) {
     }
   };
 
-  const unset = <span className="text-xs text-muted-foreground/60">{t("asset.sourceUnset")}</span>;
+  const unset = <span className="text-xs text-text-tertiary">{t("asset.sourceUnset")}</span>;
   const inputCls = "text-xs text-foreground bg-transparent border-b border-primary outline-none w-full";
   const linkBtnCls = "text-[11px] text-muted-foreground underline hover:text-foreground disabled:opacity-60";
   const inputProps = {
@@ -531,7 +531,7 @@ export function MaterialMetadataSection({
           {isImage && (
             <MetaRow label={t("asset.metaTextInImage")}>
               {ocrText && readBy && (
-                <span className="mb-0.5 block text-[11px] text-muted-foreground/80" data-testid="ocr-read-by">
+                <span className="mb-0.5 block text-[11px] text-text-tertiary" data-testid="ocr-read-by">
                   {t("ocr.readByAi", { model: readBy })}
                 </span>
               )}

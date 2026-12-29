@@ -174,7 +174,7 @@ export function DecisionRationalePrompt({
                       border: "none",
                       borderRadius: 6,
                       background: "var(--forest)",
-                      color: "#fff",
+                      color: "var(--color-primary-foreground)",
                       cursor: busy ? "default" : "pointer",
                       opacity: busy ? 0.6 : 1,
                     }}

@@ -11851,10 +11851,10 @@ function StartupInitFailureScreen({ failure }: { failure: StorageInitFailure | n
       )}
       {failure?.needsFolderAccess && (
         <>
-          <p className="text-xs text-muted-foreground/80 max-w-sm leading-relaxed">
+          <p className="text-xs text-text-tertiary max-w-sm leading-relaxed">
             {t("startup.folderAccessHint")}
           </p>
-          <p className="text-xs text-muted-foreground/60 max-w-sm leading-relaxed">
+          <p className="text-xs text-text-tertiary max-w-sm leading-relaxed">
             {t("startup.folderAccessHintSettings")}
           </p>
         </>
@@ -11879,12 +11879,12 @@ function StartupInitFailureScreen({ failure }: { failure: StorageInitFailure | n
         <>
           <button
             onClick={() => setShowDetail((v) => !v)}
-            className="text-xs text-muted-foreground/70 underline hover:no-underline"
+            className="text-xs text-text-tertiary underline hover:no-underline"
           >
             {showDetail ? t("startup.errorDetailHide") : t("startup.errorDetailShow")}
           </button>
           {showDetail && (
-            <div className="max-w-md text-[11px] font-mono text-muted-foreground/70 select-text break-words">
+            <div className="max-w-md text-[11px] font-mono text-text-tertiary select-text break-words">
               {failure.raw}
             </div>
           )}

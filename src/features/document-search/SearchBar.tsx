@@ -113,7 +113,7 @@ export function SearchBar({
         aria-label={placeholder}
         className={cn(
           "w-44 bg-transparent px-1.5 py-0.5 text-sm text-foreground outline-none",
-          "placeholder:text-muted-foreground/60",
+          "placeholder:text-text-tertiary",
         )}
       />
 

@@ -324,14 +324,14 @@ function PushRow({
               {t("mobile.send.statusFailed")}
             </span>
           ) : isSent ? (
-            <span className="flex items-center gap-1 text-muted-foreground/80">
+            <span className="flex items-center gap-1 text-text-tertiary">
               <Check size={10} />
               {t("mobile.send.statusSent")}
             </span>
           ) : (
             <span className="text-foreground/70">{t("mobile.send.statusWaiting")}</span>
           )}
-          <span className="text-muted-foreground/60 truncate">
+          <span className="text-text-tertiary truncate">
             {formatRelativeTime(item.sentAt ?? item.enqueuedAt)}
           </span>
         </p>
@@ -410,7 +410,7 @@ function LocalRow({ item, onOpen }: { item: LocalCaptureItem; onOpen?: () => voi
       </ThumbnailFrame>
       <div className="min-w-0 flex-1">
         <p className="text-xs text-muted-foreground truncate">{item.title}</p>
-        <p className="text-[10px] text-muted-foreground/70 tabular-nums flex items-center gap-1.5">
+        <p className="text-[10px] text-text-tertiary tabular-nums flex items-center gap-1.5">
           {item.detail && <span className="truncate max-w-[45%]">{item.detail}</span>}
           <span className="truncate">{formatRelativeTime(item.timestamp)}</span>
         </p>

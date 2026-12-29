@@ -198,7 +198,7 @@ function MergeTopicsDialog({
                 disabled={merging}
               />
               <span className="truncate">{c.title}</span>
-              <span className="text-muted-foreground/60 shrink-0">({c.sources})</span>
+              <span className="text-text-tertiary shrink-0">({c.sources})</span>
             </label>
           ))}
         </div>
@@ -308,7 +308,7 @@ function TypeBadge({
         {t(`wikiTypes.topicType.${topicType}` as never)}
       </span>
     ) : (
-      <span className="text-muted-foreground/40 text-[11px]">{t("wikiTypes.topicType.unset")}</span>
+      <span className="text-text-tertiary text-[11px]">{t("wikiTypes.topicType.unset")}</span>
     );
   }
 
@@ -936,7 +936,7 @@ export function WikiListView({
             {...listSearchInputProps}
             placeholder={t(isTopic ? "topicIndex.search" : "wikiList.search")}
             className={cn(
-              "pl-7 pr-2.5 py-1 text-xs rounded border border-border bg-background text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-1 focus:ring-primary/40",
+              "pl-7 pr-2.5 py-1 text-xs rounded border border-border bg-background text-foreground placeholder:text-text-tertiary focus:outline-none focus:ring-1 focus:ring-primary/40",
               isTopic ? "w-60 max-w-full" : "w-48",
             )}
           />
@@ -966,7 +966,7 @@ export function WikiListView({
             sortKey={sortKey}
             showReactions={showReactions}
             handlers={rowHandlers}
-            more={rowWindow.hasMore ? <div ref={rowWindow.sentinelRef} aria-hidden data-testid="wiki-list-more-rows" className="py-3 text-center text-xs text-muted-foreground/60">…</div> : null}
+            more={rowWindow.hasMore ? <div ref={rowWindow.sentinelRef} aria-hidden data-testid="wiki-list-more-rows" className="py-3 text-center text-xs text-text-tertiary">…</div> : null}
           />
         ) : (
           <table ref={cols.tableRef} className="w-full text-sm" style={{ minWidth: tableMinWidth(columnPlan, cols.allHidden) }}>
@@ -1163,7 +1163,7 @@ export function WikiListView({
               {rowWindow.hasMore && (
                 // 続きを描く目印。スクロール枠の下端に近づくと次の行を足す
                 <tr ref={rowWindow.sentinelRef} aria-hidden data-testid="wiki-list-more-rows">
-                  <td colSpan={99} className="py-3 text-center text-xs text-muted-foreground/60">…</td>
+                  <td colSpan={99} className="py-3 text-center text-xs text-text-tertiary">…</td>
                 </tr>
               )}
             </tbody>
@@ -1261,7 +1261,7 @@ function WorldVerdictCell({
   if (grounding?.checkedAt) {
     return (
       <span
-        className="inline-flex items-center gap-1 text-muted-foreground/60 text-[11px]"
+        className="inline-flex items-center gap-1 text-text-tertiary text-[11px]"
         data-tooltip={t("wikiBanner.worldNoMatchHint")}
       >
         <Globe2 size={10} />

@@ -616,7 +616,7 @@ body {
   height: 30px;
   border-radius: 8px;
   background: var(--color-muted, #f0f5ef);
-  color: var(--color-text-tertiary, #8fa394);
+  color: var(--color-text-tertiary, #5f7163);
 }
 
 .lp-mp3-before-name {
@@ -732,7 +732,7 @@ body {
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.06em;
-  color: var(--color-text-tertiary, #8fa394);
+  color: var(--color-text-tertiary, #5f7163);
 }
 
 .lp-mp3-note-title {
@@ -896,7 +896,7 @@ body {
 
 .lp-mp3-placeholder {
   font-weight: 400;
-  color: var(--color-text-tertiary, #8fa394);
+  color: var(--color-text-tertiary, #5f7163);
 }
 
 /* 入力中のカーソル。打ち終えて結果が出たら消す */

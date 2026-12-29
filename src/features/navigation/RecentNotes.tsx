@@ -46,9 +46,9 @@ export function RecentNotes({
                 : "text-sidebar-foreground/80 hover:bg-sidebar-accent/50"
             }`}
           >
-            <span className="shrink-0 text-muted-foreground/60"><StickyNote size={14} /></span>
+            <span className="shrink-0 text-text-tertiary"><StickyNote size={14} /></span>
             <span className="min-w-0 flex-1 truncate">{note.title}</span>
-            <span className="shrink-0 text-xs text-muted-foreground/60">
+            <span className="shrink-0 text-xs text-text-tertiary">
               {formatRelativeTime(note.lastAccessedAt)}
             </span>
           </button>

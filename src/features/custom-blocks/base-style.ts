@@ -31,7 +31,7 @@ export type GbVars = Partial<Record<GbVarName, string>>;
 export const DEFAULT_GB_VARS: Record<GbVarName, string> = {
   fg: "#1a2e1d",
   muted: "#4a6350",
-  faint: "#8fa394",
+  faint: "#5f7163",
   border: "#d5e0d7",
   surface: "#f5f8f4",
   bg: "#ffffff",

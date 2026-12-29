@@ -879,7 +879,7 @@ function SharedEntryDetail({
         {/* ヘッダー */}
         <div className="px-5 py-3 border-b border-border flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="text-[10px] text-muted-foreground/70">
+            <div className="text-[10px] text-text-tertiary">
               {entryTypeLabel(entry, uiT)}
               {entry.version && entry.version > 1 ? ` · v${entry.version}` : ""}
               {isMine && (

@@ -186,12 +186,13 @@
   --paper-2: oklch(0.976 0.0051 145.5);
   --paper-3: oklch(0.958 0.0102 145.5);
 
-  /* Ink — design.md 等価（foreground #1a2e1d / muted-fg #4a6350 / text-tertiary #8fa394）。
-     ink-2 は対応 hex の無い中間段（系統補間）。対 --paper: 14.1 / 8.8 / 6.4 / 2.6 : 1 */
+  /* Ink — design.md 等価（foreground #1a2e1d / muted-fg #4a6350 / text-tertiary #5f7163）。
+     ink-2 は対応 hex の無い中間段（系統補間）。対 --paper: 14.1 / 8.8 / 6.4 / 5.1 : 1。
+     ink-4 は補助の文字と入力欄の案内。--paper-3 の上でも 4.5:1 を割らない濃さにする（app-contrast.test.ts） */
   --ink: oklch(0.278 0.0406 148.1);
   --ink-2: oklch(0.40 0.042 150);
   --ink-3: oklch(0.474 0.0427 151.9);
-  --ink-4: oklch(0.695 0.0312 153.1);
+  --ink-4: oklch(0.53 0.0312 153.1);
 
   /* Rule — design.md 等価（border #d5e0d7 / border-subtle #dce5dd） */
   --rule: oklch(0.896 0.0169 151.1);
@@ -320,6 +321,12 @@
   --paper-3: oklch(0.958 0 0);
   --rule: oklch(0.896 0 0);
   --rule-2: oklch(0.913 0 0);
+}
+
+/* 本文の「色」の灰色。BlockNote の既定（#9b9a97）は紙の上で 2.7:1 しかなく読みにくいので濃くする。
+   暗い表示の値は下のダークテーマが決める */
+.bn-root.bn-root {
+  --bn-colors-highlights-gray-text: #6b6a67;
 }
 
 /* ============================================================

@@ -428,22 +428,22 @@ export function IngestToast({ state, onDismiss, onStop }: Props) {
                 <X size={12} className="text-destructive shrink-0" />
               )}
               {item.status === "aborted" && (
-                <Minus size={12} className="text-muted-foreground/60 shrink-0" />
+                <Minus size={12} className="text-text-tertiary shrink-0" />
               )}
               <span className={`truncate min-w-0 flex-1 ${item.status === "queued" || item.status === "aborted" ? "text-muted-foreground" : "text-foreground"}`}>
                 {item.noteTitle}
               </span>
               {item.detail && (item.status === "generating" || item.status === "saving") && (
-                <span className="text-muted-foreground/60 shrink-0">{item.detail}</span>
+                <span className="text-text-tertiary shrink-0">{item.detail}</span>
               )}
               {item.result && item.status === "aborted" && (
-                <span className="text-muted-foreground/60 truncate min-w-0 shrink-0 max-w-[40%]">
+                <span className="text-text-tertiary truncate min-w-0 shrink-0 max-w-[40%]">
                   — {item.result}
                 </span>
               )}
               {item.result && item.status === "success" && (
                 <span
-                  className="text-muted-foreground/60 truncate min-w-0 shrink-0 max-w-[40%]"
+                  className="text-text-tertiary truncate min-w-0 shrink-0 max-w-[40%]"
                   title={item.result}
                 >
                   — {item.result}
@@ -452,7 +452,7 @@ export function IngestToast({ state, onDismiss, onStop }: Props) {
               {/* 所要時間: 走っている間は経過、終われば確定値（stages を持つ進捗行はステージ側に出す） */}
               {!item.stages && item.status !== "queued" && elapsedOf(item, now) && (
                 <span
-                  className="text-muted-foreground/50 tabular-nums shrink-0"
+                  className="text-text-tertiary tabular-nums shrink-0"
                   data-testid="ingest-elapsed"
                 >
                   {elapsedOf(item, now)}
@@ -512,7 +512,7 @@ export function IngestToast({ state, onDismiss, onStop }: Props) {
                       <Check size={10} className="text-emerald-600 shrink-0" />
                     )}
                     {stage.status === "skipped" && (
-                      <Minus size={10} className="text-muted-foreground/60 shrink-0" />
+                      <Minus size={10} className="text-text-tertiary shrink-0" />
                     )}
                     {stage.status === "error" && (
                       <X size={10} className="text-destructive shrink-0" />
@@ -530,7 +530,7 @@ export function IngestToast({ state, onDismiss, onStop }: Props) {
                     </span>
                     {stage.detail && (
                       <span
-                        className="text-muted-foreground/60 truncate min-w-0"
+                        className="text-text-tertiary truncate min-w-0"
                         title={stage.detail}
                       >
                         — {stage.detail}
@@ -539,7 +539,7 @@ export function IngestToast({ state, onDismiss, onStop }: Props) {
                     {/* ステージの所要時間（running なら経過、done/error なら確定値） */}
                     {elapsedOf(stage, now) && (
                       <span
-                        className="ml-auto text-muted-foreground/50 tabular-nums shrink-0"
+                        className="ml-auto text-text-tertiary tabular-nums shrink-0"
                         data-testid="ingest-stage-elapsed"
                       >
                         {elapsedOf(stage, now)}
@@ -552,7 +552,7 @@ export function IngestToast({ state, onDismiss, onStop }: Props) {
           </div>
         ))}
         {queuedCount > 0 && activeItem && (
-          <div className="text-[10px] text-muted-foreground/50 mt-0.5">
+          <div className="text-[10px] text-text-tertiary mt-0.5">
             + {queuedCount} queued
           </div>
         )}

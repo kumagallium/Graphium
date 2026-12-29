@@ -750,7 +750,7 @@ export function InboxView({
           ) : items.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 py-16 text-center px-6">
               <p className="text-sm text-muted-foreground">{t("mobile.emptyInbox")}</p>
-              <p className="text-xs text-muted-foreground/70 max-w-sm">
+              <p className="text-xs text-text-tertiary max-w-sm">
                 {t("mobile.emptyInboxHint")}
               </p>
             </div>

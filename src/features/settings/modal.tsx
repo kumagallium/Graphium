@@ -4228,7 +4228,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                               <div className="font-medium text-foreground flex-1 min-w-0">
                                 {t("settings.insightTest.resultTitle", { count: String(insightTestState.result.candidates.length) })}
                                 {insightTestState.result.model && (
-                                  <span className="ml-2 text-muted-foreground opacity-70">
+                                  <span className="ml-2 text-text-tertiary">
                                     ({insightTestState.result.model})
                                   </span>
                                 )}

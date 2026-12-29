@@ -246,7 +246,7 @@ export function WikiBanner({
               height: 16,
               borderRadius: 3,
               background: "var(--forest)",
-              color: "#fff",
+              color: "var(--color-primary-foreground)",
               fontSize: 9,
               display: "inline-flex",
               alignItems: "center",

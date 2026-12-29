@@ -41,7 +41,7 @@ export function MaterialOfferItem({ offer, pasteToNote, onPasteToNoteChange, dis
         <div className="text-muted-foreground">
           {t("materialOffer.meta", { size: formatBytes(offer.size), client: offer.client })}
         </div>
-        <div className="text-muted-foreground/80 font-mono text-[11px] break-all" data-testid="material-offer-source">
+        <div className="text-text-tertiary font-mono text-[11px] break-all" data-testid="material-offer-source">
           {t("materialOffer.source", { path: offer.sourcePath })}
         </div>
         {offer.noteTitle && (

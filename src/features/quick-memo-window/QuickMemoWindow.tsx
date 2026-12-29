@@ -89,7 +89,7 @@ export function QuickMemoWindow({ submit, hide }: QuickMemoWindowProps) {
         onChange={(e) => onChange(e.target.value)}
         placeholder={t("memo.placeholder")}
         aria-label={t("memo.new")}
-        className="min-h-0 flex-1 resize-none bg-transparent px-4 py-3 text-base placeholder:text-muted-foreground/60 focus:outline-none"
+        className="min-h-0 flex-1 resize-none bg-transparent px-4 py-3 text-base placeholder:text-text-tertiary focus:outline-none"
       />
       <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/30 px-4 py-2">
         <p

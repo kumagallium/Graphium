@@ -530,7 +530,7 @@ function SharedNoteViewInner({
           />
           <div className="mt-2 flex items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
-              <div className="text-[10px] text-muted-foreground/70">
+              <div className="text-[10px] text-text-tertiary">
                 {sharedEntryTypeLabel(entry, uiT)}
                 {isMine && (
                   <span className="ml-1.5 px-1 py-0.5 rounded bg-primary/10 text-primary normal-case">

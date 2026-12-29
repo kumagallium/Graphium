@@ -29,7 +29,7 @@ const ink: Token[] = [
   { name: "ink", cssVar: "--ink", oklch: "oklch(0.278 0.0406 148.1)", desc: "主テキスト（#1a2e1d 等価、対 paper 14.1:1）" },
   { name: "ink-2", cssVar: "--ink-2", oklch: "oklch(0.40 0.042 150)", desc: "本文・補助（中間段、8.8:1）" },
   { name: "ink-3", cssVar: "--ink-3", oklch: "oklch(0.474 0.0427 151.9)", desc: "メタ情報（#4a6350 等価、6.4:1）" },
-  { name: "ink-4", cssVar: "--ink-4", oklch: "oklch(0.695 0.0312 153.1)", desc: "プレースホルダ・アイコン（#8fa394 等価）" },
+  { name: "ink-4", cssVar: "--ink-4", oklch: "oklch(0.53 0.0312 153.1)", desc: "プレースホルダ・アイコン（#5f7163 等価）" },
 ];
 const rule: Token[] = [
   { name: "rule", cssVar: "--rule", oklch: "oklch(0.896 0.0169 151.1)", desc: "標準罫線（#d5e0d7 等価）" },

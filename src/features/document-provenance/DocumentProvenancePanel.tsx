@@ -167,7 +167,7 @@ function ContentDiffView({ diffs }: { diffs: BlockContentDiff[] }) {
               <span className={`font-bold ${color} shrink-0 w-3 text-center`}>{icon}</span>
               {/* 知らない種類は見せる文が無いので、id で指す */}
               {!known && (
-                <span className="font-mono text-muted-foreground/60 shrink-0">{(diff as BlockContentDiff).blockId.slice(0, 8)}</span>
+                <span className="font-mono text-text-tertiary shrink-0">{(diff as BlockContentDiff).blockId.slice(0, 8)}</span>
               )}
               <div className="min-w-0 flex-1">
                 {diff.type === "modify" && diff.before && (
@@ -250,7 +250,7 @@ function RevisionCard({
       {/* 成長タイムライン: この操作が取り込んだソース（EditActivity.used） */}
       {activity && activity.used && activity.used.length > 0 && (
         <div className="flex flex-wrap items-center gap-1 pt-0.5">
-          <span className="text-xs text-muted-foreground/70 shrink-0">{t("history.sources")}</span>
+          <span className="text-xs text-text-tertiary shrink-0">{t("history.sources")}</span>
           {activity.used.map((srcId) => {
             const resolved = resolveSource?.(srcId) ?? { label: srcId, kind: "note" };
             const clickableChip = Boolean(resolved.openId && onOpenSource);

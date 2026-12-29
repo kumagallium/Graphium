@@ -195,7 +195,7 @@ function SectionView({
       >
         {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
         <span>{sec.title}</span>
-        <span className="text-[10px] text-muted-foreground/60 normal-case font-normal">
+        <span className="text-[10px] text-text-tertiary normal-case font-normal">
           ({totalCandidateCount(sec)})
         </span>
       </button>

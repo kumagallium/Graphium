@@ -339,7 +339,7 @@ function BlockChangeCard({
             {t("proposal.diff.movedNote")}
           </span>
         )}
-        <span className="text-[9px] text-muted-foreground/70 ml-auto">{t(blockKindNameKey(change.blockType))}</span>
+        <span className="text-[9px] text-text-tertiary ml-auto">{t(blockKindNameKey(change.blockType))}</span>
       </div>
 
       {change.propsOnly ? (
@@ -561,11 +561,11 @@ function TextLine({
 }) {
   return (
     <div className="flex items-start gap-2 text-[11px]">
-      <span className="text-muted-foreground/70 w-14 shrink-0">{label}</span>
+      <span className="text-text-tertiary w-14 shrink-0">{label}</span>
       <span
         className={cn(
           "flex-1 min-w-0 whitespace-pre-wrap break-words",
-          muted ? "text-muted-foreground/70" : strong ? "text-foreground" : "text-muted-foreground",
+          muted ? "text-text-tertiary" : strong ? "text-foreground" : "text-muted-foreground",
         )}
       >
         {value || "—"}

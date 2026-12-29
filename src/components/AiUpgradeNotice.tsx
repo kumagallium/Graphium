@@ -11,7 +11,7 @@ export function AiUpgradeNotice({ variant = "card" }: { variant?: Variant }) {
 
   if (variant === "inline") {
     return (
-      <span className="text-[11px] text-muted-foreground/80">
+      <span className="text-[11px] text-text-tertiary">
         {t("upgrade.inline")}
       </span>
     );

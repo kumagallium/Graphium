@@ -2282,7 +2282,7 @@ export function AssetGalleryView({
                   }`}
                 >
                   {label}
-                  <span className="ml-1.5 text-[10px] opacity-70">{count}</span>
+                  <span className="ml-1.5 text-[10px]">{count}</span>
                 </button>
               ))}
             </div>
@@ -2306,7 +2306,7 @@ export function AssetGalleryView({
               <Folder size={12} />
               <span>{t("nav.folders")}</span>
               {folderFilter.length > 0 && (
-                <span className="text-[10px] opacity-70">({folderFilter.length})</span>
+                <span className="text-[10px]">({folderFilter.length})</span>
               )}
             </button>
           )}

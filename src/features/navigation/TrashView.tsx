@@ -432,7 +432,7 @@ export function TrashView({
               {tab === "trash" ? t("trash.empty") : t("archive.empty")}
             </p>
             {tab === "archive" && (
-              <p className="text-xs text-muted-foreground/70 max-w-sm text-center px-6">
+              <p className="text-xs text-text-tertiary max-w-sm text-center px-6">
                 {t("archive.emptyHint")}
               </p>
             )}

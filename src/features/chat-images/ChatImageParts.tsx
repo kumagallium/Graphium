@@ -130,7 +130,7 @@ export function UploadingChatFileChips({ files }: { files: readonly UploadingCha
         >
           <Loader2 size={9} className="shrink-0 animate-spin" />
           <span className="truncate">{f.name}</span>
-          <span className="shrink-0 opacity-70">{t("chatFiles.putting")}</span>
+          <span className="shrink-0">{t("chatFiles.putting")}</span>
         </span>
       ))}
     </div>

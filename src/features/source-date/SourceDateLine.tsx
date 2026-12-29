@@ -118,7 +118,7 @@ export function SourceDateLine({
         data-testid="source-date-line"
       >
         {sourcePart}
-        {sourcePart && note && <span className="text-muted-foreground/70">{note}</span>}
+        {sourcePart && note && <span className="text-text-tertiary">{note}</span>}
         {sourcePart && created && <span aria-hidden="true">·</span>}
         {created && <span>{t("sourceDate.created")} {created}</span>}
         {!value && editable && (

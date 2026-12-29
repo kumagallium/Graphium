@@ -226,7 +226,7 @@ export function CaptureDialog({
               placeholder={t("memo.placeholder")}
               disabled={submitting}
               rows={5}
-              className="w-full resize-none bg-transparent text-foreground text-base placeholder:text-muted-foreground/60 focus:outline-none disabled:opacity-50"
+              className="w-full resize-none bg-transparent text-foreground text-base placeholder:text-text-tertiary focus:outline-none disabled:opacity-50"
             />
           </div>
 
@@ -370,7 +370,7 @@ export function CaptureDialog({
             rows={1}
             // 長く書くと上へ伸びる。見えている高さの 45% で止め、そこからは欄の中を送る
             style={{ maxHeight: Math.max(96, Math.round(box.height * SHEET_MAX_TEXT_RATIO)) }}
-            className="min-h-10 min-w-0 flex-1 resize-none rounded-2xl bg-muted px-3.5 py-2 text-base leading-6 text-foreground placeholder:text-muted-foreground/60 focus:outline-none disabled:opacity-50"
+            className="min-h-10 min-w-0 flex-1 resize-none rounded-2xl bg-muted px-3.5 py-2 text-base leading-6 text-foreground placeholder:text-text-tertiary focus:outline-none disabled:opacity-50"
           />
           <button
             type="button"
