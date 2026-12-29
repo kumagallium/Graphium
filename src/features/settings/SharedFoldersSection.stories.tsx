@@ -3,7 +3,9 @@
 // ダイアログ・接続テスト・見えているかの確認は差し替えている（Storybook では Tauri が無い）。
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { userEvent, within } from "storybook/test";
 import { SharedFoldersSection } from "./SharedFoldersSection";
+import { t } from "../../i18n";
 import { setSharedFolders, type SharedEntry, type SharedFolder } from "../../lib/storage/shared";
 
 const ORG = "/Volumes/Bakery/Shared";
@@ -75,6 +77,25 @@ export const OrganizationAndTeam: Story = {
 export const OneUnreachable: Story = {
   beforeEach: TWO,
   args: { __test: { ...FAKE, checkReachable: async (root: string) => root !== TEAM } },
+};
+
+/** Graphium の保存先を共有フォルダに選ぶと断る。追加ボタンの横に理由が出る */
+export const SaveFolderRefused: Story = {
+  beforeEach: TWO,
+  args: {
+    __test: {
+      ...FAKE,
+      pickFolder: async () => "/Users/ken/Documents/Graphium",
+      // 文言は、表示している言語のものを使う（Storybook はブラウザの言語に従う）
+      checkChoice: async () => {
+        throw new Error(t("settings.sharedFolders.isSaveFolder"));
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: t("settings.sharedFolders.add") }));
+  },
 };
 
 /** 「読める写しも置く」が入っている 1 件（行を開くと詳細にスイッチが見える） */

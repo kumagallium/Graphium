@@ -38,6 +38,7 @@ import {
   type SharedFolder,
   type SharedRootDiagnosis,
 } from "../../lib/storage/shared";
+import { assertSharedRootChoice } from "../../lib/storage/folder-choice";
 import { loadAuthorIdentity } from "../identity";
 import { notifySharedLibraryChanged, useSharedLibrary } from "../sharing/shared-library-store";
 import { SharedRootUnreachable } from "../sharing/SharedRootUnreachable";
@@ -56,6 +57,8 @@ export type SharedFoldersSectionProps = {
     testShared?: (root: string) => Promise<ConnectionTestResult>;
     testBlob?: (root: string) => Promise<ConnectionTestResult>;
     checkReachable?: (root: string) => Promise<boolean | null>;
+    /** 選んだフォルダを共有フォルダにしてよいか（断るときは Error を投げる）。省くと Rust に確かめる */
+    checkChoice?: (root: string) => Promise<void>;
     /** 件数の元（省くと共有ストアのスナップショット） */
     entries?: { entries: SharedEntry[]; entryRoots: Record<string, string> };
   };
@@ -158,17 +161,22 @@ export function SharedFoldersSection({ onChange, __test }: SharedFoldersSectionP
   );
 
   const pickFolder = __test?.pickFolder ?? pickSharedRoot;
+  const checkChoice = __test?.checkChoice ?? assertSharedRootChoice;
 
   const handleAdd = useCallback(async () => {
     setAddError(null);
     try {
       const picked = await pickFolder();
       if (!picked) return;
-      const latest = getSharedFolders();
-      if (latest.some((f) => f.root === picked)) {
+      const alreadyAdded = () => getSharedFolders().some((f) => f.root === picked);
+      // Graphium の保存先は共有フォルダにしない（断りは下の catch で出る）。確かめは数秒かかることが
+      // あるので、同じフォルダが登録済みでないかは、待つ前と待った後の両方で見る
+      if (alreadyAdded() || (await checkChoice(picked).then(alreadyAdded))) {
         setAddError(t("settings.sharedFolders.alreadyAdded"));
         return;
       }
+      // 一覧も、待った後の値を土台にする
+      const latest = getSharedFolders();
       // 名前の初期値はフォルダ名。そのまま確定してもよいし、範囲の名前（部署 A など）に直してもよい
       const base = createSharedFolder(picked, sharedFolderLabel({ name: "", root: picked }));
       // 1 件目なら、以前に控えてあった置き場を引き継ぐ（共有フォルダを外して選び直した場合）
@@ -180,7 +188,7 @@ export function SharedFoldersSection({ onChange, __test }: SharedFoldersSectionP
     } catch (e) {
       setAddError(e instanceof Error ? e.message : String(e));
     }
-  }, [commit, pickFolder, t]);
+  }, [checkChoice, commit, pickFolder, t]);
 
   return (
     <div className="space-y-1.5">
@@ -289,6 +297,7 @@ function SharedFolderRow({
 
   const pickFolder = __test?.pickFolder ?? pickSharedRoot;
   const pickBlob = __test?.pickFolder ?? pickBlobRoot;
+  const checkChoice = __test?.checkChoice ?? assertSharedRootChoice;
 
   const countText = COUNT_KINDS.filter((k) => (ownGet(counts, k.key) ?? 0) > 0)
     .map((k) => `${t(k.labelKey)} ${ownGet(counts!, k.key)!}`)
@@ -328,14 +337,18 @@ function SharedFolderRow({
     try {
       const picked = await pickFolder(folder.root);
       if (!picked || picked === folder.root) return;
+      await checkChoice(picked);
       onChangeRoot(picked);
       setTestResult(null);
       setDiagnosis(null);
       void rememberSharedRootRemote(picked);
     } catch (e) {
       setTestResult({ ok: false, error: e instanceof Error ? e.message : String(e) });
+      // 「届かない」の案内が出ていると、結果の行が隠れて断った理由が見えない。案内を閉じて理由を出す
+      // （案内は「接続を確かめる」でまた出せる）
+      setDiagnosis(null);
     }
-  }, [folder.root, onChangeRoot, pickFolder]);
+  }, [checkChoice, folder.root, onChangeRoot, pickFolder]);
 
   const pickBlobFolder = useCallback(async () => {
     try {
@@ -506,6 +519,7 @@ function SharedFolderRow({
               root={folder.root}
               diagnosis={diagnosis}
               onReload={() => void runTest()}
+              // ここは確かめない。フォルダを選ぶ操作ではなく、同じ場所の別名への付け替えのため
               onUseAlternative={(path) => {
                 onChangeRoot(path);
                 setTestResult(null);

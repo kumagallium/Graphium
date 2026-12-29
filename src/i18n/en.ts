@@ -1379,6 +1379,10 @@ export const en: Record<string, string> = ownTable({
   "settings.saveDir.restartNote": "Restart Graphium after changing this for the new location to take effect everywhere.",
   "settings.saveDir.pickFailed": "Failed to select folder",
   "settings.saveDir.saveFailed": "Failed to update save location",
+  "settings.saveDir.isRegisteredShared": "This folder is added as a shared folder. To save here, remove it from your shared folders first.",
+  "settings.saveDir.looksShared": "This folder is used as a shared folder. Choose another folder to save in.",
+  "settings.saveDir.defaultIsShared": "The default location is used as a shared folder, so Graphium can't go back to it.",
+  "settings.saveDir.defaultIsRegisteredShared": "The default location is added as a shared folder. To go back to it, remove it from your shared folders first.",
   "settings.saveDir.restoreFailed": "Graphium could not open the save folder you chose last time, so it is using the folder on this device ({reason}). Choose the folder again with “Change…”.",
   // ── Author identity (team-shared-storage Phase 0) ──
   "settings.identity.title": "Your name",
@@ -1399,6 +1403,7 @@ export const en: Record<string, string> = ownTable({
   "settings.shared.rootLabel": "Location",
   "settings.sharedFolders.add": "Add a shared folder",
   "settings.sharedFolders.alreadyAdded": "This folder is already added.",
+  "settings.sharedFolders.isSaveFolder": "This folder is used as a Graphium save folder. Choose another folder to share.",
   "settings.sharedFolders.permissionNote": "Who can read a folder is decided by the NAS or the folder's permissions; Graphium has no permission settings of its own. The name is only what you call it on your screen.",
   "settings.sharedFolders.unnamed": "Unnamed shared folder",
   "settings.sharedFolders.namePlaceholder": "Name (e.g. Whole organization, Team A)",

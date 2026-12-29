@@ -1297,6 +1297,10 @@ export const ko: Record<string, string> = {
   "settings.saveDir.restartNote": "바꾼 위치를 전체에 적용하려면 Graphium을 다시 시작해 주세요.",
   "settings.saveDir.pickFailed": "폴더를 선택하지 못했습니다",
   "settings.saveDir.saveFailed": "저장 위치를 바꾸지 못했습니다",
+  "settings.saveDir.isRegisteredShared": "이 폴더는 공유 폴더로 등록되어 있습니다. 저장 폴더로 쓰려면 먼저 공유 폴더 목록에서 제거해 주세요.",
+  "settings.saveDir.looksShared": "이 폴더는 공유 폴더로 쓰이고 있습니다. 저장 폴더로는 다른 폴더를 골라 주세요.",
+  "settings.saveDir.defaultIsShared": "기본 위치가 공유 폴더로 쓰이고 있어 되돌릴 수 없습니다.",
+  "settings.saveDir.defaultIsRegisteredShared": "기본 위치가 공유 폴더로 등록되어 있습니다. 되돌리려면 먼저 공유 폴더 목록에서 제거해 주세요.",
   "settings.saveDir.restoreFailed": "지난번에 고른 저장 폴더를 열지 못해 이 기기 안의 폴더를 쓰고 있습니다({reason}). “변경…”으로 폴더를 다시 골라 주세요.",
   // ── Author identity (team-shared-storage Phase 0) ──
   "settings.identity.title": "내 이름",
@@ -1317,6 +1321,7 @@ export const ko: Record<string, string> = {
   "settings.shared.rootLabel": "위치",
   "settings.sharedFolders.add": "공유 폴더 추가",
   "settings.sharedFolders.alreadyAdded": "이 폴더는 이미 등록되어 있습니다.",
+  "settings.sharedFolders.isSaveFolder": "이 폴더는 Graphium 저장 폴더로 쓰이고 있습니다. 공유 폴더로는 다른 폴더를 골라 주세요.",
   "settings.sharedFolders.permissionNote": "누가 읽을 수 있는지는 NAS나 폴더 권한이 정합니다. Graphium 안에는 권한 설정이 없습니다. 이름은 내 화면에서만 쓰는 호칭입니다.",
   "settings.sharedFolders.unnamed": "이름 없는 공유 폴더",
   "settings.sharedFolders.namePlaceholder": "이름(예: 조직 전체, 부서 A)",

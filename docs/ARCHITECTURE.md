@@ -7154,7 +7154,9 @@ is read, the bookmark is resolved, access is opened again and `graphium_root` is
 rewritten to the folder's current path. If the folder cannot be opened, the app
 falls back to the folder inside its container and the storage settings say why.
 On iPad `set_graphium_root` only resets to that default; a path from the page is
-refused. After a change the page reloads.
+refused. `ios_choose_storage_folder` receives the list of registered shared
+folders from the page and refuses one of them, or a folder that looks like a
+shared folder, before it switches access (§5). After a change the page reloads.
 
 The other folders a user picks work the same way: shared folders, the blob
 folder, the mobile capture inbox, a folder to import, linked folders
@@ -7392,6 +7394,77 @@ Key pieces:
   (`graphium-shared-root`, `-blob-root`, `-root-remote`) are read as the
   first folder when the list does not exist yet, and the first folder
   is written back to them so an older build still finds it
+- **A save folder is not accepted as a shared folder, and the other way
+  round** — the two are set in different places, and using one folder for
+  both puts notes and shared entries into the same `notes/` directory.
+  The two do not overwrite each other (note files are named with a UUIDv4,
+  shared entries with a UUIDv7, and each side skips files that are not its
+  own), but the note index is rewritten at every launch, MCP clients see the
+  shared entries as empty notes, and the shared-folder directories (`_meta`,
+  `_blobs`, …) appear in the save folder. Choosing a shared folder as the
+  save folder is worse: the user's own notes are written where everyone with
+  access to that folder can read the files. Both are refused when the folder
+  is chosen (`src-tauri/src/folder_roles.rs`,
+  `src/lib/storage/folder-choice.ts`). The check looks for two kinds of
+  signs. A folder looks like a save folder when it holds
+  `appdata/note-index.json`. It looks like a shared folder when
+  `_meta/tombstones` or `_meta/versions` exists, or one of the entry-type
+  directories holds a UUIDv7-named `.json`. A file that iCloud Drive has not
+  downloaded yet (`.<name>.icloud`) counts under its real name.
+  - Adding a shared folder, or changing its location
+    (`check_shared_root_choice`), refuses this device's save folder
+    (compared after canonicalization), and a folder that looks like a save
+    folder but not like a shared folder — another device's save folder in a
+    synced drive.
+  - Changing the save folder, or resetting it to the default
+    (`check_graphium_root_choice`; on iPad the same check runs inside
+    `ios_choose_storage_folder`, before access to the current folder is
+    released), refuses a folder that is registered as a shared folder on
+    this device — the page passes the list, because it lives in
+    `localStorage` — and a folder that looks like a shared folder but not
+    like a save folder (here a UUIDv4-named note in `notes/` also counts as
+    a sign of a save folder).
+
+  A folder that shows both kinds of signs is already mixed, and is accepted
+  in both directions unless it is this device's save folder or is registered
+  here as a shared folder: the check stops a new mix-up, and does not lock
+  anyone out of a folder that is already in use.
+
+  The check reads names only (at most 2000 per directory, never file
+  contents), runs off the main thread and gives up after 5 seconds. When it
+  cannot decide — the folder is out of reach, permission is missing, the
+  time runs out, or the command itself fails — the choice is allowed: a
+  guard that blocks a correct folder is worse than one that misses a
+  mistake. The one refusal that survives this is the one that needs no look
+  at the folder: a path written exactly like this device's save folder, or
+  like a registered shared folder, is refused even when the folder cannot be
+  read. It is a check against mistakes, not a boundary: the page calls it
+  before it registers the choice, and `set_graphium_root` and the
+  shared-folder commands do not repeat it. Both commands accept only the
+  `main` window.
+
+  Limits:
+  - Only the same folder is compared. A folder inside a registered shared
+    folder is still accepted as the save folder, and a shared folder inside
+    or around the save folder is accepted.
+  - Folders that are already registered are not checked again, and "Use
+    this path", which re-points a shared folder to the same share under
+    another mount name, is not checked. The large files folder (blob root)
+    is not checked either.
+  - One network share mounted under two names is not recognized as the same
+    place.
+  - A new, empty folder shows no signs, and a save folder gets its note
+    index only when the first note is saved. Someone else's fresh save
+    folder can be added as a shared folder, and a shared folder nobody has
+    written to can become a save folder on a device where it is not
+    registered.
+  - The signs stay after the use ends. **Check connection** leaves
+    `_meta/tombstones`, so a folder it ran on counts as a shared folder. A
+    former save folder keeps its note index and is refused as a shared
+    folder until `appdata/note-index.json` is removed by hand.
+  - On iPad the folder picker stores its bookmark before the page asks, so
+    a refused shared-folder choice leaves a bookmark behind, as choosing an
+    already added folder does.
 - **`src/features/sharing/`** — Library view, Share / Unshare actions, Fork
 - **Reachability** — the shared root is a plain folder, so there is no
   "connection" to manage; what does happen is the OS dropping the mount

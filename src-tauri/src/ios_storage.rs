@@ -214,11 +214,41 @@ async fn present_folder_picker(window: &tauri::WebviewWindow) -> Result<Option<R
     Ok(rx.recv().await.flatten())
 }
 
-/// 「ファイル」の選択画面でフォルダを選ばせ、保存先にする。取り消したら None
+/// 「ファイル」の選択画面でフォルダを選ばせ、保存先にする。取り消したら None。
+/// shared_roots は、この端末で登録してある共有フォルダの場所（画面の設定にあるので、画面が渡す）。
+/// 共有フォルダと同じ場所・共有フォルダとして使われているフォルダは断る（folder_roles.rs）
 #[tauri::command]
-pub async fn ios_choose_storage_folder(window: tauri::WebviewWindow) -> Result<Option<crate::GraphiumRootInfo>, String> {
+pub async fn ios_choose_storage_folder(
+    window: tauri::WebviewWindow,
+    shared_roots: Option<Vec<String>>,
+) -> Result<Option<crate::GraphiumRootInfo>, String> {
     let Some(url) = present_folder_picker(&window).await? else { return Ok(None) };
-    let root = hold_access(url.clone())?;
+    // 確かめる間だけ、選んだフォルダの札を開く。断るときは閉じて戻り、いまの保存先の札には触らない
+    // （hold_access は前の札を閉じるので、その後で断ると、いまの保存先が読めなくなる）
+    let probing = unsafe { url.startAccessingSecurityScopedResource() };
+    let verdict = match url.path().map(|p| PathBuf::from(p.to_string())) {
+        Some(picked) => {
+            let roots = shared_roots.unwrap_or_default();
+            tauri::async_runtime::spawn_blocking(move || {
+                crate::folder_roles::save_folder_choice(picked, roots)
+            })
+            .await
+            .unwrap_or(Ok(()))
+        }
+        None => Ok(()),
+    };
+    if let Err(reason) = verdict {
+        if probing {
+            unsafe { url.stopAccessingSecurityScopedResource() };
+        }
+        return Err(reason);
+    }
+    let held = hold_access(url.clone());
+    // 確かめのために開いた分を閉じる（hold_access が開いた分は残る。開いた数と閉じた数を合わせる）
+    if probing {
+        unsafe { url.stopAccessingSecurityScopedResource() };
+    }
+    let root = held?;
     if !root.is_dir() {
         return Err("the chosen item is not a folder".into());
     }

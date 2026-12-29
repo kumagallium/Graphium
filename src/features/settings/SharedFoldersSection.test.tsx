@@ -14,7 +14,28 @@ import { createSharedFolder, getSharedFolders, setSharedFolders, type SharedEntr
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-beforeEach(() => localStorage.clear());
+// 「届かない」の診断だけ差し替える（Tauri の外では、いつも「届いている」が返るため）
+const diagnose = vi.hoisted(() => vi.fn());
+vi.mock("../../lib/storage/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/storage/shared")>()),
+  diagnoseSharedRoot: (root: string) => diagnose(root),
+}));
+
+// 選んだフォルダの確かめ（保存先との取り違え）。試験では部品に差し込まず、部品が既定で呼ぶ関数を
+// 差し替える。差し込みで試すと、既定の配線を外しても試験が通ってしまう
+const choice = vi.hoisted(() => vi.fn());
+vi.mock("../../lib/storage/folder-choice", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/storage/folder-choice")>()),
+  assertSharedRootChoice: (root: string) => choice(root),
+}));
+
+beforeEach(() => {
+  localStorage.clear();
+  diagnose.mockReset();
+  diagnose.mockResolvedValue({ reachable: true, alternatives: [], remote: null });
+  choice.mockReset();
+  choice.mockResolvedValue(undefined);
+});
 afterEach(() => cleanup());
 
 function renderSection(test: SharedFoldersSectionProps["__test"] = {}, onChange = vi.fn()) {
@@ -53,6 +74,8 @@ describe("SharedFoldersSection", () => {
     await waitFor(() => expect(getSharedFolders()).toHaveLength(2));
     expect(getSharedFolders()[0].root).toBe("/Volumes/Org");
     expect(within(rows()[0]).getByText("Default")).toBeTruthy();
+    // 足す前に、選んだフォルダを確かめている
+    expect(choice).toHaveBeenCalledWith("/Volumes/TeamA");
   });
 
   it("同じフォルダは二度登録しない", async () => {
@@ -61,6 +84,70 @@ describe("SharedFoldersSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add a shared folder" }));
     await screen.findByText("This folder is already added.");
     expect(getSharedFolders()).toHaveLength(1);
+  });
+
+  it("確かめを待つ間に同じフォルダが足されていたら、二重に登録しない", async () => {
+    setSharedFolders([createSharedFolder("/Volumes/Org", "Org")]);
+    // 確かめの途中で、同じフォルダがもう 1 回足された（追加を続けて押した）ことにする
+    choice.mockImplementation(async (root: string) => {
+      setSharedFolders([...getSharedFolders(), createSharedFolder(root, "Team A")]);
+    });
+    renderSection({ pickFolder: async () => "/Volumes/TeamA" });
+    fireEvent.click(screen.getByRole("button", { name: "Add a shared folder" }));
+    await screen.findByText("This folder is already added.");
+    expect(getSharedFolders().map((f) => f.root)).toEqual(["/Volumes/Org", "/Volumes/TeamA"]);
+  });
+
+  const REFUSAL = "This folder is used as a Graphium save folder. Choose another folder to share.";
+  const SAVE_FOLDER = "/Users/ken/Documents/Graphium";
+
+  it("保存先として使われているフォルダは足さない", async () => {
+    setSharedFolders([createSharedFolder("/Volumes/Org", "Org")]);
+    choice.mockRejectedValue(new Error(REFUSAL));
+    renderSection({ pickFolder: async () => SAVE_FOLDER });
+    fireEvent.click(screen.getByRole("button", { name: "Add a shared folder" }));
+    await screen.findByText(REFUSAL);
+    expect(choice).toHaveBeenCalledWith(SAVE_FOLDER);
+    expect(getSharedFolders()).toHaveLength(1);
+  });
+
+  it("場所の変更でも、保存先として使われているフォルダは断る", async () => {
+    setSharedFolders([createSharedFolder("/Volumes/Org", "Org")]);
+    choice.mockRejectedValue(new Error(REFUSAL));
+    renderSection({ pickFolder: async () => SAVE_FOLDER });
+    fireEvent.click(within(rows()[0]).getByRole("button", { name: "Show details" }));
+    // 1 つ目の「Change」が場所の行（2 つ目は置き場）
+    fireEvent.click(screen.getAllByRole("button", { name: /^Change|^Choose another/ })[0]);
+    await screen.findByText(REFUSAL);
+    expect(choice).toHaveBeenCalledWith(SAVE_FOLDER);
+    expect(getSharedFolders()[0].root).toBe("/Volumes/Org");
+  });
+
+  it("場所の変更も、確かめを通ったフォルダに変わる", async () => {
+    setSharedFolders([createSharedFolder("/Volumes/Org", "Org")]);
+    renderSection({ pickFolder: async () => "/Volumes/TeamA" });
+    fireEvent.click(within(rows()[0]).getByRole("button", { name: "Show details" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Change|^Choose another/ })[0]);
+    await waitFor(() => expect(getSharedFolders()[0].root).toBe("/Volumes/TeamA"));
+    expect(choice).toHaveBeenCalledWith("/Volumes/TeamA");
+  });
+
+  it("「届かない」の案内が出ている行でも、場所の変更を断った理由が見える", async () => {
+    setSharedFolders([createSharedFolder("/Volumes/Org", "Org")]);
+    diagnose.mockResolvedValue({ reachable: false, alternatives: [], remote: null });
+    choice.mockRejectedValue(new Error(REFUSAL));
+    renderSection({
+      pickFolder: async () => SAVE_FOLDER,
+      testShared: async () => ({ ok: false, error: "No such file or directory" }),
+    });
+    fireEvent.click(within(rows()[0]).getByRole("button", { name: "Show details" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Check connection" })[0]);
+    await screen.findByText("Can't reach the shared folder");
+    fireEvent.click(screen.getAllByRole("button", { name: /^Change|^Choose another/ })[0]);
+    // 案内が出たままだと結果の行が隠れる。案内を閉じて理由を出す
+    await screen.findByText(REFUSAL);
+    expect(screen.queryByText("Can't reach the shared folder")).toBeNull();
+    expect(getSharedFolders()[0].root).toBe("/Volumes/Org");
   });
 
   it("⋯ の「既定の共有先にする」で先頭へ移る（既定のフォルダのメニューには出さない）", () => {
