@@ -316,10 +316,11 @@ export function IngestToast({ state, onDismiss, onStop }: Props) {
   const queuedCount = items.filter((i) => i.status === "queued").length;
 
   // 展開表示とピル表示で共有する色・フェードのクラス
+  // 地は本文の上に浮くので不透明にする（状態の色は下地に混ぜ込む）
   const toneClasses = allDone
     ? showError
-      ? "bg-destructive/10 border-destructive/20"
-      : "bg-emerald-50 border-emerald-200 dark:bg-emerald-900/20 dark:border-emerald-800"
+      ? "bg-[color-mix(in_srgb,var(--color-destructive)_10%,var(--color-background))] dark:bg-[color-mix(in_srgb,var(--color-destructive)_10%,var(--color-popover))] border-destructive/20"
+      : "bg-emerald-50 border-emerald-200 dark:bg-[color-mix(in_srgb,var(--color-emerald-900)_20%,var(--color-popover))] dark:border-emerald-800"
     : "bg-popover border-border";
   const fadeClasses = visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2";
 

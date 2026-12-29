@@ -278,6 +278,16 @@
   --latin-ui: 'Inter';
   --ui:   var(--latin-ui), system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
+
+  /* 図に重ねる設定パネルの地の濃さ（残りが透ける） */
+  --chart-panel-veil: 85%;
+  /* 工程の箱（表ごとの帯）の彩度と明度。色相は帯ごとに部品が決める */
+  --flow-band-fill-s: 45%;
+  --flow-band-fill-l: 95%;
+  --flow-band-stroke-s: 35%;
+  --flow-band-stroke-l: 62%;
+  --flow-band-ink-s: 40%;
+  --flow-band-ink-l: 32%;
 }
 
 /* ============================================================
@@ -372,6 +382,14 @@
     --plan-chip-bg: var(--amber-soft);
     --plan-chip-text: var(--amber-ink);
     --table-key-bg: var(--paper-3);
+    /* 下の図は白い紙のままなので、85% だと薄い文字が 4.5:1 を割る */
+    --chart-panel-veil: 94%;
+    --flow-band-fill-s: 25%;
+    --flow-band-fill-l: 22%;
+    --flow-band-stroke-s: 30%;
+    --flow-band-stroke-l: 50%;
+    --flow-band-ink-s: 45%;
+    --flow-band-ink-l: 80%;
 
     --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.2);
     --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.3);
@@ -1494,6 +1512,12 @@ body[data-prov-labels-off="true"] [data-inline-label] {
     color-scheme: light;
     border-radius: 6px;
   }
+}
+
+/* 引用の文字 — BlockNote の既定の灰色は明暗とも 4.5:1 に届かないので、補助の文字色にする。
+   左の線は BlockNote の指定のまま */
+:root [data-content-type="quote"] blockquote {
+  color: var(--color-muted-foreground);
 }
 
 /* インラインコード — 段落中の `code` も同様にライトテーマで馴染ませる */
