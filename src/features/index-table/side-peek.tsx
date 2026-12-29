@@ -252,7 +252,10 @@ import {
   setEditorSidePeekCallback,
 } from "./context";
 import { IndexTableIconLayer } from "./icon-layer";
-import { PeekNoteMenu, peekNoteLink } from "./peek-note-menu";
+import { PeekNoteMenu, peekNoteLink, type PeekNoteTools } from "./peek-note-menu";
+import { isUserTemplateSupported, SaveTemplateDialog } from "@features/template";
+import { takeSnapshot } from "@features/version-snapshots/snapshot-store";
+import { resolveNoteKind } from "@features/note-context/reserved-folders";
 import { CopyLinkButton } from "../note-header/CopyLinkButton";
 import { exportNoteToMarkdown } from "../markdown-export";
 import { isExternalSourceId } from "@features/network-graph/external-source";
@@ -314,6 +317,8 @@ type SidePeekProps = {
   onTrashNote?: () => void;
   /** ゴミ箱へ入れる前の確認（他のノートから参照されているときの警告）。false なら入れない */
   confirmTrashNote?: () => boolean | Promise<boolean>;
+  /** ⋯ の「履歴に残す」「AI でタイトル」「複製」「テンプレート」「計画」（書けるふつうのノートのときだけ渡す） */
+  noteTools?: PeekNoteTools;
   /**
    * inline=true: 親レイアウトに flex item として組み込まれる（fixed 配置せず、
    *   右パネルの左に「差し込まれる」形）。エディタ領域が自然に圧縮される。
@@ -540,7 +545,7 @@ function sanitizeBlocks(blocks: any[]): any[] {
 function SidePeekInner({
   noteId, cachedDoc, onClose, onNavigate, wikiEntries, onAddToKnowledge,
   archived = false, onRestoreFromArchive, trashed = false, onRestoreFromTrash, inline = false, floating = false,
-  onArchiveNote, onTrashNote, confirmTrashNote,
+  onArchiveNote, onTrashNote, confirmTrashNote, noteTools,
   mediaIndex, captureIndex, onRecordMemoUsage, uploadFile, onAddUrlBookmark, noteIndex,
   onNoteContextsChange, onSaved, applyMentionRenameRef,
   onCreateLinkedNote, onOpenNoteInPeek, onOpenMaterialPeek, onOpenMemoSource, getCachedDoc,
@@ -2626,6 +2631,138 @@ function SidePeekInner({
         : undefined,
     [leavePeek, onClose, onTrashNote, confirmTrashNote],
   );
+  // ── ⋯ の「履歴に残す」「AI でタイトル」「複製」「テンプレート」「計画」──
+  // 全画面の ⋯ と同じ結果になる。書けるふつうのノートだけ（ナレッジ・スキル・版・AI のページは出さない）
+  const tools =
+    noteTools && sidePeekEditor && effectiveDoc && !archived && !trashed && !readOnlyGate &&
+    !isReadOnlyPeekId(noteId) && !effectiveDoc.wikiMeta && !effectiveDoc.skillMeta &&
+    effectiveDoc.source !== "ai" && effectiveDoc.source !== "skill"
+      ? noteTools
+      : undefined;
+  const [toolNotice, setToolNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toolNotice) return;
+    const timer = window.setTimeout(() => setToolNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [toolNotice]);
+
+  /** 未保存を書き切り、書き込み中の保存も待つ。書けなかったら false */
+  const saveAll = async (): Promise<boolean> => {
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    autoSaveTimerRef.current = null;
+    if (unsavedRef.current) await doSaveRef.current();
+    await pendingPeekSave(noteId);
+    return !unsavedRef.current;
+  };
+
+  const snapshotBusyRef = useRef(false);
+  const handleTakeSnapshot = async () => {
+    if (snapshotBusyRef.current) return;
+    snapshotBusyRef.current = true;
+    try {
+      // 書けなかったときは、保存先にある古い内容を版にしない
+      if (!(await saveAll())) throw new Error("いまの内容を保存できませんでした");
+      const provider = getActiveProvider();
+      const res = await takeSnapshot(provider, noteId, await provider.loadFile(noteId));
+      setToolNotice(
+        res.status === "created"
+          ? tStatic("version.savedToast", { version: String(res.meta.version) })
+          : tStatic("version.unchangedToast"),
+      );
+    } catch (e) {
+      console.error("版の作成に失敗:", e);
+      setToolNotice(tStatic("version.failedToast"));
+    } finally {
+      snapshotBusyRef.current = false;
+    }
+  };
+
+  const setPeekTitle = (title: string) => {
+    if (!docRef.current) return;
+    docRef.current = { ...docRef.current, title };
+    setTitleTyped(false);
+    setDoc((d) => (d ? { ...d, title } : d));
+    handleChange();
+  };
+  const [generatingTitle, setGeneratingTitle] = useState(false);
+  const titleAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => titleAbortRef.current?.abort(), []);
+  const handleGenerateTitle = async (tool: PeekNoteTools) => {
+    const current = captureCurrentDoc();
+    if (!tool.suggestTitle || !current || titleAbortRef.current) return;
+    const controller = new AbortController();
+    titleAbortRef.current = controller;
+    setGeneratingTitle(true);
+    const prev = current.title;
+    try {
+      const proposal = await tool.suggestTitle(current, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!("name" in proposal)) {
+        setToolNotice("skipped" in proposal ? proposal.skipped : proposal.error);
+        return;
+      }
+      const next = proposal.name;
+      // 考えている間に題を書き換えていたら、そちらを残す
+      if (next === prev || docRef.current?.title !== prev || replacingRef.current || splittingRef.current) return;
+      setPeekTitle(next);
+      showUndoNotice({
+        message: tStatic("editor.aiTitle.done"),
+        onUndo: () => {
+          // ピークを閉じたあとは、保存されているノートの題を戻す
+          if (unmountedRef.current || replacingRef.current) void tool.renameSaved(next, prev);
+          else if (docRef.current?.title === next) setPeekTitle(prev);
+        },
+      });
+    } finally {
+      titleAbortRef.current = null;
+      setGeneratingTitle(false);
+    }
+  };
+
+  // 複製: 保存し終えてから作り、できたノートをこの横の面で開く。元のノートには派生の線が書かれるので、
+  // 終わるまで編集を止め、このエディタの古い中身を後から書き戻さない
+  const handleDuplicate = async (tool: PeekNoteTools) => {
+    const editor = editorRef.current;
+    const open = onOpenNoteInPeek;
+    if (!editor || !open || splittingRef.current || replacingRef.current) return;
+    splittingRef.current = true;
+    const wasEditable = editor.isEditable;
+    editor.isEditable = false;
+    let newId: string | null = null;
+    try {
+      if (!(await saveAll())) {
+        setToolNotice(tStatic("process.forkFailed"));
+        return;
+      }
+      newId = await tool.duplicate();
+      if (!newId) return;
+      replacingRef.current = true;
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+      unsavedRef.current = false;
+      if (!unmountedRef.current) open(newId);
+    } finally {
+      splittingRef.current = false;
+      if (!newId) editor.isEditable = wasEditable;
+    }
+  };
+
+  const isPlan = resolveNoteKind(effectiveDoc) === "plan";
+  const handleTogglePlan = () => {
+    if (!docRef.current) return;
+    const kind = resolveNoteKind(docRef.current) === "plan" ? "note" : "plan";
+    docRef.current = { ...docRef.current, kind };
+    setDoc((d) => (d ? { ...d, kind } : d));
+    handleChange();
+  };
+
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
+  const resolveTemplateSource = useCallback(async () => {
+    const page = captureCurrentDoc()?.pages[0];
+    // 手順の連動属性はページに保存されず、ラベルストアにしか無い
+    return page ? { page, attributes: labelStoreRef.current.getSnapshot().attributes } : null;
+  }, [captureCurrentDoc]);
+
   // ⋯ の「Markdown で書き出し」。ピークのエディタと表の注釈から全画面と同じ形で書き出す
   const handleExportMarkdown = useCallback(() => {
     if (!sidePeekEditor) return;
@@ -2926,6 +3063,15 @@ function SidePeekInner({
 
             {/* 右端の ⋯（素材のピークと同じ位置。項目は peek-note-menu.tsx） */}
             <PeekNoteMenu
+              onTakeSnapshot={tools && (() => void handleTakeSnapshot())}
+              onGenerateTitle={tools?.suggestTitle && (() => void handleGenerateTitle(tools))}
+              generatingTitle={generatingTitle}
+              onDuplicate={tools && onOpenNoteInPeek && (() => void handleDuplicate(tools))}
+              onSaveAsTemplate={
+                tools && isUserTemplateSupported(getActiveProvider()) ? () => setSaveTemplateOpen(true) : undefined
+              }
+              onTogglePlan={tools && handleTogglePlan}
+              isPlan={isPlan}
               onAddToKnowledge={
                 !trashed && onAddToKnowledge && !noteId.startsWith("wiki:") && (wikiEntries?.length ?? 0) === 0
                   ? onAddToKnowledge
@@ -3561,6 +3707,29 @@ function SidePeekInner({
           onSelectVideo={() => handlePasteBookmarkSelect(pastedUrl.url, pastedUrl.blockId, "large")}
           onDismiss={() => setPastedUrl(null)}
         />
+      )}
+
+      {/* ⋯ の「テンプレートとして保存」と、⋯ の結果の知らせ。ピークの枠に閉じ込められないよう body へ出す */}
+      {createPortal(
+        <>
+          <SaveTemplateDialog
+            open={saveTemplateOpen}
+            defaultTitle={effectiveDoc?.title ?? ""}
+            sourceNote={{ id: noteId, title: effectiveDoc?.title ?? "" }}
+            resolveSource={resolveTemplateSource}
+            onClose={() => setSaveTemplateOpen(false)}
+            onSaved={() => setToolNotice(tStatic("template.save.success"))}
+          />
+          {toolNotice && (
+            <div
+              role="status"
+              className="gph-toast fixed bottom-6 right-6 z-[300] max-w-[min(420px,calc(100vw-48px))] rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-md"
+            >
+              {toolNotice}
+            </div>
+          )}
+        </>,
+        document.body,
       )}
 
       {/* 手書きを書く画面（スラッシュメニューの「手書き」から開く）。画面全体に出る */}

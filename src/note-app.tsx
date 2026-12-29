@@ -12880,16 +12880,13 @@ export function NoteApp() {
   // 案を考えたときの題。付ける前に題が変わっていたら上書きしない
   const bulkTitleBaseRef = useRef(new Map<string, string>());
 
-  const proposeBulkTitle = useCallback(
-    async (noteId: string, signal: AbortSignal): Promise<RenameProposal> => {
+  /** ノート 1 件の題の案（一覧の一括と、サイドピークの ⋯ で共通） */
+  const proposeNoteTitle = useCallback(
+    async (noteId: string, doc: GraphiumDocument, signal: AbortSignal): Promise<RenameProposal> => {
       try {
         // 「参照しない」のノートは、本文を AI に送らない
         const blocked = await noteAiBlockReason(noteId);
         if (blocked) return { skipped: tStatic(blocked === "excluded" ? "trust.excludedTip" : "trust.loadFailed") };
-        await flushPeekSaves(noteId);
-        const doc = await fm.loadDoc(noteId);
-        if (!doc) return { skipped: tStatic("asset.bulkTitleReadFailed") };
-        bulkTitleBaseRef.current.set(noteId, doc.title);
         const suggestion = await suggestNoteTitle(doc, signal);
         return suggestion.status === "ready"
           ? { name: suggestion.title }
@@ -12898,7 +12895,22 @@ export function NoteApp() {
         return { error: localizeAiError(err) };
       }
     },
-    [fm.loadDoc],
+    [],
+  );
+
+  const proposeBulkTitle = useCallback(
+    async (noteId: string, signal: AbortSignal): Promise<RenameProposal> => {
+      try {
+        await flushPeekSaves(noteId);
+        const doc = await fm.loadDoc(noteId);
+        if (!doc) return { skipped: tStatic("asset.bulkTitleReadFailed") };
+        bulkTitleBaseRef.current.set(noteId, doc.title);
+        return await proposeNoteTitle(noteId, doc, signal);
+      } catch (err) {
+        return { error: localizeAiError(err) };
+      }
+    },
+    [fm.loadDoc, proposeNoteTitle],
   );
 
   /** 保存されているノートの題だけを変える。題が from でなくなっていたら変えない。変えたら true */
@@ -14654,7 +14666,7 @@ export function NoteApp() {
     [fm],
   );
 
-  // サイドピークの ⋯ の「アーカイブ」「ゴミ箱へ」。全画面の ⋯ と同じ処理（ゴミ箱は参照の警告つき）。
+  // サイドピークの ⋯ の「アーカイブ」「ゴミ箱へ」など。全画面の ⋯ と同じ処理（ゴミ箱は参照の警告つき）。
   // 通常のノートで、まだアーカイブ・ゴミ箱に入っていないときだけ（canArchiveFromPeek）
   const peekNoteActions = useCallback(
     (peekId: string): PeekNoteActions => {
@@ -14662,6 +14674,14 @@ export function NoteApp() {
       const trashed = fm.trashedIdSet.has(peekId);
       if (!canArchiveFromPeek(peekId, { archived, trashed })) return {};
       return {
+        noteTools: {
+          suggestTitle:
+            aiUiEnabled && isAgentConfigured()
+              ? (doc, signal) => proposeNoteTitle(peekId, doc, signal)
+              : undefined,
+          renameSaved: (from, to) => renameSavedNote(peekId, from, to),
+          duplicate: () => fm.handleDuplicateNote(peekId),
+        },
         onArchiveNote: () => void fm.handleArchiveNote(peekId),
         onTrashNote: () => void trashNotesWithUndo([peekId]),
         confirmTrashNote: async () => {
@@ -14670,7 +14690,7 @@ export function NoteApp() {
         },
       };
     },
-    [fm, trashNotesWithUndo],
+    [fm, trashNotesWithUndo, aiUiEnabled, proposeNoteTitle, renameSavedNote],
   );
 
   const navigateToNote = useCallback(

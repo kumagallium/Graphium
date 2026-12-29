@@ -35,6 +35,29 @@ describe("PeekNoteMenu", () => {
     expect(screen.queryByRole("button", { name: t("knowledge.addToKnowledge") })).toBeNull();
   });
 
+  it("ノートの操作は渡したものだけ出て、押すと呼ばれる", () => {
+    const { unmount } = renderMenu(<PeekNoteMenu onExportMarkdown={vi.fn()} />);
+    openMenu();
+    const labels = ["version.take", "editor.aiTitle.menu", "editor.deriveWholeNote", "template.save.menu", "editor.treatAsPlan"];
+    for (const key of labels) expect(screen.queryByRole("button", { name: t(key) })).toBeNull();
+    unmount();
+    const fns = labels.map(() => vi.fn());
+    renderMenu(
+      <PeekNoteMenu onTakeSnapshot={fns[0]} onGenerateTitle={fns[1]} onDuplicate={fns[2]} onSaveAsTemplate={fns[3]} onTogglePlan={fns[4]} />,
+    );
+    labels.forEach((key, i) => {
+      openMenu();
+      fireEvent.click(screen.getByRole("button", { name: t(key) }));
+      expect(fns[i]).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("タイトルを考えている間は、項目を押せない", () => {
+    renderMenu(<PeekNoteMenu onGenerateTitle={vi.fn()} generatingTitle />);
+    openMenu();
+    expect((screen.getByRole("button", { name: t("editor.aiTitle.generating") }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("リンクをコピーの項目は無い", () => {
     renderMenu(<PeekNoteMenu onExportMarkdown={vi.fn()} onExportDocx={vi.fn()} onAddToKnowledge={vi.fn()} onArchive={vi.fn()} onTrash={vi.fn()} />);
     openMenu();
