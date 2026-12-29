@@ -48,6 +48,7 @@ import { linearRegExp, taggedSpanStarts } from "../../lib/linear-scan";
 import { t as tStatic, useT } from "../../i18n";
 import { VerbButtons } from "./VerbButtons";
 import { formatShortcut } from "../../lib/shortcut-label";
+import { isTouchDevice } from "../../lib/touch-device";
 import { VoiceInputButton } from "../voice-input/VoiceInputButton";
 import { appendVoiceText } from "../voice-input/clean-text";
 import { GroundingScopeChip } from "../composer/GroundingScopeChip";
@@ -851,7 +852,7 @@ export function AiAssistantPanel({
               <span className="flex items-center gap-1.5">
                 <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} withFiles={!!documents} />
                 <VoiceInputButton onText={handleVoiceText} disabled={loading} className="-ml-1" />
-                {t("aiChat.sendHint", { shortcut: formatShortcut(["mod", "Enter"], { macSeparator: "+" }) })}
+                {!isTouchDevice() && t("aiChat.sendHint", { shortcut: formatShortcut(["mod", "Enter"], { macSeparator: "+" }) })}
               </span>
               <span className="ml-auto">
                 <GroundingScopeChip value={scope} onChange={setScope} />

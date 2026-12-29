@@ -43,4 +43,25 @@ describe("buildSnippet — 窓の位置", () => {
     const marked = s.ranges.map((r) => s.text.slice(r.start, r.end));
     expect(marked).toContain("焼結装置");
   });
+
+  it("見出しの印と数式の記号を外し、強調の範囲も合う", () => {
+    const s = buildSnippet("焼結温度を上げた。\n## 変えたこと\n焼結: $\\kappa$ は 2.1、Ca$_{3}$ と $10^5$", ["焼結"]);
+    expect(s.text).toBe("焼結温度を上げた。 変えたこと 焼結: κ は 2.1、Ca₃ と 10⁵");
+    expect(s.ranges.map((r) => s.text.slice(r.start, r.end))).toEqual(["焼結", "焼結"]);
+  });
+
+  it("数字でない添え字は印を残す", () => {
+    expect(buildSnippet("$S_{max}$ と $x^n$", []).text).toBe("S_max と x^n");
+  });
+
+  it("金額・番号・直しきれない数式は、そのまま残す", () => {
+    for (const text of ["$5 and $10", "試料 #3 を測る", "比は $\\frac{a}{b}$ になる"]) {
+      expect(buildSnippet(text, []).text).toBe(text);
+    }
+  });
+
+  it("外した記号の側に当たっていても、当たった語を出す", () => {
+    const s = buildSnippet("熱伝導率 $\\kappa$ を測る", ["kappa"]);
+    expect(s.ranges.map((r) => s.text.slice(r.start, r.end))).toEqual(["kappa"]);
+  });
 });

@@ -105,6 +105,8 @@ Archiving a single note with the button at the right end of its row shows **Undo
 
 ![The notes list with link counts, labels, and folder columns](/screenshots/notes-list.png)
 
+The **Labels** column shows one label and how many more there are, such as **+3**. Point at the number to read the other names, or press it to show every label.
+
 When the window is narrow, the list leaves out some columns so the title keeps a readable width: **Author** first, then **Created**, **Source date**, **Folder**, **Labels**, and the book icon that counts knowledge items. When even that is not enough, the title column is narrowed a little further so the **Modified** column is never cut off. On a phone-width screen, the table gives way to two lines per note: the title, then the date you are sorting by and the folder. Choose the order from the menu at the top left; check a note and use the row that appears above the list to archive or delete it. **Created** and **Source date** order stay available in the sort menu at the top left even when those columns are hidden, and the date you are sorting by then shows in small type to the right of each title (for example **Source 2016**), so a narrow list next to an open note still shows the dates. A column you are filtering by stays visible.
 
 ### Source date <Badge type="tip" text="Added in v0.155.0 (2026-11-22)" /> {#source-date}

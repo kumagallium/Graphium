@@ -18,7 +18,6 @@ export function StepPanelAutoOpenSetting() {
         setOn(isAutoOpenStepPanelEnabled());
       }}
       label={t("settings.autoOpenStepPanel.title")}
-      summary={t("settings.autoOpenStepPanel.summary")}
       details={<p>{t("settings.autoOpenStepPanel.help")}</p>}
     />
   );

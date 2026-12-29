@@ -16,6 +16,40 @@ export type Snippet = {
 const SNIPPET_BEFORE = 24;
 const SNIPPET_AFTER = 72;
 
+/** 抜粋で文字に直す数式の命令（ギリシャ文字と、よく出る記号） */
+const TEX_CHARS = new Map(
+  Object.entries({
+    alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", zeta: "ζ", eta: "η", theta: "θ", kappa: "κ",
+    lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", sigma: "σ", tau: "τ", phi: "φ", chi: "χ", psi: "ψ",
+    omega: "ω", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
+    times: "×", cdot: "·", pm: "±", leq: "≤", geq: "≥", approx: "≈", circ: "°",
+  }),
+);
+
+/** 行の中の数式（$…$）。「$5 と $10」のような金額は、閉じる $ のあとが数字なので当たらない */
+const INLINE_MATH = /(?<![$\\])\$(?!\s)([^$\n]{0,200}[^\s$])\$(?![$\d])/g;
+
+const SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻";
+const SUB = "₀₁₂₃₄₅₆₇₈₉₊₋";
+
+/** 上付き・下付き。数字は小さい数字にし、ほかは印を残す（印だけ消すと 10⁵ が 105 に読める） */
+function shiftDigits(mark: string, body: string): string {
+  if (!/^[0-9+-]+$/.test(body)) return mark + body;
+  return Array.from(body, (c) => (mark === "^" ? SUP : SUB)["0123456789+-".indexOf(c)]).join("");
+}
+
+/** 抜粋に出すと読みにくい書式の記号を外す。文字に直しきれない数式（分数など）は、元のまま残す */
+function dropMarks(text: string): string {
+  return text.replace(/^[ \t]*#{1,6}[ \t]+/gm, "").replace(INLINE_MATH, (full, inner: string) => {
+    const plain = inner
+      .replace(/\\([A-Za-z]+) ?/g, (cmd, name: string) => TEX_CHARS.get(name) ?? cmd)
+      .replace(/([_^])(?:\{([^{}\\]*)\}|([^\s{}\\]))/g, (_m, mark: string, group?: string, one?: string) =>
+        shiftDigits(mark, group ?? one ?? ""),
+      );
+    return /[\\{}]/.test(plain) ? full : plain;
+  });
+}
+
 /** テキスト中の各語の出現範囲（大文字小文字・NFKC 差を吸収するため両方正規化して比較） */
 function occurrences(flat: string, terms: string[]): { start: number; end: number }[] {
   const out: { start: number; end: number }[] = [];
@@ -56,11 +90,18 @@ function occurrences(flat: string, terms: string[]): { start: number; end: numbe
 export function buildSnippet(text: string, terms: string[], opts: { before?: number; after?: number } = {}): Snippet {
   const before = opts.before ?? SNIPPET_BEFORE;
   const after = opts.after ?? SNIPPET_AFTER;
-  const flat = (text ?? "").replace(/\s+/g, " ").trim();
+  const oneLine = (raw: string) => raw.replace(/\s+/g, " ").trim();
+  const uniq = Array.from(new Set(terms.filter((t) => t && t.trim()))).sort((a, b) => b.length - a.length);
+  let flat = oneLine(dropMarks(text ?? ""));
+  let occ = occurrences(flat, uniq);
+  if (occ.length === 0) {
+    // 外した記号の側に当たっていたとき（「kappa」で $\kappa$ を探した など）は、元の文字で切り出す
+    const raw = oneLine(text ?? "");
+    const rawOcc = occurrences(raw, uniq);
+    if (rawOcc.length > 0) [flat, occ] = [raw, rawOcc];
+  }
   if (!flat) return { text: "", ranges: [] };
 
-  const uniq = Array.from(new Set(terms.filter((t) => t && t.trim()))).sort((a, b) => b.length - a.length);
-  const occ = occurrences(flat, uniq);
   if (occ.length === 0) {
     const cut = flat.length > before + after ? `${flat.slice(0, before + after)}…` : flat;
     return { text: cut, ranges: [] };
