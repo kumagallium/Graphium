@@ -120,4 +120,7 @@ it("「/画像」で入れた下の段落にカーソルがあり、ファイル
   const blocks = editor.document;
   expect(blocks.map((b: any) => b.type).slice(0, 4)).toEqual(["paragraph", "image", "paragraph", "file"]);
   expect(editor.getTextCursorPosition().block.id).toBe(blocks[2].id);
+  // 起動時の裏の読み込み（スキルなど）が返るのを待ってから jsdom を片付ける
+  view.unmount();
+  await new Promise((resolve) => setTimeout(resolve, 700));
 });
