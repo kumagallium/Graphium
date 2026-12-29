@@ -56,4 +56,15 @@ describe("diagram ブロックのゲート", () => {
     const { container } = mount(true);
     await waitFor(() => expect(container.querySelector('img[data-test="mermaid-image"]')).not.toBeNull());
   });
+
+  // 狭い所で縮めすぎず横に送る（app.css の .gph-mermaid）のに要る枠と、図の元の幅
+  it("図は横に送れる枠に入り、元の幅を渡す", async () => {
+    const { container } = mount(true);
+    await waitFor(() => expect(container.querySelector('img[data-test="mermaid-image"]')).not.toBeNull());
+    const img = container.querySelector<HTMLImageElement>('.gph-mermaid > .gph-mermaid-scroll > img[data-test="mermaid-image"]')!;
+    expect(img.style.getPropertyValue("--gph-mermaid-width")).toBe("100px");
+    expect(img.style.width).toBe("100px");
+    // インラインの max-width があると app.css が効かない
+    expect(img.style.maxWidth).toBe("");
+  });
 });

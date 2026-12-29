@@ -3720,3 +3720,26 @@ body[data-note-tools-dock] .fixed.right-6.bottom-6 {
   margin-right: var(--gph-toast-shift-right, 0px);
   margin-bottom: var(--gph-toast-shift-bottom, 0px);
 }
+
+/* Mermaid の図。ふつうは幅に合わせて縮める。狭い所（スマホ・サイドピーク・チャット）では、
+   字が読めるように元の 8 割までしか縮めず、続きは横に送る。印刷では送れないので縮める */
+.gph-mermaid {
+  container: gph-mermaid / inline-size;
+}
+.gph-mermaid-scroll {
+  overflow-x: auto;
+}
+.gph-mermaid-scroll > img {
+  max-width: 100%;
+}
+@media screen {
+  /* 右上の「編集」が図に重ならないように、その分だけ下げる */
+  .gph-diagram-editable .gph-mermaid-scroll {
+    margin-top: 24px;
+  }
+  @container gph-mermaid (max-width: 480px) {
+    .gph-mermaid-scroll > img {
+      max-width: max(100%, calc(var(--gph-mermaid-width, 0px) * 0.8));
+    }
+  }
+}

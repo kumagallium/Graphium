@@ -31,12 +31,15 @@ describe("cloneEditorContent", () => {
       <div class="bnDragHandle">handle</div>
       <div data-chart-ui="true">chart settings</div>
       <div data-test="python-block"><p>結果</p><span data-python-ui="true"><button>コードを開く</button></span></div>
+      <div data-test="diagram-block"><img alt="図"><button data-diagram-ui="true">編集</button></div>
     `);
     const clone = cloneEditorContent(editor);
     expect(clone.querySelector("[data-side-menu]")).toBeNull();
     expect(clone.querySelector('[class*="DragHandle"]')).toBeNull();
     expect(clone.querySelector("[data-chart-ui]")).toBeNull();
     expect(clone.querySelector("[data-python-ui]")).toBeNull();
+    expect(clone.querySelector("[data-diagram-ui]")).toBeNull();
+    expect(clone.querySelector('[data-test="diagram-block"] img')).not.toBeNull();
     expect(clone.textContent).toContain("結果");
     // 本文は残る
     expect(clone.textContent).toContain("本文");

@@ -1,7 +1,7 @@
 // 図ブロック（Mermaid の文から図を描く）
 //
 // 表示と編集を 1 ブロックで切り替える（数式ブロックと同じ作り）:
-//   - 通常は図（<img>。幅は 100% まで・中央寄せ）
+//   - 通常は図（<img>。幅は 100% まで・中央寄せ。狭い所では縮めすぎず横に送る）
 //   - 編集できるエディタでは「編集」で文の入力欄と下書きの図を並べて出し、「閉じる」で戻る
 //   - 読み取り専用（アーカイブ・ゴミ箱・共有の閲覧など）では図だけ
 //
@@ -126,7 +126,7 @@ export const DiagramBlock = createReactBlockSpec(
       }
 
       return (
-        <div data-test="diagram-block" contentEditable={false} style={styles.display}>
+        <div data-test="diagram-block" className={editable ? "gph-diagram-editable" : undefined} contentEditable={false} style={styles.display}>
           {!supported ? (
             <pre style={styles.errorSource}>{source}</pre>
           ) : !source.trim() ? (
@@ -171,6 +171,7 @@ export const DiagramBlock = createReactBlockSpec(
               {editable && (
                 <button
                   type="button"
+                  data-diagram-ui
                   onClick={() => {
                     setDraft(source);
                     setEditing(true);

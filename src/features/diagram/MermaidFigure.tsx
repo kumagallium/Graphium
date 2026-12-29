@@ -78,11 +78,14 @@ export function MermaidErrorDetail({ result }: { result: Extract<MermaidRenderRe
   );
 }
 
-/** 図（<img>）。幅は 100% まで・中央寄せ。描けなかったときは onFailed 用に結果を返すだけで、何も出さない設定もできる */
+/** 図（<img>）。幅は 100% まで・中央寄せ（狭い所では縮めすぎず横に送る）。描けなかったときは onFailed 用に結果を返すだけで、何も出さない設定もできる */
 export function MermaidImage({ result }: { result: Extract<MermaidRenderResult, { ok: true }> }) {
   useLocaleSubscription();
   return (
     <>
+    {/* 狭い所では、読める大きさのまま横に送る（app.css の .gph-mermaid） */}
+    <div className="gph-mermaid">
+    <div className="gph-mermaid-scroll">
     <img
       src={result.dataUrl}
       alt={t("diagram.alt")}
@@ -92,12 +95,14 @@ export function MermaidImage({ result }: { result: Extract<MermaidRenderResult, 
       style={{
         display: "block",
         margin: "0 auto",
-        maxWidth: "100%",
+        ...(result.width ? { "--gph-mermaid-width": `${result.width}px` } as React.CSSProperties : undefined),
         // 図の本来の大きさ。取れなければ画像の大きさに任せる
         width: result.width ? `${result.width}px` : undefined,
         height: "auto",
       }}
     />
+    </div>
+    </div>
     {/* 描く間に、枠の CSP が外への読み込みを止めた（図は出す） */}
     {result.blockedExternal && (
       <div
