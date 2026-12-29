@@ -78,7 +78,8 @@ export function resolvePaneSpacing({
       padLeft: 16,
       padRight: 16,
       gutterLeft: EDITOR_GUTTER_DEFAULT,
-      gutterRight: EDITOR_GUTTER_DEFAULT,
+      // 右にはハンドルが無いので、狭い枠と同じ幅まで詰める
+      gutterRight: NARROW_GUTTER_RIGHT,
     };
   }
   if (narrow) {

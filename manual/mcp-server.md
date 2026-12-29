@@ -243,8 +243,8 @@ In clients that support MCP Apps, such as Claude Desktop, you can ask the assist
 
 - Below the chart you can switch the type (**Line**, **Scatter**, **Bar**, **Histogram**, **Box plot**) and the X and Y columns, as on the chat's chart cards in Graphium.
 - Press **Send to Graphium** when it looks right. Nothing is added to the note yet: the chart waits under **Chart suggestions** in **Bring in**, and the count next to **Bring in** in the sidebar goes up.
-- There it shows as the same card as the chat's [New chart](/ai-chat-and-ask#asking-for-a-new-chart) suggestions, with the chart drawn. You can still adjust the type and columns, then **Apply** it (it goes right after the table it reads) or **Skip** it. Finer changes — axes, legend, colors — are made in the note's chart afterwards.
-  ![Chart suggestions (1) in Bring in: a New chart card for the note Whole wheat loaf, second bake, marked "Chart suggested from Claude", with the scatter chart of Oven (°C) against Time (min), the chart type and column choices, and Skip and Apply buttons](/screenshots/chat-chart-offer-inbox.png)
+- There it shows as the same card as the chat's [New chart](/ai-chat-and-ask#asking-for-a-new-chart) suggestions, with the chart drawn. You can still adjust the type and columns, then **Apply** it (it goes right after the table it reads) or **Dismiss** it. Finer changes — axes, legend, colors — are made in the note's chart afterwards.
+  ![Chart suggestions (1) in Bring in: a New chart card for the note Whole wheat loaf, second bake, marked "Chart suggested from Claude", with the scatter chart of Oven (°C) against Time (min), the chart type and column choices, and Dismiss and Apply buttons](/screenshots/chat-chart-offer-inbox.png)
 
 A few things to know:
 

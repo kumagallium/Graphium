@@ -549,7 +549,7 @@ export function AiAssistantPanel({
     <div className="flex flex-col h-full overflow-y-auto">
       {/* 操作の列。見出しは載せる側（右パネル）が持つ */}
       <div className="px-3 py-1 border-b border-border flex items-center shrink-0">
-        <div className="ml-auto flex items-center gap-1">
+        <div className="gph-answer-actions ml-auto flex items-center gap-1">
           {chats.length > 0 && !showChatList && (
             <button
               onClick={() => { parkChat(); setShowChatList(true); }}
@@ -1195,7 +1195,7 @@ export function ChatBubble({
             rows={3}
             className="text-xs resize-none"
           />
-          <div className="flex items-center gap-1 justify-end">
+          <div className="gph-answer-actions flex items-center gap-1 justify-end">
             <span className="mr-auto text-xs text-muted-foreground">
               {t("aiChat.editDiscardNote")}
               {message.images && message.images.length > 0 && ` ${t("chatImages.editNote")}`}
@@ -1264,7 +1264,7 @@ export function ChatBubble({
         </>
       )}
       {isUser && !editing && onEditResend && (
-        <div className="mt-1 flex gap-0.5">
+        <div className="gph-answer-actions mt-1 flex gap-0.5">
           <button
             onClick={startEdit}
             disabled={busy}
@@ -1277,7 +1277,7 @@ export function ChatBubble({
         </div>
       )}
       {!isUser && (onInsert || onReplace || onDerive || onMakePlan || onSaveAsAnswer || hasMakeKnowledge || onRegenerate || onFork) && (
-        <div className="mt-1 w-full max-w-[95%] flex flex-col gap-1">
+        <div className="gph-answer-actions mt-1 w-full max-w-[95%] flex flex-col gap-1">
           <div className="flex gap-1 flex-wrap">
             {onReplace && (
               <button

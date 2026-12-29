@@ -13,7 +13,7 @@ import { readTranscript } from "../meeting-recorder/api";
 import { parseTranscriptSegments } from "../meeting-recorder/transcript-format";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 import { collectAllSteps } from "../../blocks/step/view";
-import { routeVoiceRecord, VoiceRoutingTooLargeError } from "./routing-service";
+import { routeVoiceRecord, RecordingTooLongError } from "./routing-service";
 import { insertRecordsIntoSteps, recordingStartFromName } from "./apply-records";
 import { logVoiceInput } from "../voice-writing/voice-input-log";
 import { exclude, restore, setMemo, setStep, toInsertItems } from "./review-state";
@@ -192,7 +192,7 @@ export function VoiceRoutingDialog({ open, onClose, getEditor, noteId, onNotify 
       } catch (e) {
         if (ac.signal.aborted) return;
         // 長すぎる録音は送り直しても同じなので、選び直してもらう
-        fail(errorText(e), e instanceof VoiceRoutingTooLargeError ? "pickAnother" : "retry");
+        fail(errorText(e), e instanceof RecordingTooLongError ? "pickAnother" : "retry");
       } finally {
         if (abortRef.current === ac) abortRef.current = null;
       }

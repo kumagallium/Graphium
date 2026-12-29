@@ -333,7 +333,7 @@ async function shootStepHistory() {
 }
 
 // ── 8. step-split-note ──────────────────────────────────────────
-// 実際に「Split the page here」を押し、元のノートと横に開いた続きのノートを 1 枚に写す
+// 実際に「Split the note here」を押し、元のノートと横に開いた続きのノートを 1 枚に写す
 async function shootSplitNote() {
   saveSplitSource();
   await new Promise((r) => setTimeout(r, 2500));

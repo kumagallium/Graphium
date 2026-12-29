@@ -8,7 +8,7 @@ import { apiBase, isTauri } from "../../lib/platform";
 import { toAsciiJson } from "../../lib/ascii-json";
 import { getDefaultLLMModel, getSelectedModel } from "../settings/store";
 import { aiErrorFromResponse } from "../../lib/ai-error";
-import type { SourceCheckSourceKind, SourceCheckVerdict } from "../../lib/document-types";
+import type { SourceCheckDowngrade, SourceCheckSourceKind, SourceCheckVerdict } from "../../lib/document-types";
 
 export type CheckSourcesApiClaim = {
   id: string;
@@ -28,6 +28,8 @@ export type CheckSourcesApiResultItem = {
   verdict: Exclude<SourceCheckVerdict, "source-missing">;
   rationale: string;
   quote?: string;
+  /** 抜粋を原文で確かめられず "unclear" に降格したとき、元の判定・理由（rationale は断り書きの無い元の文） */
+  downgraded?: SourceCheckDowngrade & { rationale: string };
 };
 
 export type CheckSourcesApiResult = {

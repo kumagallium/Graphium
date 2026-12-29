@@ -61,10 +61,13 @@ function useChartCardTables(proposal: ChatEditProposal): ChartCardTable[] {
 export function EditProposalList({
   proposals,
   onOpenNote,
+  received,
 }: {
   proposals: ChatEditProposal[];
   /** ノートを開く（チャットの本文中のリンクと同じ開き方＝サイドピーク）。無ければ全画面で開く */
   onOpenNote?: (noteId: string) => void;
+  /** 外の AI から届いた案 */
+  received?: boolean;
 }) {
   const statuses = useEditProposalStatuses();
   const [busy, setBusy] = useState<string | null>(null);
@@ -92,6 +95,7 @@ export function EditProposalList({
           <ProposalWithChart
             key={p.id}
             proposal={p}
+            received={received}
             statuses={statuses}
             busy={busy === p.id}
             afterOverrides={overrides}

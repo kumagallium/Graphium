@@ -39,6 +39,7 @@ import type {
   TextBox,
 } from "../../features/image-annotations/types";
 import { ownSet } from "../../lib/own-table";
+import { approxTextWidth } from "./chart-layout";
 
 // ── 型 ──────────────────────────────────────────────────────────
 
@@ -736,6 +737,8 @@ export function annotationGraphic(
   toPx: (p: ChartPoint) => Px | null,
   width: number,
   fontFamily: string,
+  /** 渡すと、文字の注釈をこの横幅の中に収める（狭い図だけ。長ければ折り返し、はみ出せば内へ寄せる） */
+  fitX?: { x: number; width: number },
 ): Record<string, unknown> | null {
   const fill = PALETTE[a.color].fill;
   if (a.kind === "text") {
@@ -744,15 +747,26 @@ export function annotationGraphic(
     const fs = textFontPx(a.size, width);
     const px = fs * TEXT_BOX_PAD_X;
     const py = fs * TEXT_BOX_PAD_Y;
+    let x = at.x - (a.box ? px : 0);
+    let wrapWidth: number | null = null;
+    if (fitX) {
+      const pad = a.box ? px * 2 : 0;
+      const max = fitX.width - pad - 4;
+      const longest = Math.max(...a.text.split("\n").map((line) => approxTextWidth(line, fs)));
+      if (longest > max) wrapWidth = max;
+      const boxWidth = Math.min(longest, max) + pad;
+      x = Math.max(fitX.x, Math.min(x, fitX.x + fitX.width - boxWidth - 2));
+    }
     return {
       type: "text",
       silent: true,
       // 箱があるとき、箱は文字の外側に余白ぶん広がる（部品の描画と同じ）。ECharts は余白の内側に文字を
       // 置くので、余白ぶん左上へずらして文字の位置を (x, y) に合わせる
-      x: at.x - (a.box ? px : 0),
+      x,
       y: at.y - (a.box ? py : 0),
       style: {
         text: a.text,
+        ...(wrapWidth === null ? {} : { width: wrapWidth, overflow: "breakAll" }),
         ...(a.box ? { backgroundColor: PALETTE[a.box].fill, padding: [py, px] } : {}),
         fill: PALETTE[textColorOnBox(a.color, a.box)].fill,
         fontSize: fs,
@@ -815,8 +829,10 @@ export function annotationSeries(args: {
   xLog: boolean;
   yLog: boolean;
   fontFamily: string;
+  /** 狭い図。文字の注釈を描画枠の横幅に収める */
+  compact?: boolean;
 }) {
-  const { panelIndex, annotations, xAxisIndex, yAxisIndex, categories, xLog, yLog, fontFamily } = args;
+  const { panelIndex, annotations, xAxisIndex, yAxisIndex, categories, xLog, yLog, fontFamily, compact } = args;
   const id = `${ANNOTATION_SERIES_ID_PREFIX}${panelIndex}`;
   return {
     id,
@@ -857,7 +873,9 @@ export function annotationSeries(args: {
           ? { x: clampToPanel(r[0], cs.x, cs.width), y: clampToPanel(r[1], cs.y, cs.height) }
           : null;
       };
-      return annotationGraphic(a, toPx, cs.width, fontFamily) ?? { type: "group", children: [] };
+      return (
+        annotationGraphic(a, toPx, cs.width, fontFamily, compact ? cs : undefined) ?? { type: "group", children: [] }
+      );
     },
   };
 }

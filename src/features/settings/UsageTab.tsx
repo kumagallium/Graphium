@@ -743,26 +743,26 @@ export function UsageTab() {
                           className="w-2.5 h-2.5 rounded-sm shrink-0"
                           style={{ backgroundColor: featureColor(f) }}
                         />
-                        <span className="flex-1 min-w-0 text-left">
-                          <span className="text-foreground font-mono">{f}</span>
+                        <span className="flex flex-1 min-w-0 flex-wrap items-baseline gap-x-2 text-left">
+                          <span className="min-w-0 break-all text-foreground font-mono">{f}</span>
                           {singleModel && (
-                            <span className="ml-2 text-xs text-muted-foreground font-mono truncate">
+                            <span className="min-w-0 flex-[1_1_6rem] truncate text-xs text-muted-foreground font-mono" title={singleModel.modelId}>
                               {singleModel.modelId}
                             </span>
                           )}
                           {hasMultipleModels && (
-                            <span className="ml-2 text-xs text-muted-foreground">
+                            <span className="shrink-0 text-xs text-muted-foreground">
                               {t("settings.usage.modelsCount", { count: String(models.length) })}
                             </span>
                           )}
                         </span>
-                        <span className="tabular-nums text-muted-foreground w-12 text-right">
+                        <span className="tabular-nums text-muted-foreground w-10 sm:w-12 text-right">
                           {pct.toFixed(0)}%
                         </span>
-                        <span className="tabular-nums text-foreground w-14 text-right">
+                        <span className="tabular-nums text-foreground w-12 sm:w-14 text-right">
                           {formatTokens(tokens)}
                         </span>
-                        <span className="tabular-nums text-muted-foreground w-14 text-right">
+                        <span className="tabular-nums text-muted-foreground w-12 sm:w-14 text-right">
                           {formatCost(cost, displayCurrency)}
                         </span>
                       </button>
@@ -775,16 +775,16 @@ export function UsageTab() {
                                 key={m.modelId}
                                 className="flex items-center gap-2 text-xs text-muted-foreground py-0.5"
                               >
-                                <span className="flex-1 truncate font-mono text-left">
+                                <span className="flex-1 min-w-0 truncate font-mono text-left" title={m.modelId}>
                                   {m.modelId}
                                 </span>
-                                <span className="tabular-nums w-12 text-right">
+                                <span className="tabular-nums w-10 sm:w-12 text-right">
                                   {modelPct.toFixed(0)}%
                                 </span>
-                                <span className="tabular-nums w-14 text-right text-foreground/80">
+                                <span className="tabular-nums w-12 sm:w-14 text-right text-foreground/80">
                                   {formatTokens(m.tokens)}
                                 </span>
-                                <span className="tabular-nums w-14 text-right">
+                                <span className="tabular-nums w-12 sm:w-14 text-right">
                                   {isSubscriptionProvider(m.provider) ? (
                                     <span
                                       data-tooltip={t("settings.usage.subscriptionNoCost")}

@@ -3660,6 +3660,22 @@ body[data-note-tools-menu] .bn-suggestion-menu {
   }
 }
 
+/* 触る端末: チャットの回答の下などの小さいボタンは、押す所を 32px にして間を空ける */
+@media (pointer: coarse) {
+  .gph-answer-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    min-height: 32px;
+  }
+  .gph-answer-actions,
+  .gph-answer-actions > div,
+  .gph-answer-actions > div > span {
+    gap: 8px;
+  }
+}
+
 /* 上の指定で行が高くなるぶん、高さの低い端末（iPhone SE など）では左ナビの下段を固定せず、
    一覧と一緒にスクロールさせる（固定のままだと一覧が 3 行ほどしか見えない） */
 @media (pointer: coarse) and (max-width: 767px) and (max-height: 820px) {
@@ -3719,4 +3735,27 @@ body[data-note-tools-dock] .fixed.right-6.bottom-6 {
 .gph-toast {
   margin-right: var(--gph-toast-shift-right, 0px);
   margin-bottom: var(--gph-toast-shift-bottom, 0px);
+}
+
+/* Mermaid の図。ふつうは幅に合わせて縮める。狭い所（スマホ・サイドピーク・チャット）では、
+   字が読めるように元の 8 割までしか縮めず、続きは横に送る。印刷では送れないので縮める */
+.gph-mermaid {
+  container: gph-mermaid / inline-size;
+}
+.gph-mermaid-scroll {
+  overflow-x: auto;
+}
+.gph-mermaid-scroll > img {
+  max-width: 100%;
+}
+@media screen {
+  /* 右上の「編集」が図に重ならないように、その分だけ下げる */
+  .gph-diagram-editable .gph-mermaid-scroll {
+    margin-top: 24px;
+  }
+  @container gph-mermaid (max-width: 480px) {
+    .gph-mermaid-scroll > img {
+      max-width: max(100%, calc(var(--gph-mermaid-width, 0px) * 0.8));
+    }
+  }
 }

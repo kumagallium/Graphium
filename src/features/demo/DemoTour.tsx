@@ -3,11 +3,12 @@
 // 進み具合は sessionStorage（タブを閉じれば消える。見本の DB を消す「最初から」でも消す）。
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { useT } from "../../i18n";
 import { getDemoId } from "../../lib/demo/demo-mode";
 import { DEMO_LOAD_EVENT, getDemoLoadState, type DemoLoadState } from "../../lib/demo/load";
 import type { DemoTour as DemoTourData } from "../../lib/demo/bundle";
+import { demoTargetExists } from "../../lib/demo/target";
+import { getActiveProvider } from "../../lib/storage/registry";
+import { DemoTourCard } from "./DemoTourCard";
 
 export const tourStorageKey = (id: string) => `graphium-demo-tour:${id}`;
 
@@ -32,11 +33,16 @@ function writeSaved(id: string, v: Saved): void {
   }
 }
 
-export function DemoTour() {
-  const t = useT();
+/** 順路の歩との照合では、サイドピークの指定（?peek=）を見ない */
+const withoutQuery = (hash: string) => hash.split("?")[0];
+
+export function DemoTour({ cameWithTarget = false }: { cameWithTarget?: boolean }) {
   const id = getDemoId();
   const [state, setState] = useState<DemoLoadState>(() => getDemoLoadState());
   const [saved, setSaved] = useState<Saved | null>(() => (id ? readSaved(id) : null));
+  // 開いたときの行き先。あとで利用者が移動したかどうかもこれと比べる
+  const [openedHash] = useState(() => location.hash);
+  const [targetChecked, setTargetChecked] = useState(false);
 
   useEffect(() => {
     const onChange = (e: Event) => setState((e as CustomEvent<DemoLoadState>).detail);
@@ -46,7 +52,11 @@ export function DemoTour() {
 
   const tour: DemoTourData | undefined = state.status === "ready" ? state.bundle.tour : undefined;
   const steps = tour?.steps ?? [];
-  const index = Math.min(saved?.index ?? 0, Math.max(steps.length - 1, 0));
+  // リンクで来て、まだ順路を始めていない
+  const linked = cameWithTarget && !saved;
+  const matched = linked ? steps.findIndex((s) => withoutQuery(s.hash) === withoutQuery(openedHash)) : -1;
+  const needsCheck = !!id && linked && steps.length > 0 && matched < 0 && !targetChecked;
+  const index = Math.min(saved?.index ?? Math.max(matched, 0), Math.max(steps.length - 1, 0));
 
   const go = useCallback((next: number) => {
     if (!id) return;
@@ -59,77 +69,45 @@ export function DemoTour() {
     if (location.hash !== step.hash) location.hash = step.hash;
   }, [id, steps]);
 
-  // 初めて開いたとき（記録なし）は 1 歩目へ連れて行く
+  // 初めて開いたとき（記録なし・行き先の指定なし）は 1 歩目へ連れて行く
   useEffect(() => {
-    if (!id || steps.length === 0 || saved) return;
+    if (!id || steps.length === 0 || saved || cameWithTarget) return;
     go(0);
-  }, [id, steps, saved, go]);
+  }, [id, steps, saved, cameWithTarget, go]);
 
-  if (!id || steps.length === 0 || saved?.closed) return null;
-  const step = steps[index];
+  // リンクの行き先が実在しないときも 1 歩目へ連れて行く（確認中に移動していたら連れて行かない）
+  useEffect(() => {
+    if (!needsCheck) return;
+    let cancelled = false;
+    void (async () => {
+      let exists = true;
+      try {
+        exists = await demoTargetExists(openedHash, getActiveProvider());
+      } catch {
+        // 確かめられなければ、行き先はそのままにする
+      }
+      if (cancelled) return;
+      setTargetChecked(true);
+      if (!exists && location.hash === openedHash) go(0);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [needsCheck, openedHash, go]);
+
+  if (!id || steps.length === 0 || saved?.closed || needsCheck) return null;
 
   return (
-    <aside
-      data-demo-tour
-      aria-label={t("demo.tour.label")}
-      className="gph-toast fixed bottom-4 right-4 z-[80] w-[22rem] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-background p-3 text-sm shadow-lg"
-    >
-      <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
-        <span>{t("demo.tour.stepOf", { n: String(index + 1), total: String(steps.length) })}</span>
-        <span className="flex-1" />
-        <button
-          type="button"
-          className="rounded-sm p-0.5 hover:bg-foreground/10"
-          aria-label={t("demo.tour.close")}
-          data-tooltip={t("demo.tour.close")}
-          onClick={() => {
-            const v = { index, closed: true };
-            if (id) writeSaved(id, v);
-            setSaved(v);
-          }}
-        >
-          <X className="h-3.5 w-3.5" />
-        </button>
-      </div>
-      <button
-        type="button"
-        className="block w-full text-left font-medium hover:underline"
-        onClick={() => go(index)}
-        title={t("demo.tour.open")}
-      >
-        {step.title}
-      </button>
-      <p className="mt-1 text-muted-foreground">{step.body}</p>
-      <div className="mt-2 flex items-center gap-2">
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-1 text-xs hover:bg-foreground/5 disabled:opacity-40"
-          disabled={index === 0}
-          onClick={() => go(index - 1)}
-        >
-          <ChevronLeft className="h-3.5 w-3.5" />
-          {t("demo.tour.prev")}
-        </button>
-        <span className="flex-1" />
-        {index < steps.length - 1 ? (
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-sm bg-foreground px-2 py-1 text-xs font-medium text-background hover:opacity-90"
-            onClick={() => go(index + 1)}
-          >
-            {t("demo.tour.next")}
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-sm border border-border px-2 py-1 text-xs hover:bg-foreground/5"
-            onClick={() => go(0)}
-          >
-            {t("demo.tour.restart")}
-          </button>
-        )}
-      </div>
-    </aside>
+    <DemoTourCard
+      step={linked && matched < 0 ? undefined : steps[index]}
+      index={index}
+      total={steps.length}
+      onClose={() => {
+        const v = { index, closed: true };
+        writeSaved(id, v);
+        setSaved(v);
+      }}
+      onGo={go}
+    />
   );
 }

@@ -24687,6 +24687,8 @@ export function NoteApp() {
             // リンクした動画は中身を読めないので出さない
             mediaIndex={fm.mediaIndex ? { ...fm.mediaIndex, media: fm.mediaIndex.media.filter((m) => !m.link) } : null}
             mediaType="video"
+            // どの PDF へ足すのかを題に出す
+            title={t("booklet.addPagesTo", { name: bookletTitle(fm.mediaIndex?.media.find((m) => m.fileId === appendBookletId)?.name ?? "") })}
             onSelect={(entry) => setVideoPhotosEntry(entry.fileId ? entry : uploadedVideoRef.current)}
             // 選んだときも閉じる知らせが来るので、足す先は選ばずに閉じたときだけ忘れる
             onClose={() => setVideoPhotosEntry((cur) => { if (!cur) setAppendBookletId(null); return cur; })}

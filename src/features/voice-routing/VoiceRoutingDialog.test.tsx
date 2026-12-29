@@ -121,6 +121,7 @@ describe("VoiceRoutingDialog の失敗からの戻り方", () => {
     show();
     await press(/rec-one/);
     await screen.findByRole("alert");
+    expect(screen.queryByRole("button", { name: "Choose another recording" })).toBeNull();
     await press("Try again");
     await screen.findByDisplayValue("tidied");
   });

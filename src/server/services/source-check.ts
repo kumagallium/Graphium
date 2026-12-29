@@ -15,11 +15,11 @@
 //   4. モデル未設定などは呼び出し側（route）が result:null + code で degrade する。
 
 import { jsonrepair } from "jsonrepair";
-import type { SourceCheckSourceKind, SourceCheckVerdict } from "../../lib/document-types.js";
+import type { SourceCheckDowngrade, SourceCheckSourceKind, SourceCheckVerdict } from "../../lib/document-types.js";
 import { generationLanguageName } from "../../lib/language.js";
 import { matchCodeFence } from "../../lib/llm-fence.js";
 import { describeErrorForLog } from "./log-redact.js";
-import { normalizeNfkc } from "../../lib/normalize-text.js";
+import { quoteAppearsInSource } from "../../lib/quote-fold.js";
 
 export type SourceCheckClaimInput = {
   id: string;
@@ -53,6 +53,8 @@ export type SourceCheckModelResult = {
   rationale: string;
   /** モデルが返した quote（原文照合前）。未照合の可能性がある — 呼び出しは applyQuoteVerification を通すこと */
   quote?: string;
+  /** 抜粋を原文で確かめられず "unclear" に降格したときの、元の判定と理由（applyQuoteVerification が付ける） */
+  downgraded?: SourceCheckDowngrade & { rationale: string };
 };
 
 function fallbackRationale(language: string): string {
@@ -203,23 +205,11 @@ export function parseSourceCheckOutput(
   return results;
 }
 
-/** NFKC 正規化 + 連続空白の圧縮 + 前後 trim。quote と原文を同じ基準で比較するための正規化 */
-function normalizeForMatch(s: string): string {
-  return normalizeNfkc(s).replace(/\s+/g, " ").trim();
-}
-
-/** quote が原文に実在するか（正規化した上での部分一致） */
-export function quoteAppearsInSource(quote: string, sourceText: string): boolean {
-  const q = normalizeForMatch(quote);
-  if (!q) return false;
-  return normalizeForMatch(sourceText).includes(q);
-}
-
 /**
  * 不変条件 3 の実装: quote は原文に実在すると照合できたものだけ残す。
  *
  * - "supported" / "contradicted" は照合済み quote が無ければ "unclear" に降格し、
- *   rationale に「引用を原文で確認できなかった」旨を足す。
+ *   rationale に「引用を原文で確認できなかった」旨を足す。元の判定と理由は downgraded に残す。
  * - それ以外の verdict では quote は付随情報にすぎないので、照合できなければ quote だけ落とし
  *   verdict はそのまま保つ。
  */
@@ -238,6 +228,7 @@ export function applyQuoteVerification(
         verdict: "unclear",
         rationale: `${r.rationale}${unverifiedQuoteRationaleSuffix(language)}`,
         quote: undefined,
+        downgraded: { from: r.verdict, reason: r.quote ? "quote-not-found" : "no-quote", rationale: r.rationale },
       };
     }
     // not-in-source / unclear: verdict はそのまま、未照合 quote だけ落とす
