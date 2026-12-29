@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.234.29](https://github.com/kumagallium/Graphium/compare/v0.234.28...v0.234.29) - 2026-12-29
+
+- [docs] Mark automatic checkpoints as added in v0.234.27 by @kumagallium in https://github.com/kumagallium/Graphium/pull/2784
+- [fix] Let startup loads finish before the insert wiring test tears down by @kumagallium in https://github.com/kumagallium/Graphium/pull/2786
+- [fix] Do not let a stalled material index read block later note saves by @kumagallium in https://github.com/kumagallium/Graphium/pull/2788
+
 ## [v0.234.28](https://github.com/kumagallium/Graphium/compare/v0.234.27...v0.234.28) - 2026-12-29
 
 - docs(manual): add a smaller model to the GPU memory section by @kumagallium in https://github.com/kumagallium/Graphium/pull/2782
