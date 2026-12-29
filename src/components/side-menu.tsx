@@ -169,7 +169,8 @@ function DeriveNoteMenuItem() {
     selector: (state) => state?.block,
   });
 
-  if (!block) return null;
+  // 受け口の無い画面（ナレッジ・スキルのページ等）では項目を出さない
+  if (!block || !openLinkDropdownFn) return null;
 
   return (
     <Components.Generic.Menu.Item

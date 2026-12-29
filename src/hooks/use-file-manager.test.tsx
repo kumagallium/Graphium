@@ -16,6 +16,7 @@
 // save-path-test-polyfills は import チェーン（asset-browser → pdfjs-dist）が
 // 参照する Canvas 系グローバルのスタブ。
 
+import { t as tStatic } from "../i18n";
 import "./save-path-test-polyfills";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
@@ -2329,6 +2330,151 @@ describe("useFileManager: 新しい版のノートからは派生しない（関
       await result.current.handleDeriveWholeNote("派生");
     });
     expect(mock.calls.createFile.length).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ブロックからの派生は、元のノートを保存しきってから作る。保存前の新しいノートには id が無く、
+// 待たずに作ると派生の線が両側とも付かない
+// ---------------------------------------------------------------------------
+
+describe("useFileManager: ブロックからの派生は元のノートを保存してから作る", () => {
+  const targetOf = (key: string | null, session: number): EditorSaveTarget => ({
+    key,
+    kind: "note",
+    session,
+    provider: getActiveProvider(),
+  });
+
+  it("まだ保存していない新しいノートからでも、元と先の両方に線が付く", async () => {
+    const mock = setupProvider();
+    const { result } = await renderFileManager();
+    await act(async () => {
+      result.current.handleNewNote();
+    });
+    const target = targetOf(null, result.current.editorKey);
+    await act(async () => {
+      await result.current.handleDeriveNote("派生", "b1", undefined, {
+        target,
+        save: () => result.current.saveEditorDoc(target, mockDoc("書きかけの元")),
+      });
+    });
+
+    const [sourceId, source] = [...mock.files].find(([, f]) => f.doc.title === "書きかけの元")!;
+    const [derivedId, derived] = [...mock.files].find(([, f]) => f.doc.title === "↳ 派生")!;
+    expect(derived.doc.derivedFromNoteId).toBe(sourceId);
+    expect(source.doc.noteLinks).toEqual([{ targetNoteId: derivedId, sourceBlockId: "b1", type: "derived_from" }]);
+  });
+
+  it("元を保存できなければ派生を作らず、伝える", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const mock = setupProvider();
+    const { result } = await renderFileManager();
+    await act(async () => {
+      result.current.handleNewNote();
+    });
+    const target = targetOf(null, result.current.editorKey);
+    await act(async () => {
+      await result.current.handleDeriveNote("派生", "b1", undefined, { target, save: async () => false });
+    });
+    expect(mock.calls.createFile).toEqual([]);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("保存の失敗を保存側が知らせたときは、重ねて出さない", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const mock = setupProvider();
+    mock.provider.createFile = async () => {
+      throw new Error("offline");
+    };
+    const { result } = await renderFileManager();
+    await act(async () => {
+      result.current.handleNewNote();
+    });
+    const target = targetOf(null, result.current.editorKey);
+    await act(async () => {
+      await result.current.handleDeriveNote("派生", "b1", undefined, {
+        target,
+        save: () => result.current.saveEditorDoc(target, mockDoc("元")),
+      });
+    });
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+  });
+
+  async function openSource(mock: ReturnType<typeof setupProvider>) {
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleOpenFile("note-a");
+    });
+    await waitFor(() => expect(result.current.activeFileId).toBe("note-a"));
+    const derive = async () => {
+      await act(async () => {
+        await result.current.handleDeriveNote("派生", "b1", undefined, {
+          target: targetOf("note-a", result.current.editorKey),
+          save: async () => true,
+        });
+      });
+    };
+    return { mock, result, derive };
+  }
+
+  it("元を読めなければ、作らずに伝える", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { mock, derive } = await openSource(setupProvider({ "note-a": mockDoc("A") }));
+    mock.provider.loadFile = async () => {
+      throw new Error("offline");
+    };
+    await derive();
+    expect(mock.calls.createFile).toEqual([]);
+    expect(alertSpy.mock.calls).toEqual([[tStatic("editor.deriveFailed")]]);
+  });
+
+  it("作った後で元に線を書けなければ、作ったノートを開いて伝える", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { mock, result, derive } = await openSource(setupProvider({ "note-a": mockDoc("A") }));
+    mock.flags.failSaveFile = true;
+    await derive();
+    await waitFor(() => expect(result.current.activeDoc?.title).toBe("↳ 派生"));
+    expect(result.current.files.map((f) => f.id)).toContain(result.current.activeFileId);
+    expect(alertSpy.mock.calls).toEqual([[tStatic("editor.deriveUnlinked")]]);
+  });
+
+  it("ナレッジのページからは作らない", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    const mock = setupProvider();
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleDeriveNote("派生", "b1", undefined, {
+        target: targetOf("wiki:w1", result.current.editorKey),
+        save: async () => true,
+      });
+    });
+    expect(mock.calls.createFile).toEqual([]);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("保存を待つあいだに別のノートへ移っても、線は元のノートに付き、移った先は差し替えない", async () => {
+    const mock = setupProvider({ "note-a": mockDoc("A"), "note-b": mockDoc("B") });
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleOpenFile("note-a");
+    });
+    await waitFor(() => expect(result.current.activeFileId).toBe("note-a"));
+    const target = targetOf("note-a", result.current.editorKey);
+    await act(async () => {
+      await result.current.handleDeriveNote("派生", "b1", undefined, {
+        target,
+        save: async () => {
+          await result.current.handleOpenFile("note-b");
+          return true;
+        },
+      });
+    });
+    expect(mock.files.get("note-a")?.doc.noteLinks).toHaveLength(1);
+    expect(mock.files.get("note-b")?.doc.noteLinks).toBeUndefined();
   });
 });
 

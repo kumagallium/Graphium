@@ -953,7 +953,7 @@ import { PlanNoteChip } from "./components/plan-note-mark";
 
 // hooks
 import { useAutoSave } from "./hooks/use-auto-save";
-import type { EditorSaveTarget } from "./hooks/use-file-manager";
+import type { DeriveSource, DerivedLink, EditorSaveTarget } from "./hooks/use-file-manager";
 import { usePeekSettledDoc } from "./hooks/use-peek-settled-doc";
 import { useImeEnterGuard } from "./hooks/use-ime-enter-guard";
 import { useNarrowPane } from "./hooks/use-narrow-pane";
@@ -1347,7 +1347,12 @@ type NoteEditorProps = {
    * （use-file-manager の editorSaveRetrySignal）。エディタはそのあと、もう一度保存する
    */
   saveRetrySignal?: (target: EditorSaveTarget) => Promise<void> | null;
-  onDeriveNote: (title: string, sourceBlockId: string, sourceBodyWidth?: BodyWidth) => void;
+  onDeriveNote: (
+    title: string,
+    sourceBlockId: string,
+    sourceBodyWidth?: BodyWidth,
+    source?: DeriveSource,
+  ) => Promise<DerivedLink | null> | void;
   /** `@` メニューの「新規ノートを作成」用。空ノートを作って ID を返す（ナビゲーションしない） */
   onCreateLinkedNote?: (title: string) => Promise<string | null>;
   /** ステップの続きを書く新しいノートを作る（開かない・元のノートは書き換えない） */
@@ -1616,6 +1621,8 @@ type NoteEditorProps = {
    * テンプレート編集・アンマウント時は null（＝付け先なし）。
    */
   memoContextRef?: React.MutableRefObject<(() => NoteViewMemoContext) | null>;
+  /** クイックメモをブロックに付けて残すとき、そのブロックの id をノートのファイルに入れる */
+  memoWriteIdsRef?: React.MutableRefObject<(() => Promise<void>) | null>;
   /** 現在開いているノートの引用（knowledge link）数を取得する ref。
    *  Composer の verb メニュー出し分け（J1.5）に使う。composerSubmitRef と同じ流儀。 */
   composerCitationRef?: React.MutableRefObject<(() => number) | null>;
@@ -2062,6 +2069,14 @@ function NoteGraphTabPanel({
   return <GraphLinksPanel data={merged} {...rest} />;
 }
 
+/** id の無いブロックがあるか（表の行から作ったノートなど、外で組んだ本文） */
+function lacksBlockId(blocks: unknown): boolean {
+  return (
+    Array.isArray(blocks) &&
+    blocks.some((b: { id?: unknown; children?: unknown }) => typeof b?.id !== "string" || lacksBlockId(b.children))
+  );
+}
+
 function NoteEditorInner({
   fileId,
   initialDoc,
@@ -2092,6 +2107,7 @@ function NoteEditorInner({
   onOpenMemoSource,
   openMaterialPeekRef,
   memoContextRef,
+  memoWriteIdsRef,
   onRefreshFiles,
   saving,
   files,
@@ -2610,6 +2626,12 @@ function NoteEditorInner({
       const form = buildOpenedForm(opened, blocks);
       lastSavedFormRef.current = form;
       settledOpenedFormRef.current = form;
+      // 版の差分の相手も、エディタが直した形の本文にする（形を整えただけの差を、
+      // 利用者の最初の編集の「変更」に数えないため。サイドピークと同じ）
+      const openedPage = initialDoc.pages?.[0];
+      if (openedPage && prevPageRef.current === openedPage) {
+        prevPageRef.current = { ...openedPage, blocks: blocks as typeof openedPage.blocks };
+      }
     } catch {
       // 取り直せなければファイルの形の基準のまま（これまでどおり）。あとから読み直さない
       openedEditorBlocksRef.current = false;
@@ -4644,7 +4666,9 @@ function NoteEditorInner({
       title,
       pages: [
         {
-          id: "main",
+          // 開いたノートのページ id を保つ。取り込んだノートなどは "main" でないので、
+          // 書き換えると開いただけで「変わった」と判定される
+          id: initialDoc?.pages?.[0]?.id || "main",
           title,
           blocks,
           labels: labelsObj,
@@ -5004,6 +5028,7 @@ function NoteEditorInner({
       restoreRevisionBase();
       return false;
     }
+    forceFirstWriteRef.current = false;
     noteSavedProvenance(provenanceBase, doc.documentProvenance);
     lastWrittenDocRef.current = doc;
     checkChangedSinceShared(doc);
@@ -5093,7 +5118,8 @@ function NoteEditorInner({
       // 変わっていなければ書き込まない（no-write-on-open）。開いたまま・アンマウント時の
       // 書き出しでも、内容が最後に保存先にあった形と同じなら、ファイルへは触れない
       // （書き込み・一覧の更新・使用箇所の同期・タイトルの伝播のどれも行わない）
-      if (buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return unprunedDoc;
+      // 書くと頼まれて、まだ書けていない分（writeAsIs）があれば、変化が無くても書く
+      if (!forceFirstWriteRef.current && buildSavedForm(unprunedDoc) === lastSavedFormRef.current) return unprunedDoc;
       // 書くと決まったので、本文から参照が無くなったつながりの線を外す（handleSave と同じ）
       const keepModifiedAt = keepModifiedAtForFolderChange(captured, sharedRef);
       const doc = keepModifiedAt(pruneNoteLinksForWrite(unprunedDoc));
@@ -5294,6 +5320,39 @@ function NoteEditorInner({
       saveNow();
     });
   }, [markDirty, saveNow]);
+  // 変化が無くても今の中身を書く。画面で振ったブロックの id は、開いただけでは書かないので
+  // ファイルに無いことがある。id をノートの外（派生の線・メモ）から指すときは先に書く
+  const writeAsIs = useCallback(async (): Promise<boolean> => {
+    // 印は書けるまで残す（handleSave が下ろす）。ほかの保存の最中で書けなくても、やり直しの保存が書く
+    forceFirstWriteRef.current = true;
+    return saveAndWait();
+  }, [saveAndWait]);
+  // 開いたノートのファイルに、id の無いブロックがあるときだけ書く（書けたら initialDoc が id 付きになる）
+  const openedDocRef = useRef(initialDoc);
+  openedDocRef.current = initialDoc;
+  const writeMissingBlockIds = useCallback(async (): Promise<void> => {
+    if (fileIdNowRef.current && lacksBlockId(openedDocRef.current?.pages?.[0]?.blocks)) await writeAsIs();
+  }, [writeAsIs]);
+  // ブロックに付くメモ。書けなくてもメモは残す（保存の失敗は保存側が知らせる）
+  const createNoteMemo = useMemo<typeof onCreateNoteMemo>(
+    () =>
+      onCreateNoteMemo &&
+      (async (...args) => {
+        if (args[1]) await writeMissingBlockIds();
+        return onCreateNoteMemo(...args);
+      }),
+    [onCreateNoteMemo, writeMissingBlockIds],
+  );
+  // 線のメモも、両端のブロックの id を指す
+  const createEdgeMemo = useMemo<typeof onCreateEdgeMemo>(
+    () =>
+      onCreateEdgeMemo &&
+      (async (...args) => {
+        await writeMissingBlockIds();
+        return onCreateEdgeMemo(...args);
+      }),
+    [onCreateEdgeMemo, writeMissingBlockIds],
+  );
   // サイドピークが保存できなかった編集を持ち込んで開いた。その編集はどこにも保存されて
   // いないので、「未保存」から始めて自動保存で書き直す（NoteEditor が決める）
   useEffect(() => {
@@ -6995,9 +7054,11 @@ function NoteEditorInner({
         createdAt: initialDoc?.createdAt || new Date().toISOString(),
         modifiedAt: new Date().toISOString(),
       }));
+      // 派生の線が指すブロックの id を、元のファイルに入れてから作る
+      await writeMissingBlockIds();
       await onAiDeriveNote(doc);
     },
-    [fileId, title, aiAssistant, labelStore, initialDoc, onAiDeriveNote, onSourceDocChange, alignChatAnswer, sameNoteStillOpen, uploadAsset],
+    [fileId, title, aiAssistant, labelStore, initialDoc, onAiDeriveNote, onSourceDocChange, alignChatAnswer, sameNoteStillOpen, uploadAsset, writeMissingBlockIds],
   );
 
   // AI 回答をナレッジ層の「回答」ページ（answer）として書き戻す（カーパシー LLM Wiki の
@@ -8355,15 +8416,53 @@ function NoteEditorInner({
 
   // スコープ派生ボタン → 別ノートとして作成
   useEffect(() => {
+    // ナレッジ・スキルのページはノートの保存先に無く、元への線を張れない。登録しなければ項目も出ない
+    if (isWikiDoc || initialDoc?.source === "skill") return;
     setOpenLinkDropdownFn((params) => {
       const sourceBlockId = params.sourceBlockId;
-      const block = editorRef.current?.getBlock(sourceBlockId);
-      const derivedTitle = extractBlockTitle(block) || tStatic("editor.derivedNote");
-      // 派生先の幅は元のノート（いま開いているノート）に従う
-      onDeriveNote(derivedTitle, sourceBlockId, { fullWidth: fullWidthRef.current, paperSize: paperSizeRef.current });
+      void (async () => {
+        const editor = editorRef.current;
+        if (!editor || restoreLockRef.current) return;
+        const block = editor.getBlock(sourceBlockId);
+        const derivedTitle = extractBlockTitle(block) || tStatic("editor.derivedNote");
+        // 元を書き切ってから派生する。そのあいだの入力は、読み直して書き足す元の保存と
+        // 食い違って消えうるので、分けるときと同じく止める
+        const wasEditable = editor.isEditable;
+        editor.isEditable = false;
+        restoreLockRef.current = true;
+        setRestoring(true);
+        try {
+          // 派生先の幅は元のノート（いま開いているノート）に従う
+          const linked = await onDeriveNote(
+            derivedTitle,
+            sourceBlockId,
+            { fullWidth: fullWidthRef.current, paperSize: paperSizeRef.current },
+            {
+              target: saveTargetRef.current!,
+              save: async () => {
+                // 変化が無くても書く: 新しいノートには id を付け、派生の線が指すブロックの id をファイルに入れる
+                const saved = await writeAsIs();
+                // このあと元は保存先から読み直して書き足す。このエディタからは書かない
+                if (saved) restoringRef.current = true;
+                return saved;
+              },
+            },
+          );
+          if (linked) {
+            // エディタが持つ線と来歴にも足す。足さないと、次の保存が派生の線を消す
+            noteLinksRef.current = [...noteLinksRef.current, linked.link];
+            setCurrentProvenance(linked.documentProvenance);
+          }
+        } finally {
+          restoringRef.current = false;
+          editor.isEditable = wasEditable;
+          restoreLockRef.current = false;
+          setRestoring(false);
+        }
+      })();
     });
     return () => { setOpenLinkDropdownFn(null); };
-  }, [onDeriveNote]);
+  }, [onDeriveNote, writeAsIs, isWikiDoc, initialDoc?.source]);
 
   // ── ステップの続きを別のノートへ（提案・試作） ──
   // 入口を出すのは、書ける自分のノートだけ（読むだけ・ゴミ箱・ナレッジ・スキル・テンプレート・
@@ -8497,6 +8596,7 @@ function NoteEditorInner({
         const scrollAnchor = editorPaneEl && anchorBeforeBlock(editorPaneEl, stepId);
         let done = false;
         try {
+          await writeMissingBlockIds();
           if (!(await saveAndWait())) throw new Error("未保存の編集を保存できませんでした");
           const peek = flushPeekSaves(fileId);
           if (peek && !(await peek).saved) throw new Error("横で開いているノートを保存できませんでした");
@@ -8574,7 +8674,7 @@ function NoteEditorInner({
       })();
     });
     return () => setSplitNoteFn(fileId, null);
-  }, [canBranchNote, fileId, onSplitNote, onUndoSplitNote, saveAndWait, editorPaneEl]);
+  }, [canBranchNote, fileId, onSplitNote, onUndoSplitNote, saveAndWait, writeMissingBlockIds, editorPaneEl]);
 
   // ブロックメニュー「メモ」→ ブロック紐付きメモ入力を開く
   // onCreateNoteMemo が無い文脈（保存経路が無い）では登録しない = メニュー項目も出ない
@@ -8653,10 +8753,12 @@ function NoteEditorInner({
           : null;
       return resolveNoteViewContext({ editorActive, cursorBlock, peekAsset });
     };
+    if (memoWriteIdsRef) memoWriteIdsRef.current = writeMissingBlockIds;
     return () => {
       memoContextRef.current = null;
+      if (memoWriteIdsRef) memoWriteIdsRef.current = null;
     };
-  }, [memoContextRef, mainEditor, canWriteNoteMemo, materialSidePeekEntry, mediaIndex, resolveBlockAsset]);
+  }, [memoContextRef, mainEditor, canWriteNoteMemo, materialSidePeekEntry, mediaIndex, resolveBlockAsset, memoWriteIdsRef, writeMissingBlockIds]);
 
 
   // ── エディタ内 video/audio の Blob URL 差し替え ──
@@ -9784,7 +9886,7 @@ function NoteEditorInner({
       <BlockHoverHighlight />
       <ScopeHighlight blockIds={chatScopeBlockIds} />
       {/* ブロックメニュー「メモ」からのブロック紐付きメモ入力 */}
-      {blockMemoTarget && onCreateNoteMemo && (
+      {blockMemoTarget && createNoteMemo && (
         <CaptureDialog
           variant={isDesktop ? "centered" : "sheet"}
           // 付け先はこのブロック（選んだ文にメモのときは blockText が選んだ文字）。
@@ -9806,7 +9908,7 @@ function NoteEditorInner({
             setBlockMemoSubmitting(true);
             try {
               const asset = resolveBlockAsset(blockMemoTarget.blockId);
-              await onCreateNoteMemo(
+              await createNoteMemo(
                 text,
                 asset ? { ...blockMemoTarget, asset: { fileId: asset.fileId, type: asset.type } } : blockMemoTarget,
                 folder,
@@ -10851,7 +10953,7 @@ function NoteEditorInner({
             getSkills={() => getExplicitSkills?.("handwriting") ?? []}
             // 工程の図の矢印の横の書き込みは、線のメモとして提案する。アーカイブ・ゴミ箱は読むだけ
             getFlowGraph={() => provDocToFlowGraph(provDoc)}
-            onCreateEdgeMemo={readOnlyPage || !fileId ? undefined : onCreateEdgeMemo}
+            onCreateEdgeMemo={readOnlyPage || !fileId ? undefined : createEdgeMemo}
             // 図の箱の書き込みは、そのステップのメモ（ブロックのメモ）として提案する。
             // onCreateNoteMemo は保存に失敗したら reject する（ブロックのメモの入力欄と同じ経路）ので、そのまま使う
             // 計画ノートの工程の箱（と出力の箱）の横の書き込みは、その工程ノートのメモ。工程ノートの無い行は、
@@ -10870,16 +10972,16 @@ function NoteEditorInner({
                     if (target.kind === "note" && entry && onCreateMemoOnNote) {
                       return onCreateMemoOnNote(text, { fileId: entry.noteId, title: entry.title || target.title }, generatedBy);
                     }
-                    return onCreateNoteMemo
-                      ? onCreateNoteMemo(text, { blockId: target.tableBlockId, blockText: toMemoExcerpt(target.rowName) }, undefined, generatedBy)
+                    return createNoteMemo
+                      ? createNoteMemo(text, { blockId: target.tableBlockId, blockText: toMemoExcerpt(target.rowName) }, undefined, generatedBy)
                       : Promise.reject(new Error("no memo target"));
                   }
             }
             onCreateStepMemo={
-              readOnlyPage || !fileId || !onCreateNoteMemo
+              readOnlyPage || !fileId || !createNoteMemo
                 ? undefined
                 : (text, step, generatedBy) =>
-                    onCreateNoteMemo(
+                    createNoteMemo(
                       text,
                       {
                         blockId: step.blockId,
@@ -11216,9 +11318,9 @@ function NoteEditorInner({
                     index={rawNoteIndex ?? null}
                     // 線（つながり）のメモ。メモの一覧は captureIndex から引く。アーカイブ・ゴミ箱のノートは読むだけ
                     captureIndex={captureIndexProp ?? null}
-                    onCreateEdgeMemo={readOnlyPage ? undefined : onCreateEdgeMemo}
+                    onCreateEdgeMemo={readOnlyPage ? undefined : createEdgeMemo}
                     // ステップのメモ。ブロックのメニューの「メモ」と同じ保存（onCreateNoteMemo）を使う
-                    onCreateStepMemo={canWriteNoteMemo ? onCreateNoteMemo : undefined}
+                    onCreateStepMemo={canWriteNoteMemo ? createNoteMemo : undefined}
                     // 計画ノートの工程の箱のメモ。書き込み先は工程ノート（アーカイブ・ゴミ箱・テンプレート編集中は読むだけ）
                     onCreateMemoOnNote={canWriteNoteMemo ? onCreateMemoOnNote : undefined}
                     onOpenMemo={onOpenMemoSource}
@@ -11330,7 +11432,7 @@ function NoteEditorInner({
                     noteFileId={fileId}
                     noteTitle={initialDoc?.title}
                     captureIndex={captureIndexProp ?? null}
-                    onCreateMemo={onCreateNoteMemo}
+                    onCreateMemo={createNoteMemo}
                     onDeleteMemo={onDeleteNoteMemo}
                     onEditMemo={onEditMemo}
                     // メモ選択 → 該当ブロックを履歴差分と同じ機構でハイライト
@@ -13101,6 +13203,7 @@ export function NoteApp() {
   const viewingAssetRef = useRef<MediaIndexEntry | null>(null);
   // ノートの編集面の状況を読む口（NoteEditorInner が登録する）
   const noteMemoContextRef = useRef<(() => NoteViewMemoContext) | null>(null);
+  const noteMemoWriteIdsRef = useRef<(() => Promise<void>) | null>(null);
   const quickMemoOpenRef = useRef(false);
   quickMemoOpenRef.current = showQuickMemoDialog;
   const openQuickMemoRef = useRef<() => void>(() => {});
@@ -24384,6 +24487,7 @@ export function NoteApp() {
               return entry;
             }}
             memoContextRef={noteMemoContextRef}
+            memoWriteIdsRef={noteMemoWriteIdsRef}
             onDeleteNoteMemo={capture.handleDeleteCaptureWithUndo}
             onEditMemo={editMemoInPanel}
             onEditorRef={(editor) => { noteEditorRef.current = editor; }}
@@ -25065,6 +25169,8 @@ export function NoteApp() {
           withReactions
           onSubmit={async (text, folder, target, reactions) => {
             const { sourceAsset, sourceNote, sourceEdge } = memoTargetToSources(target ?? MEMO_TARGET_NONE);
+            // ブロックに付けるなら、その id を先にノートのファイルに入れる
+            if (sourceNote?.blockId) await noteMemoWriteIdsRef.current?.();
             // 失敗したらダイアログを開いたまま文を残す（右下のピルで知らせる）
             const entry = await saveMemoEntry(text, sourceAsset, sourceNote, folder, { toastOnSuccess: true, sourceEdge, reactions });
             if (!entry) return;
