@@ -87,7 +87,7 @@ function decodePart(part: string): string {
   }
 }
 
-function parseHash(hash: string): AppRoute {
+export function parseHash(hash: string): AppRoute {
   // "#" を除去
   const withQuery = hash.startsWith("#") ? hash.slice(1) : hash;
   const queryAt = withQuery.indexOf("?");
