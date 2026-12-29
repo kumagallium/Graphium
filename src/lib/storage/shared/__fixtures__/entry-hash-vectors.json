@@ -1,0 +1,415 @@
+{
+  "about": "共有の記録（SharedEntry）の指紋が、気づかないうちに変わらないようにする見本。入力（封筒の JSON と本体）と、今の実装で計算した値の組。値が変わる変更は、今ある記録の確かめが通らなくなる変更なので、意図したものかを確かめてから直す。名前・メール・題は作り物。",
+  "cases": [
+    {
+      "id": "r01",
+      "group": "realistic",
+      "about": "ノートの最初の共有",
+      "entry_json": "{\"id\":\"01940001-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-01T03:04:05.678Z\",\"updated_at\":\"2026-12-01T03:04:05.678Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"焼き色の比較\",\"noteContexts\":[],\"bodyHash\":\"sha256:f19df70817ed1a36bf96e18e6f9ab2b6654ce28d15e3a5dc80cccce053da9302\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnhLzjgY3oibLjga7mr5TovIMiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnhLzjgY3oibLjga7mr5TovIMifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IjIwMCDihIMg44GnIDEyIOWIhuOBqCAxNSDliIbjgpLmr5TjgbnjgZ/jgIIifV19XX0=",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-01T03:04:05.678Z\",\"extra\":{\"bodyHash\":\"sha256:f19df70817ed1a36bf96e18e6f9ab2b6654ce28d15e3a5dc80cccce053da9302\",\"noteContexts\":[],\"title\":\"焼き色の比較\"},\"id\":\"01940001-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-01T03:04:05.678Z\"}",
+      "hash": "sha256:4a6ffeea80cc4ae6fb1e28872042a581e3c1cb391558f74e042ae24ceee04b04",
+      "verify": "same"
+    },
+    {
+      "id": "r02",
+      "group": "realistic",
+      "about": "更新を受け付けているノートを、ほかの人が更新した版（履歴・チェックの件数つき）",
+      "entry_json": "{\"id\":\"01940002-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-01T03:04:05.678Z\",\"updated_at\":\"2026-12-15T10:20:30.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"history\":[{\"hash\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"updated_at\":\"2026-12-01T03:04:05.678Z\",\"updated_by\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"change_kind\":\"minor\"}],\"extra\":{\"title\":\"焼き時間の記録\",\"noteContexts\":[\"実験\"],\"acceptsUpdates\":true,\"bodyHash\":\"sha256:d0a67242e73e6ca46a825e7bdd48e590f55c8276739b6da49e678becb928bc5e\",\"checklist\":{\"checked\":2,\"total\":5,\"bodyHash\":\"sha256:d0a67242e73e6ca46a825e7bdd48e590f55c8276739b6da49e678becb928bc5e\"},\"updatedBy\":{\"name\":\"山田 太郎\",\"email\":\"taro@example.jp\"}}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnhLzjgY3mmYLplpPjga7oqJjpjLIiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnhLzjgY3mmYLplpPjga7oqJjpjLIifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IjE1IOWIhuOBruOBu+OBhuOBjOiJsuOBjOa/g+OBhOOAguasoeOBryAxMyDliIbjgpLoqabjgZnjgIIifV19XX0=",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-01T03:04:05.678Z\",\"extra\":{\"acceptsUpdates\":true,\"bodyHash\":\"sha256:d0a67242e73e6ca46a825e7bdd48e590f55c8276739b6da49e678becb928bc5e\",\"checklist\":{\"bodyHash\":\"sha256:d0a67242e73e6ca46a825e7bdd48e590f55c8276739b6da49e678becb928bc5e\",\"checked\":2,\"total\":5},\"noteContexts\":[\"実験\"],\"title\":\"焼き時間の記録\",\"updatedBy\":{\"email\":\"taro@example.jp\",\"name\":\"山田 太郎\"}},\"id\":\"01940002-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-15T10:20:30.000Z\"}",
+      "hash": "sha256:555234a92768ea9d216ef1366b8a31f4a73014afd5c31b799ee77f2ac044e148",
+      "verify": "same"
+    },
+    {
+      "id": "r03",
+      "group": "realistic",
+      "about": "画像つきのノート（blob の一覧と、片付け待ちの blob）",
+      "entry_json": "{\"id\":\"01940003-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"山田 太郎\",\"email\":\"taro@example.jp\"},\"created_at\":\"2026-12-15T10:20:30.000Z\",\"updated_at\":\"2026-12-15T10:20:30.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"断面の写真\",\"noteContexts\":[],\"blobs\":[{\"provider\":\"local-folder\",\"uri\":\"shared-blob:sha256:9e6dbb065c29ce8052addfabf844817acd39577c4420f4fc9cfa9230e11b425d\",\"hash\":\"sha256:9e6dbb065c29ce8052addfabf844817acd39577c4420f4fc9cfa9230e11b425d\",\"size\":482113,\"filename\":\"焼き色_01.png\"},{\"provider\":\"local-folder\",\"uri\":\"shared-blob:sha256:15cd446c6ee5474de09b0f98868a32c7c6aa3d7e08202ca11fdb6b3bc6657021\",\"hash\":\"sha256:15cd446c6ee5474de09b0f98868a32c7c6aa3d7e08202ca11fdb6b3bc6657021\",\"size\":1048576,\"filename\":\"断面 (2).jpg\"}],\"bodyHash\":\"sha256:d24a124f1df973a82c2a95037968b6792be1409414560a8f71bf77ac51087393\",\"retiredBlobs\":[\"sha256:db1515009729eda912e946af1b591cd552f9936198cdcc01f0a4d2ada150147b\"]}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLmlq3pnaLjga7lhpnnnJ8iLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLmlq3pnaLjga7lhpnnnJ8ifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuWGmeecn+OCkiAyIOaemuiyvOOBo+OBn+OAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"taro@example.jp\",\"name\":\"山田 太郎\"},\"created_at\":\"2026-12-15T10:20:30.000Z\",\"extra\":{\"blobs\":[{\"filename\":\"焼き色_01.png\",\"hash\":\"sha256:9e6dbb065c29ce8052addfabf844817acd39577c4420f4fc9cfa9230e11b425d\",\"provider\":\"local-folder\",\"size\":482113,\"uri\":\"shared-blob:sha256:9e6dbb065c29ce8052addfabf844817acd39577c4420f4fc9cfa9230e11b425d\"},{\"filename\":\"断面 (2).jpg\",\"hash\":\"sha256:15cd446c6ee5474de09b0f98868a32c7c6aa3d7e08202ca11fdb6b3bc6657021\",\"provider\":\"local-folder\",\"size\":1048576,\"uri\":\"shared-blob:sha256:15cd446c6ee5474de09b0f98868a32c7c6aa3d7e08202ca11fdb6b3bc6657021\"}],\"bodyHash\":\"sha256:d24a124f1df973a82c2a95037968b6792be1409414560a8f71bf77ac51087393\",\"noteContexts\":[],\"retiredBlobs\":[\"sha256:db1515009729eda912e946af1b591cd552f9936198cdcc01f0a4d2ada150147b\"],\"title\":\"断面の写真\"},\"id\":\"01940003-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-15T10:20:30.000Z\"}",
+      "hash": "sha256:16dece8a99573958df06224b36ed85fcd8c23da8f67cf8b4c44da2dad7397b4d",
+      "verify": "same"
+    },
+    {
+      "id": "r04",
+      "group": "realistic",
+      "about": "計画の行に結んだノート（元にした記録・手元の起源・取り込んだ提案）",
+      "entry_json": "{\"id\":\"01940004-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-15T10:20:30.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[\"01940001-1a2b-7c3d-8e4f-0123456789ab\"],\"local_origin\":\"note-7f3a2c\"},\"extra\":{\"title\":\"試作 B-2 の記録\",\"noteContexts\":[\"実験\",\"計画\"],\"planRow\":{\"planIds\":[\"01940028-1a2b-7c3d-8e4f-0123456789ab\",\"01940029-1a2b-7c3d-8e4f-0123456789ab\"],\"tableBlockId\":\"tbl-9c1e\",\"rowId\":\"row-0002\",\"rowName\":\"試作 B-2\"},\"adoptedProposals\":[\"0194002a-1a2b-7c3d-8e4f-0123456789ab\"],\"bodyHash\":\"sha256:cb9ab7bfd9805dde2783f9025bb1903954ba06ecf3a6c4678a0e4b55f758eaa2\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLoqabkvZwgQi0yIOOBruiomOmMsiIsInBhZ2VzIjpbeyJpZCI6InBhZ2UtMSIsImJsb2NrcyI6W3siaWQiOiJiMSIsInR5cGUiOiJoZWFkaW5nIiwiY29udGVudCI6IuippuS9nCBCLTIg44Gu6KiY6YyyIn0seyJpZCI6ImIyIiwidHlwZSI6InBhcmFncmFwaCIsImNvbnRlbnQiOiLoqIjnlLvjga7ooajjga4gMiDooYznm67jgavlvZPjgZ/jgovjgIIifV19XX0=",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-15T10:20:30.000Z\",\"extra\":{\"adoptedProposals\":[\"0194002a-1a2b-7c3d-8e4f-0123456789ab\"],\"bodyHash\":\"sha256:cb9ab7bfd9805dde2783f9025bb1903954ba06ecf3a6c4678a0e4b55f758eaa2\",\"noteContexts\":[\"実験\",\"計画\"],\"planRow\":{\"planIds\":[\"01940028-1a2b-7c3d-8e4f-0123456789ab\",\"01940029-1a2b-7c3d-8e4f-0123456789ab\"],\"rowId\":\"row-0002\",\"rowName\":\"試作 B-2\",\"tableBlockId\":\"tbl-9c1e\"},\"title\":\"試作 B-2 の記録\"},\"id\":\"01940004-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[\"01940001-1a2b-7c3d-8e4f-0123456789ab\"],\"local_origin\":\"note-7f3a2c\"},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:03e449a47ae1fb77b6722f663d39e5af90d1e9cb886c33d91a8e342f370b7624",
+      "verify": "same"
+    },
+    {
+      "id": "r05",
+      "group": "realistic",
+      "about": "参考 URL（値が null の欄を持つ）",
+      "entry_json": "{\"id\":\"01940005-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"reference\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-01T03:04:05.678Z\",\"updated_at\":\"2026-12-01T03:04:05.678Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"Crust colour and baking time\",\"url\":\"https://example.org/papers/crust-color?ref=a&lang=ja#fig3\",\"domain\":\"example.org\",\"description\":null,\"noteContexts\":[\"論文\"]}}",
+      "body_base64": "eyJ1cmwiOiJodHRwczovL2V4YW1wbGUub3JnL3BhcGVycy9jcnVzdC1jb2xvciIsInRpdGxlIjoiQ3J1c3QgY29sb3VyIGFuZCBiYWtpbmcgdGltZSIsIm1lbW8iOiLlm7MgMyDjgpLlj4LnhacifQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-01T03:04:05.678Z\",\"extra\":{\"description\":null,\"domain\":\"example.org\",\"noteContexts\":[\"論文\"],\"title\":\"Crust colour and baking time\",\"url\":\"https://example.org/papers/crust-color?ref=a&lang=ja#fig3\"},\"id\":\"01940005-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"reference\",\"updated_at\":\"2026-12-01T03:04:05.678Z\"}",
+      "hash": "sha256:4d5aaf4c8f7131508f2c4205f64ec2a672c62b6a9628028f87e9888daff318bf",
+      "verify": "same"
+    },
+    {
+      "id": "r06",
+      "group": "realistic",
+      "about": "素材（画像 1 枚）",
+      "entry_json": "{\"id\":\"01940006-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"data-manifest\",\"author\":{\"name\":\"山田 太郎\",\"email\":\"taro@example.jp\"},\"created_at\":\"2026-12-15T10:20:30.000Z\",\"updated_at\":\"2026-12-15T10:20:30.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"焼き色_01.png\",\"description\":null,\"media_type\":\"image\",\"mime_type\":\"image/png\",\"original_filename\":\"焼き色_01.png\",\"blobs\":[{\"provider\":\"local-folder\",\"uri\":\"shared-blob:sha256:9e6dbb065c29ce8052addfabf844817acd39577c4420f4fc9cfa9230e11b425d\",\"hash\":\"sha256:9e6dbb065c29ce8052addfabf844817acd39577c4420f4fc9cfa9230e11b425d\",\"size\":482113,\"filename\":\"焼き色_01.png\"}],\"noteContexts\":[]}}",
+      "body_base64": "e30=",
+      "canonical": "{\"author\":{\"email\":\"taro@example.jp\",\"name\":\"山田 太郎\"},\"created_at\":\"2026-12-15T10:20:30.000Z\",\"extra\":{\"blobs\":[{\"filename\":\"焼き色_01.png\",\"hash\":\"sha256:9e6dbb065c29ce8052addfabf844817acd39577c4420f4fc9cfa9230e11b425d\",\"provider\":\"local-folder\",\"size\":482113,\"uri\":\"shared-blob:sha256:9e6dbb065c29ce8052addfabf844817acd39577c4420f4fc9cfa9230e11b425d\"}],\"description\":null,\"media_type\":\"image\",\"mime_type\":\"image/png\",\"noteContexts\":[],\"original_filename\":\"焼き色_01.png\",\"title\":\"焼き色_01.png\"},\"id\":\"01940006-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"data-manifest\",\"updated_at\":\"2026-12-15T10:20:30.000Z\"}",
+      "hash": "sha256:df6f3bf71ada91cb4be513823fb0d41743308537a70b9742212c6eee575f3176",
+      "verify": "same"
+    },
+    {
+      "id": "r07",
+      "group": "realistic",
+      "about": "テンプレート（件数の数字を持つ）",
+      "entry_json": "{\"id\":\"01940007-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"template\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"焼き比べの手順\",\"description\":\"温度と時間を変えて比べるときの型\",\"stepCount\":3,\"labelCount\":5,\"pageTitle\":\"焼き比べの手順\",\"sourceNote\":{\"id\":\"note-7f3a2c\",\"title\":\"焼き色の比較\"}}}",
+      "body_base64": "eyJwYWdlVGl0bGUiOiLnhLzjgY3mr5Tjgbnjga7miYvpoIYiLCJsYWJlbHMiOlsi5p2Q5paZIiwi5p2h5Lu2Iiwi57WQ5p6cIl0sImJsb2NrcyI6W3sidHlwZSI6ImhlYWRpbmciLCJjb250ZW50IjoiMS4g55Sf5Zyw44KS5L2c44KLIn1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"description\":\"温度と時間を変えて比べるときの型\",\"labelCount\":5,\"pageTitle\":\"焼き比べの手順\",\"sourceNote\":{\"id\":\"note-7f3a2c\",\"title\":\"焼き色の比較\"},\"stepCount\":3,\"title\":\"焼き比べの手順\"},\"id\":\"01940007-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"template\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:cdd494f0e76ea800afe482086834537e034b8259dbfacf10faf95b37f99a3051",
+      "verify": "same"
+    },
+    {
+      "id": "r08",
+      "group": "realistic",
+      "about": "ナレッジのページ",
+      "entry_json": "{\"id\":\"01940008-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"knowledge\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[\"01940001-1a2b-7c3d-8e4f-0123456789ab\",\"01940002-1a2b-7c3d-8e4f-0123456789ab\"]},\"extra\":{\"title\":\"焼き色と時間の関係\",\"wikiKind\":\"summary\",\"noteContexts\":[],\"bodyHash\":\"sha256:b59e143a4c065d110eb468e746a122608620d89c331254b1ea5d4a1669777dec\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnhLzjgY3oibLjgajmmYLplpPjga7plqLkv4IiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnhLzjgY3oibLjgajmmYLplpPjga7plqLkv4IifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IjE1IOWIhuOBp+iJsuOBjOa/g+OBj+OBquOCi+OAgeOBqOOBhOOBhuiomOmMsuOBjCAzIOS7tuOBguOCi+OAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"bodyHash\":\"sha256:b59e143a4c065d110eb468e746a122608620d89c331254b1ea5d4a1669777dec\",\"noteContexts\":[],\"title\":\"焼き色と時間の関係\",\"wikiKind\":\"summary\"},\"id\":\"01940008-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[\"01940001-1a2b-7c3d-8e4f-0123456789ab\",\"01940002-1a2b-7c3d-8e4f-0123456789ab\"]},\"type\":\"knowledge\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:5688014588425ce00c6f134b2c9fcf3cbc6b5c731bf7e8a66efdffa3f64a395b",
+      "verify": "same"
+    },
+    {
+      "id": "r09",
+      "group": "realistic",
+      "about": "コメント（本体はただの文・絵文字を含む）",
+      "entry_json": "{\"id\":\"01940009-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"comment\",\"author\":{\"name\":\"山田 太郎\",\"email\":\"taro@example.jp\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[\"01940001-1a2b-7c3d-8e4f-0123456789ab\"]},\"extra\":{\"target\":\"01940001-1a2b-7c3d-8e4f-0123456789ab\",\"targetHash\":\"sha256:2222222222222222222222222222222222222222222222222222222222222222\",\"blockId\":\"b2\",\"blockText\":\"200 ℃ で 12 分と 15 分を比べた。\",\"parentId\":\"0194005a-1a2b-7c3d-8e4f-0123456789ab\"}}",
+      "body_base64": "54S844GN5pmC6ZaT44KSIDIg5YiG44Gu44Gw44GZ44Go6Imv44GV44Gd44GG44Gn44GZIPCfjZ4=",
+      "canonical": "{\"author\":{\"email\":\"taro@example.jp\",\"name\":\"山田 太郎\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"blockId\":\"b2\",\"blockText\":\"200 ℃ で 12 分と 15 分を比べた。\",\"parentId\":\"0194005a-1a2b-7c3d-8e4f-0123456789ab\",\"target\":\"01940001-1a2b-7c3d-8e4f-0123456789ab\",\"targetHash\":\"sha256:2222222222222222222222222222222222222222222222222222222222222222\"},\"id\":\"01940009-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[\"01940001-1a2b-7c3d-8e4f-0123456789ab\"]},\"type\":\"comment\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:9e20c91ae2dd4a5bb9070d898d5455759099794751f207ad3c5f49f9e14f4ebf",
+      "verify": "same"
+    },
+    {
+      "id": "r10",
+      "group": "realistic",
+      "about": "変更の提案（この版が知らない欄を、直下・prov・extra に持つ）",
+      "entry_json": "{\"id\":\"0194000a-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"proposal\",\"author\":{\"name\":\"山田 太郎\",\"email\":\"taro@example.jp\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[\"01940001-1a2b-7c3d-8e4f-0123456789ab\"],\"x_branch\":\"13 分の案\"},\"x_review\":{\"state\":\"open\",\"round\":2},\"extra\":{\"title\":\"焼き色の比較（13 分を足す案）\",\"target\":\"01940001-1a2b-7c3d-8e4f-0123456789ab\",\"targetHash\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"bodyHash\":\"sha256:5551175427c853be99ef1323ed7c4c26aa3c74a0dd7d6657ec6d2f0309d621d3\",\"x_tags\":[\"要確認\",\"🍞\"]}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnhLzjgY3oibLjga7mr5TovIPvvIgxMyDliIbjgpLotrPjgZnmoYjvvIkiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnhLzjgY3oibLjga7mr5TovIPvvIgxMyDliIbjgpLotrPjgZnmoYjvvIkifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IjEzIOWIhuOBruadoeS7tuOCkui2s+OBl+OBn+OAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"taro@example.jp\",\"name\":\"山田 太郎\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"bodyHash\":\"sha256:5551175427c853be99ef1323ed7c4c26aa3c74a0dd7d6657ec6d2f0309d621d3\",\"target\":\"01940001-1a2b-7c3d-8e4f-0123456789ab\",\"targetHash\":\"sha256:3333333333333333333333333333333333333333333333333333333333333333\",\"title\":\"焼き色の比較（13 分を足す案）\",\"x_tags\":[\"要確認\",\"🍞\"]},\"id\":\"0194000a-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[\"01940001-1a2b-7c3d-8e4f-0123456789ab\"],\"x_branch\":\"13 分の案\"},\"type\":\"proposal\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"x_review\":{\"round\":2,\"state\":\"open\"}}",
+      "hash": "sha256:108ce033b4b26931456812e98f078080e498c1206a27a8c3cee52cfbf7f64451",
+      "verify": "same"
+    },
+    {
+      "id": "e01",
+      "group": "edge",
+      "about": "キーの順（ASCII の大文字・小文字・数字・記号・空のキー）",
+      "entry_json": "{\"id\":\"01940065-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"b\":1,\"a\":2,\"B\":3,\"_\":4,\"1\":5,\"10\":6,\"9\":7,\"a1\":8,\"aa\":9,\"A\":10,\"\":11}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"\":11,\"1\":5,\"10\":6,\"9\":7,\"A\":10,\"B\":3,\"_\":4,\"a\":2,\"a1\":8,\"aa\":9,\"b\":1},\"id\":\"01940065-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:9acdfad1ed9df5eb000093f0e00d12c5ff9af6489dc207221c45679ae46e7be2",
+      "verify": "same"
+    },
+    {
+      "id": "e02",
+      "group": "edge",
+      "about": "キーの順（BMP の外の字と、U+E000 より後ろの字が混じる。𠮷・絵文字と、全角・半角カナ）",
+      "entry_json": "{\"id\":\"01940066-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"labels\":{\"～\":1,\"😀\":2,\"\\ue000\":3,\"あ\":4,\"漢\":5,\"é\":6,\"𠮷田\":7,\"ｱﾙﾐﾅ\":8}}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"labels\":{\"é\":6,\"あ\":4,\"漢\":5,\"😀\":2,\"𠮷田\":7,\"\":3,\"～\":1,\"ｱﾙﾐﾅ\":8}},\"id\":\"01940066-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:91f338077571364b2658735b3db9a4f55461a87a1f4bcbfe1e30f73dad043507",
+      "verify": "same"
+    },
+    {
+      "id": "e03",
+      "group": "edge",
+      "about": "整数（0・負・2^53-1 まで）",
+      "entry_json": "{\"id\":\"01940067-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"zero\":0,\"neg\":-1,\"max_safe\":9007199254740991,\"min_safe\":-9007199254740991,\"size\":1048576}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"max_safe\":9007199254740991,\"min_safe\":-9007199254740991,\"neg\":-1,\"size\":1048576,\"zero\":0},\"id\":\"01940067-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:222e86905487a56e5ec8ccca4b4a871477da457f8e6ddeba3849c359f2b8f841",
+      "verify": "same"
+    },
+    {
+      "id": "e04",
+      "group": "edge",
+      "about": "小数と、数の書き方の違い（指数・末尾の 0・-0.0）",
+      "entry_json": "{\"id\":\"01940068-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"values\":[0.1,1.5,4.50,2e-3,1E30,1e21,1e-7,0.000001,123456789012345680000,333333333.33333329,5e-324,1.7976931348623157e308,100.0,1E2,-0.0,0.30000000000000004,1273.15,-1e-7,1e22,0.1e1]}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"values\":[0.1,1.5,4.5,0.002,1e+30,1e+21,1e-7,0.000001,123456789012345680000,333333333.3333333,5e-324,1.7976931348623157e+308,100,100,0,0.30000000000000004,1273.15,-1e-7,1e+22,1]},\"id\":\"01940068-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:423f326f3f3293a6eaab7bc606599f2bff4adee4ce98f3430fe4a67c2537c48c",
+      "verify": "same"
+    },
+    {
+      "id": "e05",
+      "group": "edge",
+      "about": "倍精度に収まらない数（2^53+1・2^64・1e400）",
+      "entry_json": "{\"id\":\"01940069-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"big\":9007199254740993,\"huge\":18446744073709551616,\"overflow\":1e400}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"big\":9007199254740992,\"huge\":18446744073709552000,\"overflow\":null},\"id\":\"01940069-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:5e20dbe94579fb230694b606d2928505ef3027b21db38ed2d0be350d923f11a4",
+      "verify": "same"
+    },
+    {
+      "id": "e06",
+      "group": "edge",
+      "about": "文字のエスケープ（制御文字・引用符・バックスラッシュ・/・U+007F・U+2028 など。キーもエスケープで書く）",
+      "entry_json": "{\"id\":\"0194006a-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"text\":\"quote\\\" backslash\\\\ slash\\/ \\b\\f\\n\\r\\t \\u0001 \\u001f \\u007f \\u0080 \\u2028 \\u2029 \\ufeff <>&\\u0027\",\"\\u0061\\u0062\":\"key written with escapes\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"ab\":\"key written with escapes\",\"text\":\"quote\\\" backslash\\\\ slash/ \\b\\f\\n\\r\\t \\u0001 \\u001f       ﻿ <>&'\"},\"id\":\"0194006a-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:fbcbd3b19c6d7fecfcbdbca1fc14531b3b195745f8db9669a97a7502564520c0",
+      "verify": "same"
+    },
+    {
+      "id": "e07",
+      "group": "edge",
+      "about": "2 つ組の字（絵文字）を、エスケープ 2 つで書いたもの",
+      "entry_json": "{\"id\":\"0194006b-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"\\ud83c\\udf5e焼き色\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"title\":\"🍞焼き色\"},\"id\":\"0194006b-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:65f7e38aa9c3155104dc11358e74230b0834a8c0176e73cbd356e577b6b207ea",
+      "verify": "same"
+    },
+    {
+      "id": "e08",
+      "group": "edge",
+      "about": "2 つ組の片割れだけが残っているもの",
+      "entry_json": "{\"id\":\"0194006c-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"焼き色\\ud83c\",\"cutHead\":\"\\udf5eの焼き色\",\"both\":\"\\udf5e\\ud83c\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"both\":\"��\",\"cutHead\":\"�の焼き色\",\"title\":\"焼き色�\"},\"id\":\"0194006c-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:bf205efff1f66b6c7c83d90ff4e58bd91991f77a57a4c5894861c380741b511a",
+      "verify": "same"
+    },
+    {
+      "id": "e09",
+      "group": "edge",
+      "about": "本文に「\\ud83c」という字面があるもの（片割れではない）と、バックスラッシュの直後の片割れ",
+      "entry_json": "{\"id\":\"0194006d-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"a\":\"\\\\ud83c\",\"b\":\"\\\\\\\\ud83c\",\"c\":\"\\\\\\ud83c\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"a\":\"\\\\ud83c\",\"b\":\"\\\\\\\\ud83c\",\"c\":\"\\\\�\"},\"id\":\"0194006d-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:8d019b48ef767c44989bb25d6807c455fb58ff1c814f23a7aa3a9a0b927fae88",
+      "verify": "same"
+    },
+    {
+      "id": "e10",
+      "group": "edge",
+      "about": "__proto__・constructor などの名前のキー（直下と extra の中）",
+      "entry_json": "{\"id\":\"0194006e-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"__proto__\":\"top-level\",\"extra\":{\"__proto__\":{\"x\":1},\"constructor\":\"c\",\"toString\":\"t\",\"hasOwnProperty\":true,\"valueOf\":null}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"__proto__\":\"top-level\",\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"__proto__\":{\"x\":1},\"constructor\":\"c\",\"hasOwnProperty\":true,\"toString\":\"t\",\"valueOf\":null},\"id\":\"0194006e-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:d19ec4a06bfcb209102a4cee71ec0252bfd182fba262aeb770ef87bdba6b8ead",
+      "verify": "same"
+    },
+    {
+      "id": "e11",
+      "group": "edge",
+      "about": "指紋に入れない 4 つの欄（hash・history・superseded_by・attestations）が入っているもの",
+      "entry_json": "{\"id\":\"01940070-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"除く欄の見本\"},\"history\":[{\"hash\":\"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"updated_at\":\"2026-12-01T03:04:05.678Z\",\"updated_by\":{\"name\":\"山田 太郎\",\"email\":\"taro@example.jp\"},\"change_kind\":\"minor\",\"note\":\"前の版\"}],\"superseded_by\":\"019403e7-1a2b-7c3d-8e4f-0123456789ab\",\"attestations\":[{\"provider\":\"opentimestamps\",\"hash\":\"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"timestamp\":\"2026-12-29T00:00:00.000Z\",\"proof\":\"AAECAw==\"}]}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"title\":\"除く欄の見本\"},\"id\":\"01940070-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:c386f415344de840cdb362fccb56b4d7a219c9c4b889653ef82b4965cb151141",
+      "verify": "same"
+    },
+    {
+      "id": "e12",
+      "group": "edge",
+      "about": "e11 から 4 つの欄を外したもの（e11 と同じ値になるはず）",
+      "entry_json": "{\"id\":\"01940070-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"除く欄の見本\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"title\":\"除く欄の見本\"},\"id\":\"01940070-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:c386f415344de840cdb362fccb56b4d7a219c9c4b889653ef82b4965cb151141",
+      "verify": "same"
+    },
+    {
+      "id": "e13",
+      "group": "edge",
+      "about": "4 つの欄と同じ名前が、入れ子の中にあるもの（こちらは指紋に入る。e12 とは違う値になるはず）",
+      "entry_json": "{\"id\":\"01940070-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\",\"hash\":\"kept\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[],\"history\":\"kept\"},\"extra\":{\"title\":\"除く欄の見本\",\"hash\":\"x\",\"history\":[1],\"superseded_by\":\"y\",\"attestations\":[]}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"hash\":\"kept\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"attestations\":[],\"hash\":\"x\",\"history\":[1],\"superseded_by\":\"y\",\"title\":\"除く欄の見本\"},\"id\":\"01940070-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[],\"history\":\"kept\"},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:67cf5d0d689277d5c5dad22fc7a4d9c3b020e14f8ca4beb570c4d40fe5687ff2",
+      "verify": "same"
+    },
+    {
+      "id": "e14",
+      "group": "edge",
+      "about": "null・空の文字・空の配列・空のオブジェクト・真偽",
+      "entry_json": "{\"id\":\"01940072-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"description\":null,\"domain\":null,\"empty_string\":\"\",\"empty_list\":[],\"empty_object\":{},\"nested\":{\"a\":null,\"b\":[null,[],{}]},\"flag_false\":false,\"flag_true\":true}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"description\":null,\"domain\":null,\"empty_list\":[],\"empty_object\":{},\"empty_string\":\"\",\"flag_false\":false,\"flag_true\":true,\"nested\":{\"a\":null,\"b\":[null,[],{}]}},\"id\":\"01940072-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:36b4091c499dcee1ab1fcd5797e937f581631181a2d1a9002115f59ba42acf55",
+      "verify": "same"
+    },
+    {
+      "id": "e15",
+      "group": "edge",
+      "about": "配列の順（並べ替えない）",
+      "entry_json": "{\"id\":\"01940073-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"list\":[3,1,2,\"b\",\"a\",[2,1],{\"z\":1,\"a\":2},null,true]}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"list\":[3,1,2,\"b\",\"a\",[2,1],{\"a\":2,\"z\":1},null,true]},\"id\":\"01940073-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:2bddcd934261cd93159f7c83367c3f00cf49c8de3185397a1ecd97c02b70261e",
+      "verify": "same"
+    },
+    {
+      "id": "e16",
+      "group": "edge",
+      "about": "同じ見た目で字の組み立てが違うもの（が＝1 字、か＋濁点＝2 字）。値とキーの両方",
+      "entry_json": "{\"id\":\"01940074-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"nfc\":\"が\",\"nfd\":\"か\\u3099\",\"keys\":{\"ガ\":1,\"カ\\u3099\":2}}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"keys\":{\"ガ\":2,\"ガ\":1},\"nfc\":\"が\",\"nfd\":\"が\"},\"id\":\"01940074-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:1666755df4583923a462430daf9de2f420c53567b41931547e5815ce756b1f04",
+      "verify": "same"
+    },
+    {
+      "id": "e17",
+      "group": "edge",
+      "about": "r01 と同じ中身を、キーの順を逆にし、字下げと CRLF の改行つきで書いたもの（r01 と同じ値になるはず）",
+      "entry_json": "{\r\n  \"extra\": {\r\n    \"bodyHash\": \"sha256:f19df70817ed1a36bf96e18e6f9ab2b6654ce28d15e3a5dc80cccce053da9302\",\r\n    \"noteContexts\": [],\r\n    \"title\": \"焼き色の比較\"\r\n  },\r\n  \"prov\": {\r\n    \"derived_from\": []\r\n  },\r\n  \"hash\": \"\",\r\n  \"updated_at\": \"2026-12-01T03:04:05.678Z\",\r\n  \"created_at\": \"2026-12-01T03:04:05.678Z\",\r\n  \"author\": {\r\n    \"email\": \"ada@example.com\",\r\n    \"name\": \"Ada\"\r\n  },\r\n  \"type\": \"note\",\r\n  \"id\": \"01940001-1a2b-7c3d-8e4f-0123456789ab\"\r\n}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnhLzjgY3oibLjga7mr5TovIMiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnhLzjgY3oibLjga7mr5TovIMifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IjIwMCDihIMg44GnIDEyIOWIhuOBqCAxNSDliIbjgpLmr5TjgbnjgZ/jgIIifV19XX0=",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-01T03:04:05.678Z\",\"extra\":{\"bodyHash\":\"sha256:f19df70817ed1a36bf96e18e6f9ab2b6654ce28d15e3a5dc80cccce053da9302\",\"noteContexts\":[],\"title\":\"焼き色の比較\"},\"id\":\"01940001-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-01T03:04:05.678Z\"}",
+      "hash": "sha256:4a6ffeea80cc4ae6fb1e28872042a581e3c1cb391558f74e042ae24ceee04b04",
+      "verify": "same"
+    },
+    {
+      "id": "e18",
+      "group": "edge",
+      "about": "r01 と同じ中身を、非 ASCII をすべて \\uXXXX で書いたもの（r01 と同じ値になるはず）",
+      "entry_json": "{\"id\": \"01940001-1a2b-7c3d-8e4f-0123456789ab\", \"type\": \"note\", \"author\": {\"name\": \"Ada\", \"email\": \"ada@example.com\"}, \"created_at\": \"2026-12-01T03:04:05.678Z\", \"updated_at\": \"2026-12-01T03:04:05.678Z\", \"hash\": \"\", \"prov\": {\"derived_from\": []}, \"extra\": {\"title\": \"\\u713c\\u304d\\u8272\\u306e\\u6bd4\\u8f03\", \"noteContexts\": [], \"bodyHash\": \"sha256:f19df70817ed1a36bf96e18e6f9ab2b6654ce28d15e3a5dc80cccce053da9302\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnhLzjgY3oibLjga7mr5TovIMiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnhLzjgY3oibLjga7mr5TovIMifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IjIwMCDihIMg44GnIDEyIOWIhuOBqCAxNSDliIbjgpLmr5TjgbnjgZ/jgIIifV19XX0=",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-01T03:04:05.678Z\",\"extra\":{\"bodyHash\":\"sha256:f19df70817ed1a36bf96e18e6f9ab2b6654ce28d15e3a5dc80cccce053da9302\",\"noteContexts\":[],\"title\":\"焼き色の比較\"},\"id\":\"01940001-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-01T03:04:05.678Z\"}",
+      "hash": "sha256:4a6ffeea80cc4ae6fb1e28872042a581e3c1cb391558f74e042ae24ceee04b04",
+      "verify": "same"
+    },
+    {
+      "id": "e19",
+      "group": "edge",
+      "about": "本体が空（0 バイト）",
+      "entry_json": "{\"id\":\"01940077-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"除く欄の見本\"}}",
+      "body_base64": "",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"title\":\"除く欄の見本\"},\"id\":\"01940077-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:31bd65dfbfecae2f275f0718a9a8e920023ce0387412087abf313ad0c891f83b",
+      "verify": "same"
+    },
+    {
+      "id": "e20",
+      "group": "edge",
+      "about": "本体がバイナリ（0x00〜0xFF と 0x1F。UTF-8 としては読めない）",
+      "entry_json": "{\"id\":\"01940078-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"除く欄の見本\"}}",
+      "body_base64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5fYGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn+AgYKDhIWGh4iJiouMjY6PkJGSk5SVlpeYmZqbnJ2en6ChoqOkpaanqKmqq6ytrq+wsbKztLW2t7i5uru8vb6/wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t/g4eLj5OXm5+jp6uvs7e7v8PHy8/T19vf4+fr7/P3+/x8f",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"title\":\"除く欄の見本\"},\"id\":\"01940078-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:a86f31e12444118a4c1014ab6ce9685d2a8817778869c87401164a2d0f00f76b",
+      "verify": "same"
+    },
+    {
+      "id": "e21",
+      "group": "edge",
+      "about": "深い入れ子（40 段）",
+      "entry_json": "{\"id\":\"01940079-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"deep\":{\"k39\":[{\"k38\":[{\"k37\":[{\"k36\":[{\"k35\":[{\"k34\":[{\"k33\":[{\"k32\":[{\"k31\":[{\"k30\":[{\"k29\":[{\"k28\":[{\"k27\":[{\"k26\":[{\"k25\":[{\"k24\":[{\"k23\":[{\"k22\":[{\"k21\":[{\"k20\":[{\"k19\":[{\"k18\":[{\"k17\":[{\"k16\":[{\"k15\":[{\"k14\":[{\"k13\":[{\"k12\":[{\"k11\":[{\"k10\":[{\"k9\":[{\"k8\":[{\"k7\":[{\"k6\":[{\"k5\":[{\"k4\":[{\"k3\":[{\"k2\":[{\"k1\":[{\"k0\":[0]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"deep\":{\"k39\":[{\"k38\":[{\"k37\":[{\"k36\":[{\"k35\":[{\"k34\":[{\"k33\":[{\"k32\":[{\"k31\":[{\"k30\":[{\"k29\":[{\"k28\":[{\"k27\":[{\"k26\":[{\"k25\":[{\"k24\":[{\"k23\":[{\"k22\":[{\"k21\":[{\"k20\":[{\"k19\":[{\"k18\":[{\"k17\":[{\"k16\":[{\"k15\":[{\"k14\":[{\"k13\":[{\"k12\":[{\"k11\":[{\"k10\":[{\"k9\":[{\"k8\":[{\"k7\":[{\"k6\":[{\"k5\":[{\"k4\":[{\"k3\":[{\"k2\":[{\"k1\":[{\"k0\":[0]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}]}},\"id\":\"01940079-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:4c942828658fc4b7a64a069a101716d9b4c6079a933622104c1f3d302dbf1879",
+      "verify": "same"
+    },
+    {
+      "id": "e22",
+      "group": "edge",
+      "about": "同じキーが 2 回書かれているもの",
+      "entry_json": "{\"id\":\"0194007a-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"a\":1,\"b\":{\"x\":1},\"a\":2,\"b\":{\"y\":2}}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"a\":2,\"b\":{\"y\":2}},\"id\":\"0194007a-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:2b971041a7ee1589da712a4305aaed9f665020181b9cff5dd3872b91791d2041",
+      "verify": "same"
+    },
+    {
+      "id": "e23",
+      "group": "edge",
+      "about": "空白の類（全角空白・ゼロ幅接合子・タブ・末尾の空白）を削らない",
+      "entry_json": "{\"id\":\"0194007b-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"\\u3000題\\u3000\",\"zwj\":\"a\\u200db\",\"tab_inside\":\"a\\tb\",\"trailing_space\":\"x \"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"tab_inside\":\"a\\tb\",\"title\":\"　題　\",\"trailing_space\":\"x \",\"zwj\":\"a‍b\"},\"id\":\"0194007b-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:0a7385721bb2dc64a926c27bebcd37842e021a85569939a6e097ecf19d91ad86",
+      "verify": "same"
+    },
+    {
+      "id": "n01",
+      "group": "reader-limits",
+      "about": "題が 2001 字（読む側は 2000 字で切る）",
+      "entry_json": "{\"id\":\"019400c9-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"あああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"title\":\"あああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\"},\"id\":\"019400c9-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:79d7f7073e407873eacebab8b523dc61425db23d1d9c101166b89582a7dcf763",
+      "verify": "differs"
+    },
+    {
+      "id": "n02",
+      "group": "reader-limits",
+      "about": "author に name が無い（読む側は空の文字を足す）",
+      "entry_json": "{\"id\":\"019400ca-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"除く欄の見本\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"title\":\"除く欄の見本\"},\"id\":\"019400ca-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:efe0251bdff293ac8f42a9139c98b33b4162e615971beb2c4f1b471281818c52",
+      "verify": "differs"
+    },
+    {
+      "id": "n03",
+      "group": "reader-limits",
+      "about": "updated_at が数（読む側は欄を捨てて空の文字にする）",
+      "entry_json": "{\"id\":\"019400cb-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":1798537644,\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"除く欄の見本\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"title\":\"除く欄の見本\"},\"id\":\"019400cb-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":1798537644}",
+      "hash": "sha256:2662468af2f68d80c99a97e9894865ea1f9ea9a64c58de07e4c8f9a132732dfa",
+      "verify": "differs"
+    },
+    {
+      "id": "n04",
+      "group": "reader-limits",
+      "about": "prov が無い（読む側は空の prov を足す）",
+      "entry_json": "{\"id\":\"019400cc-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"extra\":{\"title\":\"除く欄の見本\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"title\":\"除く欄の見本\"},\"id\":\"019400cc-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:d21a7d331b64fa5b307b4528459c3a23c6bb47d8dd7b42bc04a2ed7710d0acb3",
+      "verify": "differs"
+    },
+    {
+      "id": "n05",
+      "group": "reader-limits",
+      "about": "題がちょうど 2000 字（枠の内側）",
+      "entry_json": "{\"id\":\"019400f5-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"title\":\"ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ\"},\"id\":\"019400f5-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:656d536164eaf4c08a604ea8aeeb71e204fe656c8825c427f87e98a31eff9474",
+      "verify": "same"
+    },
+    {
+      "id": "n06",
+      "group": "reader-limits",
+      "about": "題が絵文字 1001 個（UTF-16 で 2002。枠は UTF-16 で数える）",
+      "entry_json": "{\"id\":\"019400f6-1a2b-7c3d-8e4f-0123456789ab\",\"type\":\"note\",\"author\":{\"name\":\"Ada\",\"email\":\"ada@example.com\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"updated_at\":\"2026-12-29T00:00:00.000Z\",\"hash\":\"\",\"prov\":{\"derived_from\":[]},\"extra\":{\"title\":\"🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞\"}}",
+      "body_base64": "eyJ2ZXJzaW9uIjoxNCwidGl0bGUiOiLnq6/jga7opovmnKwiLCJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJibG9ja3MiOlt7ImlkIjoiYjEiLCJ0eXBlIjoiaGVhZGluZyIsImNvbnRlbnQiOiLnq6/jga7opovmnKwifSx7ImlkIjoiYjIiLCJ0eXBlIjoicGFyYWdyYXBoIiwiY29udGVudCI6IuacrOS9k+OBr+OBqeOBruS7tuOCguWQjOOBmOOAgiJ9XX1dfQ==",
+      "canonical": "{\"author\":{\"email\":\"ada@example.com\",\"name\":\"Ada\"},\"created_at\":\"2026-12-29T00:00:00.000Z\",\"extra\":{\"title\":\"🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞🍞\"},\"id\":\"019400f6-1a2b-7c3d-8e4f-0123456789ab\",\"prov\":{\"derived_from\":[]},\"type\":\"note\",\"updated_at\":\"2026-12-29T00:00:00.000Z\"}",
+      "hash": "sha256:147c56c88deaaa7b8a7440cca39f04de759c278bc870c050cda83d1f0377bdab",
+      "verify": "differs"
+    }
+  ],
+  "same_hash": [
+    [
+      "r01",
+      "e17"
+    ],
+    [
+      "r01",
+      "e18"
+    ],
+    [
+      "e11",
+      "e12"
+    ]
+  ],
+  "different_hash": [
+    [
+      "e12",
+      "e13"
+    ]
+  ]
+}
