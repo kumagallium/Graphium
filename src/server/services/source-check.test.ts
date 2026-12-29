@@ -6,10 +6,10 @@ import {
   buildSourceCheckSystemPrompt,
   buildSourceCheckUserMessage,
   parseSourceCheckOutput,
-  quoteAppearsInSource,
   type SourceCheckClaimInput,
   type SourceCheckSourceInput,
 } from "./source-check.js";
+import { quoteAppearsInSource } from "../../lib/quote-fold.js";
 
 describe("buildSourceCheckSystemPrompt", () => {
   it("verdict の 4 値を明記している", () => {
@@ -166,6 +166,21 @@ describe("quoteAppearsInSource", () => {
     expect(quoteAppearsInSource("raised to 1200℃ in Run1", source)).toBe(true);
   });
 
+  it("PDF の行の区切りの空白・行末のハイフン・字形の違いを吸収する", () => {
+    const source = "焼結温度を上 げると粒成\n長が進んだ。The trans-\nformer model converged quickly.";
+    expect(quoteAppearsInSource("焼結温度を上げると粒成長が進んだ", source)).toBe(true);
+    expect(quoteAppearsInSource("The transformer model converged quickly.", source)).toBe(true);
+  });
+
+  it("数値の違い・言い換えは吸収しない", () => {
+    const source = "焼結温度を 1200 度に上げると粒成長が進んだ。";
+    expect(quoteAppearsInSource("焼結温度を 1300 度に上げると粒成長が進んだ", source)).toBe(false);
+    expect(quoteAppearsInSource("焼結温度を高くすると粒成長が進む", source)).toBe(false);
+    expect(quoteAppearsInSource("焼結温度を 120。", source)).toBe(false);
+    expect(quoteAppearsInSource("yield strength was 10 MPa", "The yield strength was 10 mPa.")).toBe(false);
+    expect(quoteAppearsInSource("grown along [001] direction", "It was grown along [110] direction.")).toBe(false);
+  });
+
   it("原文に存在しない quote は false", () => {
     expect(quoteAppearsInSource("存在しない架空の文", "実験では焼結温度を上げた。")).toBe(false);
   });
@@ -196,6 +211,7 @@ describe("applyQuoteVerification", () => {
     expect(out[0].verdict).toBe("unclear");
     expect(out[0].quote).toBeUndefined();
     expect(out[0].rationale).toContain("原文で確認できなかった");
+    expect(out[0].downgraded).toEqual({ from: "supported", reason: "quote-not-found", rationale: "r" });
   });
 
   it("supported だが quote が全く無ければ unclear に降格する", () => {
@@ -204,6 +220,7 @@ describe("applyQuoteVerification", () => {
       sourceText,
     );
     expect(out[0].verdict).toBe("unclear");
+    expect(out[0].downgraded).toMatchObject({ from: "supported", reason: "no-quote" });
   });
 
   it("contradicted も同じ規則で降格する", () => {

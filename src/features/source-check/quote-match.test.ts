@@ -112,6 +112,17 @@ function buildPdfPages(pages: string[]): { text: string; pageStarts: number[] } 
 }
 
 describe("resolveQuoteLocation - PDF", () => {
+  it("行の区切りの空白・行末のハイフンを AI がつないで写しても、ページと段落が解ける", () => {
+    const { text, pageStarts } = buildPdfPages([
+      "前置きのページ。",
+      "焼結温度を上 げると粒成\n長が進んだ。The trans-\nformer model converged quickly.",
+    ]);
+    const source = { kind: "pdf" as const, text, pageStarts };
+    expect(resolveQuoteLocation(source, "焼結温度を上げると粒成長が進んだ")).toEqual({ page: 2 });
+    expect(resolveQuoteLocation(source, "The transformer model converged quickly")).toEqual({ page: 2 });
+    expect(findBlockIdForQuote([{ id: "b1", text }, { id: "b2", text: "別の段落" }], "焼結温度を上げると粒成長が進んだ")).toBe("b1");
+  });
+
   it("1 ページ内なら page のみ", () => {
     const { text, pageStarts } = buildPdfPages(["第1段落のテキスト。重要な発見があった。"]);
     const loc = resolveQuoteLocation({ kind: "pdf", text, pageStarts }, "重要な発見があった");
