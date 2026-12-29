@@ -10,6 +10,7 @@ import type { StorageProvider } from "../../lib/storage/types";
 import { migrateToLatest } from "../../lib/document-migration";
 import { hasUnknownParts, overlayUnknownFields } from "../../lib/document-unknown-fields";
 import { computePageHash } from "../document-provenance/diff";
+import { withNamedLock } from "./index-lock";
 import type { SnapshotMeta } from "./types";
 import { object, objects, repairDocumentShape } from "../../lib/document-shape";
 import { isPlainObject, num, str } from "../../lib/shape";
@@ -28,31 +29,9 @@ export class SealedSnapshotError extends Error {
 
 // snapshot-index:<noteId> は「読む → 変える → 全部書き戻す」方式なので、版を残す操作と
 // AI の自動版・封印の更新が並ぶと、後から書いた側が先の変更を消してしまう。
-// ノートごとに書き込みを 1 本の列に並べて直列化する。
-// ブラウザの Web Locks（navigator.locks）があれば、同じ端末の別のタブとも列を共有する
-// （Web 版で 2 つのタブが同じノートの版を同時に書くと、後から書いた側が封印の記録を消しうるため）。
-// 無い環境（テストの Node など）では、同じタブの中だけで並べる。
-const indexLocks = new Map<string, Promise<unknown>>();
-
-type LockManagerLike = { request: <T>(name: string, cb: () => Promise<T>) => Promise<T> };
-
-function webLocks(): LockManagerLike | null {
-  const locks = (globalThis as { navigator?: { locks?: LockManagerLike } }).navigator?.locks;
-  return locks && typeof locks.request === "function" ? locks : null;
-}
-
-function withIndexLock<T>(noteId: string, fn: () => Promise<T>): Promise<T> {
-  const locks = webLocks();
-  if (locks) return locks.request(`graphium-snapshot-index-${noteId}`, () => fn());
-  const prev = indexLocks.get(noteId) ?? Promise.resolve();
-  const run = prev.catch(() => undefined).then(fn);
-  const tail = run.catch(() => undefined);
-  indexLocks.set(noteId, tail);
-  void tail.then(() => {
-    if (indexLocks.get(noteId) === tail) indexLocks.delete(noteId);
-  });
-  return run;
-}
+// ノートごとに直列化する（index-lock.ts）
+const withIndexLock = <T>(noteId: string, fn: () => Promise<T>): Promise<T> =>
+  withNamedLock(`graphium-snapshot-index-${noteId}`, fn);
 
 /** 版の全文ハッシュ。既存 recordRevision と同じく pages[0] を対象にする */
 async function snapshotHash(doc: GraphiumDocument): Promise<string> {
