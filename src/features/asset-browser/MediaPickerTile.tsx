@@ -3,10 +3,12 @@
 // 見た目を揃えるための部品なので、片方だけの都合で形を変えない
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Play } from "lucide-react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import type { MediaIndexEntry } from "./media-index";
 import { thumbnailUrlFor, useInView } from "./thumbnail-source";
 import { Favicon } from "./favicon";
+import { KindIcon } from "./media-type-icon";
 import { DataSummaryLine, DataThumbnail } from "./data-thumbnail";
 import { isPlaceUrl } from "../linked-files/link-url";
 
@@ -75,11 +77,11 @@ function VideoThumb({ entry }: { entry: MediaIndexEntry }) {
       />
       {!loaded && (
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-xl">🎥</span>
+          <KindIcon kind="video" size={20} className="text-muted-foreground" />
         </div>
       )}
       <span className="absolute inset-0 flex items-center justify-center text-white/80 text-lg bg-black/20 pointer-events-none">
-        ▶
+        <Play size={18} aria-hidden />
       </span>
     </div>
   );
@@ -102,19 +104,19 @@ export function MediaPickerTile({
       case "audio":
         return (
           <div className="w-full h-20 flex items-center justify-center rounded bg-muted">
-            <span className="text-xl">🔊</span>
+            <KindIcon kind="audio" size={20} className="text-muted-foreground" />
           </div>
         );
       case "pdf":
         return (
           <div className="w-full h-20 flex items-center justify-center rounded bg-muted">
-            <span className="text-xl">📄</span>
+            <KindIcon kind="pdf" size={20} className="text-muted-foreground" />
           </div>
         );
       case "document":
         return (
           <div className="w-full h-20 flex items-center justify-center rounded bg-muted">
-            <span className="text-xl">📝</span>
+            <KindIcon kind="document" size={20} className="text-muted-foreground" />
           </div>
         );
       case "data":
@@ -125,7 +127,7 @@ export function MediaPickerTile({
         if (isPlaceUrl(entry.url)) {
           return (
             <div className="w-full h-20 flex items-center justify-center rounded bg-muted">
-              <span className="text-xl">📎</span>
+              <KindIcon kind="file" size={20} className="text-muted-foreground" />
             </div>
           );
         }
@@ -145,7 +147,7 @@ export function MediaPickerTile({
       default:
         return (
           <div className="w-full h-20 flex items-center justify-center rounded bg-muted">
-            <span className="text-xl">📎</span>
+            <KindIcon kind="file" size={20} className="text-muted-foreground" />
           </div>
         );
     }

@@ -1,12 +1,14 @@
+import type { ReactNode } from "react";
+import { BookOpen, CookingPot, Laptop, Microscope } from "lucide-react";
 import { useI18n } from "../i18n";
 
 export function ForEveryone() {
   const { t } = useI18n();
-  const cases: Array<{ icon: string; title: string; body: string }> = [
-    { icon: "🔬", title: t("everyone.case.lab"), body: t("everyone.case.lab.body") },
-    { icon: "🍳", title: t("everyone.case.maker"), body: t("everyone.case.maker.body") },
-    { icon: "💻", title: t("everyone.case.engineer"), body: t("everyone.case.engineer.body") },
-    { icon: "📚", title: t("everyone.case.student"), body: t("everyone.case.student.body") },
+  const cases: Array<{ icon: ReactNode; title: string; body: string }> = [
+    { icon: <Microscope size={22} />, title: t("everyone.case.lab"), body: t("everyone.case.lab.body") },
+    { icon: <CookingPot size={22} />, title: t("everyone.case.maker"), body: t("everyone.case.maker.body") },
+    { icon: <Laptop size={22} />, title: t("everyone.case.engineer"), body: t("everyone.case.engineer.body") },
+    { icon: <BookOpen size={22} />, title: t("everyone.case.student"), body: t("everyone.case.student.body") },
   ];
 
   return (

@@ -1362,7 +1362,7 @@ export function NoteListView({
                             className="inline-block text-xs font-medium rounded px-1 py-0.5 bg-muted text-muted-foreground"
                             data-tooltip={entry.model}
                           >
-                            🤖
+                            <Bot size={12} aria-hidden />
                           </span>
                         )}
                         <span className="truncate">{entry.author}</span>

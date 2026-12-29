@@ -4,6 +4,7 @@
 // 「複数の語」を強調できること（BM25 はクエリの語ごとに当たるので、最初に当たった
 // 語の周辺を窓にし、窓内の全ての語を強調する）。
 
+import { plainMentions } from "../block-link/wiki-mention-label";
 import { normalizeText } from "./tokenizer";
 
 export type Snippet = {
@@ -88,6 +89,7 @@ function occurrences(flat: string, terms: string[]): { start: number; end: numbe
  * （長い語が先に来るよう並べると強調が自然）。どの語も見つからなければ先頭を返す。
  */
 export function buildSnippet(text: string, terms: string[], opts: { before?: number; after?: number } = {}): Snippet {
+  text = plainMentions(text ?? "");
   const before = opts.before ?? SNIPPET_BEFORE;
   const after = opts.after ?? SNIPPET_AFTER;
   const oneLine = (raw: string) => raw.replace(/\s+/g, " ").trim();

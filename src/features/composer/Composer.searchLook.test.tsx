@@ -66,12 +66,12 @@ describe("Composer の検索の箱", () => {
     expect(s.text()).toContain("全粒粉 30% の吸水率メモ");
     expect(document.body.querySelector("[data-testid='composer-ask-ai-scope']")).toBeNull();
     expect(s.text()).not.toContain("Graphium の記録");
-    expect(s.text()).not.toContain("✨");
+    expect(document.body.querySelector("[data-testid='composer-ask-ai-icon']")).toBeNull();
   });
 
   it("言葉ありのとき: AI の行の下に範囲の 3 択（Web・ナレッジ・このノート）が出る。ラベルは付けない", () => {
     const s = setup({ prompt: "吸水率" });
-    expect(s.text()).toContain("✨");
+    expect(document.body.querySelector("[data-testid='composer-ask-ai-icon']")).not.toBeNull();
     const chip = document.body.querySelector("[data-testid='composer-ask-ai-scope']");
     expect(chip).not.toBeNull();
     expect(chip?.textContent).toContain("Web");
@@ -112,6 +112,6 @@ describe("Composer の検索の箱", () => {
   it("検索専用（canAskAi=false）: AI の行が出ない", () => {
     const s = setup({ prompt: "吸水率", canAskAi: false });
     expect(s.icon()?.classList.contains("lucide-search")).toBe(true);
-    expect(s.text()).not.toContain("✨");
+    expect(document.body.querySelector("[data-testid='composer-ask-ai-icon']")).toBeNull();
   });
 });

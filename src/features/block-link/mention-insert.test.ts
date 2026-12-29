@@ -599,7 +599,7 @@ describe("insertAssetMention", () => {
     const addLink = vi.fn();
     const citeAsset = vi.fn();
     const onInserted = vi.fn();
-    insertAssetMention(() => ed, "p1", asset("data", "🧾 spectrum.txt"), { addLink, citeAsset, onInserted });
+    insertAssetMention(() => ed, "p1", asset("data", "spectrum.txt"), { addLink, citeAsset, onInserted });
     expect(citeAsset).toHaveBeenCalledWith("f1");
     expect(ed.insertInlineContent).not.toHaveBeenCalled();
     vi.advanceTimersByTime(100);
@@ -615,7 +615,7 @@ describe("insertAssetMention", () => {
     const ed = fakeEditor([], null);
     const addLink = vi.fn();
     const citeAsset = vi.fn();
-    insertAssetMention(() => ed, "p1", asset("image", "🖼 photo.jpg"), { addLink, citeAsset });
+    insertAssetMention(() => ed, "p1", asset("image", "photo.jpg"), { addLink, citeAsset });
     vi.advanceTimersByTime(100);
     expect(ed.insertInlineContent).toHaveBeenCalledWith([
       { type: "inlineImage", props: { fileId: "f1", name: "photo.jpg" } },

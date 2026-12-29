@@ -41,9 +41,9 @@
 import { hiddenKnowledgeKinds } from "../settings/store";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { History, Image as ImageIcon, LayoutGrid, Maximize2, Quote, Search, StickyNote } from "lucide-react";
+import { History, Image as ImageIcon, LayoutGrid, Maximize2, Quote, Search, Sparkles, StickyNote } from "lucide-react";
 import { useT } from "@/i18n";
-import { MediaTypeIcon } from "../asset-browser/media-type-icon";
+import { KindIcon, MediaTypeIcon } from "../asset-browser/media-type-icon";
 import type { ComposerMode, ComposerSubmission } from "./types";
 import { DEFAULT_GROUNDING_SCOPE, type GroundingScope } from "../../lib/grounding-scope";
 import { GroundingScopeChip } from "./GroundingScopeChip";
@@ -942,7 +942,6 @@ function NoteRow({ hit, active, onMouseMove, onClick, onOpenFull }: NoteRowProps
   const t = useT();
   const { entry, titleMatches, bodySnippet } = hit;
   const isWiki = entry.source === "ai";
-  const icon = isWiki ? "📘" : entry.model ? "🤖" : "📄";
 
   return (
     <div
@@ -975,7 +974,9 @@ function NoteRow({ hit, active, onMouseMove, onClick, onOpenFull }: NoteRowProps
           color: "var(--ink)",
         }}
       >
-        <span style={{ fontSize: 14, flexShrink: 0 }} aria-hidden>{icon}</span>
+        <span style={{ display: "inline-flex", flexShrink: 0, color: "var(--ink-3)" }}>
+          <KindIcon kind={isWiki || entry.model ? "knowledge" : "note"} size={14} />
+        </span>
         <span
           style={{
             flex: 1,
@@ -1090,11 +1091,11 @@ type SharedRowProps = {
 };
 
 /** 行頭アイコン。共有 Library の種別タブと同じ見立て（ノート / ナレッジ / 素材） */
-function sharedTypeGlyph(entry: SharedEntry): string {
-  if (entry.type === "knowledge") return "📘";
-  if (entry.type === "reference") return "🔗";
-  if (entry.type === "data-manifest") return "📎";
-  return "📄";
+function sharedKind(entry: SharedEntry): string {
+  if (entry.type === "knowledge") return "knowledge";
+  if (entry.type === "reference") return "url";
+  if (entry.type === "data-manifest") return "file";
+  return "note";
 }
 
 /**
@@ -1149,7 +1150,9 @@ function SharedRow({ hit, active, onMouseMove, onClick, onInsertCitation }: Shar
           color: "var(--ink)",
         }}
       >
-        <span style={{ fontSize: 14, flexShrink: 0 }} aria-hidden>{sharedTypeGlyph(entry)}</span>
+        <span style={{ display: "inline-flex", flexShrink: 0, color: "var(--ink-3)" }}>
+          <KindIcon kind={sharedKind(entry)} size={14} />
+        </span>
         <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1 }}>
           <span
             style={{
@@ -1559,7 +1562,7 @@ function AskAiRow({ label, active, onMouseMove, onClick }: AskAiRowProps) {
         color: "var(--ink)",
       }}
     >
-      <span style={{ fontSize: 14, flexShrink: 0 }} aria-hidden>✨</span>
+      <Sparkles size={14} aria-hidden data-testid="composer-ask-ai-icon" style={{ flexShrink: 0, color: "var(--ink-3)" }} />
       <span
         style={{
           flex: 1,

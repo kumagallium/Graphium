@@ -3,7 +3,7 @@
 
 import { peekDataTableFromBlock } from "../blocks/data-table/data";
 import { DOC_TABLE_HARD_MAX_ROWS } from "../features/data-import/target";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { isTextEditingTarget } from "../lib/backspace-navigation-guard";
 import { sanitizeOcrText } from "../lib/ocr-text";
 import {
@@ -30,6 +30,19 @@ import {
   ListCollapse,
   Quote,
   Code,
+  ArrowRightLeft,
+  Bot,
+  Copy,
+  FilePlus,
+  Palette,
+  ScanText,
+  Scissors,
+  StickyNote,
+  Table,
+  Tag,
+  TextCursorInput,
+  Trash2,
+  type LucideIcon,
 } from "lucide-react";
 import { useBlockAlignmentStoreOptional, type BlockAlignment } from "../features/block-alignment";
 import { supportsAlignment } from "../features/block-alignment/supports-alignment";
@@ -57,6 +70,16 @@ import {
 } from "../features/media-ocr";
 import { ownGet } from "../lib/own-table";
 import { quoteImageBlock, quoteMediaHider } from "../features/source-trust/quote-gate";
+
+/** ⠿ メニューの項目の中身（線の印＋文字）。どの項目にも付けて、文字の頭をそろえる */
+function ItemLabel({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+      <Icon size={14} aria-hidden style={{ flexShrink: 0 }} />
+      <span>{children}</span>
+    </span>
+  );
+}
 
 // 派生ノート作成用のグローバルコールバック
 let openLinkDropdownFn: ((params: {
@@ -154,7 +177,7 @@ function SplitNoteMenuItem() {
       className="bn-menu-item"
       onClick={() => splitNoteFn(block.id)}
     >
-      {t("editor.splitNote")}
+      <ItemLabel icon={Scissors}>{t("editor.splitNote")}</ItemLabel>
     </Components.Generic.Menu.Item>
   );
 }
@@ -174,7 +197,7 @@ function DeriveNoteMenuItem() {
   if (block && continueFn) {
     return (
       <Components.Generic.Menu.Item className="bn-menu-item" onClick={() => continueFn(block.id)}>
-        {t("editor.continueInNewNote")}
+        <ItemLabel icon={FilePlus}>{t("editor.continueInNewNote")}</ItemLabel>
       </Components.Generic.Menu.Item>
     );
   }
@@ -193,7 +216,7 @@ function DeriveNoteMenuItem() {
         });
       }}
     >
-      {t("editor.derive")}
+      <ItemLabel icon={FilePlus}>{t("editor.derive")}</ItemLabel>
     </Components.Generic.Menu.Item>
   );
 }
@@ -222,7 +245,7 @@ function AddMemoMenuItem() {
         openBlockMemoFn?.({ blockId: block.id, blockText: resolveMemoBlockLabel(latest) });
       }}
     >
-      {t("memo.addToBlock")}
+      <ItemLabel icon={StickyNote}>{t("memo.addToBlock")}</ItemLabel>
     </Components.Generic.Menu.Item>
   );
 }
@@ -271,7 +294,7 @@ function AiAssistantMenuItem() {
         });
       }}
     >
-      {t("editor.aiAssistant")}
+      <ItemLabel icon={Bot}>{t("editor.aiAssistant")}</ItemLabel>
     </Components.Generic.Menu.Item>
   );
 }
@@ -391,7 +414,7 @@ function BlockLabelMenuItems() {
     <Components.Generic.Menu.Root position="right" sub={true} portalElement={portalElement}>
       <Components.Generic.Menu.Trigger sub={true}>
         <Components.Generic.Menu.Item className="bn-menu-item" subTrigger={true}>
-          {t("editor.blockLabel")}
+          <ItemLabel icon={Tag}>{t("editor.blockLabel")}</ItemLabel>
         </Components.Generic.Menu.Item>
       </Components.Generic.Menu.Trigger>
       <Components.Generic.Menu.Dropdown sub={true} className="bn-menu-dropdown">
@@ -455,7 +478,7 @@ export function DuplicateBlockMenuItem() {
         duplicate([block.id]);
       }}
     >
-      {t("editor.duplicate")}
+      <ItemLabel icon={Copy}>{t("editor.duplicate")}</ItemLabel>
     </Components.Generic.Menu.Item>
   );
 }
@@ -537,7 +560,7 @@ export function DeleteBlockMenuItem() {
         }
       }}
     >
-      {t("common.delete")}
+      <ItemLabel icon={Trash2}>{t("common.delete")}</ItemLabel>
     </Components.Generic.Menu.Item>
   );
 }
@@ -603,7 +626,7 @@ export function AlignmentMenuItems() {
     <Components.Generic.Menu.Root position="right" sub={true} portalElement={portalElement}>
       <Components.Generic.Menu.Trigger sub={true}>
         <Components.Generic.Menu.Item className="bn-menu-item" subTrigger={true}>
-          {t("editor.align")}
+          <ItemLabel icon={AlignLeft}>{t("editor.align")}</ItemLabel>
         </Components.Generic.Menu.Item>
       </Components.Generic.Menu.Trigger>
       <Components.Generic.Menu.Dropdown sub={true} className="bn-menu-dropdown">
@@ -759,7 +782,7 @@ export function TurnIntoMenuItems() {
     <Components.Generic.Menu.Root position="right" sub={true} portalElement={portalElement}>
       <Components.Generic.Menu.Trigger sub={true}>
         <Components.Generic.Menu.Item className="bn-menu-item" subTrigger={true}>
-          {t("editor.turnInto")}
+          <ItemLabel icon={ArrowRightLeft}>{t("editor.turnInto")}</ItemLabel>
         </Components.Generic.Menu.Item>
       </Components.Generic.Menu.Trigger>
       <Components.Generic.Menu.Dropdown sub={true} className="bn-menu-dropdown">
@@ -840,7 +863,7 @@ function ReadImageTextMenuItem() {
       className="bn-menu-item"
       onClick={() => void run()}
     >
-      {label}
+      <ItemLabel icon={ScanText}>{label}</ItemLabel>
     </Components.Generic.Menu.Item>
   );
 }
@@ -865,7 +888,7 @@ function TableToDataTableMenuItem() {
       className="bn-menu-item"
       onClick={() => tableToDataTableFn?.(block.id)}
     >
-      {t("tableMeta.toDataTable")}
+      <ItemLabel icon={Table}>{t("tableMeta.toDataTable")}</ItemLabel>
     </Components.Generic.Menu.Item>
   );
 }
@@ -890,7 +913,7 @@ function DataTableToNoteTableMenuItem() {
     return (
       <Components.Generic.Menu.Item className="bn-menu-item" onClick={() => {}}>
         <span style={{ opacity: 0.5 }} data-tooltip={t("dataTable.toNoteTableTooMany", { max: String(DOC_TABLE_HARD_MAX_ROWS) })}>
-          {t("dataTable.toNoteTable")}
+          <ItemLabel icon={Table}>{t("dataTable.toNoteTable")}</ItemLabel>
         </span>
       </Components.Generic.Menu.Item>
     );
@@ -900,7 +923,7 @@ function DataTableToNoteTableMenuItem() {
       className="bn-menu-item"
       onClick={() => dataTableToNoteTableFn?.(block.id)}
     >
-      {t("dataTable.toNoteTable")}
+      <ItemLabel icon={Table}>{t("dataTable.toNoteTable")}</ItemLabel>
     </Components.Generic.Menu.Item>
   );
 }
@@ -926,7 +949,7 @@ function TableCaptionMenuItem() {
       className="bn-menu-item"
       onClick={() => tableMeta.requestCaptionEdit(block.id)}
     >
-      {t("tableMeta.menuSetCaption")}
+      <ItemLabel icon={TextCursorInput}>{t("tableMeta.menuSetCaption")}</ItemLabel>
     </Components.Generic.Menu.Item>
   );
 }
@@ -943,7 +966,9 @@ export function NoteSideMenu() {
           <TurnIntoMenuItems />
           <DuplicateBlockMenuItem />
           <DeleteBlockMenuItem />
-          <BlockColorsItem>{t("common.color")}</BlockColorsItem>
+          <BlockColorsItem>
+            <ItemLabel icon={Palette}>{t("common.color")}</ItemLabel>
+          </BlockColorsItem>
           <AlignmentMenuItems />
           <BlockLabelMenuItems />
           <TableCaptionMenuItem />

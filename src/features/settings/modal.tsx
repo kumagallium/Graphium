@@ -3851,14 +3851,14 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                     </button>
                     {embTestState.status === "success" && (
                       <span className="text-xs text-emerald-700 dark:text-emerald-400">
-                        ✓ {embTestState.dimensions
+                        <CheckCircle size={12} aria-hidden className="mr-1 inline-block align-[-2px]" />{embTestState.dimensions
                           ? t("settings.embeddingModel.testSuccess", { dimensions: String(embTestState.dimensions) })
                           : t("settings.embeddingModel.testSuccessNoDim")}
                       </span>
                     )}
                     {embTestState.status === "error" && (
                       <span className="text-xs text-amber-700 dark:text-amber-400 break-all">
-                        ⚠ {embTestState.message ?? "Unknown error"}
+                        <AlertCircle size={12} aria-hidden className="mr-1 inline-block align-[-2px]" />{embTestState.message ?? "Unknown error"}
                       </span>
                     )}
                   </div>
@@ -4218,7 +4218,7 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
                       </details>
                       {insightTestState.status === "error" && (
                         <p className="text-xs text-amber-700 dark:text-amber-400 mt-1 break-words">
-                          ⚠ {insightTestState.error}
+                          <AlertCircle size={12} aria-hidden className="mr-1 inline-block align-[-2px]" />{insightTestState.error}
                         </p>
                       )}
                       {insightTestState.status === "done" && insightTestState.result && (

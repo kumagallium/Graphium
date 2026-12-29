@@ -4,14 +4,15 @@
 // 印を付けた行は「この答えに近い行」とだけ書く。
 
 import { useCallback, useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { BadgeCheck, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Bot, FileText, Paperclip, Users } from "lucide-react";
 import { AnchoredPortal } from "../../ui/anchored-portal";
 import { useT } from "../../i18n";
 import type { CitationMarkInfo, CitationReference } from "./answer-citations";
 
-/** 参照先の種類を示す絵文字（素材・ノート・共有・ナレッジ） */
-function sourceGlyph(ref: string): string {
-  return ref.startsWith("asset:") ? "📄" : ref.startsWith("note:") ? "📝" : ref.startsWith("shared:") ? "🤝" : "📎";
+/** 参照先の種類を示す線の印（素材・ノート・共有・ナレッジ） */
+function SourceIcon({ target }: { target: string }) {
+  const Icon = target.startsWith("asset:") ? Paperclip : target.startsWith("note:") ? FileText : target.startsWith("shared:") ? Users : Bot;
+  return <Icon size={12} aria-hidden className="mr-1 inline-block shrink-0 align-[-2px]" />;
 }
 
 /** 開き方。開けないもの（消したノートなど）は open が null */
@@ -158,7 +159,7 @@ export function CitationMark({ mark, target }: { mark: CitationMarkInfo; target:
           className="w-80 max-w-[calc(100vw-16px)] rounded-lg border border-border bg-popover p-3 text-left text-xs leading-relaxed text-popover-foreground shadow-lg"
         >
           <div className="flex items-start gap-1 font-semibold">
-            <span aria-hidden className="shrink-0">{sourceGlyph(target.ref ?? "")}</span>
+            <span aria-hidden className="shrink-0"><SourceIcon target={target.ref ?? ""} /></span>
             <span className="min-w-0 break-words">{mark.title}</span>
             {target.trusted && <TrustedMark />}
           </div>
@@ -203,7 +204,7 @@ export function CitationReferences({ references, targetOf }: { references: Citat
           const target = targetOf(r);
           const title = (
             <>
-              <span aria-hidden>{sourceGlyph(target.ref ?? "")} </span>
+              <SourceIcon target={target.ref ?? ""} />
               {r.title}
             </>
           );
