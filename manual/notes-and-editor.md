@@ -732,6 +732,7 @@ A Diagram block turns text written in [Mermaid](https://mermaid.js.org/) into a 
 
 - Type `/` and choose **Diagram (Mermaid)**. The new block opens with a text box: write or paste the Mermaid text and the figure is drawn beside it. While the box is empty, **Insert an example** puts in a sample to start from. **Close** puts the text away and leaves the figure; **Edit** opens it again
 - A diagram in an AI answer can be kept as this block, too. See [Diagrams and HTML in answers](/ai-chat-and-ask#diagrams-and-html-in-answers)
+- Where space is narrow, such as on a phone or in the side peek, a wide figure stays large enough to read. Scroll it sideways to see the rest
 - Settings written into the text (a `---` header or `%%{init}%%`) are left out, so a theme or title copied from another Mermaid editor does not carry over
 - Exporting the note as Markdown writes the text as a ```` ```mermaid ```` block, and importing such a block brings it back as a Diagram block. The text also goes to AI tools that read the note through [MCP](/mcp-server)
 - If the text has a mistake, a line such as "Couldn't read line 3" appears and the text stays as it is. Open **Details** to read the message from the parser
