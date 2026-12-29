@@ -364,7 +364,32 @@ With the model that produced the scores above (the 4-bit version of `gemma-4-31B
 - **With one request at a time, overlapping requests wait in line.** I have not run the app end to end with that setting. When I measured the scores above, the machine was set to take up to two requests at once and about 32,000 tokens at a time (I sent one at a time).
 - **I did not measure scores with half the reading size.** More items with long inputs will probably not fit.
 - **Speed depends on the GPU and on how many requests run at once.** On the GPU I measured, one request alone ran at about 34 tokens per second in every setting. In a record from another machine of the same type (2026-12-23), each request was slower when several ran at once (about 30 tokens per second with two, about 24 with four).
-- **I did not measure other models.** The row for four requests is a value from 2026-12-23 on another machine of the same type.
+- **The row for four requests is a value from 2026-12-23 on another machine of the same type.**
+
+#### With a smaller model {#smaller-model}
+
+This part alone is about a different model. I also sent the same 285 items to a model small enough for a 12 GB GPU (the 4-bit version of `gemma-4-12B-it`, a 7.2 GB file) on the same machine (2026-12-28 to 29). The memory is what it added while the 31B model stayed loaded.
+
+| Requests at once | Reads at a time | Memory in use (added) | GPU it fits (calculated) |
+|---|---|---|---|
+| 1 | about 16,000 tokens | 8.7 GB (8,958 MiB) | 12 GB |
+| 1 | about 32,000 tokens | 9.1 GB (9,278 MiB) | 12 GB |
+| 2 | about 32,000 tokens | 10.5 GB (10,754 MiB) | 12 GB (small margin) |
+
+By calculation the memory fits in 12 GB, but the scores did not reach the 31B model. I measured it with thinking on and with thinking off. The 12B model was set to take two requests at once and about 32,000 tokens at a time, and I sent two at a time (one at a time for 31B). The 31B model stayed loaded on the same GPU, so read the times as a rough guide.
+
+| | 12B, thinking on | 12B, thinking off | 31B (measured above) |
+|---|---|---|---|
+| Mean over 31 tasks | .61 | .55 | .85 |
+| Items that did not come back | 67 of 285 | 21 of 285 | 12 of 285 |
+| Tasks at .80 or higher | 10 | 5 | 22 |
+| Time per item (median) | 127 s | 17 s | 112 s |
+
+- **With thinking on, nearly 1 in 4 items do not come back.** Of the 67, 52 hit the output limit while still thinking. Not one item came back for the clean up or for merging summaries.
+- **With thinking off, items come back but scores drop.** Scores fell by more than .05 on 21 tasks and rose on 6. The ones that rose are tasks where many items did not come back with thinking on (translation went from .38 to .95).
+- **Even picking the better setting for each task, the mean is .69.** On these 31 tasks, neither setting replaces the 31B model.
+- **Translation scored .95 with thinking off.** It is usable if you limit the tasks and the setting.
+- **Not checked**: an actual 12 GB GPU, a cap on how much it thinks, and the 8-bit version. The app used for the measurement was the version from around v0.234.9.
 
 The earlier measurement (2026-11-20) is in [gemma on one lab GPU](/evaluations/workstation-gemma). The inputs differ, so the scores cannot be compared.
 
@@ -440,6 +465,7 @@ Newest first. The inputs, counts and detailed results of each round are in the l
 
 | Date | What changed | The record from then |
 |---|---|---|
+| 2026-12-29 | I sent the same items to a model small enough for a 12 GB GPU (`gemma-4-12B-it`). The memory fits by calculation, but the mean is .61 (thinking on) and .55 (thinking off), short of the 31B model's .85. | [With a smaller model](#smaller-model) |
 | 2026-12-28 | I added the GPU memory the model uses on a machine of your own (22.5 GB with one request at a time; the only GPU measured has 48 GB). | [How much GPU memory it takes](#gpu-memory) |
 | 2026-12-28 | I added what the scores mean: they show whether a task was done correctly, and readability and ease of use were not measured. The conclusion now says to look at the rows for the tasks you use. | [How I measured, and the limits](#method) |
 | 2026-12-28 | I ran gemma, from the middle group, on one lab GPU workstation over the same items (31 tasks, 285 items). Its average on the same items is .85, the same level as the same model over the API (.81). It took about ten times as long, and 12 items had no reply, all in four tasks. Thinking seems to differ between the two. It is not part of the ranking. I also colored the table of 34 tasks by score band. | [On a machine of your own](#on-your-own-machine) |
