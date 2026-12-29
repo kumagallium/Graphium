@@ -4,7 +4,7 @@
 // - planForLint: 対象・範囲（unchecked/stale/all）で対象を絞り込む
 // - resolveSourceCheckTitles: sourceId → 表示名の解決
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import {
   useSourceCheck,
@@ -12,7 +12,10 @@ import {
   lintCandidates,
   type UseSourceCheckDeps,
 } from "./use-source-check";
-import type { GraphiumDocument, SourceCheckEntry, WikiMetaSummary } from "../../lib/document-types";
+import * as buildStatements from "./build-statements";
+import * as checkApi from "./api";
+import { claimHashBody, computeClaimHash } from "./claim-hash";
+import type { GraphiumDocument, SourceCheckEntry, SourceCheckProfile, WikiMetaSummary } from "../../lib/document-types";
 import type { GraphiumIndex } from "../navigation/index-file";
 import { emptyTrustFile } from "../source-trust/trust-file-format";
 import { __setTrustFileForTest } from "../source-trust/trust-store";
@@ -159,6 +162,87 @@ describe("useSourceCheck.runOne", () => {
     });
     // 2 回目は runningDocId が塞がっているため二重実行にならない
     expect(saveWikiFile).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useSourceCheck.recheckUndecided", () => {
+  async function setup(patch: { claimHash?: string } = {}) {
+    const topic = claimDoc("トピック", ["n1", "n2"]);
+    topic.wikiMeta = { ...topic.wikiMeta!, kind: "topic", topicMarkdown: "x" } as GraphiumDocument["wikiMeta"];
+    topic.pages[0].blocks = [
+      { id: "b1", type: "paragraph", content: [{ type: "text", text: "混在する文。" }] },
+      { id: "b2", type: "paragraph", content: [{ type: "text", text: "裏づけのある文。" }] },
+    ] as GraphiumDocument["pages"][number]["blocks"];
+    const statements = [
+      { id: "t1#b1", docId: "t1", title: "トピック", body: "混在する文。", hashBody: claimHashBody(topic), sourceIds: ["n1", "n2"], statement: "混在する文。", statementBlockId: "b1" },
+      { id: "t1#b2", docId: "t1", title: "トピック", body: "裏づけのある文。", hashBody: claimHashBody(topic), sourceIds: ["n2"], statement: "裏づけのある文。", statementBlockId: "b2" },
+    ];
+    vi.spyOn(buildStatements, "buildSourceCheckStatements").mockReturnValue(statements);
+    const e = (st: string, sourceId: string, verdict: SourceCheckEntry["verdict"]) =>
+      ({ sourceId, sourceKind: "note", verdict, rationale: "r", statement: st, statementBlockId: st }) as SourceCheckEntry;
+    topic.wikiMeta!.sourceCheck = {
+      verdict: "not-in-source", checkedAt: "old", checkedBy: "m1",
+      claimHash: patch.claimHash ?? (await computeClaimHash("トピック", claimHashBody(topic))),
+      entries: [e("b1", "n1", "not-in-source"), e("b1", "n2", "unclear"), e("b2", "n2", "supported")],
+    };
+    const docs = new Map<string, GraphiumDocument>([["wiki:t1", topic], ["n1", noteDoc("資料1")], ["n2", noteDoc("混在する文。")]]);
+    const calls: { source: string; claims: string[] }[] = [];
+    vi.spyOn(checkApi, "callCheckSourcesApi").mockImplementation(async (source, claims) => {
+      calls.push({ source: source.id, claims: claims.map((c) => c.id) });
+      return { model: "m2", results: claims.map((c) => ({ claimId: c.id, verdict: "supported" as const, rationale: "ok", quote: "混在する文。" })) };
+    });
+    const saveWikiFile = vi.fn(async (_id: string, _doc: GraphiumDocument) => undefined);
+    const { result } = renderHook(() => useSourceCheck(makeDeps({
+      rawNoteIndex: { schemaVersion: 1, notes: [{ noteId: "n1", title: "資料1" }, { noteId: "n2", title: "資料2" }] } as unknown as GraphiumIndex,
+      getCachedDoc: (id) => docs.get(id),
+      loadDoc: async (id) => docs.get(id) ?? null,
+      saveWikiFile,
+    })));
+    return { result, calls, saveWikiFile, docs, topic };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it("混ざった文 × 判定できなかった出典だけを照合し、ほかの判定は残して保存する", async () => {
+    const { result, calls, saveWikiFile } = await setup();
+    let merged: SourceCheckProfile | undefined;
+    await act(async () => { merged = await result.current.recheckUndecided("t1"); });
+    expect(calls).toEqual([{ source: "n2", claims: ["t1#b1"] }]);
+    expect(merged?.entries.map((x) => x.verdict)).toEqual(["not-in-source", "supported", "supported"]);
+    expect(saveWikiFile.mock.calls[0][1].wikiMeta?.sourceCheck).toEqual(merged);
+  });
+
+  it("照合のあとで本文が変わっていれば、ページ全体を照合し直す", async () => {
+    const { result, calls } = await setup({ claimHash: "sha256:old" });
+    await act(async () => { await result.current.recheckUndecided("t1"); });
+    expect(calls.map((c) => c.source).sort()).toEqual(["n1", "n2"]);
+  });
+
+  it.each([
+    ["確認した", { dismissed: true }],
+    ["結果を消した", null],
+  ])("待つあいだに人が%sなら巻き戻さない", async (_label, change) => {
+    const { result, saveWikiFile, docs, topic } = await setup();
+    vi.mocked(checkApi.callCheckSourcesApi).mockImplementation(async (_s, claims) => {
+      const old = topic.wikiMeta!.sourceCheck!;
+      docs.set("wiki:t1", { ...topic, wikiMeta: { ...topic.wikiMeta!, sourceCheck: change ? { ...old, ...change } : undefined } });
+      return { model: "m2", results: claims.map((c) => ({ claimId: c.id, verdict: "supported" as const, rationale: "ok" })) };
+    });
+    let merged: SourceCheckProfile | undefined;
+    await act(async () => { merged = await result.current.recheckUndecided("t1"); });
+    if (change) expect(saveWikiFile.mock.calls[0][1].wikiMeta?.sourceCheck?.dismissed).toBe(true);
+    else expect(saveWikiFile).not.toHaveBeenCalled();
+    expect(merged?.dismissed).toBe(change ? true : undefined);
+  });
+
+  it("中断されていれば何も書かない", async () => {
+    const { result, calls, saveWikiFile } = await setup();
+    const ac = new AbortController();
+    ac.abort();
+    let merged: SourceCheckProfile | undefined;
+    await act(async () => { merged = await result.current.recheckUndecided("t1", ac.signal); });
+    expect(merged).toBeUndefined();
+    expect(calls).toEqual([]);
+    expect(saveWikiFile).not.toHaveBeenCalled();
   });
 });
 

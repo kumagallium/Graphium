@@ -3255,6 +3255,8 @@ export const ja: Record<string, string> = {
   "autoTidy.line.reconcile": "「{title}」に両方の見方を書きました",
   "autoTidy.line.revise": "「{title}」の出典と一致しない文を直しました",
   "autoTidy.line.reviseStill": "「{title}」の出典と一致しない文を直しましたが、まだ一致しない文が残っています",
+  "autoTidy.line.recheck": "「{title}」を照合し直し、出典に書かれていることを確認しました（本文はそのまま）",
+  "autoTidy.line.recheckStill": "「{title}」を照合し直しましたが、判定できない出典が残りました（本文はそのまま）",
   "autoTidy.cancel": "中断",
   "autoTidy.interrupted": "中断しました（{count} 件は整えました）。残りは実行していません",
   "autoTidy.sourceFixing": "出典と一致しない項目を修正しています（{done} / {total}）",

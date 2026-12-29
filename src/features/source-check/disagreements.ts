@@ -18,11 +18,14 @@ function visibleOnly(entries: SourceCheckEntry[], isExcluded: IsExcludedSource):
   return entries.filter((e) => !isExcluded(parseClaimSourceId(e.sourceId) ?? e.sourceId));
 }
 
+/** どの文の判定か（知見は文が 1 つなので空） */
+export const statementKeyOf = (e: SourceCheckEntry): string => e.statementBlockId ?? e.statement ?? "";
+
 /** 文ごとに判定を束ねる */
-function groupByStatement(profile: SourceCheckProfile): Map<string, SourceCheckEntry[]> {
+export function groupByStatement(profile: SourceCheckProfile): Map<string, SourceCheckEntry[]> {
   const byStatement = new Map<string, SourceCheckEntry[]>();
   for (const e of profile.entries) {
-    const key = e.statementBlockId ?? e.statement ?? "";
+    const key = statementKeyOf(e);
     const list = byStatement.get(key) ?? [];
     list.push(e);
     byStatement.set(key, list);
@@ -82,8 +85,8 @@ function sideBuilder(titleOf: (sourceId: string) => string | undefined): (e: Sou
  * 無ければ "not-in-source"（文を外す）。sources は食い違う・見当たらないと判定した出典だけ
  * （unclear / source-missing は手がかりにならないので渡さない）。
  * ただし「見当たらない」だけで、判定できなかった出典（unclear / source-missing）が同じ文に
- * 混ざっているものは外さない（その出典には書いてあるかもしれず、文を消すのは作り直しより
- * 取り返しがつきにくい）。そういう文は呼び出し側で作り直しに落ちるか、照合し直して未対応に残る。
+ * 混ざっているものは外さない（その出典には書いてあるかもしれない）。そういう文は、呼び出し側が
+ * 判定できなかった出典だけを照合し直し（recheck.ts）、それでも決まらなければ未対応に残す。
  */
 export function buildUnbacked(
   profile: SourceCheckProfile,

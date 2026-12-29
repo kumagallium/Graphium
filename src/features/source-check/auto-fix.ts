@@ -7,6 +7,8 @@
 //   （revise: 出典と異なる文は出典の引用に合わせて書き換え、見当たらない文は外す）。
 //   作り直しは資料を窓ごとに読むので長い PDF 1 本で数十回の呼び出しになり、
 //   おまかせの 130 件が数時間になった（2026-11-05 の実測）。文の単位で直せば 1 件 1 回で済む
+// - 2026-12-29 決定: 「見当たらない」と「判定できなかった」が混ざる文は、判定できなかった出典だけを
+//   照合し直す（recheck.ts）。決まらなければ本文に触らず要確認に残し、作り直しには落とさない
 // - 2026-11-05 決定: 裏づける出典と食い違う出典が両方あるもの（資料どうしで割れている）は、
 //   どちらが正しいかを決めずに両方の側を出典つきで本文に書く（併記: reconcile）。
 //   割れていること自体が知識なので、未対応の一覧に積まない
@@ -25,6 +27,8 @@ export type SourceCheckFixStep =
   | { kind: "rewrite"; wikiId: string; title: string }
   /** 裏づけの無い文だけを 1 回で直す（トピック・問答）。実行時に保存済みの判定から文を組む */
   | { kind: "revise"; wikiId: string; title: string }
+  /** 判定できなかった出典だけを照合し直した。本文は変えていない（計画には出ず、実行の結果にだけ出る） */
+  | { kind: "recheck"; wikiId: string; title: string }
   /** 食い違う出典の側も本文に書く。実行時に保存済みの判定から食い違いを組む */
   | { kind: "reconcile"; wikiId: string; title: string };
 
@@ -52,9 +56,14 @@ export type AutoSourceCheckProgress =
   | { phase: "checking"; index: number; total: number }
   | { phase: "fixing"; done: number; total: number };
 
-/** 手当てが最後まで済んだか（作り直したのにまだ合わないものは数えない） */
+/** 手当てが最後まで済んだか（作り直したのにまだ合わないもの・本文を変えていないものは数えない） */
 export function isFixed(d: AutoSourceCheckDone): boolean {
-  return d.ok && !d.stillFlagged;
+  return d.ok && !d.stillFlagged && d.step.kind !== "recheck";
+}
+
+/** 照合し直したら裏づけが見つかったか（本文は変えていないので、直した数にも済まなかった数にも入れない） */
+export function isClearedByRecheck(d: AutoSourceCheckDone): boolean {
+  return d.ok && !d.stillFlagged && d.step.kind === "recheck";
 }
 
 type MetaLike = { kind?: string; title?: string };

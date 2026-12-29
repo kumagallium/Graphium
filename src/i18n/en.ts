@@ -3256,6 +3256,8 @@ export const en: Record<string, string> = ownTable({
   "autoTidy.line.reconcile": "Wrote both sides into \"{title}\"",
   "autoTidy.line.revise": "Fixed the sentences in \"{title}\" that didn't match their sources",
   "autoTidy.line.reviseStill": "Fixed the sentences in \"{title}\" that didn't match their sources, but some still don't match",
+  "autoTidy.line.recheck": "Checked \"{title}\" again and found it in its sources (text unchanged)",
+  "autoTidy.line.recheckStill": "Checked \"{title}\" again, but some sources still couldn't be judged (text unchanged)",
   "autoTidy.cancel": "Stop",
   "autoTidy.interrupted": "Stopped ({count} tidied). The rest was not run",
   "autoTidy.sourceFixing": "Fixing what doesn't match its sources ({done} / {total})",

@@ -29,6 +29,7 @@ import {
 import type { SourceCheckEntry } from "../../lib/document-types";
 import { holdBackgroundWork } from "../../lib/background-work";
 import { parseClaimSourceId } from "./claim-source-id";
+import { mergeRecheck, undecidedSources } from "./recheck";
 import { parseExternalSource } from "../network-graph/external-source";
 import { loadUrlText } from "../ai-assistant/url-text-loader";
 import { getGenerationLanguage } from "../../i18n";
@@ -189,7 +190,7 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
 
   /** 1 ドキュメントだけ実行する（WikiBanner の実行 / 再照合ボタン）。保存した判定を返す（照合しなかったときは undefined） */
   const runOne = useCallback(
-    async (docId: string): Promise<SourceCheckProfile | undefined> => {
+    async (docId: string, signal?: AbortSignal): Promise<SourceCheckProfile | undefined> => {
       if (runningRef.current) return undefined;
       runningRef.current = docId;
       setRunningDocId(docId);
@@ -207,6 +208,7 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
           statementsById,
           deps: resolveDeps,
           language: getGenerationLanguage(),
+          signal,
           logger: deps.logger,
         });
         await saveSourceCheckResults(result.profiles, saveDeps);
@@ -217,6 +219,65 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
       }
     },
     [deps, resolveDeps, saveDeps],
+  );
+
+  /**
+   * 「見当たらない」と「判定できなかった」が混ざる文について、判定できなかった出典だけを照合し直し、
+   * 保存した判定に差し替えて返す（recheck.ts。おまかせで整える用）。照合し直す組が無ければ今の判定を
+   * そのまま返す。照合のあとで本文が変わっていれば、組が合わないのでページ全体を照合し直す。
+   * 途中で止まった・AI に届かなかった・待つあいだに判定が消えたときは undefined（何も書かない）。
+   */
+  const recheckUndecided = useCallback(
+    async (docId: string, signal?: AbortSignal): Promise<SourceCheckProfile | undefined> => {
+      if (runningRef.current) return undefined;
+      await ensureAiGate();
+      if (isExcludedFromAi(docId)) return undefined;
+      const doc = await loadWikiDoc(docId, deps);
+      const saved = doc?.wikiMeta?.sourceCheck;
+      if (!doc || !saved) return undefined;
+      if ((await computeClaimHash(doc.title ?? "", claimHashBody(doc))) !== saved.claimHash) return runOne(docId, signal);
+      const pairs = undecidedSources(saved);
+      const statements = buildSourceCheckStatements([{ docId, doc }]).flatMap((s) => {
+        const sources = pairs.get(s.statementBlockId ?? s.statement ?? "");
+        const sourceIds = sources ? s.sourceIds.filter((id) => sources.has(id)) : [];
+        return sourceIds.length > 0 && !s.knownMissingReason ? [{ ...s, sourceIds }] : [];
+      });
+      if (statements.length === 0) return saved;
+      // 上の読み込みを待つあいだに別の照合が始まっていたら、取り合わない
+      if (runningRef.current) return undefined;
+      runningRef.current = docId;
+      setRunningDocId(docId);
+      try {
+        const result = await runSourceCheck(planSourceCheck(statements), {
+          statementsById: new Map(statements.map((s) => [s.id, s])),
+          deps: resolveDeps,
+          language: getGenerationLanguage(),
+          signal,
+          logger: deps.logger,
+        });
+        const partial = result.profiles.get(docId);
+        if (!partial) return undefined;
+        // 待つあいだに人が「確認した」にした・結果を消した・照合し直したものを巻き戻さないよう、
+        // 保存する時点の判定に重ねる（消えた・別の照合に替わったなら書かない）
+        let merged: SourceCheckProfile | undefined;
+        await saveSourceCheckChange(
+          docId,
+          (current) => {
+            const latest = current.wikiMeta?.sourceCheck;
+            merged = latest && latest.checkedAt === saved.checkedAt && latest.claimHash === saved.claimHash
+              ? mergeRecheck(latest, partial)
+              : undefined;
+            return merged ? attachSourceCheck(current, merged) : null;
+          },
+          saveDeps,
+        );
+        return merged;
+      } finally {
+        runningRef.current = null;
+        setRunningDocId((cur) => (cur === docId ? null : cur));
+      }
+    },
+    [deps, resolveDeps, saveDeps, runOne],
   );
 
   /** 確認済み（dismissed）を反転する。onDismiss と同じ保存経路（activityType 無し） */
@@ -357,6 +418,7 @@ export function useSourceCheck(deps: UseSourceCheckDeps) {
     batchResult,
     resetBatchResult,
     runOne,
+    recheckUndecided,
     dismiss,
     clear,
     planForLint,

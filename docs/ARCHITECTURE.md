@@ -4549,11 +4549,17 @@ claims, so there is no single source text to hold it against.
   which on a long PDF meant dozens of per-window `revise-topic` calls
   (2026-11-05: 130 such Topics made one Tidy up run take hours). A
   sentence that is only "not in source" while another of its sources
-  came back unclear or unavailable is left out of `unbacked` (removing
-  it would be harder to undo than a rebuild), and only when every
-  unbacked item carries its statement text does the step run as a
-  `revise`; otherwise (pre-v1.1 profiles) it falls back to
-  `regenerateWikiById` and is recorded as a rebuild; a Summary is still
+  came back unclear or unavailable is left out of `unbacked` (that
+  source may well say it). Before deciding, `recheckUndecided`
+  (`use-source-check.ts`) judges just those sentences against just the
+  undecided sources again — one call per source — and `mergeRecheck`
+  (`src/features/source-check/recheck.ts`) puts the new entries into the
+  saved profile. `decideRevision` then picks the fix; a sentence that is
+  still undecided leaves the page body alone and the page in the
+  needs-review list, recorded as a `recheck`. If the body changed since
+  the check, the whole page is checked instead. Only profiles that do not
+  record which sentence was judged (pre-v1.1) fall back to
+  `regenerateWikiById`, recorded as a rebuild; a Summary is still
   regenerated from its single source (one call). Each is checked again
   afterward. A statement that
   one source supports and another contradicts is a disagreement between

@@ -6,7 +6,7 @@
 // この層は 2 つの結果と進み具合を 1 つにまとめる型だけを持つ。
 
 import type { AutoSourceCheckDone } from "../source-check/auto-fix";
-import { isFixed as isSourceCheckFixed } from "../source-check/auto-fix";
+import { isClearedByRecheck, isFixed as isSourceCheckFixed } from "../source-check/auto-fix";
 import type { AutoTidyDone } from "./auto-tidy";
 
 export type AutoUpkeepProgress =
@@ -42,5 +42,5 @@ export function countFixed(result: AutoUpkeepResult): number {
 
 /** 試したが済まなかった手当ての数 */
 export function countNotFixed(result: AutoUpkeepResult): number {
-  return result.tidy.length + result.sourceCheck.length - countFixed(result);
+  return result.tidy.length + result.sourceCheck.filter((d) => !isClearedByRecheck(d)).length - countFixed(result);
 }

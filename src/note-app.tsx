@@ -685,7 +685,8 @@ import {
   collectSourceCheckFixTargets, planSourceCheckFixes, stillNeedsFix, holdRestorableStatements, sourceStillExists,
   type AutoSourceCheckDone,
 } from "./features/source-check/auto-fix";
-import { buildDisagreements, buildUnbacked } from "./features/source-check/disagreements";
+import { buildDisagreements } from "./features/source-check/disagreements";
+import { decideRevision, undecidedSources, type RevisionDecision } from "./features/source-check/recheck";
 import { attachSourceCheck } from "./features/source-check/attach";
 import { ingestPending, leftoverIngest, launchPendingIds, buildResumeOfferItem, excludeRunning, type PendingIngest } from "./features/wiki/ingest-pending";
 import type { AutoUpkeepProgress, AutoUpkeepResult } from "./features/wiki/auto-upkeep";
@@ -21755,36 +21756,52 @@ export function NoteApp() {
               continue;
             }
             const emptyProfile = { verdict: "unclear" as const, entries: [], checkedAt: "", checkedBy: "", claimHash: "" };
-            const profile = profileOf(step.wikiId) ?? emptyProfile;
-            // 裏づけの無い文の直し（revise）は、照合の判定の全部にどの文か（statement）が残っているときだけ 1 回で直せる。
-            // 文の無い判定が混ざっていれば（旧形式）、どの文を直すか指示できないので従来どおり資料から作り直す。
-            // 作り直しに落ちたときは、結果欄の文言が嘘にならないよう手当ての種別も rewrite に差し替えて記録する
+            let profile = profileOf(step.wikiId) ?? emptyProfile;
             // 「参照しない」の出典の抜粋・理由・題は送らない
             await ensureAiGate();
-            const unbacked = step.kind === "revise" ? buildUnbacked(profile, resolveSourceTitle, isExcludedFromAi) : [];
-            const disagreements = step.kind === "revise" || step.kind === "reconcile"
-              ? buildDisagreements(profile, resolveSourceTitle, isExcludedFromAi)
-              : [];
-            // 手当ての材料が外れた出典だけだったときは、直さずに残す
-            const hiddenOnly = step.kind === "revise"
-              ? unbacked.length === 0 && buildUnbacked(profile, resolveSourceTitle, () => false).length > 0
-              : step.kind === "reconcile" && disagreements.length === 0;
-            if (hiddenOnly) {
+            // 「見当たらない」と「判定できなかった」が混ざる文は、判定できなかった出典だけを先に照合し直す。
+            // 決まらなくても資料からの作り直しには落とさない（長い資料で数十回の呼び出しになる）
+            const recheck = step.kind === "revise" && undecidedSources(profile).size > 0;
+            if (recheck) {
+              const rechecked = await sourceCheck.recheckUndecided(step.wikiId, signal);
+              if (signal.aborted) { interrupted = true; break; }
+              if (!rechecked) {
+                sourceDone.push({ step, ok: false });
+                continue;
+              }
+              // 待つあいだに人が「確認した」にしたら、手を付けない
+              if (rechecked.dismissed) continue;
+              profile = held(rechecked);
+            }
+            const decision: RevisionDecision = step.kind === "revise"
+              ? decideRevision(profile, resolveSourceTitle, isExcludedFromAi)
+              : step.kind === "reconcile"
+                ? { kind: "reconcile", unbacked: [], disagreements: buildDisagreements(profile, resolveSourceTitle, isExcludedFromAi) }
+                : { kind: "rewrite" };
+            if (decision.kind === "settled" || decision.kind === "leave") {
+              // 照合し直していないのに残すのは、手当ての材料が外れた出典だけだったとき
+              sourceDone.push(recheck
+                ? { step: { ...step, kind: "recheck" }, ok: true, ...(decision.kind === "leave" ? { stillFlagged: true } : {}) }
+                : { step, ok: decision.kind === "settled" });
+              continue;
+            }
+            // 併記の材料が外れた出典だけだったときも、直さずに残す
+            if (decision.kind === "reconcile" && decision.disagreements.length === 0) {
               sourceDone.push({ step, ok: false });
               continue;
             }
-            const canRevise = unbacked.length > 0 && unbacked.every((u) => u.statement);
-            const done = step.kind === "revise" && !canRevise ? { ...step, kind: "rewrite" as const } : step;
-            const res = step.kind === "reconcile" || (step.kind === "revise" && canRevise)
-              ? await reconcileWikiById(
+            // 結果欄の文言が嘘にならないよう、実際にした手当ての種別で記録する
+            const done = { ...step, kind: decision.kind };
+            const res = decision.kind === "rewrite"
+              ? await regenerateWikiById(step.wikiId, { openAfter: false, maintenance: { run: r }, signal })
+              : await reconcileWikiById(
                   step.wikiId,
                   {
-                    disagreements,
-                    ...(step.kind === "revise" ? { unbacked } : {}),
+                    disagreements: decision.disagreements,
+                    ...(decision.kind === "revise" ? { unbacked: decision.unbacked } : {}),
                   },
                   { maintenance: { run: r }, signal },
-                )
-              : await regenerateWikiById(step.wikiId, { openAfter: false, maintenance: { run: r }, signal });
+                );
             if (!res.ok && (("aborted" in res && res.aborted) || signal.aborted)) { interrupted = true; break; }
             if (!res.ok) {
               sourceDone.push({ step: done, ok: false });
