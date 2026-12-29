@@ -486,7 +486,7 @@ export function DocumentProvenancePanel({
                 today: t("records.today"),
                 yesterday: t("records.yesterday"),
                 beforeRemoval: t("checkpoint.beforeRemoval"),
-                restore: t("version.restore"),
+                restore: t("checkpoint.restore"),
               }}
             />
           );
