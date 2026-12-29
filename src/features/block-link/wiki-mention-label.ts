@@ -11,12 +11,34 @@ export const LEGACY_WIKI_KINDS = ["Summary", "Concept", "Topic"] as const;
 const KIND = `(?:${LEGACY_WIKI_KINDS.join("|")}): `;
 const LEGACY_LABEL_RE = new RegExp(`🤖 (?:${KIND})+`, "gu");
 
+const MENTION_MARK_RE = new RegExp(`@🤖 (?:${KIND})*`, "gu");
+
 /** `@🤖 Topic: 題` の、題の手前まで（後ろに題があるときだけ）。1 つめの組が種類の英語 */
 export const LEGACY_MENTION_HEAD = new RegExp(`@🤖 (${KIND})(?=\\S)`, "gu");
 
 /** 本文に入れる名前（`@` は含まない） */
 export function formatWikiMentionLabel(title: string): string {
   return `🤖 ${title}`;
+}
+
+/** 候補に出す名前。種類は線の印で見せるので、先頭の 🤖 と見出しの # は外す（本文に入れる文字は変えない） */
+export function suggestionTitle(s: { type: string; label: string; createTitle?: string }): string {
+  if (s.createTitle !== undefined) return s.label;
+  if (s.type === "heading") return plainMentions(s.label.replace(/^#+ /, ""));
+  return s.label.replace(/^🤖\s*/u, "");
+}
+
+/** 本文を 1 行の文字で見せるとき（検索の抜粋・見出しの候補）に、`@🤖 Topic: 題` を `@題` にする */
+export function plainMentions(text: string): string {
+  return text.replace(MENTION_MARK_RE, "@");
+}
+
+/** @ の候補の種類の印（KindIcon に渡す） */
+export function suggestionKind(s: { type: string; label: string; assetType?: string; createTitle?: string }): string {
+  if (s.createTitle !== undefined) return "create";
+  if (s.type === "heading") return `heading${/^#+/.exec(s.label)?.[0].length ?? 1}`;
+  if (s.type === "asset") return s.assetType ?? "file";
+  return s.label.startsWith("🤖") ? "knowledge" : "note";
 }
 
 /** 以前の形の名前。改名のときに、保存済みのノートの文字を探すのに使う */

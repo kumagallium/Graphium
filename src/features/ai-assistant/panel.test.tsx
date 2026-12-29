@@ -25,7 +25,36 @@ function renderAnswer(content: string, sourceLinks?: SourceLinkHandlers) {
   );
 }
 
+describe("ChatBubble の送った質問", () => {
+  const ask = (attachments?: any[]) =>
+    render(
+      <LocaleProvider>
+        <ChatBubble message={{ role: "user", content: "配合は？\n\n📎 原稿.docx, 🤖 発酵", timestamp: "2026-09-25T00:00:00Z", attachments }} />
+      </LocaleProvider>,
+    ).container;
+
+  it("添付の行は、文字の絵文字でなく線の印で出す", () => {
+    const c = ask([{ id: "a", title: "原稿.docx" }, { id: "b", title: "発酵", isWiki: true }]);
+    expect(c.textContent).toContain("配合は？");
+    expect(c.textContent).not.toMatch(/📎|🤖/u);
+    const row = c.querySelector("[data-testid='sent-attachments']")!;
+    expect(row.textContent).toBe("原稿.docx発酵");
+    expect(row.querySelectorAll("svg.lucide-paperclip")).toHaveLength(1);
+    expect(row.querySelectorAll("svg.lucide-bot")).toHaveLength(1);
+  });
+
+  it("添付の記録が無い質問は、書いた文字のまま出す", () => {
+    expect(ask().textContent).toContain("📎 原稿.docx, 🤖 発酵");
+  });
+});
+
 describe("ChatBubble の回答表示", () => {
+  it("前の版が付けた出典の見出しの絵文字は出さない", () => {
+    const { container } = renderAnswer("本文\n\n---\n**📓 ノート内の知識**\n  - a\n\n**🌐 Web の出典**\n  - b");
+    expect(container.textContent).toContain("ノート内の知識");
+    expect(container.textContent).not.toMatch(/📓|🌐/u);
+  });
+
   it("<sup> / <sub> を上付き・下付きで出し、タグを文字として残さない", () => {
     const { container } = renderAnswer("10<sup>5</sup> Pa で H<sub>2</sub>O を流す");
     expect(container.querySelector("sup")?.textContent).toBe("5");

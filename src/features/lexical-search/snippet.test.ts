@@ -43,4 +43,10 @@ describe("buildSnippet — 窓の位置", () => {
     const marked = s.ranges.map((r) => s.text.slice(r.start, r.end));
     expect(marked).toContain("焼結装置");
   });
+
+  it("ナレッジへのリンクの印と、以前の形の種類の英語は出さず、強調の範囲も合う", () => {
+    const s = buildSnippet("前回は @🤖 焼結 と @🤖 Topic: 発酵 を見た", ["発酵"]);
+    expect(s.text).toBe("前回は @焼結 と @発酵 を見た");
+    expect(s.ranges.map((r) => s.text.slice(r.start, r.end))).toEqual(["発酵"]);
+  });
 });

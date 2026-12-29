@@ -1073,6 +1073,10 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 }
 
 /* @ の候補の右に出す Knowledge の種類。題より目立たないよう、枠の無い薄い文字にする */
+/* 種類の印は行の高さを広げない（BlockNote の既定は上下左右 12px の余白） */
+.gm-mention-item [data-position="left"] {
+  padding: 0;
+}
 .gm-mention-item [data-position="right"] > * {
   border: 0;
   background: transparent;
@@ -1083,6 +1087,34 @@ body[data-prov-labels-off="true"] [data-inline-label] {
 
 /* 以前に入れた「@🤖 Topic: 題」の、種類の英語（features/block-link/mention-kind-plugin.ts） */
 .gm-mention-kind {
+  display: none;
+}
+
+/* ナレッジのページへのリンクの 🤖 を、線の印（lucide の bot）で見せる。文字は残して透明にし、同じ場所に
+   印を重ねる（カーソルの位置・コピー・保存は今までどおり）。currentColor を残すため color は触らない */
+.gm-mention-ai {
+  position: relative;
+  -webkit-text-fill-color: transparent;
+}
+.gm-mention-ai::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 8V4H8'/%3E%3Crect width='16' height='12' x='4' y='8' rx='2'/%3E%3Cpath d='M2 14h2M20 14h2M15 13v2M9 13v2'/%3E%3C/svg%3E") center / 1em 1em no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 8V4H8'/%3E%3Crect width='16' height='12' x='4' y='8' rx='2'/%3E%3Cpath d='M2 14h2M20 14h2M15 13v2M9 13v2'/%3E%3C/svg%3E") center / 1em 1em no-repeat;
+}
+/* 印刷・PDF は、マスクだと印のまわりに細い枠が残るので、線画をそのまま置く（紙では本文と同じ濃い色） */
+@media print {
+  .gm-mention-ai::before {
+    -webkit-mask: none;
+    mask: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a2e1d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 8V4H8'/%3E%3Crect width='16' height='12' x='4' y='8' rx='2'/%3E%3Cpath d='M2 14h2M20 14h2M15 13v2M9 13v2'/%3E%3C/svg%3E") center / 1em 1em no-repeat;
+  }
+}
+/* 引用を番号で見せるときは、題ごと隠すので印も出さない */
+[data-numbered-citations] .gm-cite-num .gm-mention-ai::before,
+[data-numbered-citations] .gm-mention-ai.gm-cite-num::before {
   display: none;
 }
 

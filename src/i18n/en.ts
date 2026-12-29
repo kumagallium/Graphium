@@ -209,12 +209,12 @@ export const en: Record<string, string> = ownTable({
   "noteTitle.bulk.failed": "{count} could not be renamed",
   "noteTitle.empty": "No text in this note",
   "noteTitle.needsSummary": "No summary of the recording yet. Press Summarize in the voice note first",
-  "editor.derive": "🔗 Derive new page",
-  "editor.continueInNewNote": "🔗 Continue in a new page",
+  "editor.derive": "Derive new page",
+  "editor.continueInNewNote": "Continue in a new page",
   "editor.newNoteDone": "Created a new note",
   "editor.newNoteUndoEdited": "You have already written in the new note, so it was not undone.",
   "editor.newNoteUndoFailed": "Could not undo.",
-  "editor.splitNote": "✂️ Move this and below to a new page",
+  "editor.splitNote": "Move this and below to a new page",
   "editor.splitNoteDone": "Moved this and below to “{title}”",
   "editor.deriveWholeNote": "Duplicate as new note",
   "editor.deriveWholeNoteHint": "Opens a copy of this note as a new note. The link back to the original (derivation) is kept in its provenance.",
@@ -2572,7 +2572,7 @@ export const en: Record<string, string> = ownTable({
   "aiChat.editAndResend": "Resend",
   "aiChat.cancelEdit": "Cancel",
   "aiChat.editDiscardNote": "Resending replaces the conversation after this message.",
-  "aiChat.editAttachmentsNote": "📎 {titles} will be attached again",
+  "aiChat.editAttachmentsNote": "{titles} will be attached again",
   "aiChat.regenerate": "Regenerate",
   "aiChat.forkFromHere": "New chat from here",
   "aiChat.forkedFrom": "Forked",
@@ -4501,8 +4501,8 @@ export const en: Record<string, string> = ownTable({
   "composer.scope.webSearchMissing": "No web search is set up — External will answer without live web results. Add a search MCP server (e.g. Tavily).",
   "composer.scope.webSearchMissingCta": "Open settings",
   // チャット回答のソース見出し（外部 web / 内部ノートを区別）
-  "chat.sources.fromNotes": "📓 From your notes",
-  "chat.sources.fromWeb": "🌐 Web sources",
+  "chat.sources.fromNotes": "From your notes",
+  "chat.sources.fromWeb": "Web sources",
   "composer.insertProv.systemHint": "Turn the following description into procedural steps. Make each step an H2 heading (## ...) prefixed with [[label:procedure]]. In the body of each step, mark inputs with [[m]]...[[/m]], tools with [[t]]...[[/t]], parameters with [[a]]...[[/a]], and outputs with [[o]]...[[/o]] around the relevant text spans. Do NOT prefix body blocks with legacy [Step]/[Input]/[Tool]/[Output] labels.",
   "aiChat.runFailed": "AI request failed",
 
@@ -5005,7 +5005,7 @@ export const en: Record<string, string> = ownTable({
 
   // カスタムブロック
   "block.pdf.placeholder": "Drag & drop a PDF file, or insert one from the slash menu",
-  "block.bookmark.placeholder": "🔗 Enter a URL",
+  "block.bookmark.placeholder": "Enter a URL",
 
   // 共通
   "common.openMenu": "Open menu",
@@ -5048,7 +5048,7 @@ export const en: Record<string, string> = ownTable({
   "memo.composerPlaceholder": "Write a memo…",
   "memo.composerPlaceholderMention": "Write a memo… @ to connect",
   // ブロック紐付きメモ
-  "memo.addToBlock": "📝 Add memo",
+  "memo.addToBlock": "Add memo",
   "memo.showLinkedBlock": "Click to show the linked block",
   "memo.attachedSection": "Memos attached to this note",
   "memo.quotedSection": "Memos quoted in this note",

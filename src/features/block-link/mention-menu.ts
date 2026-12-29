@@ -635,11 +635,10 @@ export function getAssetSuggestions(
     return {
       type: "asset" as const,
       id: m.fileId,
-      // 絵文字はピッカーのサムネイルと同じ使い分け（データ素材は 🧾）。
-      // 画像（🖼）は選ぶとリンク文字ではなくインライン画像として埋まる。
+      // 種類の印は assetType から描く側が付ける。画像は選ぶとリンク文字ではなくインライン画像として埋まる。
       // 名前は NFC にそろえる — BlockNote はそのまま比べるので、macOS の NFD の
       // ファイル名は打った文字（NFC）と一致せず候補から落ちていた
-      label: `${m.type === "data" ? "🧾" : m.type === "image" ? "🖼" : "📄"} ${normalizeNfc(m.name)}`,
+      label: normalizeNfc(m.name),
       group: t("mention.groupAssets"),
       assetType: m.type,
       prefiltered: true as const,

@@ -3,6 +3,7 @@
 
 import { createReactBlockSpec } from "@blocknote/react";
 import { useState, useCallback, useEffect } from "react";
+import { FileText } from "lucide-react";
 import { Document, Page } from "react-pdf";
 import { getActiveProvider } from "../../lib/storage/registry";
 import "../../lib/pdfjs-config";
@@ -105,7 +106,7 @@ export const PdfViewerBlock = createReactBlockSpec(
       if (!url) {
         return (
           <div style={styles.placeholder}>
-            <div style={styles.placeholderIcon}>📄</div>
+            <div style={styles.placeholderIcon}><FileText size={28} aria-hidden /></div>
             <div style={styles.placeholderText}>
               {t("block.pdf.placeholder")}
             </div>
@@ -127,7 +128,7 @@ export const PdfViewerBlock = createReactBlockSpec(
               if (e.key === "Enter" || e.key === " ") { e.preventDefault(); allowRemoteContentFor(scope); }
             }}
           >
-            <div style={styles.placeholderIcon}>📄</div>
+            <div style={styles.placeholderIcon}><FileText size={28} aria-hidden /></div>
             <div style={styles.placeholderText}>
               {host ? `${t("block.remoteContent.pdf")} — ${host}` : t("block.remoteContent.pdf")}
             </div>
@@ -307,7 +308,8 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: "default",
   },
   placeholderIcon: {
-    fontSize: 32,
+    display: "inline-flex",
+    color: "var(--color-text-tertiary)",
     marginBottom: 8,
   },
   placeholderText: {

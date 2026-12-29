@@ -1439,7 +1439,7 @@ const WikiListRow = memo(function WikiListRow({
         >
           {entry.model ? (
             <span className="inline-flex items-center gap-1">
-              <span className="inline-block text-xs font-medium rounded px-1 py-0.5 bg-muted">🤖</span>
+              <span className="inline-block text-xs font-medium rounded px-1 py-0.5 bg-muted"><Bot size={12} aria-hidden /></span>
               <span className="truncate">{entry.model}</span>
             </span>
           ) : (

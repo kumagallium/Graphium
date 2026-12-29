@@ -4,7 +4,7 @@
 import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { hiddenKnowledgeKinds } from "../settings/store";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
+import { Bot, Paperclip, BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
 import { GatedMarkdownImage } from "./gated-markdown-image";
 import { CitationMark, CitationReferences, type CitationTarget } from "./citation-marks";
 import { requestPeekPassage, type PassageTarget } from "../index-table/peek-passage-focus";
@@ -36,7 +36,7 @@ import { htmlFencesOf } from "../../blocks/mcp-app/draft";
 import { firstHeadingOf, mermaidSourceFromPreChildren } from "../diagram/chat-mermaid";
 import { composeIntoInput } from "../mcp-apps/panel-message";
 import { validChatAppPanels } from "../mcp-apps/valid-panel";
-import { formatAttachmentTitle, stripAttachmentSuffix } from "./attachment-suffix";
+import { stripAttachmentSuffix } from "./attachment-suffix";
 import { getSourceTitleToRefMap } from "../wiki/retriever";
 // 共有エントリの引用は Library で開く。開き先はアプリ単位のコールバックなので props は増やさない
 import { hasSharedEntryOpenCallback, openSharedEntry } from "../../blocks/shared-citation/callbacks";
@@ -772,7 +772,7 @@ export function AiAssistantPanel({
               <div className="flex flex-wrap gap-1 mb-2">
                 {attachedNotes.map((note) => {
                   const isAsset = note.kind === "asset";
-                  const ChipIcon = isAsset ? (note.assetType === "url" ? LinkIcon : FileText) : AtSign;
+                  const ChipIcon = isAsset ? (note.assetType === "url" ? LinkIcon : FileText) : note.isWiki ? Bot : AtSign;
                   return (
                     <span
                       key={note.id}
@@ -783,7 +783,7 @@ export function AiAssistantPanel({
                       }`}
                     >
                       <ChipIcon size={9} className="shrink-0" />
-                      <span className="truncate">{note.isWiki ? `🤖 ${note.title}` : note.title}</span>
+                      <span className="truncate">{note.title}</span>
                       <button
                         onClick={() => setAttachedNotes((prev) => prev.filter((n) => n.id !== note.id))}
                         className="shrink-0 hover:text-destructive"
@@ -890,7 +890,7 @@ function ChatListView({
             ? t("aiChat.pageScope")
             : chat.scopeBlockId ? chat.scopeBlockId.slice(0, 8) : "";
           const firstUserMsg = chat.messages.find((m) => m.role === "user");
-          const preview = firstUserMsg?.content.slice(0, 60) || t("aiChat.emptyChat");
+          const preview = stripAttachmentSuffix(firstUserMsg?.content ?? "").slice(0, 60) || t("aiChat.emptyChat");
           // 一覧（ノート・ナレッジ・素材）と同じ `YYYY-MM-DD HH:MM`。
           // 以前は "ja-JP" 固定で、英語 UI でも日本語の日付表記になっていた
           const date = formatDateTime(chat.modifiedAt);
@@ -1171,8 +1171,9 @@ export function ChatBubble({
         <div className="w-full max-w-[90%] flex flex-col gap-1">
           {message.attachments && message.attachments.length > 0 && (
             <div className="text-xs text-muted-foreground">
+              <Paperclip size={11} aria-hidden className="mr-1 inline-block align-[-2px]" />
               {t("aiChat.editAttachmentsNote", {
-                titles: message.attachments.map(formatAttachmentTitle).join(", "),
+                titles: message.attachments.map((a) => a.title).join(", "),
               })}
             </div>
           )}
@@ -1225,7 +1226,7 @@ export function ChatBubble({
           }`}
         >
           {isUser ? (
-            displayContent
+            <UserMessageText content={displayContent} attachments={message.attachments} />
           ) : (
             <ReactMarkdown
               remarkPlugins={[remarkGfm, remarkStripCjkBoldMarks]}
@@ -1574,7 +1575,31 @@ function stripDisplayMarkers(content: string): string {
     // 行頭の `[[label:xxx]]` マーカー（ノート挿入時にラベルへ変換される）
     .replace(/\[\[label:[a-z]+\]\][ 　]?/g, "")
     // PROV inline label: [[m]]X[[/m]] / [[t]] / [[a]] / [[o]] → 中身だけ残す
-    .replace(INLINE_SPAN_RE, "$2");
+    .replace(INLINE_SPAN_RE, "$2")
+    // 前の版が付けた、出典の見出しの絵文字（今は文字だけ）
+    .replace(/^\*\*(?:📓|🌐) /gmu, "**");
+}
+
+/**
+ * 送った質問。末尾に文字で保存してある添付の行（「📎 題, 🤖 題」）は、線の印の行にして出す。
+ * 保存した文字は変えない。添付の記録が無い古い質問は、本人が書いた文字かもしれないのでそのまま出す
+ */
+function UserMessageText({ content, attachments }: { content: string; attachments: ChatMessage["attachments"] }) {
+  const body = attachments?.length ? stripAttachmentSuffix(content) : content;
+  if (!attachments || body === content) return <>{content}</>;
+  return (
+    <>
+      {body}
+      <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" data-testid="sent-attachments">
+        {attachments.map((a, i) => (
+          <span key={`${a.id}:${i}`} className="inline-flex min-w-0 max-w-full items-center gap-1">
+            {a.isWiki ? <Bot size={11} aria-hidden className="shrink-0" /> : <Paperclip size={11} aria-hidden className="shrink-0" />}
+            <span className="min-w-0 break-words">{a.title}</span>
+          </span>
+        ))}
+      </span>
+    </>
+  );
 }
 
 /** [Source: "title"] リンクの解決先と開き方 */
