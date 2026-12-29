@@ -22,6 +22,7 @@ import { ProposalDiffPanel, ProposalDiffTextContext } from "../sharing/ProposalD
 import { computeProposalDiff, summarizeProposalDiff, type ProposalDiff } from "../sharing/proposal-diff";
 import { countSelected, defaultProposalSelection, toggleProposalSelection } from "../sharing/proposal-selection";
 import type { AdoptProposalOutcome } from "../sharing/NoteProposalsPanel";
+import { inSet, orphanReferenceRows, referenceRowsFor } from "./reference-rows";
 import { offerDocs, type AdoptRevisionOfferRequest } from "./offer-docs";
 import type { NoteRevisionOffer } from "./offer-file";
 import { isDeclinedInBody } from "./RevisionReview";
@@ -227,15 +228,27 @@ function OfferDetail({
     setSelectionFor(diff);
     // 同じ表を直す案が重なったとき、行・列の足し引きは既定で選ばない（表が二重にならないように）
     // 本文の側で × を押した変更は、チェックを外しておく
-    setSelected(
-      new Set(
-        [...defaultProposalSelection(diff, { holdTableStructureOnConflict: true })].filter((id) => !isDeclinedInBody(offer.id, diff, id)),
-      ),
+    const initial = new Set(
+      [...defaultProposalSelection(diff, { holdTableStructureOnConflict: true })].filter((id) => !isDeclinedInBody(offer.id, diff, id)),
     );
+    // 既定で選ばない直しだけが引いている参考文献の行も、選ばない
+    if (diff && docs && mine) {
+      for (const row of orphanReferenceRows(diff, mine.pages[0]?.blocks ?? [], docs.theirs.pages[0]?.blocks ?? [], () => true, inSet(initial))) initial.delete(row);
+    }
+    setSelected(initial);
   }
   const handleToggle = useCallback(
-    (id: string) => setSelected((prev) => (diff ? toggleProposalSelection(diff, prev, id) : prev)),
-    [diff],
+    (id: string) =>
+      setSelected((prev) => {
+        if (!diff || !docs || !mine) return prev;
+        const next = toggleProposalSelection(diff, prev, id);
+        const theirs = docs.theirs.pages[0]?.blocks ?? [];
+        // 番号 [n] のある文と、参考文献の一覧のその行は、一緒に入れて一緒に外す
+        for (const row of referenceRowsFor(diff, theirs, inSet(next), { was: inSet(prev) })) next.add(row);
+        for (const row of orphanReferenceRows(diff, mine.pages[0]?.blocks ?? [], theirs, inSet(prev), inSet(next))) next.delete(row);
+        return next;
+      }),
+    [diff, docs, mine],
   );
   const selectedCount = countSelected(diff, selected);
   // 案を出したあとにノートが変わったか（ほかの案の取り込み・利用者の編集）。変わった場所が差分に「このノート」側として出る

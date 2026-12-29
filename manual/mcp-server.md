@@ -312,7 +312,9 @@ When your assistant writes a note from sources, it can cite them the way a paper
 
 - **What can be cited.** A note or page in Graphium (it becomes an `@` link), a page elsewhere such as Notion or a journal site (a link to its address), or just a title, for a paper notebook.
 - **Reading.** Rest on a number to see which source it is. Click it to move to that row of the list.
-- **Adding to a note.** A revision continues from the last number used. A source that is already listed keeps its number. The number in the text and the row in the list are separate edits, so adopt both.
+- **Adding to a note.** A revision continues from the last number used. A source that is already listed keeps its number. When you adopt a sentence that has a number, its row in the list comes with it. When you skip the sentence, a row nothing else cites is skipped too.
+- **Links.** A note you cite this way is linked to the note, so it shows in the graph and still opens after you rename it.
+- **If you remove a cited note later.** Move it to the Trash, or mark it **Don't reference**, and assistants connected here no longer see that row. You still see it in Graphium.
 - **It is plain text.** The number is saved as `[1]`, so it stays the same when you copy or export the note. If you delete a row, the other numbers do not move.
 - **Your own notes.** Write `[1]` in the text and a **References** heading with rows that start with `[1]`, and they look the same. A list without numbers is left as it is.
 

@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { foldTitleSpaces } from "../lib/blank-text";
 import type { BlockLink } from "../lib/block-link-types";
-import { isReferencesHeading, referenceRowNumber, REFERENCES_HEADING } from "../lib/note-references";
+import { citedNumbers, findReferenceSection, inlineTextOf, referenceRowNumber, REFERENCES_HEADING } from "../lib/note-references";
 import { sanitizeOfferText } from "../features/material-offer/offer-file";
 import { makeProps, type Block } from "./markdown-to-blocks";
 import { canonicalIdResolver, readNote } from "./vault";
@@ -126,43 +126,10 @@ export function referenceRow(number: number, ref: Reference): { block: Block; li
 
 type AnyBlock = Record<string, any>;
 
-function textOf(content: unknown): string {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return content.map((c: any) => (c?.type === "link" ? textOf(c.content) : typeof c?.text === "string" ? c.text : "")).join("");
-}
-
-/** 参考文献の節（最後のもの）。heading は見出しの位置、end は節の次のブロックの位置 */
-export function findReferenceSection(blocks: readonly Block[]): { heading: number; end: number } | null {
-  const list = blocks as readonly AnyBlock[];
-  for (let i = list.length - 1; i >= 0; i -= 1) {
-    if (list[i]?.type !== "heading" || !isReferencesHeading(textOf(list[i].content))) continue;
-    const level = Number(list[i].props?.level) || 1;
-    let end = i + 1;
-    while (end < list.length && !(list[end]?.type === "heading" && (Number(list[end].props?.level) || 1) <= level)) end += 1;
-    return { heading: i, end };
-  }
-  return null;
-}
-
 /** 一覧と本文で使っている番号の最大。参考文献の節が無いノートの [3] は番号とみなさない（0 を返す） */
 export function lastReferenceNumber(blocks: readonly Block[]): number {
   if (!findReferenceSection(blocks)) return 0;
-  let last = 0;
-  const walk = (value: unknown) => {
-    if (Array.isArray(value)) return value.forEach(walk);
-    if (!value || typeof value !== "object") return;
-    const v = value as AnyBlock;
-    if (v.type === "text" && typeof v.text === "string" && !v.styles?.code) {
-      for (const m of v.text.matchAll(/\[(\d{1,3})\]/g)) last = Math.max(last, Number(m[1]));
-    }
-    walk(v.content);
-    walk(v.rows);
-    walk(v.cells);
-    walk(v.children);
-  };
-  walk(blocks);
-  return last;
+  return Math.max(0, ...citedNumbers(blocks));
 }
 
 export type NumberingContext = {
@@ -184,7 +151,7 @@ export function numberReferences(
   const section = findReferenceSection(blocks);
   if (section) {
     for (const row of blocks.slice(section.heading + 1, section.end) as AnyBlock[]) {
-      const text = textOf(row?.content);
+      const text = inlineTextOf(row?.content);
       const number = referenceRowNumber(text);
       if (number === null || touched?.has(row.id)) continue;
       const title = text.replace(/^\s*\[\d+\]\s*/, "").trim();
@@ -218,9 +185,9 @@ export function numberReferences(
 export function referenceRowPosition(blocks: readonly Block[], section: { heading: number; end: number }): number {
   const list = blocks as readonly AnyBlock[];
   for (let i = section.end - 1; i > section.heading; i -= 1) {
-    if (referenceRowNumber(textOf(list[i]?.content)) !== null) return i + 1;
+    if (referenceRowNumber(inlineTextOf(list[i]?.content)) !== null) return i + 1;
   }
   let at = section.end;
-  while (at > section.heading + 1 && list[at - 1]?.type === "paragraph" && !list[at - 1].children?.length && !textOf(list[at - 1].content).trim()) at -= 1;
+  while (at > section.heading + 1 && list[at - 1]?.type === "paragraph" && !list[at - 1].children?.length && !inlineTextOf(list[at - 1].content).trim()) at -= 1;
   return at;
 }

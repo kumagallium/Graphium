@@ -37,8 +37,10 @@ export function applyAdoptedPageAnnotations(params: {
   labelStore: AdoptLabelStore;
   linkStore: AdoptLinkStore;
   page: Pick<GraphiumPage, "labels" | "provLinks">;
+  /** 取り込みで新しく張る knowledge 層のリンク（外の AI の改訂案だけが渡す） */
+  addedLinks?: BlockLink[];
 }): void {
-  const { labelStore, linkStore, page } = params;
+  const { labelStore, linkStore, page, addedLinks = [] } = params;
   const next = page.labels ?? {};
 
   // 取り込みで消えた / 変わったラベルだけを動かす
@@ -54,5 +56,5 @@ export function applyAdoptedPageAnnotations(params: {
   const adopted = (page.provLinks ?? []).map((link) =>
     link.layer === "prov" ? link : ({ ...link, layer: "prov" } as BlockLink),
   );
-  linkStore.restoreLinks([...keep, ...adopted]);
+  linkStore.restoreLinks([...keep, ...adopted, ...addedLinks]);
 }

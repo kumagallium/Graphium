@@ -18,10 +18,11 @@ import { RevisionReview } from "./RevisionReview";
 
 const block = (id: string, text: string) => ({ id, type: "paragraph", props: {}, content: [{ type: "text", text, styles: {} }], children: [] });
 let n = 0;
-function setup(over: Record<string, unknown> = {}) {
+function setup(over: Record<string, unknown> = {}, edit?: (offer: any) => void) {
   const base = [block("a", "28 ℃"), block("b", "あとで")];
   const editor: any = { document: base, view: { state: { doc: {} }, composing: false, dom: document.createElement("div") } };
   const offer: any = { version: 1, id: `offer-${(n += 1)}`, noteId: "n", client: "c", offeredAt: "2026-12-27T00:00:00Z", base: { title: "題", blocks: base }, proposed: { title: "題", blocks: [block("a", "30 ℃")] }, summary: {} };
+  edit?.(offer);
   const source: any = {
     offers: [offer],
     title: "題",
@@ -104,6 +105,28 @@ describe("RevisionReview", () => {
     await write(before);
     await write([block("a", "29 ℃"), before[1]]);
     expect(surface.props.rows.find((r: any) => r.id === "block:a")?.mode).toBe("conflict");
+  });
+
+  it("番号のある文を取り込むと、参考文献の行と見出しも一緒に入る。やめると一緒にやめる", async () => {
+    const refs = (offer: any) => {
+      offer.proposed.blocks = [
+        block("a", "30 ℃[1]"), block("b", "あとで"), block("c", "別の文[2]"),
+        { ...block("h", "References"), type: "heading", props: { level: 2 } }, block("r1", "[1] 甲"), block("r2", "[2] 乙"),
+      ];
+    };
+    const picks: string[][] = [];
+    const onAdopt = vi.fn(async ({ selected, theirs }: any) => {
+      picks.push([...selected].sort());
+      env.editor.document = theirs.pages[0].blocks.filter((b: any) => b.id === "b" || selected.has(`block:${b.id}`));
+      return { applied: selected.size, skipped: [] };
+    });
+    const env = setup({ onAdopt }, refs);
+    await env.accept(["block:a"]);
+    expect(picks).toEqual([["block:a", "block:h", "block:r1"]]);
+    expect(surface.props.rows.map((r: any) => r.id)).toEqual(["block:c", "block:r2"]);
+    act(() => surface.props.decline(["block:c"]));
+    expect(surface.props.rows).toEqual([]);
+    expect(env.source.onSettle).toHaveBeenCalledTimes(1);
   });
 
   it("途中で閉じたら案を残す", async () => {

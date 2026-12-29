@@ -1,7 +1,8 @@
 // 外の AI に返す前に、ゴミ箱と「参照しない」の相手を指す欄を落とした写しを作る。
 // つながりの控えや出典の欄は相手の題・手順名・ファイル名・URL・ID を持つので、生きているノートを
 // 返すだけでも出てしまう。元の文書は書き換えない（写しだけ。保存に使う読み込みには通さない）。
-// 利用者が本文に書いた文字は中身なのでそのまま返す（ナレッジのページの「@題」だけは落とす）。
+// 利用者が本文に書いた文字は中身なのでそのまま返す（落とすのは、ナレッジのページの「@題」と、
+// 人のノートに AI の道具が書いた参考文献の行の「@題」だけ）。
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -870,13 +871,60 @@ function cleanTableMeta(tableMeta: any, hidden: HiddenRefs, keepRowLinks: boolea
   return changed ? out : tableMeta;
 }
 
+/**
+ * 人のノートの、AI の道具（create_note・propose_note_revision）が書いた参考文献の行。
+ * 「@題」が知らせない相手を指していれば題を落とし、番号だけになった行は行ごと落とす。
+ * 見るのは、「[1] @題」で始まる行か「@題」だけの行で、@ が 1 つのものだけ。
+ * 文の中の @、利用者が自分で入れた @、行に書き足した文字は中身なので残す
+ */
+function dropHiddenReferenceRows(blocks: any, links: unknown[], hidden: HiddenRefs): any {
+  // 行の id → 生きている相手へのつながりもあるか（@ を差し替えて、古いつながりだけが残った行がある）
+  const rows = new Map<string, boolean>();
+  const all = links.flatMap((list) => (Array.isArray(list) ? list : [])).filter((l) => l?.sourceBlockId && l.targetNoteId);
+  for (const l of all) if (l.createdBy === "ai" && hidden.ref(l.targetNoteId)) rows.set(l.sourceBlockId, false);
+  if (rows.size === 0) return blocks;
+  for (const l of all) if (rows.has(l.sourceBlockId) && !hidden.ref(l.targetNoteId)) rows.set(l.sourceBlockId, true);
+
+  const titles = hidden.mentions();
+  const isMention = (c: any) => c?.type === "text" && c.styles?.textColor === "blue" && typeof c.text === "string" && c.text.startsWith("@");
+  const textOf = (list: any[]) => list.map((c) => (typeof c?.text === "string" ? c.text : "?")).join("");
+  const cleanRow = (content: any[], hasLiveLink: boolean): any[] => {
+    const at = content.findIndex(isMention);
+    if (at < 0 || content.filter(isMention).length > 1) return content;
+    const numbered = /^\s*\[\d{1,3}\]\s*$/.test(textOf(content.slice(0, at)));
+    if (!numbered && textOf(content.filter((_c, i) => i !== at)).trim() !== "") return content;
+    // 題のあとに続けて打った文字も青くなるので、題だけを落とす
+    let left = maskExcludedMentions(content[at].text, titles, () => "");
+    // 題が合わない（題を変えた）ときは、ほかに生きた相手がいなければ、この @ が外れた相手
+    if (left === content[at].text) {
+      if (hasLiveLink) return content;
+      left = "";
+    }
+    return content.flatMap((c, i) => (i !== at ? [c] : left ? [{ ...c, text: left }] : []));
+  };
+  const walk = (list: any): any => {
+    if (!Array.isArray(list)) return list;
+    const out = mapKeep(list, (b) => {
+      if (!b || typeof b !== "object") return b;
+      const next = patched(b, { children: walk(b.children) });
+      const hasLiveLink = rows.get(b.id);
+      if (hasLiveLink === undefined || !Array.isArray(b.content)) return next;
+      const content = cleanRow(b.content, hasLiveLink);
+      if (content === b.content) return next;
+      return /^\s*(?:\[\d{1,3}\]\s*)?$/.test(textOf(content)) && !b.children?.length ? null : { ...next, content };
+    });
+    return keep(out, (b) => b !== null);
+  };
+  return walk(blocks);
+}
+
 function cleanPage(page: any, hidden: HiddenRefs, mask: MentionTitles | null, keepRowLinks: boolean): any {
   if (!page || typeof page !== "object") return page;
   const gone = new Set<string>();
   const liveLinks = (links: unknown) => keep(links, (l) => !hidden.ref(l?.targetNoteId));
   const shown = mask
     ? dropHiddenPassageNotes(page.blocks, maskSplitMentions(maskCrossBlockTitles(page.blocks, mask), mask), hidden, mask)
-    : page.blocks;
+    : dropHiddenReferenceRows(page.blocks, [page.knowledgeLinks, page.links], hidden);
   const blocks = cleanNode(shown, hidden, mask, gone);
   return patched(page, {
     blocks: mask ? dropBareNotes(page.blocks, blocks) : blocks,
