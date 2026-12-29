@@ -296,7 +296,7 @@ type GraphiumDocument = {
 
 | Kind | Written by | Direction |
 |---|---|---|
-| **Derivation** | "Derive", creating a note from a table row, the slash "New note", the meeting note's minutes note, splitting a note at a step, "Continue in a new page" under a step — every flow that *creates* a note from this one | This note → the new note. The new note always stores this note in `derivedFromNoteId` |
+| **Derivation** | "Derive", creating a note from a table row, the slash "New note", the meeting note's minutes note, splitting a note at a step, "Continue in a new note" under a step — every flow that *creates* a note from this one | This note → the new note. The new note always stores this note in `derivedFromNoteId` |
 | **Connection** | An `@` mention in the body, pasting a note link, linking a table row to an existing note | None. A later note often mentions an earlier one ("as in @Trial 5"), so the data alone cannot say which came first |
 
 An entry X → Y is a derivation exactly when Y's `derivedFromNoteId` is X;

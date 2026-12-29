@@ -219,7 +219,7 @@ The full menu, top to bottom:
 | **Name this table** | Give a table a name, shown above it where a caption belongs and used as its reference name in charts. Tables only. |
 | **Read text from image** | On-device OCR for image blocks — see [Materials & citations](/materials-and-citations). How other OCR engines compare on handwriting: [Can a downloaded model read handwriting that the built-in OCR cannot?](/evaluations/ocr-engines). |
 | **Add memo** | Attach a memo to this block; it shows up in the Memos panel. |
-| **Derive new page** | Open a new note beside this one that records where it came from. On a step, this item is **Continue in a new page**. |
+| **Derive new note** | Open a new note beside this one that records where it came from. On a step, this item is **Continue in a new note**. |
 | **Ask AI** | Ask AI about this block (headings and steps pass their whole section). Hidden until AI is set up — see [AI setup](/ai-setup). |
 
 ![The drag-handle menu on a paragraph](/screenshots/drag-handle-menu.png)
