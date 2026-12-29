@@ -73,7 +73,7 @@ When a note describes something you *did*, steps turn prose into a traceable rec
 
 1. Type `/` and choose **Step** (under **Advanced**). A step block is a container for text, tables, and images; split steps by one piece of work you would repeat to reproduce the result (weigh, mix, bake). Name it `Mix` and move the ingredient line inside. While a step has no text yet, a faint line prompts you to write.
 2. In the **Steps** panel that opens on the right, press **Add step** and add `Ferment`, then `Bake`. Under each step title, write its ingredients and tools with **+ Material or tool**, its conditions with **+ Condition**, and its results with **+ Output** (see [step fields](/labels-and-provenance#step-fields)). You can also click **Next step** → **Create new** in a step's header. Graphium links the order for you (the **Prev step** chip rewires it; branches are fine, only cycles are blocked).
-3. Optionally, you can also select a word inside a step and give it a label from the toolbar's second row: **Input** (`⌘⇧I`), **Tool** (`⌘⇧E`), **Parameter** (`⌘⇧P`), **Output** (`⌘⇧O`).
+3. Optionally, you can also select a word inside a step and give it a label from the toolbar's second row: **Material** (`⌘⇧I`), **Tool** (`⌘⇧E`), **Condition** (`⌘⇧P`), **Output** (`⌘⇧O`).
 
 ![Two linked steps, Mix and Ferment. Under each numbered title are the Used, Conditions and Made fields, and the text follows below them](/screenshots/step-block.png)
 

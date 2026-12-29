@@ -32,7 +32,7 @@ features:
     link: /ja/notes-and-editor
   - icon: 🕸️
     title: 来歴は必要なときだけ
-    details: 手順・入力・ツール・パラメータ・出力に印を付けると、どう進めたかが図になります。標準の PROV 形式で書き出せます。AI は要りません。
+    details: ステップ・材料・道具・条件・できたものに印を付けると、どう進めたかが図になります。標準の PROV 形式で書き出せます。AI は要りません。
     link: /ja/labels-and-provenance
   - icon: 🤖
     title: AI がすぐ隣に

@@ -66,16 +66,16 @@ describe("getDisplayLabel()", () => {
     expect(getDisplayLabel("procedure")).toBe("[Step]");
     expect(getDisplayLabel("plan")).toBe("[Plan]");
     expect(getDisplayLabel("result")).toBe("[Result]");
-    expect(getDisplayLabel("material")).toBe("[Input]");
+    expect(getDisplayLabel("material")).toBe("[Material]");
     expect(getDisplayLabel("tool")).toBe("[Tool]");
-    expect(getDisplayLabel("attribute")).toBe("[Parameter]");
+    expect(getDisplayLabel("attribute")).toBe("[Condition]");
     expect(getDisplayLabel("output")).toBe("[Output]");
     expect(getDisplayLabel("prev-procedure")).toBe("[Prior step]");
   });
 
   it("旧ブラケット表記は normalize 経由で内部キーとして解決される", () => {
     expect(getDisplayLabel("[手順]")).toBe("[Step]");
-    expect(getDisplayLabel("[材料]")).toBe("[Input]");
+    expect(getDisplayLabel("[材料]")).toBe("[Material]");
     expect(getDisplayLabel("[ツール]")).toBe("[Tool]");
   });
 
@@ -90,8 +90,8 @@ describe("getDisplayLabel()", () => {
     expect(getDisplayLabel("procedure")).toBe("[ステップ]");
     expect(getDisplayLabel("plan")).toBe("[計画]");
     expect(getDisplayLabel("result")).toBe("[結果]");
-    expect(getDisplayLabel("material")).toBe("[インプット]");
-    expect(getDisplayLabel("output")).toBe("[アウトプット]");
+    expect(getDisplayLabel("material")).toBe("[材料]");
+    expect(getDisplayLabel("output")).toBe("[できたもの]");
   });
 });
 
@@ -102,8 +102,8 @@ describe("getDisplayLabelName()", () => {
     expect(getDisplayLabelName("procedure")).toBe("Step");
     expect(getDisplayLabelName("plan")).toBe("Plan");
     expect(getDisplayLabelName("result")).toBe("Result");
-    expect(getDisplayLabelName("material")).toBe("Input");
-    expect(getDisplayLabelName("attribute")).toBe("Parameter");
+    expect(getDisplayLabelName("material")).toBe("Material");
+    expect(getDisplayLabelName("attribute")).toBe("Condition");
     expect(getDisplayLabelName("output")).toBe("Output");
     expect(getDisplayLabelName("prev-procedure")).toBe("Prior step");
   });

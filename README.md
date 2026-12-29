@@ -101,7 +101,7 @@ What was measured and decided is kept in [Evaluations](https://kumagallium.githu
 
 ## Label as much, or as little, as you want
 
-You can use Graphium as a plain linked-note app and never touch a label. When a note is worth the structure, mark heading blocks as `[Step]` and highlight spans inside them as `[Input]` / `[Tool]` / `[Output]` — and a provenance graph builds up, but only where you choose. Notes, block labels, and inline detail are independent passes over the same text; nothing is all-or-nothing.
+You can use Graphium as a plain linked-note app and never touch a label. When a note is worth the structure, mark heading blocks as `[Step]` and highlight spans inside them as `[Material]` / `[Tool]` / `[Output]` — and a provenance graph builds up, but only where you choose. Notes, block labels, and inline detail are independent passes over the same text; nothing is all-or-nothing.
 
 See [PROV-DM compliance](#prov-dm-compliance) for what each label maps to, or [CONCEPT §6](docs/CONCEPT.md#6-progressive-disclosure-use-as-much-or-as-little-as-you-need) for the rationale.
 
@@ -157,7 +157,7 @@ The layer has four document kinds, each with a distinct role:
 | **Edit protection** | Sections you manually edited are skipped during re-ingest, so your corrections survive. |
 | **Retriever for AI chat** | Knowledge context is injected into AI responses — the assistant remembers what you wrote last week without re-reading every note. |
 | **Grounding scopes** | Every AI conversation carries a three-way scope: **External** (adds a fresh web search on top of Internal, told to cite only what it actually found), **Internal** (cross-search of your distilled knowledge; the default), **This note** (only what the note cites, originals first — so quotes come from the source text, not a summary). |
-| **Auto-labeled answers** | AI replies are inserted with PROV-DM structure already attached: `[Step]` labels on activity headings, inline highlights for `[Input]` / `[Tool]` / `[Parameter]` / `[Output]`, and `informed_by` links between consecutive steps. A provenance graph emerges from the chat itself, no manual labeling required. |
+| **Auto-labeled answers** | AI replies are inserted with PROV-DM structure already attached: `[Step]` labels on activity headings, inline highlights for `[Material]` / `[Tool]` / `[Condition]` / `[Output]`, and `informed_by` links between consecutive steps. A provenance graph emerges from the chat itself, no manual labeling required. |
 
 Knowledge pages live in the same storage as your notes (IndexedDB on web, filesystem on Tauri / Docker) and are fully editable by hand. Every Knowledge edit is recorded as a PROV-DM revision so you can always see **when** a page was generated, **which agent** (human or AI) wrote it, and **from which source**.
 
@@ -182,7 +182,7 @@ The Composer is the entry point that ties the editor, the AI Knowledge Layer, an
 The `/template` slash command opens a picker with reusable scaffolds:
 
 - **Plan template** — H1 title, Background / Goals, a reference table (Item × Conditions), and Expected Outcomes. Each row of the table becomes a child note when you derive it.
-- **Run template** — a per-item record where blocks are pre-labeled (`[Step]` for activities; inline `[Input]` / `[Tool]` / `[Parameter]` / `[Output]` for entities) and consecutive steps are pre-linked with `informed_by`. Use it as a working example of "what a fully labeled note looks like."
+- **Run template** — a per-item record where blocks are pre-labeled (`[Step]` for activities; inline `[Material]` / `[Tool]` / `[Condition]` / `[Output]` for entities) and consecutive steps are pre-linked with `informed_by`. Use it as a working example of "what a fully labeled note looks like."
 
 The vocabulary is generic: it fits lab experiments, cooking, manufacturing runs, or any project workflow. User-defined templates can be registered programmatically (`registerUserTemplate()`).
 
@@ -325,8 +325,8 @@ Notes are saved to your browser's IndexedDB by default. AI features require the 
 ## Features
 
 - **Block-level context labels** — `[Step]` (PROV *Activity*), plus `[Plan]` / `[Result]` for phases
-- **Inline entity highlights** — highlight spans inside a block as `[Input]` / `[Tool]` / `[Parameter]` / `[Output]`. The first three become PROV-DM *Entity* nodes (with `material` / `tool` subtypes internally), and `[Parameter]` attaches as a *Property* on the parent. Identical referents share an `entityId` so they collapse into one node in the graph
-- **Media inline labels** — image / video / audio / PDF blocks can carry the same `[Input]` / `[Tool]` / `[Parameter]` / `[Output]` labels via a side-store (BlockNote inline styles don't apply to media)
+- **Inline entity highlights** — highlight spans inside a block as `[Material]` / `[Tool]` / `[Condition]` / `[Output]`. The first three become PROV-DM *Entity* nodes (with `material` / `tool` subtypes internally), and `[Condition]` attaches as a *Property* on the parent. Identical referents share an `entityId` so they collapse into one node in the graph
+- **Media inline labels** — image / video / audio / PDF blocks can carry the same `[Material]` / `[Tool]` / `[Condition]` / `[Output]` labels via a side-store (BlockNote inline styles don't apply to media)
 - **Block-to-block linking** with provenance semantics (`informed_by`, `derived_from`, `used`)
 - **Multi-page tabbed editor** with scope derivation
 - **Reference table** — manage related notes in a tabular view with side-peek preview
@@ -389,9 +389,9 @@ Spans inside a step can be highlighted as one of:
 
 | UI label | Internal key | PROV-DM mapping |
 |----------|--------------|-----------------|
-| `[Input]` | `material` | `prov:Entity` with `material` subtype (substance / input transformed in a process) |
+| `[Material]` | `material` | `prov:Entity` with `material` subtype (substance / input transformed in a process) |
 | `[Tool]` | `tool` | `prov:Entity` with `tool` subtype (equipment / instrument) |
-| `[Parameter]` | `attribute` | A *Property* attached to the parent Activity or Entity (condition / setting) |
+| `[Condition]` | `attribute` | A *Property* attached to the parent Activity or Entity (condition / setting) |
 | `[Output]` | `output` | `prov:Entity` (artifact the activity generated) |
 
 Highlights inside the same block can carry the same `entityId`, in which case they collapse to one PROV Entity node — the deduplication key for repeated references to the same referent. Image / video / audio / PDF blocks carry the same labels via a `mediaInlineLabels` side-store, since BlockNote inline styles don't apply to media.

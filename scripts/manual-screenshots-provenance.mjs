@@ -701,10 +701,10 @@ const figures = {
     await page.mouse.move(hb.x + 40, hb.y - 6 - 130, { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(600);
-    await panGraphUp(page, 230);
+    await panGraphUp(page, 190);
     await page.mouse.move(10, 400); // ホバーのツールチップを出さない
     const panel = await page.evaluate(() => {
-      const h = Array.from(document.querySelectorAll("*")).find((e) => e.children.length === 0 && e.textContent.trim() === "Steps");
+      const h = Array.from(document.querySelectorAll("*")).find((e) => e.children.length === 0 && e.textContent.trim() === "Steps" && e.getBoundingClientRect().x > 400);
       let el = h;
       while (el && el.getBoundingClientRect().height < 600) el = el.parentElement;
       const b = el.getBoundingClientRect();

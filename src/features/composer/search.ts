@@ -107,9 +107,18 @@ export function parseQuery(raw: string): ParsedQuery {
   };
 }
 
+/** 前の表示名（2026-12 まで）。#インプット のように覚えている人の検索が 0 件にならないように残す */
+const FORMER_LABEL_NAMES = new Map<string, string[]>([
+  ["material", ["input", "インプット", "인풋"]],
+  ["tool", ["ツール", "툴"]],
+  ["attribute", ["parameter", "パラメータ", "파라미터"]],
+  ["output", ["アウトプット", "아웃풋"]],
+]);
+
 /** 1 つのラベル（内部キー）が #token に該当するかどうか */
 function labelMatchesToken(coreLabel: string, token: string): boolean {
   if (coreLabel.toLowerCase().includes(token)) return true;
+  if (FORMER_LABEL_NAMES.get(coreLabel)?.some((n) => n.includes(token))) return true;
   // i18n の表示名でも一致を許容（例: "step" / "ステップ" / "Step"）
   try {
     const display = getDisplayLabelName(coreLabel) ?? "";

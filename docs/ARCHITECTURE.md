@@ -1182,7 +1182,7 @@ talks to LLM and embedding backends.
   step card carries the parameters whose values differ from its
   same-named siblings — and only those, since a value they all share
   distinguishes nothing (`computeStepDistinguishers`). A step with no
-  same-named sibling shows nothing extra. A **Parameters** toggle in the
+  same-named sibling shows nothing extra. A **Conditions** toggle in the
   flow toolbar expands every node — steps and entities alike — to list
   its parameters in full, for reading conditions rather than following
   the shape; the choice is remembered per device (`localStorage`) and is
@@ -1328,20 +1328,20 @@ Labels come in two passes that operate on the same blocks:
    offered **only inside a step** (an entity outside any step would have no
    Activity to bind to). The `#` affordance is gone entirely (free-form
    tags went with it; existing tags remain inert data). A **table
-   block** may be tagged `[Input]` / `[Tool]` / `[Output]` to mark
+   block** may be tagged `[Material]` / `[Tool]` / `[Output]` to mark
    it as a *structured table* (header row = attribute keys, each data row =
-   one Entity), or `[Parameter]` to mark it as a *parameter table* (header
+   one Entity), or `[Condition]` to mark it as a *parameter table* (header
    row = keys, each data row = one stage). A single data row's
    `key=value` pairs merge into the enclosing Step's `params` as before;
    two or more rows instead become chained stage child Activities, one
    per row (see [DATA_MODEL.md §2.3](./DATA_MODEL.md)). Implemented in
    `src/features/context-label/`.
-2. **Inline labels.** Highlights spans inside block text as `[Input]` /
-   `[Tool]` / `[Parameter]` / `[Output]` (internal keys `material` /
+2. **Inline labels.** Highlights spans inside block text as `[Material]` /
+   `[Tool]` / `[Condition]` / `[Output]` (internal keys `material` /
    `tool` / `attribute` / `output`). Offered **only inside a step**, for
    the same reason as block labels; existing highlights elsewhere stay
    visible and removable. The first three feed PROV-DM
-   *Entity* nodes (with `material` / `tool` subtypes); `[Parameter]`
+   *Entity* nodes (with `material` / `tool` subtypes); `[Condition]`
    becomes a *Property* on the parent Activity or Entity. Inline labels do
    not apply inside table cells (cells are atomic values — use a
    structured-table block label instead). Implemented in

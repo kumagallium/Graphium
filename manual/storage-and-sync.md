@@ -240,7 +240,7 @@ The **Assets** tab also has a Folder column, and lists every image or file embed
 
 One more tab mirrors your own left-hand navigation: **Steps**. It shows the PROV-DM procedures found in shared notes and, in the tabs under it, the labels by kind — the same as your own [step list](/labels-and-provenance#process-list) <Badge type="tip" text="Changed in v0.207.1 (2026-12-08)" />. Both are extracted the same way your own note list and step list are. This piggybacks on the background read that also powers shared search and AI chat (see below), so a shared note whose content Graphium has not read yet will not contribute to this tab until it does. Forking steps into your own notes works the same way it does for your own procedures. There is no separate action to share a label or steps — sharing the note that contains them is enough, and the tab explains this with a link back to your own note list. <Badge type="tip" text="Added in v0.54.0 (2026-09-04)" />
 
-![The Steps tab of the shared folder with the Input tab open, listing the inputs collected from shared notes](/screenshots/shared-library-labels.png)
+![The Steps tab of the shared folder with the Material tab open, listing the materials collected from shared notes](/screenshots/shared-library-labels.png)
 
 ![Steps in the shared folder, with a shared procedure and its flow](/screenshots/shared-library-process.png)
 

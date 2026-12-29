@@ -86,7 +86,7 @@ const TEXT: Record<Lang, Record<string, string>> = {
     wrote: "Written",
     walked: "Walked",
     step: "Step",
-    material: "Input",
+    material: "Material",
     tool: "Tool",
     output: "Output",
     note: "Note",

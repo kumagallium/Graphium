@@ -566,7 +566,7 @@ In clients that support MCP Apps (Claude Desktop and others), the assistant can 
 
 ![The knowledge graph drawn inside a conversation, in the app's look: grey pages grouped into islands, a few pages in large dark green with their titles (read by the assistant), and a thick green line along the links the assistant followed.](/screenshots/mcp-knowledge-graph.png)
 
-![A procedure drawn as a flow inside a conversation: two inputs (bread flour, water) lead into five step cards — Autolyse, Stretch and fold, Bulk fermentation, Shape and proof, Bake — ending in the output, an 11 cm loaf.](/screenshots/mcp-step-flow.png)
+![A procedure drawn as a flow inside a conversation: two materials (bread flour, water) lead into five step cards — Autolyse, Stretch and fold, Bulk fermentation, Shape and proof, Bake — ending in the output, an 11 cm loaf.](/screenshots/mcp-step-flow.png)
 
 Things to know:
 
