@@ -1,17 +1,12 @@
 // 出典照合（Source check, v1） — quote → blockId 対応付け、および quote の位置解決（v1: C）。
 //
-// サーバー側 quoteAppearsInSource（src/server/services/source-check.ts）と同じ正規化基準
-// （NFKC + 連続空白圧縮 + trim）で「この quote はどのブロックに含まれるか」を探す。
-// サーバーのモジュールはクライアントに import できない（バンドル境界。external-source.ts の
-// コメント参照）ため、正規化ロジックをここに複製する。
+// サーバー側の照合（src/lib/quote-fold.ts の quoteAppearsInSource）と同じ正規化基準
+// （NFKC + 連続空白圧縮 + trim。見つからなければ quote-fold.ts で表記のずれを吸収）で「この quote はどのブロックに含まれるか」を探す。
 
 import type { SourceCheckSourceKind, SourceQuoteLocation } from "../../lib/document-types";
 import type { SourceTextBlock } from "./resolve-source-text";
 import { normalizeNfkc } from "../../lib/normalize-text";
-
-function normalizeForMatch(s: string): string {
-  return normalizeNfkc(s).replace(/\s+/g, " ").trim();
-}
+import { FOLDED_QUOTE_MIN_CHARS, foldQuoteChars, foldQuoteText, normalizeForQuoteMatch } from "../../lib/quote-fold";
 
 /**
  * quote を含む唯一のブロックが一意に分かるときだけ blockId を返す。
@@ -23,10 +18,14 @@ export function findBlockIdForQuote(
   quote: string | undefined,
 ): string | undefined {
   if (!blocks || !quote) return undefined;
-  const q = normalizeForMatch(quote);
+  const q = normalizeForQuoteMatch(quote);
   if (!q) return undefined;
-  const matches = blocks.filter((b) => normalizeForMatch(b.text).includes(q));
-  return matches.length === 1 ? matches[0].id : undefined;
+  const matches = blocks.filter((b) => normalizeForQuoteMatch(b.text).includes(q));
+  if (matches.length > 0) return matches.length === 1 ? matches[0].id : undefined;
+  const folded = foldQuoteText(q);
+  if (folded.length < FOLDED_QUOTE_MIN_CHARS) return undefined;
+  const near = blocks.filter((b) => foldQuoteText(normalizeForQuoteMatch(b.text)).includes(folded));
+  return near.length === 1 ? near[0].id : undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -167,13 +166,25 @@ function buildNormalizedMap(text: string): NormalizedMap {
 
 // 1 出典に依拠する文は同じ原文テキストで続けて照合されるため、直前の 1 件だけ覚えて使い回す
 // （80,000 字で 1 回およそ 100ms かかり、文ごとに作り直すと UI を止める）。
-let lastNormalized: { text: string; map: NormalizedMap } | undefined;
+let lastNormalized: { text: string; map: NormalizedMap; folded?: NormalizedMap } | undefined;
 
 function normalizedMapFor(text: string): NormalizedMap {
   if (lastNormalized?.text !== text) {
     lastNormalized = { text, map: buildNormalizedMap(text) };
   }
   return lastNormalized.map;
+}
+
+/** 表記のずれを吸収した版（quote-fold.ts）。見つからなかったときだけ作る */
+function foldedMapFor(text: string): NormalizedMap {
+  const map = normalizedMapFor(text);
+  const cache = lastNormalized!;
+  if (!cache.folded) {
+    // ranges はコードポイントごとに並ぶので、同じ数え方の文字の並びで畳む
+    const { chars, kept } = foldQuoteChars(Array.from(map.text));
+    cache.folded = { text: chars.join(""), ranges: kept.map((i) => map.ranges[i]) };
+  }
+  return cache.folded;
 }
 
 /**
@@ -187,10 +198,22 @@ export function locateQuoteRanges(
   quote: string | undefined,
 ): Array<{ start: number; end: number }> {
   if (!quote) return [];
-  const q = normalizeForMatch(quote);
+  const q = normalizeForQuoteMatch(quote);
   if (!q || !text) return [];
 
-  const { text: normText, ranges } = normalizedMapFor(text);
+  const exact = findRanges(text, q, normalizedMapFor(text), normalizeForQuoteMatch);
+  if (exact.length > 0) return exact;
+  const folded = foldQuoteText(q);
+  if (folded.length < FOLDED_QUOTE_MIN_CHARS) return [];
+  return findRanges(text, folded, foldedMapFor(text), (s) => foldQuoteText(normalizeForQuoteMatch(s)));
+}
+
+function findRanges(
+  text: string,
+  q: string,
+  { text: normText, ranges }: NormalizedMap,
+  normalize: (s: string) => string,
+): Array<{ start: number; end: number }> {
   if (normText.length < q.length) return [];
 
   const found: Array<{ start: number; end: number }> = [];
@@ -209,7 +232,7 @@ export function locateQuoteRanges(
 
     // 検証: クラスタ単位 NFKC の結果が全体 NFKC とずれていないか
     const slice = text.slice(start, end);
-    if (!normalizeForMatch(slice).includes(q)) continue;
+    if (!normalize(slice).includes(q)) continue;
 
     found.push({ start, end });
   }

@@ -4448,9 +4448,13 @@ claims, so there is no single source text to hold it against.
   builds one prompt per source (the closing `</source-text>` delimiter is
   neutralized against injection from the source text itself), parses the
   model's JSON, and runs `applyQuoteVerification` against the exact source
-  text before returning — a `quote` that cannot be found verbatim in the
-  source downgrades `supported` / `contradicted` to `unclear` server-side,
-  so the client never has to trust an unverified quote. The client then
+  text before returning — a `quote` that cannot be found in the
+  source (spaces and hyphens left by PDF extraction are ignored, see
+  `src/lib/quote-fold.ts`) downgrades `supported` / `contradicted` to `unclear` server-side,
+  so the client never has to trust an unverified quote. The response keeps
+  the model's original answer in `downgraded`; `runSourceCheck` restores a
+  `supported` that was downgraded for having no quote when the passage kept for that sentence is in the
+  source and contains every number of the sentence. The client then
   separately maps a verified quote to a `blockId`
   (`findBlockIdForQuote`, `src/features/source-check/quote-match.ts`) when
   it lands inside exactly one note block.
@@ -4458,8 +4462,8 @@ claims, so there is no single source text to hold it against.
   same way, right after `blockId`, from the identical source text —
   never written by the model, and never fed back into the verdict.**
   `resolveQuoteLocation` (same file) normalizes the source text (NFKC,
-  whitespace-collapsed — the same rule `quoteAppearsInSource` uses
-  server-side) while tracking, for every normalized character, which
+  whitespace-collapsed, then `quote-fold.ts` — the same rules
+  `quoteAppearsInSource` uses server-side) while tracking, for every normalized character, which
   span of the *original* text it came from, so a match found in the
   normalized text can be mapped back to an exact offset range and
   re-verified against the untouched original before being trusted. For a

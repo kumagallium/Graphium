@@ -7,6 +7,7 @@
 // 集約して呼び出し側に返す（中断時に一部の文しか見ていないドキュメントは書かない —
 // トピックで一部の要点だけ処理済みの場合を含む）。signal は出典の境目でだけチェックする。
 
+import { normalizeNfkc } from "../../lib/normalize-text";
 import type { SourceCheckEntry, SourceCheckProfile, SourceCheckSourceKind, SourceCheckVerdict } from "../../lib/document-types";
 import {
   callCheckSourcesApi,
@@ -23,7 +24,7 @@ import { resolveSourceText, type ResolveSourceTextDeps } from "./resolve-source-
 import { parseExternalSource } from "../network-graph/external-source";
 import type { PlanSourceCheckStatement, SourceCheckPlan } from "./plan";
 import { wikiLog } from "../wiki/wiki-log";
-import { passageAppearsIn } from "../../lib/source-citations";
+import { quoteAppearsInSource } from "../../lib/quote-fold";
 import { ownGet } from "../../lib/own-table";
 
 /** wiki-log への記録。テストでモックできるよう注入式（既定は wikiLog.append） */
@@ -76,6 +77,13 @@ function guessSourceKind(sourceId: string): SourceCheckSourceKind {
   if (!parsed) return "note";
   if (parsed.kind === "shared" || parsed.kind === "data" || parsed.kind === "image") return "unknown";
   return parsed.kind;
+}
+
+/** 文に出てくる数値が、すべて一節にもあるか（別の値の一節で裏づけたことにしないため） */
+function numbersCovered(statement: string, passage: string): boolean {
+  const numbers = (s: string) => normalizeNfkc(s).match(/\d+(?:[.,]\d+)*/g) ?? [];
+  const inPassage = new Set(numbers(passage));
+  return numbers(statement).every((n) => inPassage.has(n));
 }
 
 /**
@@ -219,10 +227,18 @@ export async function runSourceCheck(
         continue;
       }
       // AI が抜粋を返さなかったとき、その文を書いたときに控えた一節が原文にあれば、それを抜粋にする
-      // （判定は AI のまま変えない。「出典に書かれていない」には一節を付けない — 根拠に見えるため）
+      // （「出典に書かれていない」には一節を付けない — 根拠に見えるため）
       const passage = ownGet(statement.passages, group.sourceId);
       const quote = modelItem.quote
-        ?? (passage && modelItem.verdict !== "not-in-source" && passageAppearsIn(passage, resolved.text) ? passage : undefined);
+        ?? (passage && modelItem.verdict !== "not-in-source" && quoteAppearsInSource(passage, resolved.text) ? passage : undefined);
+      // AI が「書いてある」と答えて抜粋を省いたため降格していたとき、控えた一節が原文にあり、
+      // 文の数値がすべてその一節にあれば、一節が抜粋の代わりになるので AI の答えに戻す
+      // （downgraded は残すので、一節で戻した判定だと分かる）。原文に無い抜粋を返したとき
+      // （quote-not-found）は、読み違えかもしれないので戻さない。「食い違う」も、一節が
+      // 食い違いの根拠にならないので戻さない
+      const downgraded = modelItem.downgraded;
+      const restored = downgraded?.from === "supported" && downgraded.reason === "no-quote" && quote !== undefined
+        && numbersCovered(statement.statement ?? `${statement.title}\n${statement.body}`, quote);
       const blockId = findBlockIdForQuote(resolved.blocks, quote);
       // quote の位置（PDF のページ・Word の段落）を、判定に使ったのと同じ原文から機械的に解く。
       // verdict には一切影響しない（位置が解けなくても quoteLocation を付けないだけ）。
@@ -233,8 +249,9 @@ export async function runSourceCheck(
       entries.push([statementId, {
         sourceId: group.sourceId,
         sourceKind: resolved.kind,
-        verdict: modelItem.verdict,
-        rationale: modelItem.rationale,
+        verdict: restored ? "supported" : modelItem.verdict,
+        rationale: restored ? downgraded.rationale : modelItem.rationale,
+        ...(downgraded ? { downgraded: { from: downgraded.from, reason: downgraded.reason } } : {}),
         quote,
         blockId,
         ...(ownGet(statement.unverifiedPassages, group.sourceId)
