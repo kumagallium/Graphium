@@ -92,6 +92,13 @@ import { getCommonSlashMenuItems, getMainEditorOnlySlashMenuItems, getSlashMenuF
 import { holdRemoteImages, parseAiMarkdownToBlocks } from "./blocks/remote-content/ai-insert";
 import { classifyEditorLink } from "./base/open-link-in-side-peek";
 import {
+  forgetTypingBeforePick,
+  insertInlineAtSlash,
+  insertMediaBlock,
+  rememberTypingBeforePick,
+} from "./base/caret-after-media";
+import { fileRowEntryAt } from "./features/asset-browser/file-row-open";
+import {
   hasStructuredHtml,
   pasteMultilineIntoEmptyListItem,
 } from "./features/block-lifecycle/multiline-list-paste";
@@ -2906,6 +2913,7 @@ function NoteEditorInner({
   useEffect(() => {
     if (!mainEditor) return;
     setMediaPickerCallback(mainEditor, (type) => {
+      rememberTypingBeforePick(mainEditor);
       pickerEditorRef.current = mainEditor;
       setPickerMediaType(type);
     });
@@ -2922,6 +2930,7 @@ function NoteEditorInner({
       setMemoPickerOpen(true);
     });
     setBookmarkPickerCallback(mainEditor, () => {
+      rememberTypingBeforePick(mainEditor);
       pickerEditorRef.current = mainEditor;
       setUrlSlashPickerOpen(true);
     });
@@ -3029,20 +3038,6 @@ function NoteEditorInner({
     );
   }, []);
 
-  // スラッシュ起点で inline コンテンツ（@リンク / ハイパーリンク）を挿入する。
-  // スラッシュだけのブロックなら中身を空にしてカーソル位置に差し込み、
-  // 本文があるブロックでは現在のカーソル位置にそのまま挿入する。
-  const insertInlineAtSlash = useCallback((editor: any, currentBlock: any, inline: any[], onInserted?: () => void) => {
-    if (isSlashOnlyBlock(currentBlock)) {
-      editor.updateBlock(currentBlock, { type: "paragraph", content: [] });
-    }
-    const target = editor.getBlock(currentBlock.id) ?? currentBlock;
-    editor.setTextCursorPosition(target, "end");
-    setTimeout(() => {
-      editor.insertInlineContent(inline);
-      onInserted?.();
-    }, 0);
-  }, [isSlashOnlyBlock]);
 
   // ピッカーで選択されたメディアをエディタに挿入
   // ピッカーを開いたエディタ（main / SidePeek）に挿入する。
@@ -3087,12 +3082,15 @@ function NoteEditorInner({
           { type: "text", text: `@${entry.name}`, styles: { textColor: "blue" } },
           { type: "text", text: " ", styles: {} },
         ],
-        () => {
-          if (!entry.fileId) return;
-          recordMentionLink(editor, linkStore.addLink, {
-            sourceBlockId: currentBlock.id,
-            targetNoteId: `${entry.type}:${entry.fileId}`,
-          });
+        {
+          clearBlock: isSlashOnlyBlock(currentBlock),
+          onInserted: () => {
+            if (!entry.fileId) return;
+            recordMentionLink(editor, linkStore.addLink, {
+              sourceBlockId: currentBlock.id,
+              targetNoteId: `${entry.type}:${entry.fileId}`,
+            });
+          },
         },
       );
       return;
@@ -3124,7 +3122,7 @@ function NoteEditorInner({
       insertInlineAtSlash(editor, currentBlock, [
         { type: "inlineImage", props: { fileId: entry.fileId, name: entry.name } } as any,
         { type: "text", text: " ", styles: {} },
-      ]);
+      ], { clearBlock: isSlashOnlyBlock(currentBlock) });
       return;
     }
 
@@ -3140,15 +3138,12 @@ function NoteEditorInner({
             type: entry.type === "video" ? "video" : entry.type === "audio" ? "audio" : "image",
             props: { url: entry.url, name: entry.name },
           };
-    editor.insertBlocks([newBlock], currentBlock, "after");
-
-    // 現在のブロックが空（スラッシュだけ）なら削除
-    if (isSlashOnlyBlock(currentBlock)) {
-      removeBlockMetadata([currentBlock.id]);
-      editor.removeBlocks([currentBlock]);
-    }
+    // 現在のブロックが空（スラッシュだけ）なら削除する。入れた下の段落へカーソルを置く
+    const removeAnchor = isSlashOnlyBlock(currentBlock);
+    if (removeAnchor) removeBlockMetadata([currentBlock.id]);
+    insertMediaBlock(editor, currentBlock, newBlock, { removeAnchor });
     // onChange が自動的にトリガーされるので markDirty() は不要
-  }, [removeBlockMetadata, isSlashOnlyBlock, insertInlineAtSlash, linkStore, startLinkedImport]);
+  }, [removeBlockMetadata, isSlashOnlyBlock, linkStore, startLinkedImport]);
 
   // 確定のときに開いていたノートが、まだ開いているか。新規ノート（fileId が null）は保存で
   // ID が付くので、null → 値は同じノートとみなす（別のノートへ移ったときだけ false）
@@ -4187,7 +4182,7 @@ function NoteEditorInner({
       insertInlineAtSlash(editor, currentBlock, [
         { type: "link", href: entry.url, content: [{ type: "text", text: entry.name, styles: {} }] },
         { type: "text", text: " ", styles: {} },
-      ]);
+      ], { clearBlock: isSlashOnlyBlock(currentBlock) });
       setUrlSlashPickerOpen(false);
       return;
     }
@@ -4214,7 +4209,7 @@ function NoteEditorInner({
       editor.removeBlocks([currentBlock]);
     }
     setUrlSlashPickerOpen(false);
-  }, [removeBlockMetadata, isSlashOnlyBlock, insertInlineAtSlash]);
+  }, [removeBlockMetadata, isSlashOnlyBlock]);
 
   // ラベル自動設定のコールバック
   const labelAutoRef = useRef<(() => void) | null>(null);
@@ -8221,6 +8216,14 @@ function NoteEditorInner({
       // サイドピーク内のメンションは、そのピーク自身の linkStore で解決する必要があるため
       // ここでは扱わない（side-peek.tsx の専用ハンドラが処理する）。
       if (target.closest("[data-side-peek]")) return;
+      // ファイルの行の名前 → 素材を横に開く（@素材 と同じ）。選択は mousedown で済んでいる
+      const fileEntry = fileRowEntryAt(e, getLatestMediaIndex() ?? mediaIndex);
+      if (fileEntry) {
+        e.preventDefault();
+        e.stopPropagation();
+        openMaterialPeekAt(fileEntry);
+        return;
+      }
       // 本文内の通常リンク（http(s)）はサイドピークのリーダーで開く。
       // アプリ chrome の <a> を誤爆しないよう、編集領域（contenteditable）内に限定する。
       const linkEl = target.closest("a[href]") as HTMLAnchorElement | null;
@@ -8296,7 +8299,7 @@ function NoteEditorInner({
       setParamLinkResolver(null);
       setParamLinkSuggestions(null);
     };
-  }, [noteIndex, files, mediaIndex, initialDoc, linkStore, openPeekTargetId]);
+  }, [noteIndex, files, mediaIndex, initialDoc, linkStore, openPeekTargetId, openMaterialPeekAt]);
 
   // 日時が入る列を持つテーブルの行数を、このエディタの分として先に記録しておく
   // （開いて最初の行追加から日時が入るように）。記録はエディタ単位なので、
@@ -9843,7 +9846,10 @@ function NoteEditorInner({
           mediaIndex={mediaIndex ?? null}
           mediaType={pickerMediaType}
           onSelect={handlePickerSelect}
-          onClose={() => setPickerMediaType(null)}
+          onClose={() => {
+            forgetTypingBeforePick(pickerEditorRef.current ?? editorRef.current);
+            setPickerMediaType(null);
+          }}
           onUpload={uploadFile}
           // データは「まず中身を見せる」ので、ここではアップロードしない
           onPickLocalFile={
@@ -9896,7 +9902,10 @@ function NoteEditorInner({
           mediaIndex={mediaIndex ?? null}
           mediaType="url"
           onSelect={handleUrlSlashPickerSelect}
-          onClose={() => setUrlSlashPickerOpen(false)}
+          onClose={() => {
+            forgetTypingBeforePick(pickerEditorRef.current ?? editorRef.current);
+            setUrlSlashPickerOpen(false);
+          }}
           onAddUrlBookmark={onAddUrlBookmark}
           allowDisplayMode
         />
