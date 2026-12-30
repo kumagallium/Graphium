@@ -44,7 +44,15 @@ export type LexicalStatus = {
    * 件数では、同じ数のままの差し替えを見分けられない。進捗や保存だけでは増えない
    */
   revision: number;
+  /**
+   * まだ一度も索引に載っていない資料が、これから読まれる種類（予約した時点から、読み終わるまで）。
+   * state は予約中（同期の待ち時間）も "ready" なので、「もう増えない」の判定には使えない。
+   * すでに載っている資料の更新は含めない（保存のたびに「準備中」にしない）
+   */
+  awaitingKinds: readonly LexicalSourceKind[];
 };
+
+const NO_KINDS: readonly LexicalSourceKind[] = [];
 
 export type DesiredSource = {
   kind: LexicalSourceKind;
@@ -118,6 +126,9 @@ type LaneLoad = { count: number; weight: number; waiters: Array<() => void> };
 
 type Listener = (status: LexicalStatus) => void;
 
+/** kinds が同じ reconcile と予約を同じ列（レーン）として扱うための鍵 */
+const laneKey = (kinds?: readonly LexicalSourceKind[]) => (kinds ? [...kinds].sort().join(",") : "*");
+
 class LexicalSearchService {
   private index: LexicalIndex | null = null;
   private loadPromise: Promise<LexicalIndex> | null = null;
@@ -133,8 +144,12 @@ class LexicalSearchService {
   private laneTokens = new Map<string, number>();
   private activeLanes = new Set<string>();
   private pendingByLane = new Map<string, number>();
+  /** レーン → これから初めて読む資料（id → 種類）。owner は最後に予約した側だけが片付けるための札 */
+  private awaitingByLane = new Map<string, { owner: symbol; sources: Map<string, LexicalSourceKind> }>();
+  /** 読んだが索引に載らなかった資料 → そのときの印。中身が変わるまで「これから増える」に数えない */
+  private unreadable = new Map<string, string>();
   private listeners = new Set<Listener>();
-  private status: LexicalStatus = { state: "idle", sources: 0, documents: 0, pending: 0, processed: 0, generation: 0, revision: 0 };
+  private status: LexicalStatus = { state: "idle", sources: 0, documents: 0, pending: 0, processed: 0, generation: 0, revision: 0, awaitingKinds: NO_KINDS };
 
   /** 現在の状態（購読も可能） */
   getStatus(): LexicalStatus {
@@ -179,7 +194,43 @@ class LexicalSearchService {
       ...patch,
       sources: this.index?.sourceCount ?? 0,
       documents: this.index?.documentCount ?? 0,
+      awaitingKinds: this.currentAwaitingKinds(),
     };
+  }
+
+  private currentAwaitingKinds(): readonly LexicalSourceKind[] {
+    const kinds = new Set<LexicalSourceKind>();
+    for (const { sources } of this.awaitingByLane.values()) for (const kind of sources.values()) kinds.add(kind);
+    return kinds.size > 0 ? [...kinds].sort() : NO_KINDS;
+  }
+
+  /** 索引にまだ無く、読めなかったとも分かっていない資料だけを残す */
+  private neverIndexed(desired: readonly DesiredSource[]): Map<string, LexicalSourceKind> {
+    const out = new Map<string, LexicalSourceKind>();
+    for (const d of desired) {
+      if (this.hasSource(d.sourceId) || this.unreadable.get(d.sourceId) === d.fingerprint) continue;
+      out.set(d.sourceId, d.kind);
+    }
+    return out;
+  }
+
+  /**
+   * 「このあと reconcile で読む」と先に知らせる（同期の待ち時間のあいだも、結果が増えうると分かる）。
+   * kinds は続けて呼ぶ reconcile と同じものを渡す。戻り値は取り消し。reconcile が始まったあとや、
+   * 新しい予約に替わったあとに呼んでも、そちらの分は消さない
+   */
+  expect(desired: readonly DesiredSource[], kinds: readonly LexicalSourceKind[]): () => void {
+    const lane = laneKey(kinds);
+    const owner = Symbol(lane);
+    this.awaitingByLane.set(lane, { owner, sources: this.neverIndexed(desired) });
+    this.setStatus({});
+    return () => this.settleLane(lane, owner);
+  }
+
+  private settleLane(lane: string, owner: symbol): void {
+    if (this.awaitingByLane.get(lane)?.owner !== owner) return;
+    this.awaitingByLane.delete(lane);
+    this.setStatus({});
   }
 
   private notify(): void {
@@ -247,6 +298,8 @@ class LexicalSearchService {
     this.cancelPendingSave();
     this.index = null;
     this.scopeKey = scopeKey;
+    this.awaitingByLane.clear();
+    this.unreadable.clear();
     this.setStatus({ state: "loading", pending: 0, processed: 0, lastError: undefined, revision: this.status.revision + 1 });
     this.loadPromise = (async () => {
       let idx: LexicalIndex | null = null;
@@ -260,6 +313,10 @@ class LexicalSearchService {
       if (this.scopeKey !== scopeKey) throw new Error("lexical index: scope changed while loading");
       this.index = idx ?? new LexicalIndex();
       this.loadPromise = null;
+      // 読み込みを待つあいだの予約から、保存済みの索引にあった分を外す
+      for (const { sources } of this.awaitingByLane.values()) {
+        for (const id of sources.keys()) if (this.index.hasSource(id)) sources.delete(id);
+      }
       this.setStatus({ state: "ready", revision: this.status.revision + 1 });
       // 旧形式の保存から復元したときは、今の形式で一度書き直す（次の起動から軽くなる）
       if (this.index.needsResave) {
@@ -371,7 +428,7 @@ class LexicalSearchService {
     if (!this.index) return 0;
     // レーン: kinds が同じ reconcile 同士だけが互いを打ち切る（ノート系と素材系は並走できる）。
     // 全体トークン（reset / スコープ切替）はどのレーンも打ち切る
-    const lane = options.kinds ? [...options.kinds].sort().join(",") : "*";
+    const lane = laneKey(options.kinds);
     const laneToken = (this.laneTokens.get(lane) ?? 0) + 1;
     this.laneTokens.set(lane, laneToken);
     const globalToken = this.reconcileToken;
@@ -401,6 +458,8 @@ class LexicalSearchService {
     }
 
     this.activeLanes.add(lane);
+    const owner = Symbol(lane);
+    this.awaitingByLane.set(lane, { owner, sources: this.neverIndexed(stale) });
     try {
       if (stale.length === 0) {
         this.setStatus({ state: this.activeLanes.size > 1 ? "indexing" : "ready", processed });
@@ -487,6 +546,9 @@ class LexicalSearchService {
           }
         }
         processed++;
+        if (idx.hasSource(d.sourceId)) this.unreadable.delete(d.sourceId);
+        else this.unreadable.set(d.sourceId, d.fingerprint);
+        this.awaitingByLane.get(lane)?.sources.delete(d.sourceId);
         this.pendingByLane.set(lane, stale.length - i - 1);
         this.setProgress({ state: "indexing", pending: this.totalPending(), processed });
         if (options.yieldBudgetMs !== undefined) {
@@ -505,6 +567,7 @@ class LexicalSearchService {
     } finally {
       this.pendingByLane.delete(lane);
       this.activeLanes.delete(lane);
+      if (this.awaitingByLane.get(lane)?.owner === owner) this.awaitingByLane.delete(lane);
       if (this.index === idx) {
         this.setStatus({ state: this.activeLanes.size > 0 ? "indexing" : "ready", pending: this.totalPending() });
       }
@@ -526,6 +589,8 @@ class LexicalSearchService {
   async reset(): Promise<void> {
     this.reconcileToken++;
     this.cancelPendingSave();
+    this.awaitingByLane.clear();
+    this.unreadable.clear();
     if (this.index) this.index.clear();
     else this.index = new LexicalIndex();
     try {
@@ -607,6 +672,8 @@ class LexicalSearchService {
     this.reconcileToken++;
     this.laneTokens.clear();
     this.laneLoads.clear();
+    this.awaitingByLane.clear();
+    this.unreadable.clear();
     this.activeLanes.clear();
     this.pendingByLane.clear();
     this.cancelPendingSave();
@@ -620,7 +687,7 @@ class LexicalSearchService {
     this.lastNotifyAt = 0;
     this.saving = null;
     this.listeners.clear();
-    this.status = { state: "idle", sources: 0, documents: 0, pending: 0, processed: 0, generation: 0, revision: 0 };
+    this.status = { state: "idle", sources: 0, documents: 0, pending: 0, processed: 0, generation: 0, revision: 0, awaitingKinds: NO_KINDS };
   }
 }
 

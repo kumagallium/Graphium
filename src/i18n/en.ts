@@ -4491,6 +4491,7 @@ export const en: Record<string, string> = ownTable({
   "composer.search.askAi": "Ask AI: “{query}”",
   "composer.search.askAiEmpty": "Ask AI...",
   "composer.search.empty": "No matches",
+  "composer.search.preparing": "Still preparing full-text search. More results may appear.",
   "composer.submit": "Send",
   // Guidance shown when a chat fails
   "chatFailure.unreachable": "Couldn't reach the AI",

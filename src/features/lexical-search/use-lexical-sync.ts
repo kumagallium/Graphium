@@ -256,10 +256,13 @@ export function useLexicalIndexSync(params: LexicalSyncParams): void {
   useEffect(() => {
     if (disabled || !scopeKey || !noteIndex || !mediaIndex) return;
     let cancelled = false;
+    // 待ち時間のあいだも「これから増える」と分かるように、先に知らせる
+    const cancelExpectation = lexicalSearch.expect(desiredNoteSources(noteIndex.notes), ["note", "wiki"]);
     const timer = setTimeout(async () => {
       try {
         await lexicalSearch.ensureLoaded(scopeKey);
       } catch {
+        cancelExpectation();
         return;
       }
       if (cancelled) return;
@@ -282,6 +285,7 @@ export function useLexicalIndexSync(params: LexicalSyncParams): void {
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      cancelExpectation();
     };
   }, [scopeKey, noteIndex, mediaIndex, disabled, generation]);
 
@@ -291,10 +295,12 @@ export function useLexicalIndexSync(params: LexicalSyncParams): void {
     let cancelled = false;
     // 背景作業の保持。effect の再実行・アンマウントでも必ず解放する（2 回呼んでも安全）
     let release: () => void = () => {};
+    const cancelExpectation = lexicalSearch.expect(desiredAssetSources(mediaIndex.media).desired, ["asset"]);
     const timer = setTimeout(async () => {
       try {
         await lexicalSearch.ensureLoaded(scopeKey);
       } catch {
+        cancelExpectation();
         return;
       }
       if (cancelled) return;
@@ -381,6 +387,7 @@ export function useLexicalIndexSync(params: LexicalSyncParams): void {
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      cancelExpectation();
       release();
     };
   }, [scopeKey, mediaIndex, disabled, generation, transcriptsEnabled, transcriptRevision]);
