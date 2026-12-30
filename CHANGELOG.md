@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.234.34](https://github.com/kumagallium/Graphium/compare/v0.234.33...v0.234.34) - 2026-12-30
+
+- [fix] Offer a way forward for each voice routing failure, and stop sending after close by @kumagallium in https://github.com/kumagallium/Graphium/pull/2812
+- [fix] Search notes and materials together right after bringing files in by @kumagallium in https://github.com/kumagallium/Graphium/pull/2817
+- [fix] Keep the bottom of the screen visible in sample mode by @kumagallium in https://github.com/kumagallium/Graphium/pull/2818
+
 ## [v0.234.33](https://github.com/kumagallium/Graphium/compare/v0.234.32...v0.234.33) - 2026-12-29
 
 - [chore] Pin the shared entry hash with test vectors by @kumagallium in https://github.com/kumagallium/Graphium/pull/2803
