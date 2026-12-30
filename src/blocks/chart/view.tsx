@@ -149,6 +149,8 @@ import {
   timeTooltipFormatter,
 } from "./tooltip-formatters";
 import { buildErrorBarData, ERROR_SERIES_ID_PREFIX, errorBarSeries } from "./error-bars";
+import { seriesWithPlacedBandLabels } from "./band-label-place";
+import { CHART_MAX_WIDTH, chartExportWidth, registerChartExport } from "./chart-export";
 import { boxPlotSeries, boxTooltipFormatter, buildBoxData } from "./box-plot";
 import { equalAspectRanges } from "./equal-aspect";
 import {
@@ -978,9 +980,6 @@ function quickPlacement(target: QuickTarget): "bottom-start" | "right-start" | "
   if (target.axis === "x") return "bottom-start";
   return target.axis === "y" ? "left-start" : "right-start";
 }
-
-/** 図の最大幅（学術図の実寸。ChartCanvas の maxWidth と同じ） */
-const CHART_MAX_WIDTH = 720;
 
 /**
  * 図（とキャプション）の幅を変える枠。画像ブロックと同じく、編集できるときは図にポインタを
@@ -2901,6 +2900,25 @@ function drawnGridOf(chart: any, index: number): HitRect | null {
     : null;
 }
 
+/**
+ * 図を ECharts に渡す。帯の名前がほかの文字とぶつかるかは、軸の範囲が決まってからしか分からないので、
+ * 描いた位置で確かめ、ぶつかるときだけ名前を移して渡し直す
+ */
+function drawFigure(chart: any, figure: ChartFigure, option: any, annotations: readonly ChartAnnotation[]): void {
+  chart.setOption(option, true);
+  const series = seriesWithPlacedBandLabels({
+    chart,
+    grids: figure.annotationPanels.map((_, i) => drawnGridOf(chart, i)),
+    panels: figure.annotationPanels,
+    annotations,
+    series: option.series,
+    markIdPrefix: MARK_SERIES_ID_PREFIX,
+    measure: (text, fontSize) =>
+      measureLegendText(text, `${fontSize}px ${option.textStyle.fontFamily}`) || approxTextWidth(text, fontSize),
+  });
+  if (series) chart.setOption({ ...option, series }, true);
+}
+
 /** 設定の系列（番号）を一時的に隠す・戻す（保存しない。図を描き直すと戻る） */
 export type ChartCanvasHandle = {
   isSeriesHidden: (indices: number[]) => boolean;
@@ -3077,11 +3095,39 @@ export function ChartCanvas({
   );
   useEffect(() => {
     if (!chart) return;
-    chart.setOption(drawnOption, true);
+    // 図の高さが変わったあとの寸法で位置を確かめるため、先に大きさを合わせる
     chart.resize();
+    drawFigure(chart, figure, drawnOption, config.annotations ?? []);
     setAppliedFigure(figure);
     setDrawnGrids(figure.annotationPanels.map((_, i) => drawnGridOf(chart, i)));
+    // config.annotations は figure の中身なので、figure が変わったときだけ描く
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart, figure, drawnOption]);
+
+  // Word などへ書き出すとき、狭い画面の図は本文の幅で描き直して渡す
+  useEffect(() => {
+    const el = chartElRef.current;
+    if (!chart || !el) return;
+    return registerChartExport(el, async () => {
+      const exportWidth = chartExportWidth(el.clientWidth, config.widthRatio);
+      if (exportWidth === null) return null;
+      const ec = await loadECharts();
+      const wide = buildChart(result, config, stableTables, { width: exportWidth });
+      const off = ec.init(null, undefined, { renderer: "svg", ssr: true, width: exportWidth, height: wide.height });
+      try {
+        drawFigure(off, wide, wide.option, config.annotations ?? []);
+        // 画面で一時的に隠している系列は、書き出しでも隠す
+        for (const legend of (chart.getOption()?.legend ?? []) as any[]) {
+          for (const [name, shown] of Object.entries(legend?.selected ?? {})) {
+            if (shown === false) off.dispatchAction({ type: "legendUnSelect", name });
+          }
+        }
+        return { svg: off.renderToSVGString(), width: exportWidth, height: wide.height };
+      } finally {
+        off.dispose();
+      }
+    });
+  }, [chart, result, config, stableTables]);
 
   const quickRef = useRef({ onQuickEdit, figure });
   quickRef.current = { onQuickEdit, figure };
@@ -3216,7 +3262,7 @@ export function ChartCanvas({
     <div
       ref={wrapperRef}
       data-chart-canvas
-      style={{ position: "relative", width: "100%", maxWidth: 720, margin: "0 auto" }}
+      style={{ position: "relative", width: "100%", maxWidth: CHART_MAX_WIDTH, margin: "0 auto" }}
     >
       {!chart && <div style={styles.loading}>{t("chart.loading")}</div>}
       {/* data-chart-plot: Word 書き出しが図の svg を取るための目印（docx-export/capture-chart.ts） */}
