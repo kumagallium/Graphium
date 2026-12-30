@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.234.36](https://github.com/kumagallium/Graphium/compare/v0.234.35...v0.234.36) - 2026-12-30
+
+- [fix] Reachable table badges and clear band labels on phones, Korean wording by @kumagallium in https://github.com/kumagallium/Graphium/pull/2823
+
 ## [v0.234.35](https://github.com/kumagallium/Graphium/compare/v0.234.34...v0.234.35) - 2026-12-30
 
 - [fix] Clear chart labels, full-width charts in Word, easier-to-tap chat sources by @kumagallium in https://github.com/kumagallium/Graphium/pull/2819
