@@ -6558,6 +6558,8 @@ export const en: Record<string, string> = ownTable({
   "voiceRouting.progress": "{done} / {total}",
   "voiceRouting.cancel": "Cancel",
   "voiceRouting.retry": "Try again",
+  "voiceRouting.listFailed": "Couldn't load the list of recordings.",
+  "voiceRouting.reload": "Reload the list",
   "voiceRouting.pickAnother": "Choose another recording",
   "voiceRouting.close": "Close",
   "voiceRouting.apply": "Add to note",

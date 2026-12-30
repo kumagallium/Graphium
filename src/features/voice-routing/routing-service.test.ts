@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("../../lib/platform", () => ({ apiBase: () => "/api", isTauri: () => true }));
 vi.mock("../settings/store", () => ({ getMeetingAiLLMModel: () => undefined, getMeetingAiModelName: () => "" }));
 
-import { RecordingTooLongError, routeVoiceRecord } from "./routing-service";
+import { routeVoiceRecord, RecordingTooLongError } from "./routing-service";
 import { CleanupMessageError } from "../meeting-recorder/cleanup-service";
 
 const steps = [{ blockId: "b1", title: "混合" }, { blockId: "b2", title: "焼成" }];
@@ -38,9 +38,15 @@ describe("routeVoiceRecord", () => {
     const sent = JSON.parse(f.mock.calls[0][1]!.body as string).utterances;
     expect(sent).toEqual([{ id: "u1", track: "mic", startMs: 1000, text: "室温" }]);
   });
+  it("413 は RecordingTooLongError（利用者向けの文のまま出せる CleanupMessageError でもある）", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("{}", { status: 413 }));
+    const e = await routeVoiceRecord({ steps, segments: [seg(0)], language: "ja" }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(RecordingTooLongError);
+    expect(e).toBeInstanceOf(CleanupMessageError);
+  });
   it("1 回でも失敗したら全体が失敗（413・502）", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("{}", { status: 413 }));
-    await expect(routeVoiceRecord({ steps, segments: [seg(0)], language: "ja" })).rejects.toBeInstanceOf(RecordingTooLongError);
+    await expect(routeVoiceRecord({ steps, segments: [seg(0)], language: "ja" })).rejects.toBeInstanceOf(CleanupMessageError);
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("{}", { status: 502 }));
     await expect(routeVoiceRecord({ steps, segments: [seg(0)], language: "ja" })).rejects.toBeInstanceOf(CleanupMessageError);
   });

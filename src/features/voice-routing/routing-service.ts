@@ -13,7 +13,7 @@ import type { SummaryUtterance } from "../meeting-recorder/summary-service";
 import type { TranscriptSegment } from "../meeting-recorder/transcript-format";
 import { END_OF_NOTE, type RoutedRecord, type RoutingStep } from "./types";
 
-/** 録音が長すぎる。同じ録音を送り直しても通らないので、画面は別の録音を選ばせる */
+/** サーバーが 413 を返した（録音が長すぎる）。送り直しても同じなので、画面は選び直しを出す */
 export class RecordingTooLongError extends CleanupMessageError {}
 
 type ServerEntry = { id: string; kind: "memo" | "skip"; step: number | null; memo: string };
