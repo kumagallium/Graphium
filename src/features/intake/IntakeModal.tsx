@@ -150,7 +150,7 @@ type IntakeModalProps = {
   onConfirm?: (kinds: Set<IntakeKind>) => void;
   /** 始める前の確認で「やめる」を押した */
   onCancelConfirm?: () => void;
-  /** 復元レポートの次の動作 */
+  /** 復元レポートの次の動作。ノートと素材の横断検索（左の「検索」と同じ箱）を開く */
   onSearch?: () => void;
   onShowGraph?: () => void;
   /** 「AI に聞く」。今回取り込んだものを参照に付けた新しいチャットを開く。添えるものが無ければ渡さない（ボタンを出さない） */
@@ -616,7 +616,12 @@ function IntakeNextActions({
             {t("intake.ingestAll")}
           </Button>
         )}
-        <Button variant={canIngest ? "outline" : "primary"} size="sm" onClick={onSearch}>
+        <Button
+          variant={canIngest ? "outline" : "primary"}
+          size="sm"
+          onClick={onSearch}
+          data-tooltip={t("intake.searchHint")}
+        >
           {t("intake.search")}
         </Button>
         <Button variant="outline" size="sm" onClick={onShowGraph}>

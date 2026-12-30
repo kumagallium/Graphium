@@ -91,7 +91,7 @@ describe("IntakeModal の完了画面", () => {
     const { getByRole, queryByRole, onOpen } = renderDone(doneState({ materials: 1, mediaFileIds: ["pdf-1"] }));
     fireEvent.click(getByRole("button", { name: "Open" }));
     expect(onOpen).toHaveBeenCalledWith({ kind: "media", id: "pdf-1" });
-    expect(queryByRole("button", { name: "Search your notes" })).toBeNull();
+    expect(queryByRole("button", { name: "Search your library" })).toBeNull();
     expect(queryByRole("button", { name: "See connections" })).toBeNull();
   });
 
@@ -125,9 +125,30 @@ describe("IntakeModal の完了画面", () => {
     );
     expect(queryByRole("button", { name: "Open" })).toBeNull();
     const labels = buttonLabels(container);
-    expect(labels.indexOf("Add all to knowledge")).toBeLessThan(labels.indexOf("Search your notes"));
+    expect(labels.indexOf("Add all to knowledge")).toBeLessThan(labels.indexOf("Search your library"));
     fireEvent.click(getByRole("button", { name: "Add all to knowledge" }));
     expect(onIngestAll).toHaveBeenCalledWith(["n1", "n2"], ["f1", "f2", "f-existing"]);
+  });
+});
+
+describe("完了画面の「ノートと素材を検索」", () => {
+  it("押すと呼び出し側へ知らせ、これまでの資料も探すことをツールチップで伝える", () => {
+    const onSearch = vi.fn();
+    const { getByRole } = render(
+      <LocaleProvider>
+        <IntakeModal
+          open
+          onClose={() => {}}
+          onFilesSelected={() => {}}
+          state={doneState({ materials: 2, mediaFileIds: ["f1", "f2"] })}
+          onSearch={onSearch}
+        />
+      </LocaleProvider>,
+    );
+    const button = getByRole("button", { name: "Search your library" });
+    expect(button.getAttribute("data-tooltip")).toContain("what you brought in before");
+    fireEvent.click(button);
+    expect(onSearch).toHaveBeenCalledTimes(1);
   });
 });
 

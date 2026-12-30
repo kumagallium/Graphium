@@ -161,7 +161,6 @@ export function NoteListView({
   onDraggingNotesChange,
   onOpenIntake,
   onIntakeFiles,
-  focusSearchSignal,
 }: {
   noteIndex: GraphiumIndex | null;
   /** クリック時のコールバック（サイドピーク表示用） */
@@ -250,8 +249,6 @@ export function NoteListView({
    * 渡されたときだけ、空状態を受け皿に差し替える。
    */
   onIntakeFiles?: (files: IntakeFile[], source: IntakeSource, extra?: IntakeSelectionExtra) => void;
-  /** これが変化するたびに検索欄へフォーカスを当てる（復元レポートの「ノートを検索する」用） */
-  focusSearchSignal?: number;
 }) {
   const [entries, setEntries] = useState<NoteListEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -303,14 +300,8 @@ export function NoteListView({
   const trustBulk = useTrustBulkAction(selectedIdList, "notes");
   // 削除確認ダイアログ
   const deletingRef = useRef(false);
-  // 検索欄への外部フォーカス（復元レポートの「ノートを検索する」から使う）
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const t = useT();
   const collation = listCollationLocale(useLocale().locale);
-
-  useEffect(() => {
-    if (focusSearchSignal) searchInputRef.current?.focus();
-  }, [focusSearchSignal]);
 
   // インデックスからノート一覧を構築
   useEffect(() => {
@@ -447,7 +438,7 @@ export function NoteListView({
     });
 
     return sorted;
-  }, [entries, searchQuery, labelFilter, authorFilter, contextFilter, sortKey, sortDir, collation]);
+  }, [entries, searchQuery, bodyHits, labelFilter, authorFilter, contextFilter, sortKey, sortDir, collation]);
 
   // 列ヘッダ filter の選択肢を entries から動的に集計
   const labelFilterOptions = useMemo<FilterOption[]>(() => {
@@ -878,7 +869,6 @@ export function NoteListView({
         sortOptions={hasSourceDateColumn ? NOTE_LIST_SORT_KEYS : NOTE_LIST_SORT_KEYS.filter((o) => o.key !== "sourceDate")}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
-        searchInputRef={searchInputRef}
         // 行のチェックと縦にそろえる（行のセルの左余白 px-2 と同じだけ寄せる）
         leading={
           twoLineRows && onDeleteNotes && filtered.length > 0 ? (

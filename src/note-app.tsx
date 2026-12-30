@@ -14794,7 +14794,7 @@ export function NoteApp() {
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
   }, [composer, snapshotComposerContext]);
-  // 空ノートの案内（⌘K 検索のチップ）から開くときも、開いた時点の状態を写す
+  // 空ノートの案内（⌘K 検索のチップ）や取り込みの完了画面から開くときも、開いた時点の状態を写す
   const openComposerFromEditor = useCallback(() => {
     snapshotComposerContext();
     composer.openComposer();
@@ -15566,8 +15566,6 @@ export function NoteApp() {
     // 開いている間は投入口を止めて背後で走らせない
     suspended: composer.open,
   });
-  // 一覧ビューの検索欄へフォーカスを送る合図（復元レポートの「検索する」から使う）
-  const [focusSearchSignal, setFocusSearchSignal] = useState(0);
   // 一覧ビュー表示中の Cmd/Ctrl+F を、その一覧の検索欄へのフォーカスに割り当てる。
   // 本文・PDF の検索が先に取ったときは何もしない（use-list-search-hotkey 参照）。
   useListSearchHotkey();
@@ -23427,7 +23425,6 @@ export function NoteApp() {
             onIngestNotes={standardUiEnabled ? ingestNoteIds : undefined}
             onOpenIntake={intake.openIntake}
             onIntakeFiles={(files, _source, extra) => void intake.run(files, extra)}
-            focusSearchSignal={focusSearchSignal}
           />
         ) : showMemos ? (
           <MemoGalleryView
@@ -25144,7 +25141,8 @@ export function NoteApp() {
               }
             : undefined,
         }}
-        onSearch={() => { intake.closeIntake(); showNoteList(); setFocusSearchSignal((n) => n + 1); }}
+        // ノート一覧の検索は素材の本文を探さないので、ノートと素材の両方を引く横断検索を開く
+        onSearch={() => { intake.closeIntake(); openComposerFromEditor(); }}
         onShowGraph={() => { intake.closeIntake(); showGlobalGraphView(); }}
         onAskAi={askAiAboutIntake}
         onSetupAi={() => {

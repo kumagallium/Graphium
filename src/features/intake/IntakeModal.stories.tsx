@@ -3,8 +3,12 @@
 // idle（受け皿） / running（進行中） / done（復元レポート）の 3 状態を並べる。
 // 各状態の合否はストーリー先頭のコメントを参照。
 
+import { useEffect, useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { Composer } from "../composer/Composer";
+import { lexicalSearch } from "../lexical-search";
 import { IntakeModal, type IntakeConversationProps, type IntakeState } from "./IntakeModal";
+import { indexTrialNote, indexTrialPdfs, trialMediaIndex, trialNoteIndex } from "./intake-search-fixture";
 import type { ConversationWorkdirItem } from "../conversation-import/api";
 import type { ConversationIntakeState } from "../conversation-import/use-conversation-intake";
 
@@ -226,6 +230,78 @@ export const DoneSinglePdfAlreadyInLibrary: Story = {
       materialsExisting: 1,
     },
   },
+};
+
+// ── 複数件を取り込んだ直後の「ノートと素材を検索」 ─────────────────
+//
+// 左の「検索」と同じ横断検索を開く（ノート一覧の検索は PDF の本文を探さないため）。
+
+const searchEntryState = (aiAvailable: boolean): Extract<IntakeState, { kind: "done" }> => ({
+  ...(Done.args!.state as Extract<IntakeState, { kind: "done" }>),
+  notes: 1,
+  materials: 2,
+  linksResolved: 0,
+  createdNoteIds: ["note-meeting"],
+  mediaFileIds: ["pdf-log", "pdf-results"],
+  aiAvailable,
+});
+
+/** 押した先まで動く見本。「TGK417」と打つと 3 件が見つかる（索引はアプリと同じく遅れてできる） */
+function SearchEntryFlow({ aiAvailable }: { aiAvailable: boolean }) {
+  const [searching, setSearching] = useState(false);
+  const [prompt, setPrompt] = useState("");
+  useEffect(() => {
+    let timers: ReturnType<typeof setTimeout>[] = [];
+    let cancelled = false;
+    void (async () => {
+      await lexicalSearch.ensureLoaded("storybook:intake-search");
+      await lexicalSearch.reset();
+      if (cancelled) return;
+      timers = [setTimeout(indexTrialNote, 1200), setTimeout(indexTrialPdfs, 2500)];
+    })();
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+    };
+  }, []);
+  return (
+    <div className="h-screen bg-background">
+      <IntakeModal
+        open={!searching}
+        state={searchEntryState(aiAvailable)}
+        onClose={noop}
+        onFilesSelected={noop}
+        onSearch={() => setSearching(true)}
+        onShowGraph={noop}
+        onAskAi={noop}
+        onSetupAi={noop}
+        onIngestAll={noop}
+      />
+      <Composer
+        open={searching}
+        mode="ask"
+        prompt={prompt}
+        onPromptChange={setPrompt}
+        onSubmit={noop}
+        onClose={() => setSearching(false)}
+        noteIndex={trialNoteIndex("mixed")}
+        onNoteSelect={noop}
+        mediaIndex={trialMediaIndex}
+        onMediaSelect={noop}
+        canAskAi={aiAvailable}
+      />
+    </div>
+  );
+}
+
+/** AI 未設定。議事メモと PDF 2 件が見つかる */
+export const SearchEntry: Story = {
+  render: () => <SearchEntryFlow aiAvailable={false} />,
+};
+
+/** AI 設定済み: 主ボタンは「まとめてナレッジ化」のまま、4 つのボタンが 1 行に収まる。検索結果の下に「AI に聞く」の行も出る */
+export const SearchEntryWithAi: Story = {
+  render: () => <SearchEntryFlow aiAvailable />,
 };
 
 // ── AI との会話の区画 ─────────────────────────────────────────
