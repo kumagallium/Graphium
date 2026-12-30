@@ -545,6 +545,14 @@
   }
 }
 
+/* 見本モードで、画面いっぱいの枠（h-dvh）を上の帯の分だけ縮める。
+   base 層に置くと Tailwind の h-dvh（utilities 層）に必ず負け、画面の下が 36px 切れる */
+@layer utilities {
+  html[data-demo] .h-dvh {
+    height: calc(100dvh - 2.25rem);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -572,9 +580,6 @@
   html[data-demo] body {
     padding-top: 2.25rem;
     box-sizing: border-box;
-  }
-  html[data-demo] .h-dvh {
-    height: calc(100dvh - 2.25rem);
   }
   /* 韓国語は語の途中（「있습니 / 다」）で改行させず、分かち書きの単位で折り返す。
      空白の無い長い URL やファイル名は枠からはみ出さないよう、そこでだけ途中で折る。
