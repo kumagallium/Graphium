@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.234.35](https://github.com/kumagallium/Graphium/compare/v0.234.34...v0.234.35) - 2026-12-30
+
+- [fix] Clear chart labels, full-width charts in Word, easier-to-tap chat sources by @kumagallium in https://github.com/kumagallium/Graphium/pull/2819
+- [fix] Stop refusing notes with more than 200 steps by @kumagallium in https://github.com/kumagallium/Graphium/pull/2821
+
 ## [v0.234.34](https://github.com/kumagallium/Graphium/compare/v0.234.33...v0.234.34) - 2026-12-30
 
 - [fix] Offer a way forward for each voice routing failure, and stop sending after close by @kumagallium in https://github.com/kumagallium/Graphium/pull/2812
