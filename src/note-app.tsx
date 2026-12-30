@@ -1528,7 +1528,7 @@ type NoteEditorProps = {
   /** Knowledge に追加コールバック */
   onIngestToWiki?: () => void;
   /** ノート全体を派生コールバック（ヘッダーメニューから呼ばれる） */
-  onDeriveWholeNote?: () => void;
+  onDeriveWholeNote?: (derivedTitle?: string, source?: DeriveSource) => Promise<string | null>;
   /** 手動で残した版を下敷きに新ノートを派生する（履歴パネルの版行から呼ばれる） */
   onDeriveSnapshot?: (snapshotId: string) => void;
   /** 版の内容で現在のドキュメントを上書きする（スキル・ナレッジの履歴パネルから呼ばれる） */
@@ -2676,6 +2676,8 @@ function NoteEditorInner({
   const [currentProvenance, setCurrentProvenance] = useState(
     initialDoc?.documentProvenance ?? undefined,
   );
+  const currentProvenanceRef = useRef(currentProvenance);
+  currentProvenanceRef.current = currentProvenance;
   // AI 挿入直後フラグ（次回保存を ai_generation として記録）
   const lastAiInsertRef = useRef(false);
   // 履歴ハイライト対象ブロック ID
@@ -8513,6 +8515,45 @@ function NoteEditorInner({
     return () => { setOpenLinkDropdownFn(null); };
   }, [onDeriveNote, writeAsIs, isWikiDoc, initialDoc?.source, openNewNoteBeside]);
 
+  // 「…」→「複製して新しいノートを作る」。打った直後の内容も写しに入るよう、元を書き切ってから複製する。
+  // 止め方は上の「ここから新しいノートを作る」と同じ
+  const duplicateWholeNote = useCallback(async () => {
+    const editor = editorRef.current;
+    if (!onDeriveWholeNote || !editor || restoreLockRef.current) return;
+    const wasEditable = editor.isEditable;
+    editor.isEditable = false;
+    restoreLockRef.current = true;
+    setRestoring(true);
+    let settled = false;
+    try {
+      await onDeriveWholeNote(undefined, {
+        target: saveTargetRef.current!,
+        save: async () => {
+          settled = await saveAndWait();
+          // このあと元は保存先から読み直して派生の線を書き足す。このエディタからは書かない
+          if (settled) restoringRef.current = true;
+          return settled;
+        },
+        // 写しを開くとこのエディタは外れる。作っている間に入った変更をそのときに書き出せるよう、
+        // 線と来歴をそろえてから書き込みを戻す（そろえないと、書き出しが派生の線を消す）
+        onSourceWritten: ({ link, documentProvenance }) => {
+          noteLinksRef.current = [...noteLinksRef.current, link];
+          noteSavedProvenance(currentProvenanceRef.current, documentProvenance);
+          setCurrentProvenance(documentProvenance);
+          restoringRef.current = false;
+        },
+      });
+    } finally {
+      restoringRef.current = false;
+      editor.isEditable = wasEditable;
+      restoreLockRef.current = false;
+      setRestoring(false);
+      // 作っている間に入った変更（幅の切り替えなど）は書かずに持っているので、ここで書く。
+      // 元を書けなかったときは、すぐ書き直さない（同じ失敗をもう一度知らせるだけになる）
+      if (settled && hasUnsavedRef.current()) saveNowRef.current?.();
+    }
+  }, [onDeriveWholeNote, saveAndWait, noteSavedProvenance]);
+
   // ── ステップの続きを別のノートへ（提案・試作） ──
   // 入口を出すのは、書ける自分のノートだけ（読むだけ・ゴミ箱・ナレッジ・スキル・テンプレート・
   // AI が作ったページ・複製したノートでは出さない）
@@ -10390,7 +10431,7 @@ function NoteEditorInner({
           // ヘッダーの KnowledgeStatusChip と同じ条件。追加済みでチップが出ているときは、メニューに「ナレッジ化済み」を重ねない
           knowledgeChipShown={!isWikiDoc && !!aiAvailable && !!agentConfigured && isStandardTierEnabled()}
           ingestDisabled={!fileId || saving}
-          onDeriveWholeNote={onDeriveWholeNote && !isWikiDoc ? onDeriveWholeNote : undefined}
+          onDeriveWholeNote={onDeriveWholeNote && !isWikiDoc ? () => void duplicateWholeNote() : undefined}
           deriveDisabled={!fileId || saving || derivingDisabled}
           isWikiDoc={isWikiDoc}
           inKnowledge={wikiEntriesForCurrentNote.length > 0}

@@ -21,6 +21,7 @@ import "./save-path-test-polyfills";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useFileManager, type EditorSaveTarget } from "./use-file-manager";
+import { noteRefsByAsset } from "../features/asset-browser/asset-memo-counts";
 import { getActiveProvider, registerProvider, setActiveProvider } from "../lib/storage/registry";
 import { clearMediaIndexCache, type MediaIndexEntry } from "../features/asset-browser";
 import {
@@ -2530,6 +2531,170 @@ describe("useFileManager: ブロックからの派生は元のノートを保存
     });
     expect(mock.files.get("note-a")?.doc.noteLinks).toHaveLength(1);
     expect(mock.files.get("note-b")?.doc.noteLinks).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// ノート全体の複製。打った直後の内容は、まだ保存先に無い。書き切ってから写す
+// ---------------------------------------------------------------------------
+
+describe("useFileManager: ノート全体の複製は元のノートを保存してから作る", () => {
+  const temp = (value: string) => {
+    const doc = mockDoc("試作");
+    doc.pages[0].blocks = [{ id: "b1", type: "paragraph", content: [{ type: "text", text: value }] }] as any;
+    return doc;
+  };
+  const textOf = (mock: ReturnType<typeof setupProvider>, id: string) =>
+    (mock.files.get(id)!.doc.pages[0].blocks[0] as any).content[0].text as string;
+
+  async function openSource(seed: Record<string, GraphiumDocument> = { src: temp("900℃") }) {
+    const mock = setupProvider(seed);
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleOpenFile("src");
+    });
+    const target: EditorSaveTarget = {
+      key: "src",
+      kind: "note",
+      session: result.current.editorKey,
+      provider: getActiveProvider(),
+    };
+    return { mock, result, target };
+  }
+
+  it("保存の順番待ちがあっても、元と写しの両方に直前の入力が入り、互いにつながる", async () => {
+    const { mock, result, target } = await openSource();
+    const written = vi.fn();
+    let copy: string | null = null;
+    await act(async () => {
+      copy = await result.current.handleDeriveWholeNote(undefined, {
+        target,
+        save: () => result.current.saveEditorDoc(target, temp("920℃")),
+        onSourceWritten: written,
+      });
+    });
+    expect([textOf(mock, "src"), textOf(mock, copy!)]).toEqual(["920℃", "920℃"]);
+    expect(mock.files.get(copy!)!.doc.derivedFromNoteId).toBe("src");
+    const source = mock.files.get("src")!.doc;
+    expect(source.noteLinks).toEqual([{ targetNoteId: copy, sourceBlockId: "", type: "derived_from" }]);
+    expect(written.mock.calls).toEqual([[{ link: source.noteLinks![0], documentProvenance: source.documentProvenance }]]);
+    expect(result.current.activeFileId).toBe(copy);
+  });
+
+  it("元を保存できなければ写しを作らず、1 回だけ伝える", async () => {
+    const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { mock, result, target } = await openSource();
+    mock.flags.failSaveFile = true;
+    let copy: string | null = "未実行";
+    await act(async () => {
+      copy = await result.current.handleDeriveWholeNote(undefined, {
+        target,
+        save: () => result.current.saveEditorDoc(target, temp("920℃")),
+      });
+    });
+    expect(copy).toBeNull();
+    expect(mock.calls.createFile).toEqual([]);
+    expect(textOf(mock, "src")).toBe("900℃");
+    expect(result.current.activeFileId).toBe("src");
+    expect(result.current.deriving).toBe(false);
+    expect(alertSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("保存を待つあいだに別のノートへ移ったら、元のノートを写し、移った先は奪わない", async () => {
+    const { mock, result, target } = await openSource({ src: temp("900℃"), other: temp("別") });
+    let copy: string | null = null;
+    await act(async () => {
+      copy = await result.current.handleDeriveWholeNote(undefined, {
+        target,
+        save: async () => {
+          const saved = await result.current.saveEditorDoc(target, temp("920℃"));
+          await result.current.handleOpenFile("other");
+          return saved;
+        },
+      });
+    });
+    expect(textOf(mock, copy!)).toBe("920℃");
+    expect(mock.files.get(copy!)!.doc.derivedFromNoteId).toBe("src");
+    expect(mock.files.get("other")!.doc.noteLinks).toBeUndefined();
+    expect(result.current.activeFileId).toBe("other");
+  });
+
+  // ステップの一覧へ移った直後など、閉じたエディタの書き出しがまだ終わっていないとき
+  for (const [name, duplicate] of [
+    ["横のパネル", "handleDuplicateNote"],
+    ["ステップの一覧", "handleForkProcess"],
+  ] as const) {
+    it(`${name}からの複製は、閉じたエディタの書き出しを待つ`, async () => {
+      const { mock, result, target } = await openSource();
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const draft = temp("920℃");
+      const flushed = queuePeekSave("src", draft, async () => {
+        await held;
+        await result.current.saveEditorDoc(target, draft, { unmounting: true });
+      });
+      let copy: string | null = null;
+      await act(async () => {
+        const making = result.current[duplicate]("src");
+        await Promise.resolve();
+        expect(mock.calls.createFile).toEqual([]);
+        release();
+        copy = await making;
+        await flushed;
+      });
+      expect([textOf(mock, "src"), textOf(mock, copy!)]).toEqual(["920℃", "920℃"]);
+      expect(mock.files.get("src")!.doc.noteLinks).toHaveLength(1);
+    });
+  }
+
+  it("写しが使う画像は、写しを保存し直さなくても使用先に載る", async () => {
+    const mock = setupProvider({ src: mockDoc("試作") });
+    let { result, unmount } = await renderFileManager();
+    await waitFor(() => expect(result.current.mediaIndex).not.toBeNull());
+    await act(async () => {
+      await result.current.handleOpenFile("src");
+    });
+    let image!: { url: string; fileId: string };
+    await act(async () => {
+      image = (await result.current.handleUploadAsset(new File([new Uint8Array([1])], "dummy.png", { type: "image/png" })))!;
+    });
+    const withImage = mockDoc("試作");
+    withImage.pages[0].blocks.push({ id: "image1", type: "image", props: { url: image.url, name: "dummy.png" } } as any);
+    await act(async () => {
+      await result.current.handleSave(withImage);
+    });
+    // 画面の件数と同じ数え方（ゴミ箱のノートは数えない）
+    const usedBy = () =>
+      (noteRefsByAsset(null, result.current.mediaIndex?.media, result.current.noteIndex).get(image.fileId) ?? [])
+        .map((ref) => ref.noteId)
+        .sort();
+    await waitFor(() => expect(usedBy()).toEqual(["src"]));
+
+    let copy = "";
+    await act(async () => {
+      copy = (await result.current.handleDeriveWholeNote())!;
+    });
+    expect(JSON.stringify(mock.files.get(copy)!.doc.pages[0].blocks)).toContain(image.url);
+    await waitFor(() => expect(usedBy()).toEqual([copy, "src"].sort()));
+
+    // 開き直しても残る（写しは 1 度も保存し直していない）
+    unmount();
+    clearMediaIndexCache();
+    ({ result, unmount } = await renderFileManager());
+    await waitFor(() => expect(usedBy()).toEqual([copy, "src"].sort()));
+
+    await act(async () => {
+      await result.current.handleOpenFile(copy);
+      await result.current.handleDelete("src");
+    });
+    expect(usedBy()).toEqual([copy]);
+    await act(async () => {
+      await result.current.handleSave({ ...structuredClone(mock.files.get(copy)!.doc), title: "試作2" });
+    });
+    await waitFor(() => expect(result.current.mediaIndex?.media[0].usedIn.find((u) => u.noteId === copy)?.noteTitle).toBe("試作2"));
+    expect(usedBy()).toEqual([copy]);
+    unmount();
   });
 });
 
