@@ -44,6 +44,8 @@ type CaptionPos = {
   top: number;
   left: number;
   width: number;
+  /** 名前の行に使える幅（表の左端から本文の右端まで。表が狭くても右の空きまで使う） */
+  room: number;
   /** 表示名（無名の記録テーブルなら「表 N」の自動名） */
   displayName: string;
   /** 数値の列の位置（右に寄せる） */
@@ -280,6 +282,7 @@ export function TableCaptionLayer({
         top: rect.top - rootRect.top + root.scrollTop - 24,
         left: rect.left - rootRect.left + root.scrollLeft,
         width: rect.width,
+        room: Math.max(rect.width, wrapperRect ? wrapperRect.right - padR - rect.left : 0),
         displayName: displayNames.get(blockId) ?? "",
         numericCols: numericColumnsOfContent(block.content),
         rowCount,
@@ -592,7 +595,7 @@ export function TableCaptionLayer({
       ))}
       {hiddenMarks}
       {visibleCaptions.map((pos) => {
-        const { blockId, top, left, width, displayName } = pos;
+        const { blockId, top, left, width, room, displayName } = pos;
         const name = store.getCaption(blockId);
         if (editing === blockId) {
           return (
@@ -646,7 +649,12 @@ export function TableCaptionLayer({
               position: "absolute",
               top,
               left,
-              maxWidth: Math.max(180, width),
+              // 表の幅でなく本文の右端まで使う。それでも収まらない（スマホなど）ときは、
+              // 右の札が画面の外へ出て押せなくならないよう、この行だけ横へ送れるようにする
+              maxWidth: Math.max(180, room),
+              overflowX: "auto",
+              overflowY: "hidden",
+              scrollbarWidth: "none",
               height: 22,
               display: "flex",
               alignItems: "center",
@@ -881,14 +889,19 @@ export function TableCaptionLayer({
               fontSize: 10,
               whiteSpace: "nowrap" as const,
               maxWidth: 220,
-              overflow: "hidden",
-              textOverflow: "ellipsis" as const,
+              // 表が狭いとこの札が真っ先に縮む。頭の 1〜2 文字だけが残ると何の札か分からないので、
+              // 名前の頭と「…」が読める幅は残す（短い名前はそのままの幅で足りる）
+              minWidth: label.length > 12 ? 80 : undefined,
             };
+            // flex の箱に直に置いた文字には「…」が付かないので、文字だけを包む
+            const labelText = (
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{label}</span>
+            );
             // 押しても何も起きないボタンは置かない（素材登録に失敗した表だけがこの形）
             if (!clickable) {
               return (
                 <span data-tooltip={sourceTooltip(source, false)} style={badgeStyle}>
-                  {label}
+                  {labelText}
                 </span>
               );
             }
@@ -905,7 +918,7 @@ export function TableCaptionLayer({
                   (e.currentTarget as HTMLElement).style.background = "transparent";
                 }}
               >
-                {label}
+                {labelText}
               </button>
             );
           })()}
@@ -992,6 +1005,7 @@ export function TableCaptionLayer({
                 alignItems: "center",
                 justifyContent: "center",
                 width: 18,
+                flexShrink: 0,
                 height: 18,
                 padding: 0,
                 margin: 0,
