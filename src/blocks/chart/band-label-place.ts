@@ -2,8 +2,8 @@
 //
 // 帯の名前は枠の上端に置く。図の幅が足りないと、近くの注釈の文字や縦線の名前と重なって読めない。
 // 重なるかは軸の実際の範囲で決まる（ECharts が目盛りに合わせて広げる）ので、描いた後の位置で確かめ、
-// ぶつかる名前だけを動かす。上端のまま横へ少しずらし、それで避けられなければ枠の下端へ移す
-// （下端はデータの線と重なりやすい）。ぶつからない図は何も変えない。
+// ぶつかる名前と枠からはみ出す名前だけを動かす。上端のまま横へ少しずらし、それで避けられなければ
+// 2 行に折って試し、それでもだめなら枠の下端へ移す（下端はデータの線と重なりやすい）。どちらでもない図は何も変えない。
 
 import { textFontPx } from "../../features/image-annotations/geometry";
 import {
@@ -35,18 +35,41 @@ export const BOTTOM_BAND_LABEL = {
   textBorderWidth: 3,
 } as const;
 
-/** ぶつからない位置までの、いちばん短い横のずれ。枠の中に収まる所が無ければ null */
+/** 漢字・かな・ハングル（空白が無くても、字の間で折ってよい文字） */
+const BREAKABLE = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+
+/** 名前を真ん中あたりで 2 行に折る。折れる所が無い（空白の無い英単語など）・短すぎるなら null */
+export function inTwoLines(text: string): string | null {
+  if (text.includes("\n")) return null;
+  const chars = [...text];
+  const middle = chars.length / 2;
+  const spaces = chars.flatMap((c, i) => (c === " " && i > 0 && i < chars.length - 1 ? [i] : []));
+  if (spaces.length > 0) {
+    const at = spaces.reduce((a, b) => (Math.abs(b - middle) < Math.abs(a - middle) ? b : a));
+    return `${chars.slice(0, at).join("")}\n${chars.slice(at + 1).join("")}`;
+  }
+  const at = Math.ceil(middle);
+  if (chars.length < 6 || !BREAKABLE.test(chars[at - 1]) || !BREAKABLE.test(chars[at])) return null;
+  return `${chars.slice(0, at).join("")}\n${chars.slice(at).join("")}`;
+}
+
+const inside = (box: Box, grid: Grid): boolean => box.left >= grid.left && box.right <= grid.left + grid.width;
+
+/** ぶつからず枠に収まる位置までの、いちばん短い横のずれ。枠の中に収まる所が無ければ null */
 function clearShift(box: Box, taken: readonly Box[], grid: Grid): number | null {
   const max = (box.right - box.left) * MAX_SHIFT_RATIO;
   const moved = (dx: number): Box => ({ ...box, left: box.left + dx, right: box.right + dx });
-  const shifts = taken
-    .flatMap((t) => [Math.ceil(t.right + GAP - box.left), Math.floor(t.left - GAP - box.right)])
+  const shifts = [
+    0,
+    Math.ceil(grid.left - box.left),
+    Math.floor(grid.left + grid.width - box.right),
+    ...taken.flatMap((t) => [Math.ceil(t.right + GAP - box.left), Math.floor(t.left - GAP - box.right)]),
+  ]
     .filter((dx) => {
       const m = moved(dx);
       return (
         Math.abs(dx) <= max &&
-        m.left >= grid.left &&
-        m.right <= grid.left + grid.width &&
+        inside(m, grid) &&
         !taken.some((t) => hits(m, t))
       );
     });
@@ -121,15 +144,19 @@ export function seriesWithPlacedBandLabels(args: {
       const a = toX(from.xAxis);
       const b = toX(to.xAxis);
       if (a === null || b === null) return area;
-      const half = measure(from.label.formatter(), from.label.fontSize) / 2;
       const center = (a + b) / 2;
-      const box: Box = {
-        left: center - half,
-        right: center + half,
-        top: grid.top + INSIDE_DISTANCE,
-        bottom: grid.top + INSIDE_DISTANCE + from.label.fontSize * LINE_HEIGHT,
+      const boxOf = (label: string): Box => {
+        const lines = label.split("\n");
+        const half = Math.max(...lines.map((line) => measure(line, from.label.fontSize))) / 2;
+        return {
+          left: center - half,
+          right: center + half,
+          top: grid.top + INSIDE_DISTANCE,
+          bottom: grid.top + INSIDE_DISTANCE + lines.length * from.label.fontSize * LINE_HEIGHT,
+        };
       };
-      if (!taken.some((other) => hits(box, other))) {
+      const box = boxOf(from.label.formatter());
+      if (inside(box, grid) && !taken.some((other) => hits(box, other))) {
         taken.push(box);
         return area;
       }
@@ -139,7 +166,25 @@ export function seriesWithPlacedBandLabels(args: {
         taken.push({ ...box, left: box.left + dx, right: box.right + dx });
         return [{ ...from, label: { ...from.label, offset: [dx, 0] } }, to];
       }
-      return [{ ...from, label: { ...from.label, ...BOTTOM_BAND_LABEL } }, to];
+      const folded = inTwoLines(from.label.formatter());
+      if (folded !== null) {
+        const small = boxOf(folded);
+        const shift = clearShift(small, taken, grid);
+        if (shift !== null) {
+          taken.push({ ...small, left: small.left + shift, right: small.right + shift });
+          const label = {
+            ...from.label,
+            formatter: () => folded,
+            align: "center",
+            lineHeight: from.label.fontSize * LINE_HEIGHT,
+            offset: [shift, 0],
+          };
+          return [{ ...from, label }, to];
+        }
+      }
+      // 長い名前は、図の幅の中で折り返す
+      const width = Math.round(grid.width * 0.6);
+      return [{ ...from, label: { ...from.label, ...BOTTOM_BAND_LABEL, width, overflow: "break" } }, to];
     });
     if (!moved) return s;
     changed = true;

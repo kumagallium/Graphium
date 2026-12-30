@@ -522,7 +522,40 @@ describe("TableCaptionLayer の横スクロール", () => {
   it("スクロールしていない（表が枠の中）ときは表の左端をそのまま使う", async () => {
     const style = await mountAndGetBox([100, 500], [120, 480]);
     expect(parseFloat(style.left)).toBe(120);
-    expect(parseFloat(style.maxWidth)).toBe(360);
+    // 幅は表（360）でなく、本文の右端（500-8）までの空きを使う
+    expect(parseFloat(style.maxWidth)).toBe(372);
+  });
+});
+
+// 表が狭いと、名前の行の右の札が画面の外へ出て押せなかった（スマホの 2 列の表）。
+describe("TableCaptionLayer の狭い表", () => {
+  let dom: ReturnType<typeof mountTableDom> | null = null;
+
+  afterEach(() => {
+    cleanup();
+    dom?.wrapper.remove();
+    dom = null;
+  });
+
+  it("本文の右端まで使い、収まらない分は行の中で横へ送れる", async () => {
+    dom = mountTableDom({ top: 100, bottom: 400 });
+    const rectOf = (left: number, right: number) =>
+      ({ top: 100, bottom: 400, left, right, width: right - left, height: 300, x: left, y: 100, toJSON: () => ({}) }) as DOMRect;
+    (dom.wrapper.querySelector("table") as HTMLElement).getBoundingClientRect = () => rectOf(20, 120);
+    (dom.wrapper.querySelector(".tableWrapper") as HTMLElement).getBoundingClientRect = () => rectOf(20, 380);
+    render(
+      <TableMetaStoreProvider>
+        <Seed />
+        <TableCaptionLayer editorRef={makeEditorRef()} />
+      </TableMetaStoreProvider>
+    );
+    const row = await waitFor(() => {
+      const el = dom!.wrapper.querySelector(`[data-table-caption-row="${BLOCK_ID}"]`) as HTMLElement;
+      expect(el).not.toBeNull();
+      return el;
+    });
+    expect(parseFloat(row.style.maxWidth)).toBe(360);
+    expect(row.style.overflowX).toBe("auto");
   });
 });
 

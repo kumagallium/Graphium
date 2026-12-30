@@ -2534,18 +2534,9 @@ export function buildChart(
                 ...(m.color ? { itemStyle: { color: PALETTE[m.color].fill, opacity: TINT_OPACITY } } : {}),
                 label: {
                   ...label,
-                  // 狭い図では帯の名前を下に置き（上は注釈の文字と重なる）、図の幅の中で折り返す
-                  ...(compact && isX
-                    ? {
-                        position: "insideBottom",
-                        fontSize: CHART_FONT_SIZE - 5,
-                        width: Math.round((layout?.grids[p] ?? plotAreaRect).width * 0.6),
-                        overflow: "break",
-                        // データの線と重なっても読めるように、文字を白で縁取る
-                        textBorderColor: "#fff",
-                        textBorderWidth: 3,
-                      }
-                    : { position: isX ? "insideTop" : "insideTopLeft" }),
+                  // 上端でほかの文字とぶつかる・枠からはみ出す名前は、描いた後に band-label-place.ts が動かす
+                  ...(compact && isX ? { fontSize: CHART_FONT_SIZE - 5 } : {}),
+                  position: isX ? "insideTop" : "insideTopLeft",
                 },
               },
               { [key]: b },
