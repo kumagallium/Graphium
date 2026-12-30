@@ -1,7 +1,7 @@
 // 帯の名前の置き場所のテスト（本物の ECharts の軸で確かめる）
 import { describe, expect, it } from "vitest";
 import * as echarts from "echarts";
-import { seriesWithPlacedBandLabels } from "./band-label-place";
+import { inTwoLines, seriesWithPlacedBandLabels } from "./band-label-place";
 import type { AnnotationPanel, ChartAnnotation } from "./chart-annotations";
 
 const GRID = { left: 50, top: 20, width: 500, height: 200 };
@@ -64,13 +64,35 @@ describe("帯の名前の置き場所", () => {
     expect(positions(place([band(40, 60, "範囲")], [text(48, 98)]))).toEqual(["insideBottom"]);
   });
 
+  it("横へずらしても避けられない長い名前は、2 行に折って上端に置く", () => {
+    // 1 行だと幅 126px で左の文字に深くかかる。2 行なら幅 70px で、少しずらせば避けられる
+    const out = place([band(40, 60, "格子定数の解析範囲")], [text(31, 98)]);
+    expect(positions(out)).toEqual(["insideTop"]);
+    expect(out![1].markArea.data[0][0].label.formatter()).toBe("格子定数の\n解析範囲");
+  });
+
+  it("枠からはみ出す名前は、収まる所まで横へずらす", () => {
+    const out = place([band(90, 100, "範囲の名前です")], []);
+    // 名前は 525px を中心に幅 98px。枠の右端 550px まで 24px 戻す
+    expect(positions(out)).toEqual(["insideTop"]);
+    expect(out![1].markArea.data[0][0].label.offset).toEqual([-24, 0]);
+  });
+
+  it("名前は空白か、漢字・かな・ハングルの間でだけ折る", () => {
+    expect(inTwoLines("growth window here")).toBe("growth\nwindow here");
+    expect(inTwoLines("격자 상수 해석")).toBe("격자 상수\n해석");
+    expect(inTwoLines("temperature")).toBeNull();
+    expect(inTwoLines("範囲")).toBeNull();
+    expect(inTwoLines("すでに\n二行")).toBeNull();
+  });
+
   it("縦線の名前とぶつかる名前は、下端へ移す", () => {
     const line = { xAxis: 45, label: { ...label("しきい値"), position: "insideEnd", align: "left" } };
     expect(positions(place([band(40, 60, "範囲")], [], [line]))).toEqual(["insideBottom"]);
   });
 
   it("帯の名前どうしがぶつかるときは、後のほうだけを移す", () => {
-    expect(positions(place([band(40, 50, "長い名前の帯"), band(50, 60, "長い名前の帯")], []))).toEqual([
+    expect(positions(place([band(40, 50, "longnames"), band(50, 60, "longnames")], []))).toEqual([
       "insideTop",
       "insideBottom",
     ]);
