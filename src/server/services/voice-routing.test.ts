@@ -24,6 +24,18 @@ describe("sanitizeVoiceRoutingSteps", () => {
     expect(r?.[0].title).toBe("a b");
     expect([...(r?.[1].title ?? "")]).toHaveLength(200);
   });
+  it("ステップが多くても断らず、全部の番号と題を残す", () => {
+    const r = sanitizeVoiceRoutingSteps(Array.from({ length: 1000 }, (_, i) => ({ n: i + 1, title: `工程 ${i + 1}` })));
+    expect(r).toHaveLength(1000);
+    expect(r?.[999]).toEqual({ n: 1000, title: "工程 1000" });
+  });
+  it("題の合計が上限を超えるときだけ、題を短くして収める", () => {
+    const long = (n: number) => sanitizeVoiceRoutingSteps(Array.from({ length: n }, (_, i) => ({ n: i + 1, title: "あ".repeat(200) })));
+    expect(long(200)?.every((s) => s.title.length === 200)).toBe(true);
+    const r = long(400);
+    expect(r).toHaveLength(400);
+    expect(r?.every((s) => s.title.length === 100)).toBe(true);
+  });
 });
 
 describe("buildVoiceRoutingSystemPrompt", () => {

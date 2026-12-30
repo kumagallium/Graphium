@@ -50,6 +50,13 @@ describe("POST /api/paper-notes/read", () => {
     expect(content.map((p) => p.type)).toEqual(["text", "image"]);
   });
 
+  it("ステップが 200 個を超えるノートでも断らない", async () => {
+    const many = Array.from({ length: 201 }, (_, i) => ({ n: i + 1, title: `工程 ${i + 1}` }));
+    const res = await post({ language: "ja", steps: many, image: okImage });
+    expect(res.status).toBe(200);
+    expect(vi.mocked(runAgentLoop).mock.calls[0][0].systemPrompt).toContain("201. 工程 201");
+  });
+
   it("outline を受けたら、プロンプトに並びを入れて after を返す", async () => {
     vi.mocked(runAgentLoop).mockResolvedValueOnce({
       message: JSON.stringify({ entries: [{ text: "27.5 g", step: 1, kind: "add", after: 2, box: null }] }),

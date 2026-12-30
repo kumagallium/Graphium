@@ -21,9 +21,9 @@ export type VoiceRoutingEntry = {
   memo: string;
 };
 
-/** ステップ一覧の上限（件数・題の字数） */
-export const MAX_VOICE_ROUTING_STEPS = 200;
+/** ステップの題 1 つの字数と、一覧ぜんぶの題の合計字数の上限 */
 export const MAX_VOICE_ROUTING_TITLE_CHARS = 200;
+export const MAX_VOICE_ROUTING_TITLES_TOTAL_CHARS = 40_000;
 
 /** 発話の上限は清書と同じ考え方（発話数・整形後の総文字数） */
 export const MAX_VOICE_ROUTING_UTTERANCES = MAX_CLEANUP_UTTERANCES;
@@ -39,20 +39,30 @@ export function isVoiceRoutingInputTooLarge(
 }
 
 /**
- * ステップ一覧を確かめて整える。配列でない・空・上限超・n が 1 からの連番でないものは null。
- * 題は制御文字を空白にして字数で切る
+ * AI に渡すステップの題を整える。制御文字は空白にして、1 つの上限で切る。
+ * ステップの数では断らない（工程の多いノートで機能ごと使えなくなるため）。代わりに題の合計を上限に収め、
+ * 超えるときだけ、どの題も同じ字数まで短くする（番号は全部残るので、どのステップも選べる）
  */
+export function fitStepTitles(titles: string[]): string[] {
+  const cut = (title: string, max: number) => [...title].slice(0, max).join("").trim();
+  // eslint-disable-next-line no-control-regex
+  const out = titles.map((s) => cut(s.replace(/[\u0000-\u001f\u007f]+/g, " ").trim(), MAX_VOICE_ROUTING_TITLE_CHARS));
+  const total = out.reduce((sum, s) => sum + [...s].length, 0);
+  if (total <= MAX_VOICE_ROUTING_TITLES_TOTAL_CHARS) return out;
+  const each = Math.floor(MAX_VOICE_ROUTING_TITLES_TOTAL_CHARS / out.length);
+  return out.map((s) => cut(s, each));
+}
+
+/** ステップ一覧を確かめて整える。配列でない・空・n が 1 からの連番でないものは null */
 export function sanitizeVoiceRoutingSteps(input: unknown): VoiceRoutingStep[] | null {
-  if (!Array.isArray(input) || input.length === 0 || input.length > MAX_VOICE_ROUTING_STEPS) return null;
-  const out: VoiceRoutingStep[] = [];
+  if (!Array.isArray(input) || input.length === 0) return null;
+  const titles: string[] = [];
   for (let i = 0; i < input.length; i++) {
     const s = input[i] as Record<string, unknown> | null;
     if (!s || typeof s !== "object" || s.n !== i + 1 || typeof s.title !== "string") return null;
-    // eslint-disable-next-line no-control-regex
-    const title = s.title.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
-    out.push({ n: i + 1, title: [...title].slice(0, MAX_VOICE_ROUTING_TITLE_CHARS).join("").trim() });
+    titles.push(s.title);
   }
-  return out;
+  return fitStepTitles(titles).map((title, i) => ({ n: i + 1, title }));
 }
 
 export function buildVoiceRoutingSystemPrompt(

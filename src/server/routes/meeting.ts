@@ -39,8 +39,7 @@ import {
   parseVoiceRoutingOutput,
   isVoiceRoutingInputTooLarge,
   sanitizeVoiceRoutingSteps,
-  MAX_VOICE_ROUTING_STEPS,
-  MAX_VOICE_ROUTING_TITLE_CHARS,
+  fitStepTitles,
 } from "../services/voice-routing.js";
 import {
   buildVoiceTurnSystemPrompt,
@@ -485,20 +484,13 @@ app.post("/voice-turn", async (c) => {
     recent = recent.slice(-MAX_VOICE_TURN_RECENT);
   }
 
-  // steps: 文字列の配列（件数・字数の上限は route-steps と同じ。制御文字は空白に）
+  // steps: 文字列の配列（整え方は route-steps と同じ。数では断らない）
   let steps: string[] = [];
   if (body.steps !== undefined) {
-    if (
-      !Array.isArray(body.steps) ||
-      body.steps.length > MAX_VOICE_ROUTING_STEPS ||
-      !body.steps.every((s) => typeof s === "string")
-    ) {
+    if (!Array.isArray(body.steps) || !body.steps.every((s) => typeof s === "string")) {
       return c.json({ error: "steps is invalid." }, 400);
     }
-    steps = (body.steps as string[]).map((s) =>
-      // eslint-disable-next-line no-control-regex
-      [...s.replace(/[\u0000-\u001f\u007f]+/g, " ").trim()].slice(0, MAX_VOICE_ROUTING_TITLE_CHARS).join("").trim(),
-    );
+    steps = fitStepTitles(body.steps as string[]);
   }
 
   const modelConfig = resolveModelConfig(c, { modelName: body.model });
