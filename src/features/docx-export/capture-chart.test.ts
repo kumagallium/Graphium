@@ -8,6 +8,7 @@
 // 作りものの入れ子でテストすると、React のラッパーと道具のアイコンを見落とす
 // （最初の実装はテストが通ったまま、実機ではグラフが 1 枚も画像にならなかった）。
 import { describe, expect, it, vi } from "vitest";
+import { registerChartExport } from "../../blocks/chart/chart-export";
 import { captureChartImage } from "./capture-chart";
 
 const IMG = { data: new Uint8Array([1]), type: "png" as const, width: 300, height: 200 };
@@ -70,5 +71,21 @@ describe("captureChartImage", () => {
     expect(await captureChartImage(root, "p", rasterize)).toBeNull();
     expect(rasterize).not.toHaveBeenCalled();
     expect(await captureChartImage(root, "k", rasterize)).toBe(IMG);
+  });
+
+  it("狭い画面の図は描き直した図を使い、描き直さない・失敗したときは画面の図を使う", async () => {
+    const root = mount(chartHtml("c1"));
+    const plot = root.querySelector("[data-chart-plot]")!;
+    const wide = { svg: "<svg/>", width: 720, height: 500 };
+    const used = async (render: () => Promise<typeof wide | null>) => {
+      const rasterize = vi.fn().mockResolvedValue(IMG);
+      const stop = registerChartExport(plot, render);
+      await captureChartImage(root, "c1", rasterize);
+      stop();
+      return rasterize.mock.calls[0][0].width;
+    };
+    expect(await used(async () => wide)).toBe(720);
+    expect(await used(async () => null)).toBe(300);
+    expect(await used(async () => Promise.reject(new Error("boom")))).toBe(300);
   });
 });

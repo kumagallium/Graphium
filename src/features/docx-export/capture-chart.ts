@@ -1,6 +1,7 @@
 // 画面に描かれているチャート（ECharts の SVG）を、Word に貼る PNG 画像として取る補助。
 // DOM と canvas を使うので、純ロジックのファイル（blocks-to-docx など）からは import しない。
 // 失敗はすべて null で返し、書き出し側が文字での説明に落とす。
+import { chartExportOf } from "../../blocks/chart/chart-export";
 import type { DocxImage } from "./export-docx";
 
 /** ラスタライズに渡す情報。width / height は画面上の px（解像度を掛ける前の数） */
@@ -20,19 +21,19 @@ const BLOCK_CONTAINER = '[data-node-type="blockContainer"]';
 const CHART_PLOT = "[data-chart-plot]";
 
 /**
- * ブロックの id から、そのブロック自身のチャートの svg を探す。
+ * ブロックの id から、そのブロック自身のチャートを描いている要素を探す。
  * - 実際の入れ子は 容器 > React のラッパー > .bn-block-content > … > 図の要素 > svg。
  *   直下の子だけを見ると React のラッパーで外れるので、目印で探してから持ち主を確かめる
  * - ブロックの中には道具のアイコンの svg もある。最初の svg ではなく、図の要素の中の svg を取る
  * - 子ブロックのチャートは拾わない（図の要素から見ていちばん近い容器が自分であること）
  */
-function findChartSvg(root: ParentNode, blockId: string): SVGSVGElement | null {
+function findChartPlot(root: ParentNode, blockId: string): Element | null {
   const id = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(blockId) : blockId.replace(/["\\]/g, "\\$&");
   const host = root.querySelector(`${BLOCK_CONTAINER}[data-id="${id}"]`);
   if (!host) return null;
   for (const plot of Array.from(host.querySelectorAll(CHART_PLOT))) {
     if (plot.closest(BLOCK_CONTAINER) !== host) continue;
-    return plot.querySelector<SVGSVGElement>("svg");
+    return plot;
   }
   return null;
 }
@@ -92,8 +93,12 @@ export async function captureChartImage(
   rasterize: ChartRasterizer = rasterizeSvgToPng,
 ): Promise<DocxImage | null> {
   try {
-    const svg = findChartSvg(root, blockId);
-    if (!svg) return null;
+    const plot = findChartPlot(root, blockId);
+    const svg = plot?.querySelector<SVGSVGElement>("svg");
+    if (!plot || !svg) return null;
+    // 狭い画面では、本文の幅で描き直した図を使う。描き直せなければ画面の図のまま
+    const redrawn = await chartExportOf(plot)?.().catch(() => null);
+    if (redrawn) return await rasterize(redrawn);
     const size = readSize(svg);
     if (!size) return null;
     const clone = svg.cloneNode(true) as SVGSVGElement;

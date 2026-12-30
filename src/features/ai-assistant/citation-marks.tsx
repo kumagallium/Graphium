@@ -199,7 +199,7 @@ export function CitationReferences({ references, targetOf }: { references: Citat
   return (
     <section aria-labelledby={headingId} data-testid="citation-references" className="mt-2 border-t border-border pt-2 text-xs">
       <h4 id={headingId} className="font-medium text-muted-foreground">{t("aiChat.cite.references")}</h4>
-      <ol className="mt-1 space-y-0.5">
+      <ol className="mt-1 space-y-0.5 pointer-coarse:space-y-1">
         {references.map((r) => {
           const target = targetOf(r);
           const title = (
@@ -210,10 +210,10 @@ export function CitationReferences({ references, targetOf }: { references: Citat
           );
           return (
             <li key={r.number} className="flex items-start gap-1.5">
-              <span className="shrink-0 tabular-nums text-muted-foreground">[{r.number}]</span>
-              <span className="min-w-0 break-words">
+              <span className="shrink-0 py-0.5 tabular-nums text-muted-foreground pointer-coarse:py-2">[{r.number}]</span>
+              <span className={`min-w-0 break-words ${target.open ? "" : "py-0.5 pointer-coarse:py-2"}`}>
                 {target.open ? (
-                  <button type="button" onClick={target.open} className="text-left text-primary underline-offset-2 hover:underline">{title}</button>
+                  <button type="button" onClick={target.open} className="py-0.5 text-left text-primary underline-offset-2 hover:underline pointer-coarse:min-w-8 pointer-coarse:py-2">{title}</button>
                 ) : title}
                 {target.trusted && <span className="ml-1 inline-flex align-middle"><TrustedMark /></span>}
               </span>
