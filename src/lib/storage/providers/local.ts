@@ -24,6 +24,11 @@ let dbName = DEFAULT_DB_NAME;
 const STORE_FILES = "files";        // ノートファイル
 const STORE_MEDIA = "media";        // メディアファイル（Blob）
 
+// ノートと同じストアに同居する、ノートでない記録の id の接頭辞（アプリのデータ・ナレッジ・スキル）。
+// 種類を増やすときはここに足す。足し忘れると、通常ノートの一覧と「全ノートを書き出す」に混ざる
+const NON_NOTE_ID_PREFIXES = ["__app__", "__wiki__", "__skill__"] as const;
+const isNoteRecordId = (id: string) => !NON_NOTE_ID_PREFIXES.some((prefix) => id.startsWith(prefix));
+
 /** IndexedDB から DB を取得 */
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -135,8 +140,7 @@ export class LocalStorageProvider implements StorageProvider {
   async listFiles(): Promise<GraphiumFile[]> {
     const records = await getAll<{ id: string; name: string; content: GraphiumDocument; modifiedTime: string; createdTime: string }>(STORE_FILES);
     return records
-      // アプリ内部データ（インデックス等）と Wiki ドキュメントを除外
-      .filter((r) => !r.id.startsWith("__app__") && !r.id.startsWith("__wiki__") && !isPrototypeKey(r.id))
+      .filter((r) => isNoteRecordId(r.id) && !isPrototypeKey(r.id))
       .map((r) => ({
         id: r.id,
         name: r.name,

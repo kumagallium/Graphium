@@ -1252,3 +1252,54 @@ describe("buildIndexEntry: ラベルの相手のブロックを引く", () => {
     expect(entry.labels).toEqual([]);
   });
 });
+
+// ブラウザの保存先は、以前スキルも通常ノートの一覧に含めていた。その頃の索引を持つ人が
+// 更新しても、版を上げずに（全件を読み直さずに）スキルの行だけが外れること
+describe("ensureIndex: 以前の一覧に混ざっていたスキルの行", () => {
+  it("一覧に無いスキルの行だけを外し、ノートの印とナレッジの行は残す", async () => {
+    const original = getActiveProvider();
+    const writes: GraphiumIndex[] = [];
+    registerProvider({
+      id: "skill-row-test",
+      getAuthState: () => ({ isSignedIn: true, userEmail: null }),
+      async loadFile() {
+        throw new Error("読み直しは要らない");
+      },
+      async readAppData() {
+        return null;
+      },
+      async writeAppData(_key: string, data: unknown) {
+        writes.push(data as GraphiumIndex);
+      },
+    } as unknown as StorageProvider);
+    setActiveProvider("skill-row-test");
+    try {
+      const file = (id: string) => mockFile(id);
+      const row = (id: string, extra: Partial<NoteIndexEntry> = {}): NoteIndexEntry => ({
+        ...buildIndexEntry(id, mockDoc(), file(id)),
+        ...extra,
+      });
+      const existing: GraphiumIndex = {
+        version: INDEX_SCHEMA_VERSION,
+        updatedAt: "2026-03-31T12:00:00Z",
+        notes: [
+          row("note"),
+          row("archived", { archivedAt: "2026-04-01T00:00:00Z" }),
+          row("trashed", { deletedAt: "2026-04-02T00:00:00Z" }),
+          row("wiki-1", { source: "ai" }),
+          row("__skill__knowledge-schema", { source: "skill" }),
+          row("__skill__mine", { source: "skill" }),
+        ],
+      };
+      const after = await ensureIndex([file("note"), file("archived"), file("trashed")], new Map(), existing);
+      expect(after.notes.map((n) => n.noteId)).toEqual(["note", "archived", "trashed", "wiki-1"]);
+      expect(after.notes.find((n) => n.noteId === "archived")?.archivedAt).toBe("2026-04-01T00:00:00Z");
+      expect(after.notes.find((n) => n.noteId === "trashed")?.deletedAt).toBe("2026-04-02T00:00:00Z");
+      // 外した形が保存され、次の起動はそのまま使われる
+      await vi.waitFor(() => expect(writes).toHaveLength(1));
+      expect(await ensureIndex([file("note"), file("archived"), file("trashed")], new Map(), after)).toBe(after);
+    } finally {
+      setActiveProvider(original.id);
+    }
+  });
+});

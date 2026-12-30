@@ -3,6 +3,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { LocalStorageProvider } from "./local";
+import type { GraphiumDocument } from "../../document-types";
 
 let provider: LocalStorageProvider;
 
@@ -49,6 +50,24 @@ describe("listAppDataKeys / deleteAppData", () => {
     await expect(provider.listAppDataKeys!("a:b")).rejects.toThrow();
     await expect(provider.deleteAppData!("a/b")).rejects.toThrow();
     await expect(provider.deleteAppData!("")).rejects.toThrow();
+  });
+});
+
+describe("listFiles", () => {
+  const doc = (title: string) => ({ version: 5, title, pages: [{ id: "p", title, blocks: [] }] }) as unknown as GraphiumDocument;
+
+  it("通常ノートだけを返す。ナレッジ・スキル・アプリのデータは専用の口から読める", async () => {
+    const noteId = await provider.createFile("ノート", doc("ノート"));
+    const wikiId = await provider.createWikiFile("ナレッジ", doc("ナレッジ"));
+    const skillId = await provider.createSkillFile("スキル", doc("スキル"));
+    // 起動時に作られるナレッジスキーマは、固定の id で保存される
+    await provider.saveSkillFile("knowledge-schema", doc("スキーマ"));
+    await provider.writeAppData("k", {});
+
+    expect((await provider.listFiles()).map((f) => f.id)).toEqual([noteId]);
+    expect((await provider.listWikiFiles()).map((f) => f.id)).toEqual([wikiId]);
+    expect((await provider.listSkillFiles()).map((f) => f.id).sort()).toEqual([skillId, "knowledge-schema"].sort());
+    expect((await provider.loadSkillFile(skillId)).title).toBe("スキル");
   });
 });
 
