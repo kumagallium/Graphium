@@ -451,7 +451,11 @@ talks to LLM and embedding backends.
   and the `memo` to write. It returns those per utterance and the current
   step at the end of what it read. A long recording is split by the client
   and sent in parts, and each part's current step is passed to the next part
-  as its starting step. An utterance missing from the output is added back as
+  as its starting step. The number of steps is not limited: every step keeps
+  its number in the list the model gets, and only when the titles add up to
+  more than 40,000 characters are they shortened to an equal length
+  (`fitStepTitles`; `voice-turn` and `/paper-notes/read` use the same rule).
+  An utterance missing from the output is added back as
   a record with no step, so none is dropped silently. The result is only a
   proposal: the user checks it in a list (each row can be re-aimed, edited or
   left out, and a row with no step blocks "Add to note") and only then is each

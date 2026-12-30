@@ -419,6 +419,22 @@ describe("POST /route-steps", () => {
     expect(json.currentStep).toBe(2);
     expect(json.model).toBe("m1");
   });
+  it("ステップが 200 個を超えるノートでも、最後のステップへ振り分けられる", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({
+      message: JSON.stringify({ entries: [{ id: "u1", kind: "memo", step: 201, memo: "色が変わった" }], currentStep: 201 }),
+      model: "m1",
+    } as never);
+    const many = Array.from({ length: 201 }, (_, i) => ({ n: i + 1, title: `工程 ${i + 1}` }));
+    const res = await postRoute({ language: "ja", utterances, steps: many, startStep: 201 });
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.entries[0].step).toBe(201);
+    expect(json.currentStep).toBe(201);
+    const prompt = vi.mocked(runAgentLoop).mock.lastCall?.[0].systemPrompt;
+    expect(prompt).toContain("201. 工程 201");
+    expect(prompt).toContain("The work starts at step 201.");
+  });
   it("読めない出力は 502・steps 不正は 400・大きすぎは 413", async () => {
     const { runAgentLoop } = await import("../services/agent-loop.js");
     vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: "no json", model: "m1" } as never);
@@ -455,6 +471,14 @@ describe("POST /voice-turn", () => {
     const json = await res.json();
     expect(json.result).toEqual({ type: "edit", action: "bullets", targets: ["p-1", "p-2"] });
     expect(json.model).toBe("m1");
+  });
+  it("ステップが 200 個を超えるノートでも断らない", async () => {
+    const { runAgentLoop } = await import("../services/agent-loop.js");
+    vi.mocked(runAgentLoop).mockResolvedValueOnce({ message: '{"type":"text","text":"色が変わった"}', model: "m1" } as never);
+    const many = Array.from({ length: 201 }, (_, i) => `工程 ${i + 1}`);
+    const res = await postTurn({ language: "ja", utterance: "色が変わった", steps: many });
+    expect(res.status).toBe(200);
+    expect(vi.mocked(runAgentLoop).mock.lastCall?.[0].systemPrompt).toContain("201. 工程 201");
   });
   it("書き取りは recent なしでも通る", async () => {
     const { runAgentLoop } = await import("../services/agent-loop.js");
