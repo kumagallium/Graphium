@@ -4040,7 +4040,11 @@ Notes:
   never merge or link pages on their own regardless of that setting:
   they only archive mechanically empty pages (reversible) and surface
   the rest (contradiction, suspected orphan/duplicate, and — when Full
-  is enabled — gap/stale/redundant) as an Upkeep badge. Turning on
+  is enabled — gap/stale/redundant) in Upkeep. The sidebar badge counts
+  only issues the user has not seen yet: `src/features/wiki/wiki-lint-badge.ts`
+  keeps a key per issue (type + page ids) in localStorage once Upkeep is
+  opened, or once Tidy up for me / a manual check has shown it, so optional
+  leftovers do not bring the count back. Gaps are never counted. Turning on
   `features.autoFullCheck` in Settings → AI (off on first launch, on by
   default for anyone who already had settings saved before this flag
   existed; `isAutoFullCheckEnabled()`, `src/features/settings/store.ts`)

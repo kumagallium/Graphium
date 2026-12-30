@@ -290,6 +290,23 @@ export function leftoverReport(report: LintReport, leftoverIssueIndices: number[
   };
 }
 
+/**
+ * おまかせのあとで「見た」と扱ってよい issue。未対応として一覧に見せたものと、手当てが済んだもの。
+ * 手当てに失敗した・中断で手を付けなかったページの issue は一覧に出ないので含めない
+ * （次の自動の点検で見つかれば、もう一度知らせる）
+ */
+export function settledIssues(report: LintReport, plan: AutoTidyPlan, done: readonly AutoTidyDone[]): LintIssue[] {
+  const succeeded = new Set(done.filter((d) => d.ok).map((d) => d.step));
+  const unfinished = new Set<string>();
+  for (const step of plan.steps) {
+    if (succeeded.has(step)) continue;
+    // 統合の残す側は、別の統合では済んでいることがあるので、吸収される側だけで見る
+    unfinished.add(step.kind === "merge" ? step.absorbId : step.wikiId);
+  }
+  const shown = new Set([...plan.leftoverIssueIndices, ...plan.suggestedIssueIndices]);
+  return report.issues.filter((issue, idx) => shown.has(idx) || !issue.affectedWikiIds.some((id) => unfinished.has(id)));
+}
+
 /** 未対応の件数（穴は数えない。穴は「次に調べること」） */
 export function countLeftoverIssues(report: LintReport | null): number {
   return (report?.issues ?? []).filter((i) => i.type !== "gap").length;

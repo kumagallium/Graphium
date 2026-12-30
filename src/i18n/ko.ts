@@ -188,7 +188,7 @@ export const ko: Record<string, string> = {
   "wikiLog.type.restore": "버전 복원",
   "sidebar.wikiLint": "유지관리",
   "sidebar.wikiLintHint": "지식 베이스의 일관성 문제 찾기",
-  "sidebar.wikiLintNeedsAttention": "살펴볼 항목이 {count}건 있습니다",
+  "sidebar.wikiLintNeedsAttention": "새로 발견된 항목이 {count}건 있습니다",
 
   // ── エディタ ──
   "editor.titlePlaceholder": "노트 제목",

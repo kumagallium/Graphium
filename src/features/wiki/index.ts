@@ -70,7 +70,7 @@ export {
 export { wikiLog } from "./wiki-log";
 export type { WikiLogEntry, WikiLogEventType } from "./wiki-log";
 export {
-  saveLintBadgeSummary, markLintOpened, getLintBadgeState, shouldShowLintBadge,
+  recordAutoLintReport, markLintOpened, markLintIssuesSeen, getLintBadgeState, shouldShowLintBadge,
   type LintBadgeSummary,
 } from "./wiki-lint-badge";
 export {
