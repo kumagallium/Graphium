@@ -4,7 +4,7 @@
 //   find   … 左に日ごとの記録、右に言葉で見つかった記録を横に並べる（採用。LP の絵の組み合わせ案が元）
 //   ledger … いつ・どこで・誰が・何を の 4 列の台帳。左で絞る
 import { CalendarDays, LocateFixed, Search, X } from "lucide-react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import "./record-dashboard.css";
 import { type Locale, useLocale } from "../../i18n";
 import { type RecordCopy, useRecordCopy } from "./copy";
@@ -59,6 +59,11 @@ export type RecordDashboardProps = {
    * 渡さないとき・索引がまだ無いときは、題・見出し・メモの本文・URL の抜粋だけで探す
    */
   findInBody?: (query: string) => BodyHits;
+  /**
+   * 本文の索引の中身が変わったら呼ぶ。同じ言葉のまま findInBody を引き直す。
+   * 探す言葉があるあいだだけ購読する（探していないときは、索引づくりで描き直さない）
+   */
+  subscribeBody?: (onChange: () => void) => () => void;
   /** 記録がまだ 1 件も無いときに、「この条件に合う記録はありません」の代わりに出すもの */
   firstRun?: ReactNode;
 };
@@ -305,7 +310,7 @@ function Legend({ copy, variant }: { copy: RecordCopy; variant: "rail" | "ledger
   );
 }
 
-export function RecordDashboard({ items, now, layout, initialQuery = "", initialWho = "all", onOpen, openId, findInBody, firstRun }: RecordDashboardProps) {
+export function RecordDashboard({ items, now, layout, initialQuery = "", initialWho = "all", onOpen, openId, findInBody, subscribeBody, firstRun }: RecordDashboardProps) {
   const { locale } = useLocale();
   const copy = useRecordCopy();
   const [query, setQuery] = useState(initialQuery);
@@ -376,8 +381,17 @@ export function RecordDashboard({ items, now, layout, initialQuery = "", initial
     setWho(next);
     if (next === "other" && folder !== undefined) changeFolder(undefined);
   };
-  // 本文で当たった記録（全文の索引）。索引ができあがると findInBody が替わり、引き直される
-  const bodyHits = useMemo(() => (query.trim() && findInBody ? findInBody(query) : NO_BODY_HITS), [findInBody, query]);
+  // 本文で当たった記録（全文の索引）。言葉を変えなくても、索引の中身が変われば引き直す
+  const searching = query.trim().length > 0;
+  const [bodyRevision, setBodyRevision] = useState(0);
+  useEffect(() => {
+    if (searching) return subscribeBody?.(() => setBodyRevision((n) => n + 1));
+  }, [searching, subscribeBody]);
+  const bodyHits = useMemo(
+    () => (searching && findInBody ? findInBody(query) : NO_BODY_HITS),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bodyRevision は索引の変化を拾うための依存
+    [findInBody, query, searching, bodyRevision],
+  );
   const hits = useMemo(() => faceted.filter((it) => isHit(it, query, bodyHits)), [faceted, query, bodyHits]);
   const originCounts = useMemo(() => countOrigins(items.filter((it) => isOwnRow(it) && matchesWho(it, who))), [items, who]);
   const hasQuery = query.trim().length > 0;

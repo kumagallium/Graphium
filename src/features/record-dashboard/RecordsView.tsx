@@ -71,16 +71,8 @@ function sourceIdOf(item: RecordItem): string {
   return id.slice(id.indexOf(":") + 1);
 }
 
-/**
- * 全文の索引が使えるかどうか。索引づくりの進捗では描き直さず、使えるようになったとき・
- * 作り直されたとき（世代が進んだとき）だけ値が変わる
- */
-function useLexicalReadyKey(): string {
-  const read = () => `${lexicalSearch.isReady() ? "ready" : "none"}:${lexicalSearch.getStatus().generation}`;
-  const [key, setKey] = useState(read);
-  useEffect(() => lexicalSearch.subscribe(() => setKey(read())), []);
-  return key;
-}
+/** 全文の索引の中身が変わったら知らせる（探しているあいだだけ、RecordDashboard が購読する） */
+const subscribeBody = (onChange: () => void) => lexicalSearch.subscribeContent(onChange);
 
 export function RecordsView({
   noteIndex,
@@ -142,8 +134,8 @@ export function RecordsView({
   );
 
   // 本文でも探す: 全文の索引（ノート・AI のページの本文、素材の本文）を引き、記録の id に直して返す。
-  // 索引がまだ無ければ空が返り、題・見出し・メモの本文・URL の抜粋だけで探す
-  const lexicalKey = useLexicalReadyKey();
+  // 索引がまだ無ければ空が返り、題・見出し・メモの本文・URL の抜粋だけで探す。
+  // 索引が増えたら、入れた言葉のまま引き直す（subscribeBody）
   const findInBody = useCallback(
     (query: string) => {
       const out = new Map<string, BodyHit>();
@@ -155,8 +147,7 @@ export function RecordsView({
       // 録音の文字起こしで当たったら、その録音を持つノートも当たりにする
       return spreadRecordingHits(out, mediaIndex?.media ?? [], collectRecordingNoteIds(noteIndex?.notes ?? []));
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- 索引が使えるようになったら引き直す
-    [lexicalKey, mediaIndex, noteIndex],
+    [mediaIndex, noteIndex],
   );
 
   const open = (item: RecordItem) => {
@@ -187,7 +178,7 @@ export function RecordsView({
           <p className="rd-view-loading">{copy.loading}</p>
         ) : (
           // 探す言葉が変わったら（⌘K から別の言葉で来たら）、中の状態ごと作り直す
-          <RecordDashboard key={initialQuery} items={records} now={now} layout="find" initialQuery={initialQuery} initialWho={initialWho} onOpen={open} openId={openId} findInBody={findInBody} firstRun={noteIndex ? firstRun : undefined} />
+          <RecordDashboard key={initialQuery} items={records} now={now} layout="find" initialQuery={initialQuery} initialWho={initialWho} onOpen={open} openId={openId} findInBody={findInBody} subscribeBody={subscribeBody} firstRun={noteIndex ? firstRun : undefined} />
         )}
       </div>
     </div>

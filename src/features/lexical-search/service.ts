@@ -39,6 +39,11 @@ export type LexicalStatus = {
   savedAt?: string;
   /** reset のたびに増える世代番号。購読側はこれが変わったら reconcile し直す */
   generation: number;
+  /**
+   * 検索の結果が変わりうるたびに増える番号（追加・差し替え・削除・作り直し・保存先の切り替え）。
+   * 件数では、同じ数のままの差し替えを見分けられない。進捗や保存だけでは増えない
+   */
+  revision: number;
 };
 
 export type DesiredSource = {
@@ -89,6 +94,9 @@ const SAVE_MAX_WAIT_MS = 60_000;
 // 購読しているアプリ本体（NoteApp）が 1 秒に数十回描き直され、数千件の索引づくりの間
 // メモリを使い捨て続けた（ナレッジ 2,000 件超の Web 版でタブが落ちた原因）
 const PROGRESS_NOTIFY_MS = 250;
+// 索引づくりの途中で、開いたままの検索結果を引き直させる間隔の下限。進捗の表示と違い、
+// 1 回ごとに索引全体を検索して一覧を描き直すので、間を長めに取る
+const CONTENT_NOTIFY_MS = 1000;
 
 /** アイドル時に実行（無い環境では setTimeout） */
 function whenIdle(fn: () => void, timeoutMs = 3000): void {
@@ -126,7 +134,7 @@ class LexicalSearchService {
   private activeLanes = new Set<string>();
   private pendingByLane = new Map<string, number>();
   private listeners = new Set<Listener>();
-  private status: LexicalStatus = { state: "idle", sources: 0, documents: 0, pending: 0, processed: 0, generation: 0 };
+  private status: LexicalStatus = { state: "idle", sources: 0, documents: 0, pending: 0, processed: 0, generation: 0, revision: 0 };
 
   /** 現在の状態（購読も可能） */
   getStatus(): LexicalStatus {
@@ -189,6 +197,38 @@ class LexicalSearchService {
     }
   }
 
+  /**
+   * 検索の結果が変わりうるときだけ知らせる。開いたままの検索結果を引き直すのに使う。
+   * 索引づくりの途中は CONTENT_NOTIFY_MS に 1 回にまとめ（件数の多い取り込みで、1 件ごとに
+   * 引き直さない）、索引づくりが一区切りついたら、すぐ知らせる
+   */
+  subscribeContent(listener: () => void): () => void {
+    let seen = this.status.revision;
+    let firedAt = Date.now();
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const stopTimer = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+    };
+    const fire = () => {
+      stopTimer();
+      if (this.status.revision === seen) return;
+      seen = this.status.revision;
+      firedAt = Date.now();
+      listener();
+    };
+    const unsubscribe = this.subscribe((status) => {
+      if (status.revision === seen) return;
+      const wait = status.state === "indexing" ? firedAt + CONTENT_NOTIFY_MS - Date.now() : 0;
+      if (wait <= 0) fire();
+      else timer ??= setTimeout(fire, wait);
+    });
+    return () => {
+      stopTimer();
+      unsubscribe();
+    };
+  }
+
   /** 索引が同期検索できる状態か */
   isReady(): boolean {
     return this.index !== null;
@@ -207,7 +247,7 @@ class LexicalSearchService {
     this.cancelPendingSave();
     this.index = null;
     this.scopeKey = scopeKey;
-    this.setStatus({ state: "loading", pending: 0, processed: 0, lastError: undefined });
+    this.setStatus({ state: "loading", pending: 0, processed: 0, lastError: undefined, revision: this.status.revision + 1 });
     this.loadPromise = (async () => {
       let idx: LexicalIndex | null = null;
       try {
@@ -220,7 +260,7 @@ class LexicalSearchService {
       if (this.scopeKey !== scopeKey) throw new Error("lexical index: scope changed while loading");
       this.index = idx ?? new LexicalIndex();
       this.loadPromise = null;
-      this.setStatus({ state: "ready" });
+      this.setStatus({ state: "ready", revision: this.status.revision + 1 });
       // 旧形式の保存から復元したときは、今の形式で一度書き直す（次の起動から軽くなる）
       if (this.index.needsResave) {
         this.index.needsResave = false;
@@ -494,7 +534,7 @@ class LexicalSearchService {
       /* 消せなくても次の save で上書きされる */
     }
     this.dirty = false;
-    this.setStatus({ state: "ready", pending: 0, processed: 0, lastError: undefined, generation: this.status.generation + 1 });
+    this.setStatus({ state: "ready", pending: 0, processed: 0, lastError: undefined, generation: this.status.generation + 1, revision: this.status.revision + 1 });
   }
 
   /** 未保存分をいま保存する（終了前など） */
@@ -505,7 +545,7 @@ class LexicalSearchService {
 
   private markDirty(): void {
     this.dirty = true;
-    this.setProgress({});
+    this.setProgress({ revision: this.status.revision + 1 });
     const now = Date.now();
     if (this.dirtySince === null) this.dirtySince = now;
     const waited = now - this.dirtySince;
@@ -580,7 +620,7 @@ class LexicalSearchService {
     this.lastNotifyAt = 0;
     this.saving = null;
     this.listeners.clear();
-    this.status = { state: "idle", sources: 0, documents: 0, pending: 0, processed: 0, generation: 0 };
+    this.status = { state: "idle", sources: 0, documents: 0, pending: 0, processed: 0, generation: 0, revision: 0 };
   }
 }
 
