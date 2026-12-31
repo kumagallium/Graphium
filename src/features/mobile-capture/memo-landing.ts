@@ -1,0 +1,31 @@
+// メモの付け先を開いたとき、どこに着くかを求める純関数。
+// 実際の着地に合わせる: 文やページまで進めるのは PDF だけ（MediaPreview の focus）。
+// Web・文書は先頭から、ノートは段落のメモでもノートを開くだけ。
+
+import type { MemoSourceView } from "./memo-source";
+
+export type MemoLanding = "quote" | "page" | "top" | "asset" | "note" | "assetMissing" | "noteMissing";
+
+export function memoLanding(source: MemoSourceView): MemoLanding {
+  if (!source.open) return source.kind === "asset" ? "assetMissing" : "noteMissing";
+  if ("noteId" in source.open) return "note";
+  const { quote, pageNumber } = source.open.asset;
+  switch (source.assetType) {
+    case "pdf":
+      // 文が見つからないときは、開いた側が引用したページを見せる
+      if (quote) return "quote";
+      return pageNumber === undefined ? "top" : "page";
+    case "url":
+    case "document":
+      return "top";
+    default:
+      return "asset";
+  }
+}
+
+const squash = (text: string) => text.normalize("NFKC").replace(/\s+/g, "");
+
+/** メモの本文に引用した文がそのまま入っているか（保存したまま・問いを書き足しただけのメモ） */
+export function memoRepeatsQuote(text: string, quote: string): boolean {
+  return squash(text).includes(squash(quote));
+}

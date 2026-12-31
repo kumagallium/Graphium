@@ -5108,6 +5108,14 @@ export const en: Record<string, string> = ownTable({
   "memoTarget.page": "p.{page}",
   "memoTarget.removeName": "Detach",
   "memoTarget.removeUsage": "Without it, the memo is saved on its own",
+  "memoOrigin.quoteLabel": "Quoted text",
+  "memoOrigin.openQuote": "Open at the quoted text",
+  "memoOrigin.openPage": "Open p.{page}",
+  "memoOrigin.openTop": "Open from the top",
+  "memoOrigin.openAsset": "Open the material",
+  "memoOrigin.openNote": "Open the note",
+  "memoOrigin.assetMissing": "The original material was not found",
+  "memoOrigin.noteMissing": "The original note was not found",
   // Memos on a line (link) of the work-steps / operations graph
   // ステップの図の線: 間に入れる・移す・外す
   "stepEdge.insert": "Add a step in between",

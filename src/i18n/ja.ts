@@ -5107,6 +5107,14 @@ export const ja: Record<string, string> = {
   "memoTarget.page": "p.{page}",
   "memoTarget.removeName": "付け先を外す",
   "memoTarget.removeUsage": "外すと、どこにも付かないメモとして保存します",
+  "memoOrigin.quoteLabel": "引用した文",
+  "memoOrigin.openQuote": "引用した文を開く",
+  "memoOrigin.openPage": "p.{page} を開く",
+  "memoOrigin.openTop": "先頭から開く",
+  "memoOrigin.openAsset": "資料を開く",
+  "memoOrigin.openNote": "ノートを開く",
+  "memoOrigin.assetMissing": "元の資料が見つかりません",
+  "memoOrigin.noteMissing": "元のノートが見つかりません",
   // 作業手順・工程グラフの線（つながり）のメモ
   // ステップの図の線: 間に入れる・移す・外す
   "stepEdge.insert": "間にステップを入れる",
