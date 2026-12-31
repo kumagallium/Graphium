@@ -135,7 +135,7 @@ describe("buildChartData（系列ごとにテーブルを持つ）", () => {
     ]);
   });
 
-  it("複数テーブルを 1 チャートに重ねられる（eureco の複数ソース統合）", () => {
+  it("複数テーブルを 1 チャートに重ねられる（複数ソースの統合）", () => {
     const other: TableData = {
       headers: ["日時", "睡眠(h)"],
       rows: [

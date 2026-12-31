@@ -65,9 +65,9 @@ describe("追加", () => {
   });
 
   it("小文字比較の既存は追加しない（保存も走らない）", async () => {
-    readMock.mockResolvedValue({ version: FOLDER_DEFS_VERSION, folders: ["Eureco"] });
-    const result = await addFolderDefinition("eureco");
-    expect(result).toEqual(["Eureco"]);
+    readMock.mockResolvedValue({ version: FOLDER_DEFS_VERSION, folders: ["Lab"] });
+    const result = await addFolderDefinition("lab");
+    expect(result).toEqual(["Lab"]);
     expect(writeMock).not.toHaveBeenCalled();
   });
 
@@ -81,8 +81,8 @@ describe("追加", () => {
 
 describe("削除", () => {
   it("小文字比較で除いて保存する", async () => {
-    readMock.mockResolvedValue({ version: FOLDER_DEFS_VERSION, folders: ["Eureco", "下書き"] });
-    const result = await removeFolderDefinition("eureco");
+    readMock.mockResolvedValue({ version: FOLDER_DEFS_VERSION, folders: ["Lab", "下書き"] });
+    const result = await removeFolderDefinition("lab");
     expect(result).toEqual(["下書き"]);
     expect(writeMock).toHaveBeenCalledTimes(1);
   });

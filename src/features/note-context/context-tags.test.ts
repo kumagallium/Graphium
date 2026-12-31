@@ -3,8 +3,8 @@ import { normalizeNoteContexts, noteContextHue, replaceNoteContext } from "./con
 
 describe("normalizeNoteContexts", () => {
   it("trim・空除去・小文字比較の重複除去（表示は初出の形）", () => {
-    expect(normalizeNoteContexts(["  eureco ", "Eureco", "", "哲学"])).toEqual([
-      "eureco",
+    expect(normalizeNoteContexts(["  lab ", "Lab", "", "哲学"])).toEqual([
+      "lab",
       "哲学",
     ]);
   });
@@ -17,7 +17,7 @@ describe("normalizeNoteContexts", () => {
 
 describe("noteContextHue", () => {
   it("同じ名前（表記ゆれ込み）は同じ色相", () => {
-    expect(noteContextHue("eureco")).toBe(noteContextHue("  Eureco "));
+    expect(noteContextHue("lab")).toBe(noteContextHue("  Lab "));
   });
 
   it("0..359 の範囲に収まる", () => {
