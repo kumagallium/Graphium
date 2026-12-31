@@ -379,6 +379,40 @@ const SHOTS = {
     await ctx.close();
   },
 
+  // PDF の 1 文から残し、自分の問いに書き直したメモを ⌘K で探して、ノートの横に開く。
+  // 本文の下に、引用した文と元の PDF が出る（メモは captures.json を書き換えて用意する）
+  async "memo-peek-origin"() {
+    resetMedia();
+    const pdf = await makePdf("bread-steps.pdf", [
+      ["Mixing", "Mix the flour, water and starter until no dry flour is left."],
+      ["Baking", "Add steam for 10 minutes only. Longer steam makes the crust thick."],
+    ]);
+    const s0 = await newSession({ width: 1440 });
+    await openApp(s0.page);
+    await uploadPdf(s0.page, pdf, "bread-steps.pdf");
+    await s0.ctx.close();
+    const { media } = JSON.parse(readFileSync(join(dataDir, "appdata", "media-index.json"), "utf8"));
+    const question = "Would a shorter steam give a thinner crust in my oven?";
+    const quote = { exact: "Add steam for 10 minutes only.", prefix: "Baking ", suffix: " Longer steam" };
+    const memo = { id: "cap_steam", text: question, createdAt: NOW, sourceAsset: { fileId: media[0].fileId, type: "pdf", pageNumber: 2, quote } };
+    writeFileSync(join(dataDir, "appdata", "captures.json"), JSON.stringify({ version: 1, updatedAt: NOW, captures: [memo] }));
+    const id = "c8000000-0000-4000-8000-000000000003";
+    saveNote(id, mkDoc("Next bake", [para(`${id.slice(0, 8)}-0000-4000-8000-0000000000c1`, t("What to change next time:"))]));
+    const { ctx, page } = await newSession({ width: 1440 });
+    await openNote(page, id);
+    await page.keyboard.press("Meta+k");
+    await page.waitForTimeout(500);
+    await page.keyboard.type("thinner crust");
+    await page.waitForTimeout(1000);
+    await page.locator('[role="dialog"]').getByText("thinner crust").first().click({ timeout: 8000 });
+    await page.locator('[data-test="memoOrigin"]').waitFor({ state: "visible", timeout: 8000 });
+    await page.mouse.move(420, 700);
+    await page.waitForTimeout(800);
+    const row = await rectOf(page.locator('[data-test="memoOrigin"]'));
+    await page.screenshot({ path: out("memo-peek-origin"), clip: { x: 300, y: 46, width: 1100, height: row.y + row.height + 20 - 46 } });
+    await ctx.close();
+  },
+
   // 本物のアプリの設定には Copilot の行（デスクトップ専用）が出ないので、Storybook の Chooser で撮る
   async "settings-ai-connect"() {
     const ctx = await browser.newContext({ viewport: { width: 900, height: 1200 }, deviceScaleFactor: 2, locale: "en-US" });

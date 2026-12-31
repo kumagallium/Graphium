@@ -16947,6 +16947,54 @@ export function NoteApp() {
     const names = new Map((fm.mediaIndex?.media ?? []).map((m) => [m.fileId, m.name] as const));
     return (fileId: string) => names.get(fileId);
   }, [fm.mediaIndex]);
+  // メモ一覧の「付け先」の名前。ナレッジのページは wiki: 付きでも付かなくても引く
+  const memoSourceLookup = useMemo(() => {
+    const titles = new Map<string, string>();
+    for (const n of fm.noteIndex?.notes ?? []) {
+      if (!n.deletedAt) titles.set(n.noteId, n.title || n.noteId);
+    }
+    const media = new Map((fm.mediaIndex?.media ?? []).map((m) => [m.fileId, m]));
+    return {
+      noteTitle: (noteId: string) => titles.get(noteId.startsWith("wiki:") ? noteId.slice("wiki:".length) : noteId),
+      asset: (fileId: string) => {
+        const entry = media.get(fileId);
+        return entry ? { name: entry.name, type: displayTypeOf(entry) } : undefined;
+      },
+    };
+  }, [fm.noteIndex, fm.mediaIndex]);
+  // メモの付け先の素材を開く。PDF は引用した文・ページへ送る。エディタ表示中はノートの横、それ以外は一覧の横
+  const openMemoAsset = useCallback(
+    (asset: MemoSourceAsset) => {
+      const entry = fm.mediaIndex?.media.find((m) => m.fileId === asset.fileId);
+      if (!entry) return;
+      const focus: MaterialFocus | undefined =
+        asset.quote || asset.pageNumber !== undefined
+          ? {
+              key: `memo:${asset.fileId}:${Date.now()}`,
+              ...(asset.pageNumber !== undefined ? { pageNumber: asset.pageNumber } : {}),
+              ...(asset.quote ? { quote: asset.quote } : {}),
+            }
+          : undefined;
+      if (openMaterialPeekRef.current) {
+        openMaterialPeekRef.current(entry, focus);
+        return;
+      }
+      setListSidePeekNoteId(null);
+      dropPeekFromUrl();
+      setListMaterialPeekFocus(focus ? { fileId: entry.fileId, focus } : null);
+      setListMaterialPeekEntry(entry);
+    },
+    [fm.mediaIndex, dropPeekFromUrl],
+  );
+  // メモのピークの戻り口。読んでいる場所を離れないよう、ノートも横で開く
+  const openMemoOrigin = useCallback(
+    (source: MemoSourceView) => {
+      if (!source.open) return;
+      if ("noteId" in source.open) openConnectedNote(source.open.noteId.replace(/^wiki:/, ""));
+      else openMemoAsset(source.open.asset);
+    },
+    [openConnectedNote, openMemoAsset],
+  );
   usePublishMemoConnectSources(
     useMemo(
       () => ({
@@ -16955,8 +17003,10 @@ export function NoteApp() {
         assetNameOf,
         openMemo: handleOpenMemoSource,
         openNote: openConnectedNote,
+        originLookup: memoSourceLookup,
+        openOrigin: openMemoOrigin,
       }),
-      [capture.captureIndex, fm.noteIndex, assetNameOf, handleOpenMemoSource, openConnectedNote],
+      [capture.captureIndex, fm.noteIndex, assetNameOf, handleOpenMemoSource, openConnectedNote, memoSourceLookup, openMemoOrigin],
     ),
   );
 
@@ -19296,21 +19346,6 @@ export function NoteApp() {
     }),
     [fm.loadDoc, stepNoteOf, openListPeek],
   );
-  // メモ一覧の「付け先」の名前。ナレッジのページは wiki: 付きでも付かなくても引く
-  const memoSourceLookup = useMemo(() => {
-    const titles = new Map<string, string>();
-    for (const n of fm.noteIndex?.notes ?? []) {
-      if (!n.deletedAt) titles.set(n.noteId, n.title || n.noteId);
-    }
-    const media = new Map((fm.mediaIndex?.media ?? []).map((m) => [m.fileId, m]));
-    return {
-      noteTitle: (noteId: string) => titles.get(noteId.startsWith("wiki:") ? noteId.slice("wiki:".length) : noteId),
-      asset: (fileId: string) => {
-        const entry = media.get(fileId);
-        return entry ? { name: entry.name, type: displayTypeOf(entry) } : undefined;
-      },
-    };
-  }, [fm.noteIndex, fm.mediaIndex]);
   // メモの詳細から付け先を開く。素材は一覧を離れず横のピークで（PDF は引用した文・ページへ送る）、ノートは全画面で
   const handleOpenMemoTarget = useCallback(
     (source: MemoSourceView) => {
@@ -19320,23 +19355,9 @@ export function NoteApp() {
         navigateToNote(fm.wikiMetas.has(noteId) ? `wiki:${noteId}` : noteId);
         return;
       }
-      const { asset } = source.open;
-      const entry = fm.mediaIndex?.media.find((m) => m.fileId === asset.fileId);
-      if (!entry) return;
-      const focus: MaterialFocus | undefined =
-        asset.quote || asset.pageNumber !== undefined
-          ? {
-              key: `memo:${asset.fileId}:${Date.now()}`,
-              ...(asset.pageNumber !== undefined ? { pageNumber: asset.pageNumber } : {}),
-              ...(asset.quote ? { quote: asset.quote } : {}),
-            }
-          : undefined;
-      setListSidePeekNoteId(null);
-      dropPeekFromUrl();
-      setListMaterialPeekFocus(focus ? { fileId: entry.fileId, focus } : null);
-      setListMaterialPeekEntry(entry);
+      openMemoAsset(source.open.asset);
     },
-    [fm.mediaIndex, fm.wikiMetas, navigateToNote, dropPeekFromUrl],
+    [fm.wikiMetas, navigateToNote, openMemoAsset],
   );
   const conversationOfferEntries = useMemo(() => {
     if (conversationIntakeState.kind !== "done") return null;

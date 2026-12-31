@@ -5199,6 +5199,14 @@ export const ko: Record<string, string> = {
   "memoTarget.page": "{page}쪽",
   "memoTarget.removeName": "떼기",
   "memoTarget.removeUsage": "떼면 어디에도 붙지 않은 메모로 저장됩니다",
+  "memoOrigin.quoteLabel": "인용한 문장",
+  "memoOrigin.openQuote": "인용한 문장 열기",
+  "memoOrigin.openPage": "p.{page} 열기",
+  "memoOrigin.openTop": "처음부터 열기",
+  "memoOrigin.openAsset": "자료 열기",
+  "memoOrigin.openNote": "노트 열기",
+  "memoOrigin.assetMissing": "원본 자료를 찾을 수 없습니다",
+  "memoOrigin.noteMissing": "원본 노트를 찾을 수 없습니다",
   // Memos on a line (link) of the work-steps / operations graph
   // ステップの図の線: 間に入れる・移す・外す
   "stepEdge.insert": "사이에 스텝 넣기",

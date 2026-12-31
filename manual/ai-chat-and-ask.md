@@ -594,6 +594,21 @@ When you open a note from a result, it scrolls to the first block that contains 
 
 Selecting one opens the memo in the same peek you get from a memo source elsewhere: next to the note while you are editing one, or in the list's side peek otherwise. Memos you have archived or moved to the trash are not listed. Memos already inserted into a note are still listed, since the memo itself is still in your memo list.
 
+For a memo attached to a material or a note, the original is listed under the memo's text. If the memo quotes a sentence from a material, that sentence is shown too, so a memo you rewrote as your own question still tells you what prompted it. The sentence is not repeated when the memo already contains it.
+
+The words on the right say where it opens:
+
+| Original | What opens |
+|---|---|
+| PDF, with a quoted sentence | **Open at the quoted text**. The sentence is marked |
+| PDF, with only a page | That page |
+| Web page or Word file | **Open from the top** |
+| Note | **Open the note**, from its top, even when the memo is attached to a paragraph |
+
+If the original material or note cannot be found, the memo says so and there is nothing to press. The quoted sentence stays.
+
+![A memo opened next to a note. Under your own question are the quoted sentence and the PDF it came from, with its page and "Open at the quoted text"](/screenshots/memo-peek-origin.png)
+
 Like assets, memos stay out of the empty-input view and out of `#label` / `@author` queries.
 
 ### Finding assets <Badge type="tip" text="Added in v0.35.0 (2026-08-13)" /> {#finding-images}

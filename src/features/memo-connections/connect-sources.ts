@@ -1,4 +1,5 @@
 // メモの「@」でつなげる相手を探すための元（メモの索引・ノートの索引）と、相手の開き方。
+// メモのピークに出す付け先（元の資料・ノート）の名前と開き方も、ここから引く。
 //
 // メモを書く欄は、素材・ノートの右パネル、小窓、サイドピークなど多くの場所にある。どこでも同じように
 // 使えるよう、アプリの根元が 1 回だけ差し込み（usePublishMemoConnectSources）、各部品は購読する。
@@ -6,6 +7,7 @@
 
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import type { CaptureIndex } from "../mobile-capture";
+import type { MemoSourceLookup, MemoSourceView } from "../mobile-capture/memo-source";
 import type { GraphiumIndex } from "../navigation/index-file";
 
 export type MemoConnectSources = {
@@ -17,6 +19,10 @@ export type MemoConnectSources = {
   openMemo?: (memoId: string) => void;
   /** ノートを開く（id はノートの索引の id。接頭辞なし） */
   openNote?: (noteId: string) => void;
+  /** メモの付け先（元の資料・ノート）の今の名前 */
+  originLookup?: MemoSourceLookup;
+  /** メモの付け先を開く。PDF は引用した文・ページへ送る */
+  openOrigin?: (source: MemoSourceView) => void;
 };
 
 let current: MemoConnectSources | null = null;
