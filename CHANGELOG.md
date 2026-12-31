@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.234.37](https://github.com/kumagallium/Graphium/compare/v0.234.36...v0.234.37) - 2026-12-31
+
+- [fix] Count only upkeep items you have not seen yet in the sidebar by @kumagallium in https://github.com/kumagallium/Graphium/pull/2825
+- [fix] Keep skills out of the note list in browser storage by @kumagallium in https://github.com/kumagallium/Graphium/pull/2826
+- [fix] Save the source note before duplicating it by @kumagallium in https://github.com/kumagallium/Graphium/pull/2827
+- [fix] Refresh the search results on Home as the full-text index grows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2828
+- [chore] Use neutral wording in comments and sample labels by @kumagallium in https://github.com/kumagallium/Graphium/pull/2830
+- [fix] Say when search is still reading new material instead of "No matches" by @kumagallium in https://github.com/kumagallium/Graphium/pull/2829
+
 ## [v0.234.36](https://github.com/kumagallium/Graphium/compare/v0.234.35...v0.234.36) - 2026-12-30
 
 - [fix] Reachable table badges and clear band labels on phones, Korean wording by @kumagallium in https://github.com/kumagallium/Graphium/pull/2823
