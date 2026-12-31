@@ -52,6 +52,22 @@ describe("compareNotes", () => {
     expect(names(compareNotes([sinter("a", "750℃", "96%"), sinter("b", "750 ℃", "96 %")]).different)).toEqual([]);
   });
 
+  it("べき乗を、同じ数字を並べただけの数と同じとみなさない", () => {
+    expect(comparableValue("10³ Pa")).not.toBe(comparableValue("103 Pa"));
+    expect(comparableValue("10⁻³ Pa")).not.toBe(comparableValue("10-3 Pa"));
+    const r = compareNotes([sinter("a", "10³ ℃", "96 %"), sinter("b", "103 ℃", "96 %")]);
+    expect(names(r.different)).toEqual(["温度"]);
+    expect(r.different[0].cells[1]?.changed).toBe(true);
+  });
+
+  it("べき乗の書き方だけの違いは同じとみなす", () => {
+    expect(comparableValue("10³ Pa")).toBe(comparableValue("10^3 Pa"));
+    expect(comparableValue("１０⁻³Pa")).toBe(comparableValue("10^-3 Pa"));
+    // 単位や化学式の数字は取り違えないので、これまでどおり同じ
+    expect(comparableValue("5 cm³")).toBe(comparableValue("5 cm3"));
+    expect(comparableValue("Bi₂Te₃")).toBe(comparableValue("Bi2Te3"));
+  });
+
   it("名前の違うステップ・物の値を同じ列に並べない", () => {
     const steps = compareNotes([sinter("a", "750 ℃", "96 %"), sinter("b", "750 ℃", "96 %", { step: "焼成" })]);
     expect(new Set(steps.different.map((c) => c.step))).toEqual(new Set(["焼結", "焼成"]));
