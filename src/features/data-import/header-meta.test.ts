@@ -4,17 +4,17 @@ import { extractHeaderMeta } from "./header-meta";
 describe("extractHeaderMeta", () => {
   it("コメント記号付きの key: value を拾う", () => {
     const entries = extractHeaderMeta([
-      "# [INSTRUMENT SETTINGS & METADATA]",
-      "# Device Model: ENV-MONITOR-X9",
-      "# Location: Site B (地点B)",
-      "# Sampling Interval: 1 Day",
+      "# [LOGGER SETTINGS]",
+      "# Device Model: OVEN-LOG T4",
+      "# Oven: Deck 2 (デッキ2)",
+      "# Logging Interval: 1 min",
       "# --------------------------",
-      "# [DATA START]",
+      "# [READINGS]",
     ]);
     expect(entries).toEqual([
-      { key: "Device Model", value: "ENV-MONITOR-X9" },
-      { key: "Location", value: "Site B (地点B)" },
-      { key: "Sampling Interval", value: "1 Day" },
+      { key: "Device Model", value: "OVEN-LOG T4" },
+      { key: "Oven", value: "Deck 2 (デッキ2)" },
+      { key: "Logging Interval", value: "1 min" },
     ]);
   });
 

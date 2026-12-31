@@ -20,19 +20,19 @@ export default meta;
 type Story = StoryObj<typeof DataImportModal>;
 
 const INSTRUMENT_CSV = [
-  "# [INSTRUMENT SETTINGS & METADATA]",
-  "# Device Model: ENV-MONITOR-X9",
-  "# Location: Site B (地点B)",
-  "# Sampling Interval: 1 Day",
+  "# [LOGGER SETTINGS]",
+  "# Device Model: OVEN-LOG T4",
+  "# Oven: Deck 2 (デッキ2)",
+  "# Logging Interval: 1 min",
   "# ------------------------------------------",
-  "# [DATA START]",
-  "日付,最高気温(℃),平均湿度(%),地点",
-  "8月1日,35.2,75,地点B",
-  "8月2日,36.5,80,地点B",
-  "8月3日,34.8,85,地点B",
-  "8月4日,33.2,90,地点B",
-  "8月5日,37.1,65,地点B",
-  "# [DATA END]",
+  "# [READINGS]",
+  "時刻,庫内温度(℃),芯温(℃),生地",
+  "09:00,230.0,24.0,カンパーニュ",
+  "09:01,221.5,25.5,カンパーニュ",
+  "09:02,216.0,28.0,カンパーニュ",
+  "09:03,213.5,31.0,カンパーニュ",
+  "09:04,214.0,34.5,カンパーニュ",
+  "# [END]",
   "# checksum: 0x2f19",
 ].join("\n");
 
@@ -71,7 +71,7 @@ const noop = () => {};
 /** 典型的な装置 CSV。前置き 6 行・後書き 2 行が自動で外れる */
 export const InstrumentCsv: Story = {
   args: {
-    fileName: "2026-08_site-b.csv",
+    fileName: "2026-08-14_deck-2.csv",
     text: INSTRUMENT_CSV,
     onCancel: noop,
     onConfirm: noop,

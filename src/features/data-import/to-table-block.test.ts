@@ -40,7 +40,7 @@ describe("toTableBlock", () => {
 
 describe("defaultCaption", () => {
   it("拡張子を落としたファイル名を使う", () => {
-    expect(defaultCaption("2026-08-14_site-b.dat")).toBe("2026-08-14_site-b");
+    expect(defaultCaption("2026-08-14_deck-2.dat")).toBe("2026-08-14_deck-2");
   });
 
   it("拡張子だけの名前でも空にしない", () => {

@@ -58,27 +58,27 @@ describe("resolveDelimiter", () => {
 
 describe("parseDelimited", () => {
   const instrumentFile = [
-    "# [INSTRUMENT SETTINGS & METADATA]",
-    "# Device Model: ENV-MONITOR-X9",
-    "# Location: Site B",
+    "# [LOGGER SETTINGS]",
+    "# Device Model: OVEN-LOG T4",
+    "# Oven: Deck 2",
     "# --------------------------",
-    "# [DATA START]",
-    "日付,最高気温,平均湿度,地点",
-    "8月1日,35.2,75,地点B",
-    "8月2日,36.5,80,地点B",
-    "# [DATA END]",
+    "# [READINGS]",
+    "時刻,庫内温度,芯温,生地",
+    "09:00,230.0,24.0,カンパーニュ",
+    "09:01,221.5,25.5,カンパーニュ",
+    "# [END]",
     "# checksum: 0x2f",
   ].join("\n");
 
   it("見出し行より前を headerLines、終了行より後を footerLines に分ける", () => {
     const result = parseDelimited(instrumentFile, { ...base, headerRow: 6, endRow: 8 });
-    expect(result.headers).toEqual(["日付", "最高気温", "平均湿度", "地点"]);
+    expect(result.headers).toEqual(["時刻", "庫内温度", "芯温", "生地"]);
     expect(result.rows).toEqual([
-      ["8月1日", "35.2", "75", "地点B"],
-      ["8月2日", "36.5", "80", "地点B"],
+      ["09:00", "230.0", "24.0", "カンパーニュ"],
+      ["09:01", "221.5", "25.5", "カンパーニュ"],
     ]);
     expect(result.headerLines).toHaveLength(5);
-    expect(result.footerLines).toEqual(["# [DATA END]", "# checksum: 0x2f"]);
+    expect(result.footerLines).toEqual(["# [END]", "# checksum: 0x2f"]);
   });
 
   it("見出しより列が少ない行は空セルで埋める", () => {
