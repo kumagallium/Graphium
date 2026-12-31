@@ -19,6 +19,7 @@
 import { t as tStatic } from "../i18n";
 import "./save-path-test-polyfills";
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { useEffect, useRef } from "react";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useFileManager, type EditorSaveTarget } from "./use-file-manager";
 import { noteRefsByAsset } from "../features/asset-browser/asset-memo-counts";
@@ -413,6 +414,73 @@ describe("useFileManager: activeFileId が set なら必ず saveFile（PR #454 �
     expect(mock.calls.saveFile).toEqual(["created-1"]);
     expect(mock.files.size).toBe(1);
     expect(mock.files.get("created-1")?.doc.title).toBe("新しいノート 更新");
+  });
+});
+
+describe("useFileManager: 起動時に前回のノートを開き直す", () => {
+  /** 前回は last を開いていた。URL の復元と同じく、一覧が読めた時点で open を呼ぶ */
+  async function boot(open?: (fm: ReturnType<typeof useFileManager>) => void, setup?: (mock: ReturnType<typeof setupProvider>) => void) {
+    const mock = setupProvider({ last: mockDoc("前回のノート"), linked: mockDoc("URL のノート") });
+    setup?.(mock);
+    localStorage.setItem("graphium_last_file", "last");
+    const hook = renderHook(() => {
+      const fm = useFileManager(true);
+      const openedRef = useRef(false);
+      useEffect(() => {
+        if (fm.filesLoading || openedRef.current) return;
+        openedRef.current = true;
+        open?.(fm);
+      });
+      return fm;
+    });
+    await waitFor(() => expect(hook.result.current.activeDoc).not.toBeNull());
+    // 遅れて届く読み込みが、開いたノートを差し替えないところまで待つ
+    await act(async () => { await new Promise((r) => setTimeout(r, 80)); });
+    return hook.result.current;
+  }
+  const slow = (mock: ReturnType<typeof setupProvider>, slowId: string) => {
+    const load = mock.provider.loadFile.bind(mock.provider);
+    mock.provider.loadFile = async (id: string) => {
+      await new Promise((r) => setTimeout(r, id === slowId ? 40 : 5));
+      return load(id);
+    };
+  };
+
+  it("URL などで何も開いていなければ、前回のノートを開く", async () => {
+    expect((await boot()).activeFileId).toBe("last");
+  });
+
+  it.each(["linked", "last"])("URL のノートを開いているなら、前回のノートで差し替えない（%s の読み込みが遅いとき）", async (slowId) => {
+    const fm = await boot((f) => void f.handleOpenFile("linked"), (mock) => slow(mock, slowId));
+    expect(fm.activeFileId).toBe("linked");
+    expect(fm.activeDoc?.title).toBe("URL のノート");
+  });
+
+  it("URL が一覧の画面を指しているなら、前回のノートを読んでも閉じない", async () => {
+    const fm = await boot((f) => f.setShowNoteList(true));
+    expect(fm.activeFileId).toBe("last");
+    expect(fm.showNoteList).toBe(true);
+  });
+
+  it("URL のノートが開けなければ、前回のノートを開く", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await boot((f) => void f.handleOpenFile("gone"))).activeFileId).toBe("last");
+  });
+
+  it("ナレッジの URL も、あればそれを開き、消えていれば前回のノートを開く", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const withWiki = (mock: ReturnType<typeof setupProvider>) => {
+      slow(mock, "last");
+      Object.assign(mock.provider, {
+        listWikiFiles: async () => [{ id: "w1", name: "w1", modifiedTime: "", createdTime: "" }],
+        loadWikiFile: async (id: string) => {
+          if (id !== "w1") throw new Error("not found");
+          return mockDoc("ナレッジ");
+        },
+      });
+    };
+    expect((await boot((f) => void f.handleOpenWikiFile("w1"), withWiki)).activeFileId).toBe("wiki:w1");
+    expect((await boot((f) => void f.handleOpenWikiFile("gone"), withWiki)).activeFileId).toBe("last");
   });
 });
 
