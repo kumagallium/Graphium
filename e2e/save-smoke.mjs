@@ -370,8 +370,14 @@ async function run() {
     await peek.waitFor({ state: "hidden", timeout: 15_000 });
     log("SidePeek closed");
 
-    // ── リロード → 最後に開いていたノート B が復元される ──
+    // ── リロード → 一覧の URL なので一覧のまま。最後に開いていたノート B は裏で復元される ──
     await page.reload({ waitUntil: "load" });
+    await page.locator("table tbody tr").first().waitFor({ timeout: 30_000 });
+    // 復元が遅れて終わっても、一覧を閉じない
+    await page.waitForTimeout(2_000);
+    assert(await noteListTitle(page, "Note B").isVisible(), "reload on the note list must stay on the note list");
+    log("note list stays open after reload");
+    await page.getByRole("button").filter({ hasText: /Back\s*$/ }).first().click();
     const titleBox = page.getByRole("textbox", { name: "Note title" });
     await titleBox.waitFor({ timeout: 30_000 });
     await page.waitForFunction(
