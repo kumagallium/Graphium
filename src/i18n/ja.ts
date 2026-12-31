@@ -183,7 +183,7 @@ export const ja: Record<string, string> = {
   "wikiLog.type.restore": "残した時点に戻す",
   "sidebar.wikiLint": "手入れ",
   "sidebar.wikiLintHint": "ナレッジの整合性・問題を検出",
-  "sidebar.wikiLintNeedsAttention": "対応が必要な項目が {count} 件あります",
+  "sidebar.wikiLintNeedsAttention": "新しく見つかった項目が {count} 件あります",
 
   // ── エディタ ──
   "editor.titlePlaceholder": "ノートのタイトル",

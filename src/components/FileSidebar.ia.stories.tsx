@@ -573,9 +573,9 @@ export const WikiLintBadge: Story = {
       <div className="flex-1 p-8 text-sm text-muted-foreground">
         <h2 className="text-base font-semibold mb-2">点検ボタンの件数バッジ</h2>
         <ol className="list-decimal list-inside space-y-1">
-          <li>最後の点検が見つけた「手当ての要る」件数（自動アーカイブ済みを除く）を出す</li>
+          <li>自動の点検が見つけた項目のうち、まだ見ていない件数を出す（自動アーカイブ済みと「次に調べること」は除く）</li>
           <li>矛盾（error）を含むときだけセマンティックな error 色、それ以外は通常の件数バッジと同じ見え方</li>
-          <li>点検画面を開くと消える。次に新しく見つかったときだけまた出る</li>
+          <li>点検画面を開くと消える。同じ項目では戻らず、新しい項目が見つかったときだけまた出る</li>
           <li>0 件のときは何も出さない（段階的開示）</li>
         </ol>
       </div>

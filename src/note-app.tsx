@@ -675,7 +675,7 @@ import { ChartOfferSection } from "./features/chart-offer/ChartOfferSection";
 import { useChartOffers } from "./features/chart-offer/use-chart-offers";
 import { CHART_OFFER_EXPIRE_DAYS } from "./features/chart-offer/offer-file";
 import {
-  planAutoTidy, leftoverReport, topicConsolidationIssues,
+  planAutoTidy, leftoverReport, settledIssues, topicConsolidationIssues,
   type AutoTidyDone,
 } from "./features/wiki/auto-tidy";
 import {
@@ -729,7 +729,7 @@ import {
   // 操作ログ
   wikiLog,
   // 点検の「見てほしいことがある」印
-  saveLintBadgeSummary, markLintOpened, getLintBadgeState, shouldShowLintBadge,
+  recordAutoLintReport, markLintOpened, markLintIssuesSeen, getLintBadgeState, shouldShowLintBadge,
   // 一括ナレッジ化の「取り込み済みで変わっていない」スキップ判定
   mediaKnowledgeSourceId, createKnowledgeDocLoader, isUnchangedSinceLastIngest,
   // Topic（話題。知見はもう材料にしない — 旧形式の割り当て系は撤去済み）
@@ -12716,23 +12716,9 @@ export function NoteApp() {
   // 実行中のおまかせで整えるを止める controller（手入れ画面の「中断」から abort する）
   const autoUpkeepAbortRef = useRef<AbortController | null>(null);
   // 点検の「見てほしいことがある」印（サイドバーの点検ボタンに出す件数バッジ）。
-  // localStorage（wiki-lint-badge）の要約から初期化し、点検完了/開いた時点で更新する。
+  // localStorage（wiki-lint-badge）から初期化し、自動の点検が終わった・画面を開いた・結果を見せた時点で更新する。
+  // まだ見ていない項目だけを数えるので、残っている項目があっても、見たあとは立たない。
   const [lintBadgeState, setLintBadgeState] = useState(() => getLintBadgeState());
-  // 点検完了後に呼ぶ: レポートの issues（自動アーカイブ済みを除いた残り）から
-  // 要約を作って永続化し、印の state も更新する。0 件のときも「見つからなかった」を
-  // 保存して古い印を消す（前回は溜まっていたが今回はクリーンだった、というケース）。
-  const applyLintBadgeFromReport = useCallback(
-    (report: import("./server/services/wiki-linter").LintReport) => {
-      const summary = {
-        lastLintAt: report.analyzedAt,
-        needsAttentionCount: report.issues.length,
-        hasError: report.issues.some((i) => i.severity === "error"),
-      };
-      saveLintBadgeSummary(summary);
-      setLintBadgeState((prev) => ({ summary, lastOpenedAt: prev.lastOpenedAt }));
-    },
-    [],
-  );
   // メモ挿入リクエスト（メモギャラリー → エディタ）
   const [pendingMemoInsert, setPendingMemoInsert] = useState<{ captureId: string; text: string; deleteAfter: boolean } | null>(null);
   // 同じ依頼を見張りのループからも読む（state は次のレンダーまで変わらないので、続けて届いたクリップが上書きしないよう ref で塞ぐ）
@@ -14933,8 +14919,7 @@ export function NoteApp() {
     router.navigate({ view: "wiki-lint" });
     // 点検画面を開いたので印を消す（次に新しい点検が見つければ、また立つ）
     const openedAt = new Date().toISOString();
-    markLintOpened(openedAt);
-    setLintBadgeState((prev) => ({ ...prev, lastOpenedAt: openedAt }));
+    setLintBadgeState(markLintOpened(openedAt));
   }, [closeAllViews, router]);
 
   // トーストの「出典照合を開く」から使う
@@ -14949,7 +14934,7 @@ export function NoteApp() {
       return doc?.wikiMeta?.reconciledWith ?? [];
     });
     autoLintReportRef.current = report.issues.length > 0 ? report : null;
-    applyLintBadgeFromReport(report);
+    setLintBadgeState(recordAutoLintReport(report));
     const item = contradictionNoticeItem(
       report,
       {
@@ -14965,7 +14950,7 @@ export function NoteApp() {
       return { items: [...rest, item] };
     });
     return report;
-  }, [fm, applyLintBadgeFromReport, openUpkeep]);
+  }, [fm, openUpkeep]);
 
   // ─── ノートを全画面（本文）で開く唯一の入口 ───
   // ここを通さず fm.handleOpenFile / fm.handleOpenWikiFile を直接呼ぶと URL も履歴も
@@ -21663,7 +21648,8 @@ export function NoteApp() {
       setLintReport(left);
       autoLintReportRef.current = null;
       setLintReportIsLeftover(true);
-      applyLintBadgeFromReport(left);
+      // 結果はこの画面に出す。残った項目への対応は任意なので、サイドバーの印は立てない
+      setLintBadgeState(markLintIssuesSeen(settledIssues(fullReport, plan, tidy)));
 
       // 1.5) トピック同士のリンクを張り直す（本文に別のトピックの題が出てくるものを、文字列の一致だけで
       // 記録する。AI は使わない。既存ページ・後からできたトピックへの張り漏れ用。変わらないページは保存しない）
@@ -21844,7 +21830,7 @@ export function NoteApp() {
       autoUpkeepRunningRef.current = false;
       releaseBackgroundWork();
     }
-  }, [fm, visibleWikiFiles, sourceCheck, computeLintReport, legacyTopicList, beginMaintenanceRun, mergeTopicsFromSelection, mergeAtomsFromSelection, regenerateWikiById, reconcileWikiById, archiveWikisRecorded, applyLintBadgeFromReport, buildTopicSourceResolvers]);
+  }, [fm, visibleWikiFiles, sourceCheck, computeLintReport, legacyTopicList, beginMaintenanceRun, mergeTopicsFromSelection, mergeAtomsFromSelection, regenerateWikiById, reconcileWikiById, archiveWikisRecorded, buildTopicSourceResolvers]);
 
   // テーマバナー用: 似たテーマ候補。LLM は呼ばない — ローカル判定のみ
   // (a) 正規化タイトル一致（同期）、(b) 埋め込みが使えるときは既存の重複判定 0.9 を流用（非同期）。
@@ -23567,7 +23553,9 @@ export function NoteApp() {
                   window.alert(tStatic("trust.loadFailed"));
                   throw err;
                 }
-                setLintReport(await computeLintReport(localOnly));
+                const manualReport = await computeLintReport(localOnly);
+                setLintReport(manualReport);
+                setLintBadgeState(markLintIssuesSeen(manualReport.issues));
                 autoLintReportRef.current = null;
                 setLintReportIsLeftover(false);
               } catch (err) {

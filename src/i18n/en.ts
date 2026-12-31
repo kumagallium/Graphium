@@ -185,7 +185,7 @@ export const en: Record<string, string> = ownTable({
   "wikiLog.type.restore": "Restored",
   "sidebar.wikiLint": "Upkeep",
   "sidebar.wikiLintHint": "Detect consistency issues in your knowledge",
-  "sidebar.wikiLintNeedsAttention": "{count} items need a look",
+  "sidebar.wikiLintNeedsAttention": "New items found: {count}",
 
   // ── エディタ ──
   "editor.titlePlaceholder": "Note title",

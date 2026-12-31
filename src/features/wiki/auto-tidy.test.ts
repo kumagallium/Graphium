@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LintIssue, LintReport } from "../../server/services/wiki-linter";
-import { countLeftoverIssues, leftoverReport, planAutoTidy, topicConsolidationIssues } from "./auto-tidy";
+import { countLeftoverIssues, leftoverReport, planAutoTidy, settledIssues, topicConsolidationIssues } from "./auto-tidy";
 
 function issue(partial: Partial<LintIssue> & Pick<LintIssue, "type" | "affectedWikiIds">): LintIssue {
   return { severity: "warning", title: "t", description: "d", suggestion: "s", ...partial };
@@ -262,5 +262,23 @@ describe("planAutoTidy の回答ページ", () => {
     });
     expect(plan.steps).toEqual([]);
     expect(plan.leftoverIssueIndices).toEqual([]);
+  });
+});
+
+describe("settledIssues", () => {
+  it("一覧に残したものと手当てが済んだものを返し、失敗・未着手のページの issue は返さない", () => {
+    const leftover = issue({ type: "redundant", affectedWikiIds: ["a1", "a2"] });
+    const gap = issue({ type: "gap", affectedWikiIds: ["t1"] });
+    const fixed = issue({ type: "missing-source", affectedWikiIds: ["t1"] });
+    const failed = issue({ type: "missing-source", affectedWikiIds: ["t2"] });
+    const notReached = issue({ type: "orphan", affectedWikiIds: ["c1"] });
+    const r = report([leftover, gap, fixed, failed, notReached]);
+    const plan = planAutoTidy(r, { kindById: kinds });
+    const stepOf = (id: string) => plan.steps.find((s) => s.kind !== "merge" && s.wikiId === id)!;
+    const settled = settledIssues(r, plan, [
+      { step: stepOf("t1"), title: "t1", ok: true },
+      { step: stepOf("t2"), title: "t2", ok: false },
+    ]);
+    expect(settled).toEqual([leftover, gap, fixed]);
   });
 });
