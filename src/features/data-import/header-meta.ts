@@ -1,6 +1,6 @@
 // 前置きメタの抽出
 //
-// 装置ファイルの `# Device Model: ENV-MONITOR-X9` や `# Sampling Interval: 1 Day` は、
+// 装置ファイルの `# Device Model: OVEN-LOG T4` や `# Logging Interval: 1 min` は、
 // 表を作るときに真っ先に捨てられるが、実験ノートでは測定条件そのものであり、
 // 表の中身と同じくらい重要な情報。ここで key: value として拾い、
 // tableMeta.source に残して「この表がどんな条件で採られたか」を来歴に含める。

@@ -1321,7 +1321,7 @@ The header row, the range to read, and the delimiter are already guessed when it
 
 ![The data import screen: the original file on the left, the resulting table on the right](/screenshots/data-import.png)
 
-Lines like `Device Model: ENV-MONITOR-X9` from the preamble are **kept alongside the table as the conditions the data was measured under**. A converter usually discards them first; in a lab note they are part of the record.
+Lines like `Device Model: OVEN-LOG T4` from the preamble are **kept alongside the table as the conditions the data was measured under**. A converter usually discards them first; in a lab note they are part of the record.
 
 An imported table carries its **source** next to its name. Press it to reopen the same screen and rebuild the table with a corrected range or delimiter — the table keeps its place and its name. The file itself stays as a **Data** asset, so the numbers lead back to the raw output. Importing the same file twice does not add a second asset.
 

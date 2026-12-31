@@ -4,12 +4,12 @@ import { detectImportOptions } from "./detect";
 import { parseDelimited, splitLines } from "./parse";
 
 const RAW = [
-  "# [INSTRUMENT SETTINGS & METADATA]",
-  "# Device Model: ENV-MONITOR-X9",
-  "# Sampling Interval: 1 Day",
-  "日付,最高気温,平均湿度",
-  "8月1日,35.2,75",
-  "8月2日,36.5,80",
+  "# [LOGGER SETTINGS]",
+  "# Device Model: OVEN-LOG T4",
+  "# Logging Interval: 1 min",
+  "時刻,庫内温度,芯温",
+  "09:00,230.0,24.0",
+  "09:01,221.5,25.5",
 ].join("\n");
 
 function importRaw(fileName = "log.dat", fileId?: string) {
@@ -36,8 +36,8 @@ describe("buildTableSource", () => {
 
   it("前置きの測定条件を meta として残す", () => {
     expect(importRaw().meta).toEqual([
-      { key: "Device Model", value: "ENV-MONITOR-X9" },
-      { key: "Sampling Interval", value: "1 Day" },
+      { key: "Device Model", value: "OVEN-LOG T4" },
+      { key: "Logging Interval", value: "1 min" },
     ]);
   });
 
@@ -57,7 +57,7 @@ describe("buildTableSource", () => {
       ...source.options,
       customDelimiter: source.options.customDelimiter,
     });
-    expect(reparsed.headers).toEqual(["日付", "最高気温", "平均湿度"]);
+    expect(reparsed.headers).toEqual(["時刻", "庫内温度", "芯温"]);
     expect(reparsed.rows).toHaveLength(2);
   });
 });

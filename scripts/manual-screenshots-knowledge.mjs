@@ -244,26 +244,29 @@ SHOTS["chat-verbs"] = async () => {
 };
 
 // ── 測定データの取り込み（.dat は前処理 6 行 + ヘッダー + 31 行） ──
-const ENV_ROWS = [
-  [35.2, 75], [36.5, 80], [34.8, 85], [33.2, 90], [37.1, 65], [36.0, 72], [35.4, 78], [34.1, 83],
-  [33.7, 88], [32.9, 91], [34.6, 79], [35.9, 74], [36.8, 69], [37.4, 63], [36.2, 71], [35.0, 77],
-  [34.3, 82], [33.5, 86], [32.8, 89], [33.9, 84], [35.6, 76], [36.4, 70], [37.0, 66], [35.8, 73],
-  [34.7, 81], [33.8, 87], [34.9, 80], [36.1, 72], [35.3, 75], [36.6, 68], [35.1, 77],
+// パン 1 個を焼く間の、庫内と芯の温度（1 分ごと・30 分ぶん）。[庫内, 芯]
+const OVEN_ROWS = [
+  [230.0, 24.0], [221.5, 25.5], [216.0, 28.0], [213.5, 31.0], [214.0, 34.5], [216.5, 38.5], [219.0, 42.5], [221.5, 46.5],
+  [223.5, 50.5], [225.0, 54.5], [226.5, 58.5], [227.5, 62.0], [228.5, 65.5], [229.0, 69.0], [229.5, 72.0], [230.0, 75.0],
+  [230.5, 77.5], [230.0, 80.0], [229.5, 82.5], [230.0, 84.5], [230.5, 86.5], [230.0, 88.0], [230.0, 89.5], [229.5, 91.0],
+  [230.0, 92.0], [230.5, 93.0], [230.0, 94.0], [230.0, 94.5], [229.5, 95.5], [230.0, 96.0], [230.0, 96.5],
 ];
-function writeEnvDat() {
+function writeOvenDat() {
   const lines = [
-    "# [INSTRUMENT SETTINGS & METADATA]",
-    "# Device Model: ENV-MONITOR-X9",
-    "# Location: Site B",
-    "# Sampling Interval: 1 Day",
+    "# [LOGGER SETTINGS]",
+    "# Device Model: OVEN-LOG T4",
+    "# Oven: Deck 2",
+    "# Logging Interval: 1 min",
     "# ----------------------------------------",
-    "# [DATA START]",
-    "Date,Max temp (C),Humidity (%),Site",
-    ...ENV_ROWS.map(([t, h], i) => `Aug ${i + 1},${t.toFixed(1)},${h},Site B`),
+    "# [READINGS]",
+    "Time,Oven temp (C),Core temp (C),Dough",
+    ...OVEN_ROWS.map(
+      ([oven, core], i) => `09:${String(i).padStart(2, "0")},${oven.toFixed(1)},${core.toFixed(1)},Country loaf`,
+    ),
   ];
   const dir = join(opt("--tmp", tmpdir()), "graphium-shot-dat");
   mkdirSync(dir, { recursive: true });
-  const f = join(dir, "env-monitor-x9.dat");
+  const f = join(dir, "deck-2-bake.dat");
   writeFileSync(f, lines.join("\n") + "\n");
   return f;
 }
@@ -272,13 +275,13 @@ const WIDE = { width: 1440, height: 900 };
 
 /** 新しいノートに題名を付け、/Data から .dat を渡して取り込み画面まで進める */
 async function openImportScreen(page) {
-  await page.locator('textarea[aria-label="Note title"]').first().fill("Site B environment log");
+  await page.locator('textarea[aria-label="Note title"]').first().fill("Deck 2 bake log");
   await page.locator(".bn-editor").first().click();
   await page.keyboard.type("/Data");
   await page.waitForTimeout(800);
   await page.keyboard.press("Enter");
   await page.waitForTimeout(1200);
-  await page.locator('input[type="file"]').first().setInputFiles(writeEnvDat());
+  await page.locator('input[type="file"]').first().setInputFiles(writeOvenDat());
   await page.getByText("Import data", { exact: true }).first().waitFor({ state: "visible", timeout: 15000 });
   // 自動保存を待って、右上の "Unsaved" を "Saved" にしてから撮る
   await page.getByText("Saved", { exact: true }).first().waitFor({ state: "visible", timeout: 15000 });
@@ -303,7 +306,10 @@ SHOTS["imported-table"] = async () => {
   await page.waitForTimeout(500);
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByText(/Show \d+ more rows/).first().waitFor({ state: "visible", timeout: 15000 });
-  // 自動保存を待つ（"Unsaved" を写さない）。ホバーで出る展開ボタンも避けて、マウスは余白へ
+  // 自動保存を待つ（"Unsaved" を写さない）。取り込みは確定の直後に一度保存され、素材の登録が済むと
+  // 取り込み元（fileId）が表に書き戻されて、もう一度 "Unsaved" になる。その保存まで待つ
+  // （"Unsaved" を見逃しても、この待ちの上限のうちに保存は済む）。ホバーで出る展開ボタンも避けて、マウスは余白へ
+  await page.getByText("Unsaved", { exact: true }).first().waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
   await page.getByText("Saved", { exact: true }).first().waitFor({ state: "visible", timeout: 15000 });
   await page.mouse.move(1300, 800);
   await page.waitForTimeout(800);

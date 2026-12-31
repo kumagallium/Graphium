@@ -10,16 +10,16 @@ function detect(text: string) {
 describe("detectImportOptions", () => {
   it("装置ファイルのヘッダー・フッターを外してデータ範囲を当てる", () => {
     const text = [
-      "# [INSTRUMENT SETTINGS & METADATA]",
-      "# Device Model: ENV-MONITOR-X9",
-      "# Location: Site B",
+      "# [LOGGER SETTINGS]",
+      "# Device Model: OVEN-LOG T4",
+      "# Oven: Deck 2",
       "# --------------------------",
-      "# [DATA START]",
-      "日付,最高気温,平均湿度,地点",
-      "8月1日,35.2,75,地点B",
-      "8月2日,36.5,80,地点B",
-      "8月3日,34.8,85,地点B",
-      "# [DATA END]",
+      "# [READINGS]",
+      "時刻,庫内温度,芯温,生地",
+      "09:00,230.0,24.0,カンパーニュ",
+      "09:01,221.5,25.5,カンパーニュ",
+      "09:02,216.0,28.0,カンパーニュ",
+      "# [END]",
     ].join("\n");
     const options = detect(text);
     expect(options).toMatchObject({
@@ -75,11 +75,11 @@ describe("detectImportOptions", () => {
 
   it("前置きにカンマを含むコメント行があってもデータ範囲に飲み込まない", () => {
     const text = [
-      "# Columns: date, temp, humidity",
-      "# Units: -, degC, %",
-      "date,temp,humidity",
-      "2026-08-01,35.2,75",
-      "2026-08-02,36.5,80",
+      "# Columns: time, oven, core",
+      "# Units: -, degC, degC",
+      "time,oven,core",
+      "09:00,230.0,24.0",
+      "09:01,221.5,25.5",
     ].join("\n");
     expect(detect(text)).toMatchObject({ headerRow: 3, endRow: 5 });
   });
@@ -123,7 +123,7 @@ describe("detectImportOptions", () => {
   });
 
   it("見出しの直前がコメント行なら範囲を広げない", () => {
-    const text = ["# [DATA START]", "a,b", "1,2", "3,4"].join("\n");
+    const text = ["# [READINGS]", "a,b", "1,2", "3,4"].join("\n");
     expect(detect(text).headerRow).toBe(2);
   });
 
