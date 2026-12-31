@@ -153,6 +153,24 @@ type ResultRow =
   | { kind: "records" }
   | { kind: "ask-ai" };
 
+/** 行の見分け。候補が増減しても、選んだ行を追えるように番号の代わりに使う */
+function rowKey(row: ResultRow): string {
+  switch (row.kind) {
+    case "note":
+    case "knowledge":
+      return `${row.kind}:${row.hit.entry.noteId}`;
+    case "memo":
+    case "shared":
+      return `${row.kind}:${row.hit.entry.id}`;
+    case "media":
+      return `media:${row.hit.entry.fileId}`;
+    case "more":
+      return `more:${row.section}`;
+    default:
+      return row.kind;
+  }
+}
+
 // 各段の表示件数・展開後の上限は sections.ts。検索は大きめの limit で呼び、ここで切る
 // （総数が分からないと「さらに N 件」が出せない）
 
@@ -185,7 +203,9 @@ export function Composer(props: ComposerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   // IME 確定 Enter 判定（WebKit のイベント順対応。lib/ime-enter.ts 参照）
   const { compositionHandlers, isImeKey } = useImeEnterGuard();
-  const [activeIndex, setActiveIndex] = useState(0);
+  // 選んだ行（rowKey）。null は「まだ選んでいない」= 既定の行。番号で覚えると、候補が減ったときに
+  // 同じ番号が AI の行に替わり、素の Enter で送ってしまう
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   // キー操作で activeIndex が動いたときだけアクティブ行へスクロールする印
   // （マウスホバー由来で結果が跳ねないように）。結果領域の DOM はダイアログ ref から引く
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -371,8 +391,12 @@ export function Composer(props: ComposerProps) {
   // どこも光らせない（素の Enter で AI に送らない。AI へは ↓ で選ぶか ⌘+Enter）
   const defaultIndex = rows.findIndex((r) => r.kind !== "ask-ai");
   useEffect(() => {
-    setActiveIndex(defaultIndex);
-  }, [prompt, open, defaultIndex]);
+    setActiveKey(null);
+  }, [prompt, open]);
+  // 選んだ行が消えたときも既定の行に戻す
+  const pickedIndex = activeKey === null ? -1 : rows.findIndex((r) => rowKey(r) === activeKey);
+  const activeIndex = pickedIndex >= 0 ? pickedIndex : defaultIndex;
+  const setActiveIndex = (i: number) => setActiveKey(rows[i] ? rowKey(rows[i]) : null);
 
   // キー操作でアクティブ行が動いたら、結果領域の見える範囲に入れる
   useEffect(() => {
@@ -427,6 +451,24 @@ export function Composer(props: ComposerProps) {
     return () => onNoteOpenInPeek(noteId, source);
   };
 
+  /** 「さらに N 件を表示」で最初に見えるようになる行 */
+  const firstHiddenRow = (section: SectionKey): ResultRow | undefined => {
+    const pick = <T,>(all: readonly T[], shown: readonly T[], toRow: (hit: T) => ResultRow) =>
+      all.length > shown.length ? toRow(all[shown.length]) : undefined;
+    switch (section) {
+      case "notes":
+        return pick(allNoteHits, hits, (hit) => ({ kind: "note", hit }));
+      case "knowledge":
+        return pick(allKnowledgeHits, knowledgeHits, (hit) => ({ kind: "knowledge", hit }));
+      case "memos":
+        return pick(allMemoHits, memoHits, (hit) => ({ kind: "memo", hit }));
+      case "shared":
+        return pick(allSharedHits, sharedHits, (hit) => ({ kind: "shared", hit }));
+      case "media":
+        return pick(allMediaHits, mediaHits, (hit) => ({ kind: "media", hit }));
+    }
+  };
+
   const activateRow = (row: ResultRow) => {
     if (row.kind === "records") {
       onSeeInRecords?.(trimmed);
@@ -442,8 +484,10 @@ export function Composer(props: ComposerProps) {
       return;
     }
     if (row.kind === "more") {
-      // その段だけ展開する（activeIndex はそのまま = 新しく見えた先頭の行に移る）
+      // その段だけ展開し、新しく見えた先頭の行に移る
       scrollToActiveRef.current = true;
+      const next = firstHiddenRow(row.section);
+      setActiveKey(next ? rowKey(next) : null);
       setExpanded((prev) => new Set(prev).add(row.section));
       return;
     }
@@ -489,12 +533,12 @@ export function Composer(props: ComposerProps) {
       if (rows.length === 0) return;
       e.preventDefault();
       scrollToActiveRef.current = true;
-      setActiveIndex((i) => Math.min(rows.length - 1, i + 1));
+      setActiveIndex(Math.min(rows.length - 1, activeIndex + 1));
     } else if (e.key === "ArrowUp") {
       if (rows.length === 0) return;
       e.preventDefault();
       scrollToActiveRef.current = true;
-      setActiveIndex((i) => Math.max(0, i - 1));
+      setActiveIndex(Math.max(0, activeIndex - 1));
     } else if (e.key === "Enter") {
       // ⌘+Enter は常に AI 送信（従来動作の保持）
       if (e.metaKey || e.ctrlKey) {
