@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MemoSourceAsset } from "./capture-store";
-import { memoLanding, memoRepeatsQuote } from "./memo-landing";
+import { memoLanding, memoQuoteText, memoRepeatsQuote } from "./memo-landing";
 import type { MemoSourceView } from "./memo-source";
 
 const asset = (source: Omit<MemoSourceAsset, "fileId">): MemoSourceView => ({
@@ -37,5 +37,20 @@ describe("memoRepeatsQuote", () => {
   it("空白や改行の違いだけなら、引用した文が入っているとみなす", () => {
     expect(memoRepeatsQuote("蒸気は最初の\n10分だけ\n\n自分の窯でも同じ?", quote.exact)).toBe(true);
     expect(memoRepeatsQuote("自分の窯でも同じ?", quote.exact)).toBe(false);
+  });
+});
+
+describe("memoQuoteText", () => {
+  const sourceAsset = { fileId: "f", type: "pdf" as const, quote: { exact: "Only the fi rst 10 minutes." } };
+  const edited = (previousText: string) => ({ sourceAsset, editHistory: [{ editedAt: "2026-12-24T00:00:00Z", previousText }] });
+
+  it("書き直したメモは、保存したときの整えた文を出す", () => {
+    expect(memoQuoteText(edited("Only the first 10 minutes.\n\n— bread.pdf · p.2"))).toBe("Only the first 10 minutes.");
+  });
+
+  it("履歴に同じ文が無ければ、控えた文をそのまま出す", () => {
+    expect(memoQuoteText(edited("自分の窯でも同じ?"))).toBe(sourceAsset.quote.exact);
+    expect(memoQuoteText({ sourceAsset })).toBe(sourceAsset.quote.exact);
+    expect(memoQuoteText({})).toBeNull();
   });
 });

@@ -3,7 +3,7 @@
 
 import { useT } from "../../i18n";
 import type { CaptureEntry } from "./capture-store";
-import { memoLanding, memoRepeatsQuote, type MemoLanding } from "./memo-landing";
+import { memoLanding, memoQuoteText, memoRepeatsQuote, type MemoLanding } from "./memo-landing";
 import type { MemoSourceView } from "./memo-source";
 import { memoTargetIcon } from "./MemoTargetChip";
 
@@ -22,14 +22,14 @@ export function MemoOrigin({
   sources,
   onOpen,
 }: {
-  memo: Pick<CaptureEntry, "text" | "sourceAsset">;
+  memo: Pick<CaptureEntry, "text" | "sourceAsset" | "editHistory">;
   /** 付け先（具体的なものから順。memoSources の結果） */
   sources: MemoSourceView[];
   onOpen?: (source: MemoSourceView) => void;
 }) {
   const t = useT();
   if (sources.length === 0) return null;
-  const quote = memo.sourceAsset?.quote?.exact.trim();
+  const quote = memoQuoteText(memo);
   return (
     <div className="mt-4 border-t border-border pt-3 text-xs" data-test="memoOrigin">
       {quote && !memoRepeatsQuote(memo.text, quote) && (

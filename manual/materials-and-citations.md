@@ -436,7 +436,7 @@ The side panel of the material gallery and a full-screen material offer **Quote 
 
 A quote memo remembers the sentence you selected, apart from its text, so you can rewrite or comment on the memo and still know where it came from. In a PDF it also keeps a few words before and after, which tells the same sentence apart when it appears more than once.
 
-To go back, click the source line of the quote block (— file name · p.3). Choosing **Open source** from the memo mark at the right of the block does the same. The material opens in the side peek next to the note. For a PDF, it scrolls to the quoted sentence and marks it. If the sentence cannot be found (for example, the PDF was replaced by another version), it opens at the page the quote came from. Other materials open at the top. Quote memos made before this version have no stored sentence, so they open at their page too.
+To go back, click the source line of the quote block (— file name · p.3). Choosing **Open source** from the memo mark at the right of the block does the same. You can also go back from the memo itself (see [Finding memos](/ai-chat-and-ask#finding-memos)). The material opens in the side peek next to the note. For a PDF, it scrolls to the quoted sentence and marks it. If the sentence cannot be found (for example, the PDF was replaced by another version), it opens at the page the quote came from. Other materials open at the top. Quote memos made before this version have no stored sentence, so they open at their page too.
 
 ![Open source from a quote: the PDF opens next to the note with the quoted sentence marked](/screenshots/pdf-quote-open-source.png)
 

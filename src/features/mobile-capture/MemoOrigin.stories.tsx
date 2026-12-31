@@ -1,5 +1,5 @@
-// 比べるもの: 検索（⌘K）から開いたメモのカード。
-// 「現行」は出どころが出ない。「案」は、本文の下に引用した文と戻り口を足す。
+// 検索（⌘K）などから開いたメモのカードの下に出す、引用した文と戻り口。
+// 付け先の無いメモ・元が見つからないメモも含めて、全部の状態を並べる。
 // 本体（MemoPreviewCard）は同じ部品で、足すのは below に入れる MemoOrigin だけ。
 
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -52,10 +52,10 @@ const CASES: { name: string; memo: CaptureEntry }[] = [
     }),
   },
   { name: "長い資料名", memo: memo({ sourceAsset: { fileId: "long", type: "pdf", pageNumber: 12, quote } }) },
-  { name: "付け先なし（現行と同じ）", memo: memo({}) },
+  { name: "付け先なし（何も足さない）", memo: memo({}) },
 ];
 
-function Card({ memo: m, proposal }: { memo: CaptureEntry; proposal: boolean }) {
+function Card({ memo: m, origin }: { memo: CaptureEntry; origin: boolean }) {
   const [opened, setOpened] = useState<string | null>(null);
   return (
     <div>
@@ -63,7 +63,7 @@ function Card({ memo: m, proposal }: { memo: CaptureEntry; proposal: boolean }) 
         entry={buildMemoPeekEntry(m)}
         onEditMemo={async () => {}}
         below={
-          proposal ? (
+          origin ? (
             <MemoOrigin memo={m} sources={memoSources(m, lookup)} onOpen={(s) => setOpened(s.label)} />
           ) : undefined
         }
@@ -78,29 +78,29 @@ const Heading = ({ children }: { children: string }) => (
 );
 
 export const Compare: Story = {
-  name: "現行と案を並べる",
+  name: "出どころの有無を並べる",
   render: () => (
     <div className="grid max-w-[960px] grid-cols-2 gap-6 bg-background p-6">
       <div>
-        <Heading>現行</Heading>
-        <Card memo={CASES[0].memo} proposal={false} />
+        <Heading>出どころなし</Heading>
+        <Card memo={CASES[0].memo} origin={false} />
       </div>
       <div>
-        <Heading>案</Heading>
-        <Card memo={CASES[0].memo} proposal />
+        <Heading>出どころあり</Heading>
+        <Card memo={CASES[0].memo} origin />
       </div>
     </div>
   ),
 };
 
 export const States: Story = {
-  name: "案の全部の状態",
+  name: "全部の状態",
   render: () => (
     <div className="grid max-w-[1320px] grid-cols-3 items-start gap-6 bg-background p-6">
       {CASES.map((c) => (
         <div key={c.name}>
           <Heading>{c.name}</Heading>
-          <Card memo={c.memo} proposal />
+          <Card memo={c.memo} origin />
         </div>
       ))}
     </div>
@@ -112,7 +112,7 @@ export const Narrow: Story = {
   render: () => (
     <div className="w-[320px] space-y-6 bg-background p-3">
       {[CASES[0], CASES[2], CASES[4], CASES[7]].map((c) => (
-        <Card key={c.name} memo={c.memo} proposal />
+        <Card key={c.name} memo={c.memo} origin />
       ))}
     </div>
   ),

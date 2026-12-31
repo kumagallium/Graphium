@@ -7,6 +7,9 @@
 // SidePeek 段階でも折り畳みセクションとして見えるようにしている（default open）。
 
 import { ConnectedToMemo } from "../memo-connections/MemoConnectionsSection";
+import { useMemoConnectSources } from "../memo-connections/connect-sources";
+import { MemoOrigin } from "../mobile-capture/MemoOrigin";
+import { memoSources } from "../mobile-capture/memo-source";
 import { MaterialPeekShortcuts } from "./MaterialPeekShortcuts";
 import type { MaterialFullTab } from "./MaterialFullView";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
@@ -291,6 +294,17 @@ export function MaterialSidePeek({
     [liveMemo, openedEntry],
   );
 
+  // メモの出どころ。名前引きが差し込まれていない場所（別ウィンドウなど）では出さない
+  const connectSources = useMemoConnectSources();
+  const memoOrigin =
+    liveMemo && connectSources?.originLookup ? (
+      <MemoOrigin
+        memo={liveMemo}
+        sources={memoSources(liveMemo, connectSources.originLookup)}
+        onOpen={connectSources.openOrigin}
+      />
+    ) : null;
+
   const steps = useMaterialSteps(entry, mediaIndex, stepSource);
 
   // ESC で閉じる
@@ -426,7 +440,17 @@ export function MaterialSidePeek({
       >
         {previewOverride ?? (liveMemo ? (
           // メモを替えたら書き直しの状態も作り直す（前のメモの書きかけを次のメモに保存しない）
-          <MemoPreviewCard key={entry.fileId} entry={entry} onEditMemo={onEditMemo} below={<ConnectedToMemo memo={liveMemo} captureIndex={captureIndex} />} />
+          <MemoPreviewCard
+            key={entry.fileId}
+            entry={entry}
+            onEditMemo={onEditMemo}
+            below={
+              <>
+                {memoOrigin}
+                <ConnectedToMemo memo={liveMemo} captureIndex={captureIndex} />
+              </>
+            }
+          />
         ) : (
           <MediaPreview
             entry={entry}
