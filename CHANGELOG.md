@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.234.38](https://github.com/kumagallium/Graphium/compare/v0.234.37...v0.234.38) - 2026-12-31
+
+- [chore] Use a bakery oven log as the data import sample by @kumagallium in https://github.com/kumagallium/Graphium/pull/2832
+- fix(deps): update zbus and zvariant to patched versions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2834
+
 ## [v0.234.37](https://github.com/kumagallium/Graphium/compare/v0.234.36...v0.234.37) - 2026-12-31
 
 - [fix] Count only upkeep items you have not seen yet in the sidebar by @kumagallium in https://github.com/kumagallium/Graphium/pull/2825
