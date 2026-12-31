@@ -206,12 +206,12 @@ describe("buildGlobalGraph — インデックス起点の全ノードグラフ"
   it("noteContexts を正規化してノードに載せる（文脈タグ色モード用）", () => {
     const g = buildGlobalGraph(
       index([
-        entry({ noteId: "n1", noteContexts: ["  eureco ", "Eureco", ""] }),
+        entry({ noteId: "n1", noteContexts: ["  lab ", "Lab", ""] }),
         entry({ noteId: "n2" }),
       ]),
     );
     // trim + 小文字比較の重複除去（初出の形を保持）
-    expect(g.nodes.find((n) => n.id === "n1")?.noteContexts).toEqual(["eureco"]);
+    expect(g.nodes.find((n) => n.id === "n1")?.noteContexts).toEqual(["lab"]);
     // 未付与は undefined のまま（「未分類」扱い）
     expect(g.nodes.find((n) => n.id === "n2")?.noteContexts).toBeUndefined();
   });

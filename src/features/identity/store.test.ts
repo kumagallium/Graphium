@@ -76,14 +76,14 @@ describe("save / load AuthorIdentity", () => {
       name: "Ada",
       email: "a@b.co",
       public_key: "pk",
-      verified_by: "eureco",
+      verified_by: "github",
       subject: "sub-1",
     });
     expect(loadAuthorIdentity()).toMatchObject({
       name: "Ada",
       email: "a@b.co",
       public_key: "pk",
-      verified_by: "eureco",
+      verified_by: "github",
       subject: "sub-1",
     });
   });

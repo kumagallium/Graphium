@@ -80,7 +80,7 @@ export const StaticView: StoryObj = {
         HelloBlock の見た目（エディタなし）
       </p>
       <div style={{ padding: "12px 16px", borderRadius: 8, background: "#f0f9ff", border: "1px solid #bae6fd", fontSize: 14 }}>
-        Hello, <strong>eureco</strong>!
+        Hello, <strong>Graphium</strong>!
         <div style={{ marginTop: 4, fontSize: 12, color: "#64748b" }}>
           これはサンプルのカスタムブロックです
         </div>

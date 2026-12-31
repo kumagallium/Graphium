@@ -18,10 +18,10 @@ type Story = StoryObj;
 
 // デモ用の擬似ノート集合（実データの雰囲気に寄せる）
 const DEMO_NOTES: { title: string; noteContexts: string[] }[] = [
-  { title: "TogoMCP 設計メモ", noteContexts: ["eureco", "MCP研究"] },
+  { title: "TogoMCP 設計メモ", noteContexts: ["研究室", "MCP研究"] },
   { title: "BacteReason 調査", noteContexts: ["MCP研究"] },
-  { title: "ProvMind メモ", noteContexts: ["MCP研究", "eureco"] },
-  { title: "eureco におけるELNの定義", noteContexts: ["eureco"] },
+  { title: "ProvMind メモ", noteContexts: ["MCP研究", "研究室"] },
+  { title: "研究室におけるELNの定義", noteContexts: ["研究室"] },
   { title: "時間の正体は統計的性質", noteContexts: ["哲学"] },
   { title: "エントロピーは増大する", noteContexts: ["哲学"] },
   { title: "ブログ執筆の型", noteContexts: ["ブログ"] },
@@ -36,7 +36,7 @@ export const Badges: Story = {
       <div>
         <p className="text-xs text-muted-foreground mb-2">表示のみ（一覧セル・ヘッダ用）</p>
         <div className="flex flex-wrap gap-1.5">
-          {["eureco", "MCP研究", "哲学", "ブログ", "ELN", "実験ノート"].map((v) => (
+          {["研究室", "MCP研究", "哲学", "ブログ", "ELN", "実験ノート"].map((v) => (
             <ContextBadge key={v} value={v} />
           ))}
         </div>
@@ -44,7 +44,7 @@ export const Badges: Story = {
       <div>
         <p className="text-xs text-muted-foreground mb-2">削除可（ヘッダの付与済み表示用）</p>
         <div className="flex flex-wrap gap-1.5">
-          {["eureco", "MCP研究"].map((v) => (
+          {["研究室", "MCP研究"].map((v) => (
             <ContextBadge key={v} value={v} onRemove={() => {}} removeLabel={`${v} を外す`} />
           ))}
         </div>
@@ -62,7 +62,7 @@ export const Picker: Story = {
   render: () => {
     const [open, setOpen] = useState(true);
     const [pos, setPos] = useState({ top: 80, left: 24 });
-    const [selected, setSelected] = useState<string[]>(["eureco"]);
+    const [selected, setSelected] = useState<string[]>(["研究室"]);
     const btnRef = useRef<HTMLButtonElement>(null);
     const suggestions = useMemo(() => aggregateNoteContexts(DEMO_NOTES), []);
 

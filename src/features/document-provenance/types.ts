@@ -187,7 +187,7 @@ export type EditActivity = {
  *
  * Graphium は v0.4 で OAuth を撤去しており、改ざん困難な identity を持たない。
  * v1 は self-asserted（name + email のみ）で運用し、データモデルは将来の
- * 暗号署名（Ed25519 keypair）や eureco 連携時の検証済 identity 受け入れを
+ * 暗号署名（Ed25519 keypair）や外部 IdP 連携時の検証済 identity 受け入れを
  * 想定して optional フィールドを並べて拡張可能にしておく。
  *
  * 設計詳細は docs/internal/team-shared-storage-design.md §AuthorIdentity 参照。
@@ -204,7 +204,7 @@ export type AuthorIdentity = {
   signature?: string;
 
   /** 外部 IdP による検証（v2 マネージド連携） */
-  verified_by?: "eureco" | "github" | string;
+  verified_by?: "github" | string;
   /** Provider 内の検証済 ID */
   subject?: string;
 };

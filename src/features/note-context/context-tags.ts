@@ -5,7 +5,7 @@
 // - source of truth: GraphiumDocument.noteContexts（ノート直下・配列・複数可）
 // - index mirror: NoteIndexEntry.noteContexts（buildIndexEntry で normalize してから流す）
 //
-// 表記揺れ（"eureco" / "Eureco"）は「小文字比較で名寄せ・表示は初出の形」で吸収する。
+// 表記揺れ（"lab" / "Lab"）は「小文字比較で名寄せ・表示は初出の形」で吸収する。
 // 正規化キーを別途永続化はしない（1 つ以上のノートが持つ値だけが実体化する設計）。
 
 /**

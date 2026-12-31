@@ -2,7 +2,7 @@
 //
 // ノート内のテーブル（記録テーブル含む）や、素材にあるデータ（区切りテキスト）を
 // 参照して ECharts で描画する。
-// eureco に合わせて系列（series）が第一級: 各系列が「どのテーブルの・どの列を
+// 系列（series）が第一級: 各系列が「どのテーブルの・どの列を
 // X/Y にするか」を持ち、複数テーブルを 1 つのチャートに重ねられる。
 // 見た目は学術スタイル（詳細は chart-theme.ts 冒頭）、設定はタブ式パネル
 //（思考順序: 何を見るか → スケール → 体裁）。
@@ -173,8 +173,8 @@ import { ownGet } from "../../lib/own-table";
 /**
  * ノート内の table ブロックを（文書順で）集める。
  * 名前（キャプション）が付いていればそれを、日時が入る列を持つテーブルは無名でも
- * 文書順の自動名（表 N）を、どちらも無ければヘッダ行の連結を表示する（eureco の
- * 「データテーブル1: 地点Aの観測結果」に相当する、参照に耐える名前を出すため）。
+ * 文書順の自動名（表 N）を、どちらも無ければヘッダ行の連結を表示する（どの表か
+ * 分かる、参照に耐える名前を出すため）。
  */
 function collectTables(
   editor: any,
@@ -1167,9 +1167,9 @@ export type ChartFigure = {
 };
 
 /**
- * ECharts の option を組み立てる（eureco の学術スタイル、chart-theme.ts の実測値）。
+ * ECharts の option を組み立てる（学術スタイル。値は chart-theme.ts）。
  * 描画状態を持たない純粋な変換。
- * プロット背景は敷かない（eureco 同様）。塗ると系列より前に描かれて点を隠すし、
+ * プロット背景は敷かない。塗ると系列より前に描かれて点を隠すし、
  * ノートの紙色から図だけ浮く。
  */
 export function buildOption(
@@ -3248,7 +3248,7 @@ export function ChartCanvas({
     return <div style={styles.emptyState}>{t("chart.noData")}</div>;
   }
   return (
-    // 学術図は本文幅を超えて育てない: eureco の実寸（~716px）に合わせて
+    // 学術図は本文幅を超えて育てない:
     // 最大幅 720px・中央寄せ。狭い場所（SidePeek 等）では幅なりに縮む
     <div
       ref={wrapperRef}

@@ -331,7 +331,7 @@ export const TwoSeriesDualAxis: StoryObj = {
   ),
 };
 
-// 複数テーブルの重ね描き: 頭痛ダイアリー + 睡眠ログ（eureco の複数ソース統合）
+// 複数テーブルの重ね描き: 頭痛ダイアリー + 睡眠ログ（複数ソースの統合）
 export const TwoTables: StoryObj = {
   name: "2 テーブル重ね（痛み × 睡眠ログ）",
   render: () => (

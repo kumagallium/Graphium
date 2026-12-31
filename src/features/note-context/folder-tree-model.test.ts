@@ -75,12 +75,12 @@ describe("buildFolderTree", () => {
 
   it("親名は小文字比較で名寄せし、単独タグの表記を表示名に優先する", () => {
     const tree = buildFolderTree([
-      { value: "eureco/設計", count: 1 },
-      { value: "Eureco", count: 3 },
+      { value: "lab/設計", count: 1 },
+      { value: "Lab", count: 3 },
     ]);
     expect(tree).toHaveLength(1);
-    expect(tree[0].name).toBe("Eureco");
-    expect(tree[0].children[0].path).toBe("Eureco/設計");
+    expect(tree[0].name).toBe("Lab");
+    expect(tree[0].children[0].path).toBe("Lab/設計");
     expect(tree[0].totalCount).toBe(4);
   });
 

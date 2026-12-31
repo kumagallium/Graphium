@@ -1404,7 +1404,7 @@ export type GraphiumDocument = {
    */
   citedAssetFileIds?: string[];
   /**
-   * ユーザーが手で付ける「文脈ラベル」（例: "eureco" / "MCP研究" / "哲学"）。
+   * ユーザーが手で付ける「文脈ラベル」（例: "研究室" / "MCP研究" / "哲学"）。
    * ノート単位の自由な分類軸で、PROV ブロックラベル（procedure/material/…）や
    * wikiMeta.theme（Synthesis 専用 lens）とは別物・非流用。1 ノートに複数の文脈を
    * 持てる（跨ぎノートを表現するため配列）。付与 UX は「1 個ずつ足せる」を基本にする。

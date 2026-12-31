@@ -1,6 +1,6 @@
 // チャートブロックの設定（props.config に JSON で保存する全体設定）
 //
-// eureco の設計に合わせ、系列（series）が第一級のデータモデル:
+// 系列（series）が第一級のデータモデル:
 // 1 つの系列が「どのテーブルの・どの列を X/Y にするか」を自分で持つ。
 // これにより複数のテーブルを 1 つのチャートに重ねられる。
 // タブ構成は思考順序（何を見るか → スケール → 体裁）で、データの割り当ては
@@ -196,7 +196,7 @@ export function parseChartMarks(raw: unknown): ChartMark[] {
 }
 
 /**
- * 軸ごとの詳細設定（eureco の「詳細設定」に対応）。
+ * 軸ごとの詳細設定（設定パネルの「詳細設定」に対応）。
  * 学術スタイルの既定（全表示・内向き目盛り・グリッドなし）から個別に外せる。
  */
 export type AxisDetail = {
@@ -519,7 +519,7 @@ export function resolveSeriesStyle(
 
 export type ChartBlockConfig = {
   chartType: ChartType;
-  /** 系列（順序 = 描画順・凡例順）。eureco 同様、データの割り当てはここが持つ */
+  /** 系列（順序 = 描画順・凡例順）。データの割り当てはここが持つ */
   series: ChartSeriesConfig[];
   /** 図の下に表示するキャプション（論文の Figure caption 相当） */
   caption: string;

@@ -92,7 +92,7 @@ describe("buildSavedForm", () => {
       { pages: [{ ...a.pages[0], blockAlignments: { b1: "center" } }] },
       { pages: [{ ...a.pages[0], mediaOcr: { m1: "ocr text" } as any }] },
       { sharedRef: { id: "s1", type: "note", sharedAt: "2026-09-25T00:00:00.000Z", hash: "h1" } },
-      { noteContexts: ["eureco"] },
+      { noteContexts: ["lab"] },
       { fullWidth: true },
       { paperSize: "a4" },
     ];
