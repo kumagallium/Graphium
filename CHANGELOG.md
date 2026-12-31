@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.234.39](https://github.com/kumagallium/Graphium/compare/v0.234.38...v0.234.39) - 2026-12-31
+
+- [fix] Keep the chosen row in search when results change by @kumagallium in https://github.com/kumagallium/Graphium/pull/2836
+- [fix] Tell 10³ and 103 apart when comparing notes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2837
+- [feat] Show the quoted text and a way back to the source when you open a memo by @kumagallium in https://github.com/kumagallium/Graphium/pull/2838
+- [fix] Open the note the URL points to instead of the last opened one by @kumagallium in https://github.com/kumagallium/Graphium/pull/2840
+
 ## [v0.234.38](https://github.com/kumagallium/Graphium/compare/v0.234.37...v0.234.38) - 2026-12-31
 
 - [chore] Use a bakery oven log as the data import sample by @kumagallium in https://github.com/kumagallium/Graphium/pull/2832
