@@ -4490,6 +4490,7 @@ export const ja: Record<string, string> = {
   "composer.search.askAi": "「{query}」を AI に聞く",
   "composer.search.askAiEmpty": "AI に聞く...",
   "composer.search.empty": "一致するものはありません",
+  "composer.search.preparing": "本文の検索を準備中です。結果が増えることがあります。",
   "composer.submit": "送信",
   // チャットが失敗したときの案内
   "chatFailure.unreachable": "AI につながりませんでした",

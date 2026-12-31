@@ -58,6 +58,7 @@ import {
   searchShared,
   searchMemos,
   sharedEntryTitle,
+  parseQuery,
   type SearchHit,
   type MediaHit,
   type SharedHit,
@@ -288,6 +289,15 @@ export function Composer(props: ComposerProps) {
 
   const trimmed = prompt.trim();
   const isEmptyQuery = trimmed.length === 0;
+
+  // 探している種類に、まだ一度も本文を読んでいない資料が残っているか。残っているあいだは
+  // 結果の下に「増えることがある」と 1 行出し、0 件とは言い切らない。
+  // `#ラベル` だけのように本文を探さない言葉では出さない
+  const preparing =
+    !!noteIndex &&
+    !!onNoteSelect &&
+    parseQuery(prompt).text.trim().length > 0 &&
+    lexicalStatus.awaitingKinds.some((kind) => (kind === "asset" ? !!mediaIndex && !!onMediaSelect : kind !== "shared" || sharedEnabled));
 
   // 段ごとに表示件数で切る（残りは「さらに N 件を表示」）
   const limits = isEmptyQuery ? RECENT_SECTION_LIMITS : SECTION_LIMITS;
@@ -760,7 +770,7 @@ export function Composer(props: ComposerProps) {
             {mediaSlice.hidden && expanded.has("media") && <MoreHiddenNote />}
 
             {/* 一致 0 件 */}
-            {!isEmptyQuery && hits.length === 0 && knowledgeHits.length === 0 && memoHits.length === 0 && sharedHits.length === 0 && mediaHits.length === 0 && (
+            {!isEmptyQuery && !preparing && hits.length === 0 && knowledgeHits.length === 0 && memoHits.length === 0 && sharedHits.length === 0 && mediaHits.length === 0 && (
               <div
                 style={{
                   padding: "10px 16px",
@@ -789,6 +799,25 @@ export function Composer(props: ComposerProps) {
                   );
                 })()}
               </>
+            )}
+          </div>
+        )}
+
+        {/* 準備中の案内。結果の行ではない（↑↓・Enter の対象にしない）。結果の下に固定するので、
+            消えても行の位置は動かない。読み上げの枠は出しっぱなしにして、出たときに 1 回だけ読ませる */}
+        {onNoteSelect && !isEmptyQuery && (
+          <div role="status" data-testid="composer-preparing" style={{ flexShrink: 0 }}>
+            {preparing && (
+              <div
+                style={{
+                  borderTop: "1px solid var(--rule-2)",
+                  padding: "8px 16px",
+                  fontSize: 12,
+                  color: "var(--ink-3)",
+                }}
+              >
+                {t("composer.search.preparing")}
+              </div>
             )}
           </div>
         )}

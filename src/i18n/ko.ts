@@ -4582,6 +4582,7 @@ export const ko: Record<string, string> = {
   "composer.search.askAi": "AI에게 묻기: “{query}”",
   "composer.search.askAiEmpty": "AI에게 묻기…",
   "composer.search.empty": "일치하는 항목이 없습니다",
+  "composer.search.preparing": "본문 검색을 준비하고 있습니다. 결과가 늘어날 수 있습니다.",
   "composer.submit": "보내기",
   // 채팅이 실패했을 때의 안내
   "chatFailure.unreachable": "AI에 연결하지 못했습니다",
