@@ -213,10 +213,15 @@ export type EditorSaveTarget = {
   provider: StorageProvider;
 };
 
-/** ブロックから派生するときの元のノート。save は、そのエディタの未保存を書き切る */
+/** 開いているエディタから派生・複製するときの元のノート。save は、そのエディタの未保存を書き切る */
 export type DeriveSource = {
   target: EditorSaveTarget;
   save: () => Promise<boolean>;
+  /**
+   * 元のノートに派生の線を書いた直後（写しを開く前）に呼ぶ。エディタが持つ線と来歴をそろえる。
+   * 写しを開くとエディタは外れるので、そのときの書き出しが線を消さないよう、開く前に渡す
+   */
+  onSourceWritten?: (written: { link: NoteLink; documentProvenance: GraphiumDocument["documentProvenance"] }) => void;
 };
 
 /** ブロックから作ったノートと、元のノートに足した線・書いた来歴（開いているエディタが持つ分をそろえる） */
@@ -1956,6 +1961,22 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     [],
   );
 
+  /**
+   * 開いているエディタの未保存を書き切り、元のノートの id を返す。書けなければ知らせて null
+   * （まだ保存していない新しいノートには id が無いので、保存したあとの id を引く）
+   */
+  const settleDeriveSource = useCallback(async (from: DeriveSource, failedMessage: string): Promise<string | null> => {
+    while (savingRef.current) {
+      await new Promise<void>((resolve) => savingReleaseWaitersRef.current.add(resolve));
+    }
+    const noticesBefore = saveFailureNoticesRef.current;
+    const saved = await from.save();
+    const sourceId = saved ? resolveEditorTargetKey(from.target) : null;
+    // 保存の失敗は saveEditorDoc が知らせている。それ以外（待つあいだに移った等）はここで伝える
+    if (!sourceId && saveFailureNoticesRef.current === noticesBefore) alert(failedMessage);
+    return sourceId;
+  }, []);
+
   // ノート全体を派生する共通処理（Phase 4）。
   // sourceNoteId を明示的に受け取れるようにして、本文ヘッダーとプロセス一覧の
   // どちらからでも同じ複製経路を使う。
@@ -1965,11 +1986,14 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       derivedTitle,
       openDerivedNote,
       processFork,
+      from,
     }: {
       sourceNoteId: string;
       derivedTitle?: string;
       openDerivedNote: boolean;
       processFork: boolean;
+      /** 開いているエディタからの複製。未保存は書き切ってあり、書き込みも止めている（こちらから書き出させない） */
+      from?: DeriveSource;
     }): Promise<string | null> => {
       setDeriving(true);
       let newFileId: string | null = null;
@@ -1981,8 +2005,11 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         processMutationRef.current = true;
       }
       try {
-        // Drive 上の最新を読み直してからクローン（ローカルで編集中の未保存内容より
-        // 永続化された最新を派生元にする方が PROV 的に正しい）
+        // 元の未保存を書き切ってから読む。閉じたばかりのエディタの書き出しが列に残っていると、
+        // 打った直後の内容が入らない写しができる（元には入るので、2 つが食い違う）
+        const pendingEdits = from ? null : flushPeekSaves(sourceNoteId);
+        if (pendingEdits && !(await pendingEdits).saved) throw new Error("元のノートの未保存を書けませんでした");
+        // 保存先の最新を読み直してからクローン（保存された版を派生元にする方が PROV 的に正しい）
         const sourceDoc = await loadFile(sourceNoteId);
         // 新しい版のアプリが保存した元からは派生しない（元へ派生の印を書けず、孤児のノートが残るため）
         if (isNewerDocumentVersion(sourceDoc)) {
@@ -2006,6 +2033,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         const createdFileId = await createFile(newDoc.title, newDoc);
         if (excludeFromAi) await excludeNewCopy(createdFileId, deleteFile);
         newFileId = createdFileId;
+        // 一覧に載る前に元のエディタが書き出しても、派生の線を孤児として外さない
+        freshNoteIdsRef.current.add(createdFileId);
 
         // 元ノートに derived_from の noteLinks を追加して保存
         let updatedSource: GraphiumDocument = {
@@ -2023,9 +2052,16 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         sourceSaved = true;
         docCacheRef.current.set(sourceNoteId, updatedSource);
         docCacheRef.current.set(createdFileId, newDoc);
+        from?.onSourceWritten?.({
+          link: updatedSource.noteLinks![updatedSource.noteLinks!.length - 1],
+          documentProvenance: updatedSource.documentProvenance,
+        });
         if (sourceNoteId === activeFileIdRef.current) {
           setActiveDoc(updatedSource);
         }
+        // 写しも同じ素材を使っている。写しを保存し直すまで載らないと、元をゴミ箱へ送ったときに
+        // 「使っていない素材」に見える。待たない（理由は syncNoteAssetUsage）
+        void syncNoteAssetUsage(createdFileId, newDoc);
 
         setFiles((prev) => [
           { id: createdFileId, name: `${newDoc.title}.graphium.json`, modifiedTime: now, createdTime: now },
@@ -2065,7 +2101,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           }
         }
 
-        if (openDerivedNote) {
+        // 待つあいだに別のノートへ移っていたら、移った先を奪わない（写しは一覧の先頭にある）
+        if (openDerivedNote && activeFileIdRef.current === sourceNoteId) {
           await handleOpenFile(createdFileId, newDoc);
         }
         return createdFileId;
@@ -2086,22 +2123,33 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         setDeriving(false);
       }
     },
-    [handleOpenFile, enqueueProcessIndexOperation],
+    [handleOpenFile, enqueueProcessIndexOperation, syncNoteAssetUsage],
   );
 
-  // ノート全体を派生する（ヘッダーメニューから呼ばれる）。
+  // ノート全体を派生する（ヘッダーメニューから呼ばれる）。開いているエディタからは from を渡す
+  // （打った直後の、まだ保存していない内容を書き切ってから複製する）
   const handleDeriveWholeNote = useCallback(
-    async (derivedTitle?: string): Promise<string | null> => {
-      const sourceNoteId = activeFileIdRef.current;
+    async (derivedTitle?: string, from?: DeriveSource): Promise<string | null> => {
+      // 元の id は、始めに決めて最後まで使う（保存を待つあいだに別のノートへ移りうる）
+      let sourceNoteId = activeFileIdRef.current;
+      if (from) {
+        setDeriving(true);
+        try {
+          sourceNoteId = await settleDeriveSource(from, tStatic("process.forkFailed"));
+        } finally {
+          setDeriving(false);
+        }
+      }
       if (!sourceNoteId) return null;
       return deriveWholeNote({
         sourceNoteId,
         derivedTitle,
         openDerivedNote: true,
         processFork: false,
+        from,
       });
     },
-    [deriveWholeNote],
+    [deriveWholeNote, settleDeriveSource],
   );
 
   // 指定したノートを複製する（サイドピークの ⋯ から）。開くのは呼び出し側
@@ -3402,17 +3450,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         let sourceId = activeFileIdRef.current;
         if (from) {
           // まず元を書き切る。まだ保存していない新しいノートには id が無く、線を張れない
-          while (savingRef.current) {
-            await new Promise<void>((resolve) => savingReleaseWaitersRef.current.add(resolve));
-          }
-          const noticesBefore = saveFailureNoticesRef.current;
-          const saved = await from.save();
-          sourceId = saved ? resolveEditorTargetKey(from.target) : null;
-          if (!sourceId) {
-            // 保存の失敗は saveEditorDoc が知らせている。それ以外（待つあいだに移った等）はここで伝える
-            if (saveFailureNoticesRef.current === noticesBefore) alert(tStatic("editor.deriveFailed"));
-            return null;
-          }
+          sourceId = await settleDeriveSource(from, tStatic("editor.deriveFailed"));
+          if (!sourceId) return null;
         }
         // ナレッジ・スキルのページはノートの保存先に無く、元への線を張れない（入口も出していない）
         if (sourceId?.startsWith("wiki:") || sourceId?.startsWith("skill:")) return null;
@@ -3481,7 +3520,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         setDeriving(false);
       }
     },
-    [handleCreateContinuationNote]
+    [handleCreateContinuationNote, settleDeriveSource]
   );
 
   // 作ったばかりの続きのノートを取り消す。計画の行を外し、ゴミ箱へ送る。
