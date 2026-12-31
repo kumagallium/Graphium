@@ -1024,6 +1024,19 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // 載せている。待つものが無ければ今までどおり同期で開く。
   // 待つ間に別のノートが開かれたら（番号が進んだら）、待っていた方は開かない
   const openRequestRef = useRef(0);
+  // いま開いている途中のもの（終わったら抜く）。起動時に前回のノートを開き直す側が、
+  // URL などから開き始めたものを待つのに使う
+  const openingRef = useRef(new Set<Promise<void>>());
+  /** 開き始めたことを記録し、終わりを知らせる関数を返す */
+  const beginOpening = useCallback(() => {
+    let finish = () => {};
+    const opening = new Promise<void>((resolve) => { finish = resolve; });
+    openingRef.current.add(opening);
+    return () => {
+      openingRef.current.delete(opening);
+      finish();
+    };
+  }, []);
 
   // ファイルを開く（キャッシュ優先、cachedDoc が渡された場合はキャッシュを即時更新）
   const handleOpenFile = useCallback(async (fileId: string, cachedDoc?: GraphiumDocument) => {
@@ -1032,6 +1045,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     const isCurrent = () =>
       generation === processIndexGenerationRef.current && storage() === provider;
     const request = ++openRequestRef.current;
+    const endOpening = beginOpening();
     try {
       // ノート一覧・ギャラリービューを閉じる
       setShowNoteList(false);
@@ -1088,6 +1102,29 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       setRecentNotes(addToRecent(fileId, doc.title));
     } catch (err) {
       console.error("ファイルの読み込みに失敗:", err);
+    } finally {
+      endOpening();
+    }
+  }, [setActiveFileId, beginOpening]);
+
+  // 起動時に、前回のノートを開き直す。URL などから別のものを開き始めていたら終わるのを待ち、
+  // それが開けたなら何もしない（遅れて読み終えて差し替えない）。開けなかったときは前回のノートを出す。
+  // URL が一覧などの画面を指していることもあるので、handleOpenFile と違って画面は閉じない
+  const restoreLastNote = useCallback(async (fileId: string) => {
+    const generation = processIndexGenerationRef.current;
+    const provider = storage();
+    try {
+      const doc = docCacheRef.current.get(fileId) ?? await provider.loadFile(fileId);
+      while (openingRef.current.size > 0) await Promise.all(openingRef.current);
+      if (generation !== processIndexGenerationRef.current || storage() !== provider) return;
+      if (activeFileIdRef.current) return;
+      docCacheRef.current.set(fileId, doc);
+      setActiveFileId(fileId);
+      setActiveDoc(doc);
+      setEditorKey((k) => k + 1);
+      setRecentNotes(addToRecent(fileId, doc.title));
+    } catch (err) {
+      console.error("前回のノートの読み込みに失敗:", err);
     }
   }, [setActiveFileId]);
 
@@ -1139,13 +1176,13 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         // ファイル一覧に存在するか確認（ゴミ箱内のファイルを開かないようにする）
         const currentFiles = await listFiles();
         if (currentFiles.some((f) => f.id === lastFileId)) {
-          handleOpenFile(lastFileId);
+          void restoreLastNote(lastFileId);
         } else {
           localStorage.removeItem("graphium_last_file");
         }
       }
     })();
-  }, [authenticated, refreshFiles, handleOpenFile]);
+  }, [authenticated, refreshFiles, restoreLastNote]);
 
   // インデックスの先行読み込み（listFiles と並列実行）
   const prefetchedIndexRef = useRef<Promise<GraphiumIndex | null> | null>(null);
@@ -3903,6 +3940,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // Wiki を開く
   const handleOpenWikiFile = useCallback(async (wikiId: string, opts?: { skipExternalDrain?: boolean }) => {
     const request = ++openRequestRef.current;
+    const endOpening = beginOpening();
     const generation = processIndexGenerationRef.current;
     const provider = storage();
     const isCurrent = () =>
@@ -3940,8 +3978,10 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       setEditorKey((k) => k + 1);
     } catch (err) {
       console.error("Wiki の読み込みに失敗:", err);
+    } finally {
+      endOpening();
     }
-  }, [setActiveFileId]);
+  }, [setActiveFileId, beginOpening]);
 
   // 任意 id のノートを上書き保存する（一括共有など、アクティブノート以外への
   // メタデータ書き戻し用）。handleSave（アクティブ専用）との違い:
@@ -4765,6 +4805,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   const handleOpenSkillFile = useCallback(
     async (skillId: string) => {
       const request = ++openRequestRef.current;
+      const endOpening = beginOpening();
       const generation = processIndexGenerationRef.current;
       const provider = storage();
       const isCurrent = () =>
@@ -4784,9 +4825,11 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         setEditorKey((k) => k + 1);
       } catch (err) {
         console.error("Skill の読み込みに失敗:", err);
+      } finally {
+        endOpening();
       }
     },
-    [setActiveFileId]
+    [setActiveFileId, beginOpening]
   );
 
   // Skill を保存
