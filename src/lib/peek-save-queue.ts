@@ -139,6 +139,12 @@ export type LivePeek = {
    */
   applyBodyWidth?: (width: BodyWidth, savedDoc: GraphiumDocument) => void;
   /**
+   * フォルダが外から変わった（一覧での付け外し・サイドバーでの改名や削除が、ファイルを直接書き換えた）。
+   * applyBodyWidth と同じく、自分の保持する値を合わせるだけで、未保存にはしない。知らせないと、
+   * 次の自動保存が古いフォルダを書き戻す。メインエディタは activeDoc から受け取るので持たない
+   */
+  applyNoteContexts?: (savedDoc: GraphiumDocument) => void;
+  /**
    * 開いているページの内容が外から書き換わった（ナレッジの保守の取り消しが、ストレージと
    * キャッシュへ書き戻した）。開いているエディタは表示を `doc` に差し替え、自分の保持する doc と
    * 「最後に保存先にあった形」も `doc` に合わせる。**未保存にはしない**（書き込みもしない）。
@@ -349,6 +355,17 @@ export function applyLiveBodyWidth(noteId: string, width: BodyWidth, savedDoc: G
   for (const peek of livePeeks.get(noteId) ?? []) {
     if (!peek.applyBodyWidth) continue;
     peek.applyBodyWidth(width, savedDoc);
+    applied++;
+  }
+  return applied;
+}
+
+/** このノートを開いているサイドピークに、外から変わったフォルダを知らせる。戻り値は知らせた数 */
+export function applyLiveNoteContexts(noteId: string, savedDoc: GraphiumDocument): number {
+  let applied = 0;
+  for (const peek of livePeeks.get(noteId) ?? []) {
+    if (!peek.applyNoteContexts) continue;
+    peek.applyNoteContexts(savedDoc);
     applied++;
   }
   return applied;

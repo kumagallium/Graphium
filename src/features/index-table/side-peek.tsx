@@ -2133,6 +2133,22 @@ function SidePeekInner({
     };
   }, []);
 
+  // 外からファイルへ書かれた doc を「最後に保存先にあった形」として覚える（未保存にはしない・書き込まない）
+  const adoptStoredDoc = (savedDoc: GraphiumDocument) => {
+    storedDocRef.current = savedDoc;
+    if (lastSavedFormRef.current === null) return;
+    // 開いてからまだ保存していなければ、ファイルの本文は開いたときのまま（エディタが
+    // 直す前の形）。基準の本文は、開いたときと同じくエディタが読み込んだ直後のものにする
+    const blocks = openedEditorBlocksRef.current?.blocks;
+    const untouched = lastSavedFormRef.current === settledOpenedFormRef.current;
+    const form = untouched && blocks ? buildOpenedForm(savedDoc, blocks) : buildSavedForm(savedDoc);
+    lastSavedFormRef.current = form;
+    savedModifiedAtRef.current = savedDoc.modifiedAt;
+    if (untouched && blocks) settledOpenedFormRef.current = form;
+  };
+  const adoptStoredDocRef = useRef(adoptStoredDoc);
+  adoptStoredDocRef.current = adoptStoredDoc;
+
   // 開いている間は「未保存を今すぐ書き出す」口を出す。メインエディタが同じノートを開くとき
   // （サイドバーで押す・一覧の行をダブルクリックする）、メインはこのピークがまだ開いている
   // うちに doc を決めるので、自動保存やアンマウント時の書き出しを待たずに先に書かせる
@@ -2160,17 +2176,16 @@ function SidePeekInner({
         // 「最後に保存先にあった形」も書いた doc に合わせる（未保存にはしない・書き込まない）
         applyBodyWidth: (_width, savedDoc) => {
           if (docRef.current) docRef.current = copyBodyWidthFields(docRef.current, savedDoc);
-          storedDocRef.current = savedDoc;
-          if (lastSavedFormRef.current !== null) {
-            // 開いてからまだ保存していなければ、ファイルの本文は開いたときのまま（エディタが
-            // 直す前の形）。基準の本文は、開いたときと同じくエディタが読み込んだ直後のものにする
-            const blocks = openedEditorBlocksRef.current?.blocks;
-            const untouched = lastSavedFormRef.current === settledOpenedFormRef.current;
-            const form = untouched && blocks ? buildOpenedForm(savedDoc, blocks) : buildSavedForm(savedDoc);
-            lastSavedFormRef.current = form;
-            savedModifiedAtRef.current = savedDoc.modifiedAt;
-            if (untouched && blocks) settledOpenedFormRef.current = form;
-          }
+          adoptStoredDocRef.current(savedDoc);
+        },
+        // フォルダが外から変わった（一覧での付け外し・サイドバーでの改名や削除）。幅と同じ理由で、
+        // docRef のフォルダを差し替えておかないと、次の保存が元のフォルダに戻す
+        applyNoteContexts: (savedDoc) => {
+          const folders = { noteContexts: savedDoc.noteContexts, kind: savedDoc.kind };
+          if (docRef.current) docRef.current = { ...docRef.current, ...folders };
+          setPeekContexts(savedDoc.noteContexts ?? []);
+          setDoc((d) => (d ? { ...d, ...folders } : d));
+          adoptStoredDocRef.current(savedDoc);
         },
         // 開いているページが外から書き換わった（ナレッジの保守の取り消し）。呼ぶ側は先に
         // flushPeekSaves で未保存を書き出している。念のため、未保存の編集・書き込み中の保存・
@@ -2367,7 +2382,10 @@ function SidePeekInner({
           title,
           bodyWidth: cur ? { fullWidth: cur.fullWidth, paperSize: cur.paperSize } : undefined,
         });
-        if (!newId) return;
+        if (!newId) {
+          alert(tStatic("editor.deriveFailed"));
+          return;
+        }
         updateNoteLinksRef.current((links) => [
           ...links,
           { targetNoteId: newId, sourceBlockId: stepId, type: "derived_from" },

@@ -1391,7 +1391,7 @@ type NoteEditorProps = {
   /** 分けたノートを元に戻す */
   onUndoSplitNote?: UndoSplit;
   /** AI 派生ノートを作成し、生成された新ファイル ID を返す */
-  onAiDeriveNote: (doc: GraphiumDocument) => Promise<string>;
+  onAiDeriveNote: (doc: GraphiumDocument, onSourceWritten?: DeriveSource["onSourceWritten"]) => Promise<string>;
   /** チャットの回答から計画ノート＋行ごとの工程ノートを作る（AI UI が有効なときだけ） */
   onCreatePlanNote?: (question: string, answer: string, messages?: readonly ChatMessage[]) => void;
   /** knowledge ノート（claim/atom）を作成し、新ファイル ID を返す（R2 / Loop M2 の手動取り込み） */
@@ -7113,9 +7113,14 @@ function NoteEditorInner({
       }));
       // 派生の線が指すブロックの id を、元のファイルに入れてから作る
       await writeMissingBlockIds();
-      await onAiDeriveNote(doc);
+      await onAiDeriveNote(doc, ({ link, documentProvenance }) => {
+        // エディタが持つ線と来歴にも足す。足さないと、次の保存が派生の線を消す
+        noteLinksRef.current = [...noteLinksRef.current, link];
+        noteSavedProvenance(currentProvenanceRef.current, documentProvenance);
+        setCurrentProvenance(documentProvenance);
+      });
     },
-    [fileId, title, aiAssistant, labelStore, initialDoc, onAiDeriveNote, onSourceDocChange, alignChatAnswer, sameNoteStillOpen, uploadAsset, writeMissingBlockIds],
+    [fileId, title, aiAssistant, labelStore, initialDoc, onAiDeriveNote, onSourceDocChange, alignChatAnswer, sameNoteStillOpen, uploadAsset, writeMissingBlockIds, noteSavedProvenance],
   );
 
   // AI 回答をナレッジ層の「回答」ページ（answer）として書き戻す（カーパシー LLM Wiki の
@@ -8660,7 +8665,10 @@ function NoteEditorInner({
           title,
           bodyWidth: { fullWidth: fullWidthRef.current, paperSize: paperSizeRef.current },
         });
-        if (!newId) return;
+        if (!newId) {
+          alert(tStatic("editor.deriveFailed"));
+          return;
+        }
         noteLinksRef.current = [
           ...noteLinksRef.current,
           { targetNoteId: newId, sourceBlockId: stepId, type: "derived_from" },
@@ -24552,10 +24560,10 @@ export function NoteApp() {
               fm.handleArchiveNote(id);
               router.navigate({ view: "home" });
             } : undefined}
-            onAiDeriveNote={async (doc) => {
+            onAiDeriveNote={async (doc, onSourceWritten) => {
               // 派生先ノートは SidePeek で開く（@mention / ノートリンク経路と同じ）。
               // ref が登録されていない（NoteEditorInner 未マウント等）場合は全画面遷移にフォールバック。
-              const newFileId = await fm.handleAiDeriveNote(doc);
+              const newFileId = await fm.handleAiDeriveNote(doc, onSourceWritten);
               const openSidePeek = openSidePeekRef.current;
               if (openSidePeek) {
                 openSidePeek(newFileId);

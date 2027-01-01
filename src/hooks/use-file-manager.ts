@@ -175,7 +175,7 @@ import { definedBodyWidthFields, type BodyWidth } from "../features/paper-mode/b
 import { isNewNotesOnA4 } from "../features/settings/store";
 import { applyMentionRenameToDoc } from "../features/block-link/mention-rename";
 import { normalizeTableRowIdentities } from "../lib/table-row-identity";
-import { applyLiveBodyWidth, applyLiveExternalDocDetailed, applyLiveMentionRename, flushPeekSaves, hasPendingPeekEdits } from "../lib/peek-save-queue";
+import { applyLiveBodyWidth, applyLiveExternalDocDetailed, applyLiveMentionRename, applyLiveNoteContexts, flushPeekSaves, hasPendingPeekEdits } from "../lib/peek-save-queue";
 import { isBlankDocument } from "../features/paper-notes/blank-note";
 import { getMainNoteSaver, getPlanRowApplier, type UndoNewNote, type UndoSplit } from "../lib/note-branch-host";
 import {
@@ -2223,6 +2223,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       try {
         const snapDoc = await loadSnapshotPreferringSeal(getActiveProvider(), snapshotId);
         if (!snapDoc) throw new Error("版の読み込みに失敗しました");
+        // 元の未保存を書き切ってから線を足す（後から書き出すと、足した線の無い内容で上書きする）
+        const pendingEdits = flushPeekSaves(sourceNoteId);
+        if (pendingEdits && !(await pendingEdits).saved) throw new Error("元のノートの未保存を書けませんでした");
         // derived_from リンクの追記は「現在の」元ノートに対して行う
         const sourceDoc = await loadFile(sourceNoteId);
         const excludeFromAi = await isDerivationSourceExcluded(sourceNoteId, sourceDoc);
@@ -2292,7 +2295,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // AI 派生ノートを作成（構築済みの GraphiumDocument を受け取って保存）
   // 戻り値は新ファイル ID。呼び出し元はこれを使って SidePeek 等で開く。
   const handleAiDeriveNote = useCallback(
-    async (doc: GraphiumDocument): Promise<string> => {
+    async (doc: GraphiumDocument, onSourceWritten?: DeriveSource["onSourceWritten"]): Promise<string> => {
       setDeriving(true);
       try {
         // 引用と回答を写すので、元のノートが「参照しない」なら、できたノートもそうして始める（複製と同じ）
@@ -2311,28 +2314,32 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         // Wiki / Skill ノートは別ストレージで管理されており、通常ノート用の loadFile は使えない。
         // back-link を張らずに派生だけ進める（Wiki は LLM 生成なので来歴更新の対象外）。
         const activeId = activeFileIdRef.current;
+        let writtenSource: { id: string; doc: GraphiumDocument } | null = null;
         const isAuxiliaryNote = activeId?.startsWith("wiki:") || activeId?.startsWith("skill:");
         if (activeId && doc.derivedFromBlockId && !isAuxiliaryNote) {
           let updatedDoc: GraphiumDocument;
           try {
             const latestDoc = await loadFile(activeId);
-            const noteLinks = latestDoc.noteLinks ?? [];
-            noteLinks.push({
+            const link: NoteLink = {
               targetNoteId: newFileId,
               sourceBlockId: doc.derivedFromBlockId,
               type: "derived_from",
-            });
-            updatedDoc = { ...latestDoc, noteLinks, modifiedAt: now };
+            };
+            updatedDoc = { ...latestDoc, noteLinks: [...(latestDoc.noteLinks ?? []), link], modifiedAt: now };
             // ドキュメント来歴: 派生元として記録
             updatedDoc = await recordRevision(updatedDoc, latestDoc.pages[0], "derive_source", { force: true });
             await saveFile(activeId, updatedDoc);
+            // 開いているエディタが持つ線と来歴にも足す（足さないと、次の保存が派生の線を消す）
+            onSourceWritten?.({ link, documentProvenance: updatedDoc.documentProvenance });
           } catch (err) {
             // 元のノートを保存できなかったときは、できたノートを残さない（知らせを見てやり直すと、2 つできてしまう）
             await deleteFile(newFileId).catch((cleanupErr) => console.error("派生先ノートのクリーンアップに失敗:", cleanupErr));
             throw err;
           }
           docCacheRef.current.set(activeId, updatedDoc);
-          setActiveDoc(updatedDoc);
+          // 別のノートへ移っていたら、開いているノートは差し替えない
+          if (activeFileIdRef.current === activeId) setActiveDoc(updatedDoc);
+          writtenSource = { id: activeId, doc: updatedDoc };
         }
 
         // 回答に入っている画像・資料を、できたノートが使っている（deriveWholeNote と同じ）
@@ -2347,9 +2354,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         // インデックスを更新
         if (noteIndexRef.current) {
           let updated = updateIndexEntry(noteIndexRef.current, newFileId, doc);
-          if (activeFileIdRef.current && activeDoc) {
-            updated = updateIndexEntry(updated, activeFileIdRef.current, activeDoc);
-          }
+          if (writtenSource) updated = updateIndexEntry(updated, writtenSource.id, writtenSource.doc);
           noteIndexRef.current = updated;
           setNoteIndex(updated);
           queueSaveIndex(updated);
@@ -2366,7 +2371,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         setDeriving(false);
       }
     },
-    [activeDoc, setActiveFileId, syncNoteAssetUsage],
+    [setActiveFileId, syncNoteAssetUsage],
   );
 
   // ゴミ箱に送る（ソフトデリート）
@@ -2656,6 +2661,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         try {
           await saveFile(noteId, nextDoc);
           docCacheRef.current.set(noteId, nextDoc);
+          // 横に開いていれば、そちらが持つフォルダもそろえる（次の保存で元に戻されないように）
+          applyLiveNoteContexts(noteId, nextDoc);
           // 開いているノートなら activeDoc も追従（エディタ復元元がずれないように）
           if (noteId === activeFileIdRef.current) {
             setActiveDoc(nextDoc);
@@ -2944,6 +2951,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         try {
           await saveFile(entry.noteId, nextDoc);
           docCacheRef.current.set(entry.noteId, nextDoc);
+          applyLiveNoteContexts(entry.noteId, nextDoc);
           if (entry.noteId === activeFileIdRef.current) setActiveDoc(nextDoc);
           updatedIndex = updateIndexEntry(updatedIndex, entry.noteId, nextDoc);
           removed += 1;
@@ -3011,6 +3019,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         try {
           await saveFile(entry.noteId, nextDoc);
           docCacheRef.current.set(entry.noteId, nextDoc);
+          applyLiveNoteContexts(entry.noteId, nextDoc);
           if (entry.noteId === activeFileIdRef.current) setActiveDoc(nextDoc);
           updatedIndex = updateIndexEntry(updatedIndex, entry.noteId, nextDoc);
           changed += 1;
