@@ -353,6 +353,8 @@ export function SharedNoteChatPanel({
               : undefined
           }
           noteIndex={null}
+          // このチャットは画像を AI に渡さないので、添付の口を出さない
+          acceptsImages={false}
         />
       </div>
     </div>
