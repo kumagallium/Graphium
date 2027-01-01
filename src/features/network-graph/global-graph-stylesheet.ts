@@ -11,6 +11,7 @@ import type { EdgeRelation, NoteNode } from "./graph-builder";
 import type { GraphKind } from "./graph-kind";
 import { kindOf } from "./graph-kind";
 import { knowledgeKindBorder, knowledgeKindColor } from "./knowledge-colors";
+import { LABEL_CROWDED_CLASS } from "./label-declutter";
 import { noteContextHue } from "../note-context/context-tags";
 import {
   baseEdgeStyle,
@@ -366,6 +367,14 @@ export const globalGraphStyle: cytoscape.StylesheetStyle[] = [
   {
     selector: "node.reaction-convinced.reaction-spark",
     style: { "outline-width": reactionOutlineWidthStyle as any, "outline-offset": reactionHaloPaddingStyle as any },
+  },
+  // 自分のノートは手前に描く（題がほかの丸の下に隠れないように）
+  { selector: "node[!isWiki][!external]", style: { "z-index": 20 } },
+  // 重なって読めない題は隠す（label-declutter.ts）。ホバー・選択・検索で当たったときは出す
+  { selector: `node.${LABEL_CROWDED_CLASS}`, style: { "text-opacity": 0 } },
+  {
+    selector: ["hover", "hover-label", "search-hit", "lineage-picked"].map((c) => `node.${LABEL_CROWDED_CLASS}.${c}`).concat(`node.${LABEL_CROWDED_CLASS}:selected`).join(", "),
+    style: { "text-opacity": 1 },
   },
   { selector: "node.filter-context", style: { opacity: 0.55 } },
   { selector: "edge.filter-context", style: { opacity: 0.4 } },
