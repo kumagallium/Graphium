@@ -8,6 +8,7 @@ import { BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs, defaultStyleSpecs 
 import { scriptStyleSpecs } from "../../base/script-styles";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
+import { maskCodeRegions, unmaskCodeRegions } from "../../lib/markdown-code-regions";
 import { pushToFreeSlot, takenSlots } from "../../lib/placeholder-slots";
 import type { BlockLink } from "../block-link/link-types";
 import { parseMarkdownToBlocksWithMath } from "../math/markdown-math";
@@ -75,17 +76,20 @@ export async function importMarkdownToGraphiumDoc(
 
   const { frontmatter, body } = splitFrontmatter(raw);
 
-  const normalized = normalizeObsidianEmbeds(body);
+  // コードの中の [[ ]]（bash の条件式など）や ![ ]( ) は、リンクや画像として扱わない
+  const { text: masked, codes } = maskCodeRegions(body);
+  const normalized = normalizeObsidianEmbeds(masked);
   const orderedImageUrls: string[] = [];
   const withImagesRewritten = await rewriteImageReferences(normalized, options, orderedImageUrls);
 
   const wikilinks: WikiLinkRef[] = [];
-  const taken = takenSlots(withImagesRewritten, "GWLINK");
-  const withSentinels = withImagesRewritten.replace(/\[\[([^\[\]]+)\]\]/g, (_m, inner: string) => {
-    const ref = parseWikiLinkInner(inner);
+  const taken = takenSlots(unmaskCodeRegions(withImagesRewritten, codes), "GWLINK");
+  const linked = withImagesRewritten.replace(/\[\[([^\[\]]+)\]\]/g, (_m, inner: string) => {
+    const ref = parseWikiLinkInner(unmaskCodeRegions(inner, codes));
     const idx = pushToFreeSlot(wikilinks, ref, taken);
     return `${SENTINEL_OPEN}${idx}${SENTINEL_CLOSE}`;
   });
+  const withSentinels = unmaskCodeRegions(linked, codes);
 
   const schema = BlockNoteSchema.create({
     blockSpecs: defaultBlockSpecs,
@@ -210,8 +214,7 @@ export type WikiLinkResolutionResult = {
 /**
  * Pass 2 をインポート済みノート全件に適用する。
  * wikilinks を 1 つでも含むノートは、解決の成否によらず必ず updates に含める。
- * Pass 1 で保存された本文にはプレースホルダ（{{GWLINK_n}}）が残っており、
- * 全件未解決でも `[[リンク]]` テキストへ復元した姿で上書き保存する必要があるため。
+ * 渡す doc はプレースホルダ（{{GWLINK_n}}）つきのもの。保存するのは必ずここを通した doc にする。
  */
 export function applyWikiLinkResolution(
   docs: ReadonlyMap<string, { doc: GraphiumDocument; wikilinks: WikiLinkRef[] }>,
@@ -416,6 +419,23 @@ function rewriteBlockSentinels(
   const newBlock = { ...block };
   if (Array.isArray(block.content)) {
     newBlock.content = expandSentinelInlines(block.content, block.id, wikilinks, resolver, knowledgeLinks);
+  } else if (block.type === "table" && Array.isArray(block.content?.rows)) {
+    // 表の中身は行とセルに分かれている。セルは { type: "tableCell", content } か、文字の並びそのもの
+    const expand = (inlines: any[]) =>
+      expandSentinelInlines(inlines, block.id, wikilinks, resolver, knowledgeLinks);
+    newBlock.content = {
+      ...block.content,
+      rows: block.content.rows.map((row: any) => ({
+        ...row,
+        cells: (row.cells ?? []).map((cell: any) =>
+          Array.isArray(cell)
+            ? expand(cell)
+            : Array.isArray(cell?.content)
+              ? { ...cell, content: expand(cell.content) }
+              : cell,
+        ),
+      })),
+    };
   }
   if (Array.isArray(block.children) && block.children.length > 0) {
     newBlock.children = block.children.map((c: any) =>

@@ -105,6 +105,34 @@ describe("buildWikiLinkResolver", () => {
   });
 });
 
+describe("表とコードの中の [[ ]]", () => {
+  const load = (md: string) => importMarkdownToGraphiumDoc(new File([md], "a.md", { type: "text/markdown" }));
+
+  it("表のセルのリンクも、解決できれば @ のリンクに、できなければ元の文字に戻す", async () => {
+    const { doc, wikilinks } = await load("| 試料 | 備考 |\n| --- | --- |\n| [[Alpha]] | [[Beta]] の続き |\n");
+    const resolved = resolveWikiLinks(doc, wikilinks, (t) => (t === "Alpha" ? "n1" : null));
+    const text = JSON.stringify(resolved.pages[0].blocks);
+    expect(text).not.toContain("GWLINK");
+    expect(text).toContain("@Alpha");
+    expect(text).toContain("[[Beta]]");
+    expect(resolved.pages[0].knowledgeLinks).toMatchObject([{ targetNoteId: "n1" }]);
+  });
+
+  it("コードの中の [[ ]] は 1 文字も変えない", async () => {
+    const code = 'if [[ -f "$f" ]]; then\n  if [[ ${#a} -gt 0 ]]; then echo "![[x]] ![a](b.png)"; fi\nfi';
+    const { doc, wikilinks } = await load(`本文 [[Alpha]] と \`[[ -z $x ]]\`\n\n\`\`\`bash\n${code}\n\`\`\`\n`);
+    expect(wikilinks).toEqual([{ target: "Alpha", display: "Alpha" }]);
+    const blocks = resolveWikiLinks(doc, wikilinks, () => "n1").pages[0].blocks as any[];
+    expect(blocks.find((b) => b.type === "codeBlock").content[0].text).toBe(code);
+    expect(JSON.stringify(blocks[0].content)).toContain("[[ -z $x ]]");
+  });
+
+  it("リンクの表示名に付いた ` は、そのまま残る", async () => {
+    const { wikilinks } = await load("[[Alpha|`a`]]");
+    expect(wikilinks).toEqual([{ target: "Alpha", display: "`a`" }]);
+  });
+});
+
 describe("importMarkdownToGraphiumDoc のタイトル正規化", () => {
   it("本文にリンクの目印と同じ文字があっても、リンクに化けない", async () => {
     const file = new File(["{{GWLINK_0}} と [[別ノート]]"], "a.md", { type: "text/markdown" });

@@ -15236,6 +15236,7 @@ export function NoteApp() {
         importMarkdownToGraphiumDoc,
         buildWikiLinkResolver,
         applyWikiLinkResolution,
+        resolveWikiLinks,
       } = await import("./features/markdown-import/import");
 
       // 画像参照を相対パスで解決するため、フォルダ内の全ファイルからルックアップを作る。
@@ -15339,7 +15340,11 @@ export function NoteApp() {
           // 取り込みの前にここで足す（handleCreateNoteFromImport 内の同じ処理は
           // 幅を持つ doc には何もしないので二重にならない）
           doc = applyNewNoteWidth(doc, isNewNotesOnA4());
-          const newId = await fm.handleCreateNoteFromImport(doc);
+          // いったん [[リンク]] の文字のまま保存する。目印（{{GWLINK_n}}）のまま書くと、2 パス目の前に
+          // アプリを閉じたときに残り、入れ直しても「取り込み済み」として直らない
+          const newId = await fm.handleCreateNoteFromImport(
+            wikilinks.length > 0 ? resolveWikiLinks(doc, wikilinks, () => null) : doc,
+          );
           baseNameToNoteId.set(baseName.toLowerCase(), newId);
           if (contentHash) hashToNoteIdInThisRun.set(contentHash, newId);
           docsByNoteId.set(newId, { doc, wikilinks });
@@ -15353,9 +15358,7 @@ export function NoteApp() {
 
       // pass 2: wikilinks を解決して保存。
       // 解決先は「今回のインポートで作成したノート」→「既存ノート（タイトル一致）」。
-      // 全件未解決のノートも必ず保存し直す: pass 1 で保存した本文には
-      // プレースホルダ（{{GWLINK_n}}）が残っており、[[リンク]] テキストへ
-      // 復元した姿で上書きする必要がある。
+      // pass 1 では [[リンク]] の文字のまま保存してある（docsByNoteId の doc は目印つき）。
       let unresolvedLinkCount = 0;
       let resolvedLinkCount = 0;
       if (docsByNoteId.size > 0) {

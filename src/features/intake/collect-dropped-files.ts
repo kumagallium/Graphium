@@ -82,15 +82,15 @@ async function walkEntry(entry: FileSystemEntryLike, out: IntakeFile[]): Promise
 }
 
 /**
- * items を 1 件ずつ見て、entry が取れたものは辿り、取れなくても
- * item.getAsFile() が使えればファイルとして拾う（混在ドロップ対応）。
- * それぞれ 1 件も取れなかった要素だけを返し、全滅していれば呼び出し元で
- * dt.files へフォールバックする
+ * items から entry を取り、取れなくても item.getAsFile() が使えればファイルとして
+ * 拾う（混在ドロップ対応）。1 件も取れなければ null を返し、呼び出し元で
+ * dt.files へフォールバックする。
+ *
+ * 取り出しは全件ぶんを最初の await より前に済ませる。ドロップのイベントを抜けると
+ * 項目は無効になり、辿りながら取り出すと 2 件目以降が黙って落ちる
  */
 async function collectViaItems(items: DataTransferItem[]): Promise<IntakeFile[] | null> {
-  const out: IntakeFile[] = [];
-  let collectedAny = false;
-
+  const picked: (FileSystemEntryLike | File)[] = [];
   for (const item of items) {
     // webkitGetAsEntry は型定義上 DataTransferItem に存在するが、環境によっては
     // 未実装で undefined/null を返す
@@ -98,21 +98,21 @@ async function collectViaItems(items: DataTransferItem[]): Promise<IntakeFile[] 
       .webkitGetAsEntry;
     const entry = typeof getEntry === "function" ? getEntry.call(item) : null;
     if (entry) {
-      collectedAny = true;
-      await walkEntry(entry, out);
+      picked.push(entry);
       continue;
     }
     // entry が取れなくても、この項目がファイルなら getAsFile で拾う
-    if (item.kind === "file" && typeof item.getAsFile === "function") {
-      const file = item.getAsFile();
-      if (file) {
-        collectedAny = true;
-        out.push(fileToIntakeFile(file, file.name));
-      }
-    }
+    const file = item.kind === "file" && typeof item.getAsFile === "function" ? item.getAsFile() : null;
+    if (file) picked.push(file);
   }
+  if (picked.length === 0) return null;
 
-  return collectedAny ? out : null;
+  const out: IntakeFile[] = [];
+  for (const one of picked) {
+    if (one instanceof File) out.push(fileToIntakeFile(one, one.name));
+    else await walkEntry(one, out);
+  }
+  return out;
 }
 
 /** ドロップされた DataTransfer からファイル一覧を（フォルダなら再帰的に）収集する */

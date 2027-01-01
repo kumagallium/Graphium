@@ -62,7 +62,39 @@ function makeMixedDataTransfer(
   return { items, files: [] } as unknown as DataTransfer;
 }
 
+/**
+ * ブラウザの本当の動きをまねる: ドロップのイベントを抜けた（最初の await の）後は、
+ * 項目から何も取り出せなくなる
+ */
+function expiringDataTransfer(parts: ({ entry: FakeEntry } | { file: File })[]): DataTransfer {
+  let alive = true;
+  queueMicrotask(() => {
+    alive = false;
+  });
+  const items = parts.map((part) => ({
+    get kind() {
+      return alive ? "file" : "";
+    },
+    webkitGetAsEntry: () => (alive && "entry" in part ? part.entry : null),
+    getAsFile: () => (alive && "file" in part ? part.file : null),
+  }));
+  return { items, files: [] } as unknown as DataTransfer;
+}
+
 describe("collectDroppedFiles", () => {
+  it("まとめて落とした分を全部集める（項目はイベントを抜けると読めなくなる）", async () => {
+    const file = (name: string) => new File([name], name);
+    const result = await collectDroppedFiles(
+      expiringDataTransfer([
+        { entry: fakeFileEntry("/one.md", file("one.md")) },
+        { entry: fakeDirEntry("/vault", [[fakeFileEntry("/vault/two.md", file("two.md"))]]) },
+        { file: file("three.csv") },
+        { entry: fakeFileEntry("/four.pdf", file("four.pdf")) },
+      ]),
+    );
+    expect(result.map((f) => f.path)).toEqual(["one.md", "vault/two.md", "three.csv", "four.pdf"]);
+  });
+
   it("フォルダを再帰的に辿り、readEntries が空になるまで繰り返し呼ぶ", async () => {
     const a = fakeFileEntry("/vault/a.md", new File(["a"], "a.md"));
     const b = fakeFileEntry("/vault/sub/b.md", new File(["b"], "b.md"));
