@@ -85,10 +85,10 @@ function freezeCanvases(source: HTMLElement, clone: HTMLElement): void {
   clone.querySelectorAll("canvas").forEach((copy, i) => {
     const original = originals[i];
     try {
-      const src = original.toDataURL("image/png");
-      if (!src?.startsWith("data:image/")) return;
+      const canvasDataUrl = original.toDataURL("image/png");
+      if (!canvasDataUrl?.startsWith("data:image/")) return;
       const img = copy.ownerDocument.createElement("img");
-      img.src = src;
+      img.src = canvasDataUrl;
       img.className = copy.className;
       img.style.cssText = copy.style.cssText;
       copy.replaceWith(img);
