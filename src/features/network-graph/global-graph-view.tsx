@@ -94,6 +94,7 @@ import { pullBySimilarity, type SimilarityItem } from "./similarity-pull";
 import { loadSimilarityVectors } from "./similarity-vectors";
 import { visibleNeighborhood } from "./hover-neighborhood";
 import { pickHoverLabels, type LabelCandidate } from "./hover-labels";
+import { declutterLabels } from "./label-declutter";
 import { applyGraphFilter, type GraphFilter } from "./graph-filter";
 import { summarizeIslands } from "./island-summary";
 import { IslandLabelsOverlay, IslandPanel } from "./island-labels";
@@ -1782,6 +1783,7 @@ export function GlobalGraphCanvas({
           shape: KIND_SHAPE[kind],
           size,
           folded: foldedN,
+          topic: kind === "topic",
           isWiki: !!node.isWiki,
           external: node.external,
           externalUrl: node.externalUrl,
@@ -2538,6 +2540,56 @@ export function GlobalGraphCanvas({
     );
     onVisibleCount?.(r.visible);
   }, [searchQuery, contextFilter, hideUncategorized, shownNodes, shownEdges, foldedOutNodes, onSearchMatches, onVisibleCount]);
+
+  // 重なって読めない題を隠す。配置が終わったとき・ズームが止まったとき・ノードを動かし終えたとき・
+  // 大きさや絞り込みが変わったときに見直す（パンでは重なり方が変わらない）
+  useEffect(() => {
+    const cy = settledCy;
+    if (!cy || cy.destroyed()) return;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const run = () => {
+      if (cy.destroyed()) return;
+      // 島の名前の札に隠れる題も出さない
+      const origin = containerRef.current?.getBoundingClientRect();
+      const names = [...(islandLabelsRef.current?.querySelectorAll("[data-island-label]") ?? [])].map((el) => {
+        const r = el.getBoundingClientRect();
+        const left = origin?.left ?? 0;
+        const top = origin?.top ?? 0;
+        return { x1: r.left - left, y1: r.top - top, x2: r.right - left, y2: r.bottom - top };
+      });
+      declutterLabels(cy, names);
+    };
+    const schedule = (...delays: number[]) => {
+      timers.forEach(clearTimeout);
+      timers.clear();
+      for (const ms of delays) timers.add(setTimeout(run, ms));
+    };
+    // 島の名前は少し遅れて置かれるので、そのあとにもう一度見直す
+    schedule(0, 250);
+    // ズームに合わせた文字の大きさ（applyZoomStyle）が 150ms 後に決まるので、そのあと
+    const onChange = () => schedule(200);
+    cy.on("zoom", onChange);
+    cy.on("dragfree", "node", onChange);
+    return () => {
+      timers.forEach(clearTimeout);
+      cy.removeListener("zoom", onChange);
+      cy.removeListener("dragfree", "node", onChange);
+    };
+  }, [
+    settledCy,
+    colorMode,
+    usageScope,
+    usageWeights,
+    sizeMode,
+    reachScores,
+    maxReachScore,
+    searchQuery,
+    contextFilter,
+    hideUncategorized,
+    shownNodes,
+    foldedOutNodes,
+    selectedNodeId,
+  ]);
 
   // Enter で次のヒットへパン（ズームは保持、巡回する）
   useEffect(() => {

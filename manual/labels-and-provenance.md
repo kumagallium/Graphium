@@ -520,6 +520,10 @@ Labels and links also feed graphs that span your whole workspace:
   title at a readable size, even from far out, along with the titles of the
   neighbors that fit without overlapping.
 
+  Where titles would overlap, the graph keeps your own notes first, then the
+  larger circles, and hides the rest. Zoom in, hover a node, or search for it to
+  see a hidden title.
+
   <Badge type="tip" text="Added in v0.94.5 (2026-10-22)" /> With topics at the center, islands group topics about similar things, by how
   close their embeddings are; topics without an embedding join the island of
   the topics they share sources or findings with, and if fewer than half of the
