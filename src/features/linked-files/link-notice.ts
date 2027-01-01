@@ -29,6 +29,8 @@ function singleNotice(outcome: LinkFilesOutcome, listType: MediaType, t: Transla
   if (outcome.outside === 1) return t("linkedFile.outsidePlace");
   if (outcome.failed === 1) return t("linkedFile.skippedFailed", { count: "1" });
   const entry = outcome.linked[0] ?? outcome.existing[0];
+  // アーカイブにあるものは、どの一覧にも出ない。黙って戻さず、どこにあるかを知らせる
+  if (entry?.archivedAt) return t("linkedFile.inArchive");
   if (!entry || isInMediaList(entry, listType)) return null;
   // 開いている一覧と違う種類の一覧に入ったときは、切り替えずに短く知らせる
   return t("linkedFile.listedIn", { type: t(`asset.type.${listTypeOf(entry)}`) });
@@ -48,13 +50,17 @@ function kindsText(entries: MediaIndexEntry[], t: Translate): string {
 
 /** リンクの結果の知らせ。知らせることが無ければ null */
 export function linkFilesNotice(outcome: LinkFilesOutcome, listType: MediaType, t: Translate): string | null {
-  const { linked, existing, outside, failed } = outcome;
-  if (linked.length + existing.length + outside + failed === 1) return singleNotice(outcome, listType, t);
+  const { outside, failed } = outcome;
+  if (outcome.linked.length + outcome.existing.length + outside + failed === 1) return singleNotice(outcome, listType, t);
+  const linked = outcome.linked.filter((e) => !e.archivedAt);
+  const existing = outcome.existing.filter((e) => !e.archivedAt);
+  const archived = outcome.linked.length + outcome.existing.length - linked.length - existing.length;
   const parts: string[] = [];
   if (linked.length > 0) {
     parts.push(t("linkedFile.linkedMany", { count: String(linked.length), kinds: kindsText(linked, t) }));
   }
   if (existing.length > 0) parts.push(t("linkedFile.skippedExisting", { count: String(existing.length) }));
+  if (archived > 0) parts.push(t("linkedFile.skippedArchived", { count: String(archived) }));
   if (outside > 0) parts.push(t("linkedFile.skippedOutside", { count: String(outside) }));
   if (failed > 0) parts.push(t("linkedFile.skippedFailed", { count: String(failed) }));
   return parts.length > 0 ? parts.join(" ") : null;

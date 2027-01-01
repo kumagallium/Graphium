@@ -6517,11 +6517,13 @@ export const ko: Record<string, string> = {
   "linkedFile.add": "등록한 폴더의 파일 링크",
   "linkedFile.outsidePlace": "이 파일은 링크할 폴더로 등록한 폴더 안에 없습니다. 그 폴더를 등록하거나 일반 가져오기를 사용해 주세요.",
   "linkedFile.listedIn": "\"{type}\" 목록에 추가했습니다.",
+  "linkedFile.inArchive": "이미 링크한 파일이며 아카이브에 있습니다. \"휴지통·아카이브\"에서 복원할 수 있습니다.",
   "linkedFile.linkFailed": "파일을 링크하지 못했습니다: {message}",
   "linkedFile.linkedMany": "{count}개를 링크했습니다({kinds}).",
   "linkedFile.kindCount": "{type} {count}개",
   "linkedFile.kindSeparator": ", ",  // 영어 유지
   "linkedFile.skippedExisting": "{count}개는 이미 링크되어 있습니다.",
+  "linkedFile.skippedArchived": "{count}개는 아카이브에 있습니다(\"휴지통·아카이브\"에서 복원할 수 있습니다).",
   "linkedFile.skippedOutside": "{count}개는 등록한 폴더 밖에 있어 링크하지 않았습니다.",
   "linkedFile.skippedFailed": "{count}개는 읽을 수 없어 링크하지 않았습니다.",
   "linkedFile.tooMany": "한 번에 최대 {max}개까지 링크할 수 있습니다. 나누어 선택해 주세요.",
