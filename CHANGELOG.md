@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.234.42](https://github.com/kumagallium/Graphium/compare/v0.234.41...v0.234.42) - 2027-01-01
+
+- [fix] Reopen a sample on the step its guide shows, and fit the banner on phones by @kumagallium in https://github.com/kumagallium/Graphium/pull/2849
+- [fix] Drop rows that left the list from the selection by @kumagallium in https://github.com/kumagallium/Graphium/pull/2850
+- [fix] Count images in copies made from a past version or an AI answer by @kumagallium in https://github.com/kumagallium/Graphium/pull/2851
+- [fix] Say when a linked file is already in the archive by @kumagallium in https://github.com/kumagallium/Graphium/pull/2852
+- [fix] Keep the full-text index marked as busy while a newer pass is still reading by @kumagallium in https://github.com/kumagallium/Graphium/pull/2853
+- fix(deps): update zbus to 5.19.3 (RUSTSEC-2026-0752) by @kumagallium in https://github.com/kumagallium/Graphium/pull/2854
+- docs: use the current names of the grounding scopes by @kumagallium in https://github.com/kumagallium/Graphium/pull/2855
+
 ## [v0.234.41](https://github.com/kumagallium/Graphium/compare/v0.234.40...v0.234.41) - 2027-01-01
 
 - [fix] Tell 10³ and 103 apart when finding a quoted sentence by @kumagallium in https://github.com/kumagallium/Graphium/pull/2844
