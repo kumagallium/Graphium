@@ -12,6 +12,7 @@ export function QuoteDestinationModal({
   recentNoteIds,
   preferredNoteId,
   onPick,
+  onPickNewNote,
   onClose,
 }: {
   noteIndex: GraphiumIndex | null;
@@ -20,6 +21,8 @@ export function QuoteDestinationModal({
   /** 横に開いているノートがあれば、それを最初の選択にする */
   preferredNoteId?: string | null;
   onPick: (note: NoteIndexEntry) => void;
+  /** 引用できるノートがまだ 1 件も無いとき。新しいノートを作って引用する */
+  onPickNewNote: () => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -30,7 +33,16 @@ export function QuoteDestinationModal({
   return (
     <CitePickerModal
       noteIndex={noteIndex}
-      destination={{ title: t("asset.quoteToNotePickTitle"), confirmLabel: t("asset.quoteToNote"), notes, defaultId }}
+      destination={{
+        title: t("asset.quoteToNotePickTitle"),
+        confirmLabel: t("asset.quoteToNote"),
+        notes,
+        defaultId,
+        // 一覧を読み込んでいる間は「無い」と決めない
+        whenNoNotes: noteIndex
+          ? { message: t("asset.quoteToNewNoteMessage"), confirmLabel: t("asset.quoteToNewNote"), onConfirm: onPickNewNote }
+          : undefined,
+      }}
       onConfirm={(entries) => {
         if (entries[0]) onPick(entries[0]);
       }}

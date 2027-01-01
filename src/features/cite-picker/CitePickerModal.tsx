@@ -22,7 +22,14 @@ export type CitePickerModalProps = {
   /** 知見・洞察を引くとき。destination を渡すときは不要 */
   kind?: CitePickerKind;
   /** ノートを 1 つ選ぶとき（素材から引用する行き先）。並び順は渡した順、defaultId を最初から選んでおく */
-  destination?: { title: string; confirmLabel: string; notes: NoteIndexEntry[]; defaultId?: string };
+  destination?: {
+    title: string;
+    confirmLabel: string;
+    notes: NoteIndexEntry[];
+    defaultId?: string;
+    /** 選べるノートが 1 件も無いときの行き先。一覧の代わりに説明を出し、確定でこれを呼ぶ */
+    whenNoNotes?: { message: string; confirmLabel: string; onConfirm: () => void };
+  };
   onConfirm: (entries: NoteIndexEntry[]) => void;
   onClose: () => void;
 };
@@ -106,12 +113,20 @@ export function CitePickerModal({
     ? filtered.filter((n) => selectedIds.has(n.noteId)).length
     : selectedIds.size;
 
+  // 検索で 0 件になったのではなく、初めから選べるノートが無いとき
+  const noNotes = destination && destination.notes.length === 0 ? destination.whenNoNotes : undefined;
+
   const handleConfirm = useCallback(() => {
+    if (noNotes) {
+      noNotes.onConfirm();
+      onClose();
+      return;
+    }
     if (activeCount === 0) return;
     const entries = filtered.filter((n) => selectedIds.has(n.noteId));
     onConfirm(entries);
     onClose();
-  }, [activeCount, filtered, selectedIds, onConfirm, onClose]);
+  }, [noNotes, activeCount, filtered, selectedIds, onConfirm, onClose]);
 
   // Enter で確定（input にフォーカス中でも動く: 検索 input には Enter 用の preventDefault なし）
   useEffect(() => {
@@ -140,9 +155,11 @@ export function CitePickerModal({
         {/* ヘッダー */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
           <h2 className="text-sm font-semibold text-foreground">{titleLabel}</h2>
-          <span className="text-[10px] text-muted-foreground">
-            {t("cite.count", { count: String(filtered.length) })}
-          </span>
+          {!noNotes && (
+            <span className="text-[10px] text-muted-foreground">
+              {t("cite.count", { count: String(filtered.length) })}
+            </span>
+          )}
           <button
             type="button"
             onClick={onClose}
@@ -154,8 +171,8 @@ export function CitePickerModal({
           </button>
         </div>
 
-        {/* 検索 */}
-        <div className="px-4 py-2 border-b border-border">
+        {/* 検索（選べるノートが無いときは出さない） */}
+        {!noNotes && <div className="px-4 py-2 border-b border-border">
           <input
             ref={inputRef}
             type="text"
@@ -165,13 +182,13 @@ export function CitePickerModal({
             placeholder={t("cite.search")}
             className="w-full text-xs px-3 py-1.5 rounded border border-border bg-background text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
           />
-        </div>
+        </div>}
 
         {/* リスト */}
         <div className="flex-1 overflow-auto p-2">
           {filtered.length === 0 ? (
             <div className="flex items-center justify-center py-8">
-              <p className="text-sm text-muted-foreground">{t("cite.noResults")}</p>
+              <p className="px-4 text-sm text-muted-foreground">{noNotes?.message ?? t("cite.noResults")}</p>
             </div>
           ) : (
             <ul className="flex flex-col gap-1">
@@ -217,7 +234,7 @@ export function CitePickerModal({
         {/* フッター */}
         <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-border">
           <span className="text-[10px] text-muted-foreground">
-            {t("cite.selectedCount", { count: String(activeCount) })}
+            {!noNotes && t("cite.selectedCount", { count: String(activeCount) })}
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -230,10 +247,10 @@ export function CitePickerModal({
             <button
               type="button"
               onClick={handleConfirm}
-              disabled={activeCount === 0}
+              disabled={!noNotes && activeCount === 0}
               className="px-3 py-1.5 text-xs rounded bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
             >
-              {destination?.confirmLabel ?? t("cite.insert")}
+              {noNotes?.confirmLabel ?? destination?.confirmLabel ?? t("cite.insert")}
             </button>
           </div>
         </div>

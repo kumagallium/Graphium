@@ -13266,25 +13266,36 @@ export function NoteApp() {
     [renameSavedNote],
   );
 
+  /** 選んだ文をノートに引用する。note が null なら、新しいノートを作ってそこに入れる */
   const handleQuoteDestination = useCallback(
-    async (note: NoteIndexEntry) => {
+    async (note: NoteIndexEntry | null) => {
       const source = quotePick;
       if (!source) return;
       const entry = await saveSelectionMemo(source, { quoted: true, silent: true });
       if (!entry) return;
+      const title = note?.title ?? tStatic("asset.quoteToNewNoteTitle", { name: source.entry.name.replace(/\.[^.\s]{1,5}$/, "") });
+      let noteId = note?.noteId;
       let ok = false;
       try {
-        ok = await quoteIntoNote(note.noteId, entry);
+        if (noteId) {
+          ok = await quoteIntoNote(noteId, entry);
+        } else {
+          const doc = appendMemoQuoteToDoc(buildMemoNoteDoc("", title), entry);
+          if (doc) {
+            noteId = await fm.handleCreateNoteFromImport({ ...doc, title }, { activity: { type: "human_edit" } });
+            ok = true;
+          }
+        }
       } catch (err) {
         console.warn("ノートへの引用に失敗:", err);
       }
-      if (ok) capture.handleRecordUsage(entry.id, note.noteId, note.title);
+      if (ok && noteId) capture.handleRecordUsage(entry.id, noteId, title);
       const id = `quote-toast:${entry.id}`;
       setIngestToast((prev) => ({
         items: [
           ...(prev?.items ?? []),
           ok
-            ? { id, status: "success" as const, noteTitle: tStatic("asset.quoteToNoteDone"), result: note.title, excludeFromCount: true }
+            ? { id, status: "success" as const, noteTitle: tStatic("asset.quoteToNoteDone"), result: title, excludeFromCount: true }
             : { id, status: "error" as const, noteTitle: tStatic("asset.quoteToNoteFailed"), excludeFromCount: true },
         ],
       }));
@@ -13294,7 +13305,7 @@ export function NoteApp() {
         }, 2500);
       }
     },
-    [quotePick, saveSelectionMemo, quoteIntoNote, capture.handleRecordUsage, setIngestToast],
+    [quotePick, saveSelectionMemo, quoteIntoNote, fm.handleCreateNoteFromImport, capture.handleRecordUsage, setIngestToast],
   );
 
   // ── どのアプリからでもメモ（OS 全体のショートカット・デスクトップ版） ──
@@ -23341,6 +23352,7 @@ export function NoteApp() {
               recentNoteIds={fm.recentNotes.map((n) => n.noteId)}
               preferredNoteId={assetSidePeekNoteId}
               onPick={(note) => void handleQuoteDestination(note)}
+              onPickNewNote={() => void handleQuoteDestination(null)}
               onClose={() => setQuotePick(null)}
             />
           )}
