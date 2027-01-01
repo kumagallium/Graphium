@@ -34,7 +34,11 @@ export function DemoBanner() {
       className="fixed inset-x-0 top-0 z-[90] flex h-9 items-center gap-3 border-b border-border bg-muted px-3 text-xs text-foreground"
     >
       <span className="rounded-sm bg-foreground/10 px-1.5 py-0.5 font-medium">{t("demo.label")}</span>
-      <span className="min-w-0 flex-1 truncate" title={message}>{message}</span>
+      {/* 狭い画面では全文が「見本の記録と、そ…」で切れ、いちばん要る「自分のノートには残らない」が読めない */}
+      <span className="min-w-0 flex-1 truncate sm:hidden" title={message}>
+        {state.status === "ready" ? t("demo.bannerShort") : message}
+      </span>
+      <span className="hidden min-w-0 flex-1 truncate sm:block" title={message}>{message}</span>
       <button
         type="button"
         className="rounded-sm px-2 py-1 hover:bg-foreground/10"

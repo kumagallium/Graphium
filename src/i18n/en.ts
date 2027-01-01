@@ -6256,6 +6256,7 @@ export const en: Record<string, string> = ownTable({
   "demo.banner": "Sample notes and the knowledge an AI built from them. Anything you add here stays out of your own notes.",
   "demo.bannerWithModel": "Sample notes and the knowledge an AI ({model}) built from them. Anything you add here stays out of your own notes.",
   "demo.bannerExamples": "Example notes with made-up images and numbers. Anything you add here stays out of your own notes.",
+  "demo.bannerShort": "Saved only here",
   "demo.loading": "Loading the sample…",
   "demo.loadFailed": "The sample could not be loaded. Please reopen the page.",
   "demo.reset": "Start over",
