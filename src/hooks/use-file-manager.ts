@@ -322,6 +322,16 @@ export type FileManagerOptions = {
   onMediaDiscovered?: (entries: MediaIndexEntry[]) => void;
 };
 
+/** 保存済みの版にある最後の「人の編集」が、doc の来歴に無いか（doc がそれより前の版から作られた） */
+function lacksLatestHumanEdit(doc: GraphiumDocument, saved: GraphiumDocument | null | undefined): boolean {
+  const { revisions, activities } = saved?.documentProvenance ?? {};
+  if (!Array.isArray(revisions) || !Array.isArray(activities)) return false;
+  const human = new Set(activities.filter((a) => a.type === "human_edit").map((a) => a.id));
+  const last = revisions.filter((r) => human.has(r.wasGeneratedBy)).pop();
+  const own = doc.documentProvenance?.revisions;
+  return !!last && !(Array.isArray(own) && own.some((r) => r.id === last.id && r.savedAt === last.savedAt));
+}
+
 export function useFileManager(authenticated: boolean, options: FileManagerOptions = {}) {
   // 呼び出し側は毎レンダーで新しい関数を渡すので、ref で最新を持つ（effect の依存に入れない）
   const onMediaDiscoveredRef = useRef(options.onMediaDiscovered);
@@ -4049,6 +4059,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
             };
           }
         }
+        const missesHumanEdit = lacksLatestHumanEdit(doc, docCacheRef.current.get(`wiki:${wikiId}`));
         // AI 由来の更新（merge / cross-update など）はここでリビジョンを刻む。
         // エディタ経由のユーザー保存は buildDocument で記録済みなので options 未指定。
         if (options?.activityType) {
@@ -4074,8 +4085,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         await saveWikiFile(wikiId, doc);
         docCacheRef.current.set(`wiki:${wikiId}`, doc);
         // 開いているページの本文を AI が書き換えたら、画面も新しい本文にする。古い本文のまま残すと、
-        // 次に 1 文字打った保存が AI の書いた本文を消す。打ちかけの編集がある画面は差し替えない
-        if (options?.activityType?.startsWith("wiki_") && JSON.stringify(before?.pages) !== JSON.stringify(doc.pages)) {
+        // 次に 1 文字打った保存が AI の書いた本文を消す。打ちかけの編集がある画面は差し替えない。
+        // AI を待つあいだに人が直して保存していたとき（その編集が結果に入っていない）も、画面の文を残す
+        if (options?.activityType?.startsWith("wiki_") && !missesHumanEdit && JSON.stringify(before?.pages) !== JSON.stringify(doc.pages)) {
           const key = `wiki:${wikiId}`;
           applyLiveExternalDocDetailed(key, doc);
           if (activeFileIdRef.current === key && !hasPendingPeekEdits(key)) {

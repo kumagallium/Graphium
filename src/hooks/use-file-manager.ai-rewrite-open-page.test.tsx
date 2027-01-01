@@ -111,6 +111,21 @@ describe("開いているページを AI が書き換えたとき", () => {
     expect(result.current.editorKey).toBe(key);
   });
 
+  it("AI を待つあいだに人が直して保存していたら、画面の文を残す。その編集を元にした結果なら差し替える", async () => {
+    const { result } = await opened();
+    const save = (doc: GraphiumDocument, activityType: "human_edit" | "wiki_merge") =>
+      act(async () => { await result.current.handleSaveWikiFile("t1", doc, { activityType }); });
+    const base = result.current.getCachedDoc("wiki:t1")!;
+    await save({ ...base, pages: withText("話題 1", "待つあいだに打った文").pages }, "human_edit");
+    const key = result.current.editorKey;
+    await save({ ...base, pages: merged.pages }, "wiki_merge");
+    expect(result.current.editorKey).toBe(key);
+
+    await save({ ...result.current.getCachedDoc("wiki:t1")!, pages: withText("話題 1", "人がもう一度打った文").pages }, "human_edit");
+    await save({ ...result.current.getCachedDoc("wiki:t1")!, pages: withText("話題 1", "それを元に書き直した本文").pages }, "wiki_merge");
+    expect(shown(result.current.activeDoc)).toContain("それを元に書き直した本文");
+  });
+
   it("打ちかけの編集があるときは、画面を差し替えない", async () => {
     const { result } = await opened();
     const key = result.current.editorKey;
