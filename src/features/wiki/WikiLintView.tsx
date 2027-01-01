@@ -475,7 +475,7 @@ export function WikiLintView({
   const emptyStart = (
           <div className="flex flex-col items-center justify-center h-48 px-4 text-center text-xs text-muted-foreground gap-3">
             <AlertTriangle size={28} className="opacity-30" />
-            <p>{t("wikiLint.emptyHint")}</p>
+            <p className="text-balance">{t("wikiLint.emptyHint")}</p>
             <div className="flex gap-2">
               <button
                 onClick={() => onRunLint(true)}

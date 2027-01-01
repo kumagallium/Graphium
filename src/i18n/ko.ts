@@ -3520,6 +3520,7 @@ export const ko: Record<string, string> = {
   "asset.count": "{count}개",
   "asset.search": "미디어 검색…",
   "asset.noMedia": "미디어가 없습니다",
+  "asset.noUrlAdd": "아직 URL이 없습니다. 위의 ‘URL 추가’로 웹 페이지를 넣을 수 있습니다.",
   "asset.noUrl": "아직 URL이 없습니다",
   "asset.unused": "어느 노트에서도 쓰지 않음",
   "asset.deleteConfirmTitle": "미디어 삭제",

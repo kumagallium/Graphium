@@ -3426,6 +3426,7 @@ export const en: Record<string, string> = ownTable({
   "asset.count": "{count} items",
   "asset.search": "Search media...",
   "asset.noMedia": "No media found",
+  "asset.noUrlAdd": "No URLs yet. Use “Add URL” above to save a web page.",
   "asset.noUrl": "No URLs yet",
   "asset.unused": "Not used in any note",
   "asset.deleteConfirmTitle": "Delete media",

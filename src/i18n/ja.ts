@@ -3425,6 +3425,7 @@ export const ja: Record<string, string> = {
   "asset.count": "{count} 件",
   "asset.search": "メディアを検索...",
   "asset.noMedia": "メディアが見つかりません",
+  "asset.noUrlAdd": "URL はまだありません。上の「URL を追加」から、ウェブのページを入れられます。",
   "asset.noUrl": "URL はまだありません",
   "asset.unused": "どのノートでも使用されていません",
   "asset.deleteConfirmTitle": "メディアの削除",

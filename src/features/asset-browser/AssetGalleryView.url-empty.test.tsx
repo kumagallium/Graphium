@@ -102,4 +102,22 @@ describe("URL の一覧が 0 件", () => {
     );
     expect(screen.getByText("No URLs yet")).toBeTruthy();
   });
+
+  it("追加のボタンがあるときは、そこから入れられることも書く", () => {
+    render(
+      <LocaleProvider>
+        <AssetGalleryView
+          mediaIndex={{ ...mediaIndex, media: [] }}
+          mediaType="url"
+          onBack={() => {}}
+          onNavigateNote={() => {}}
+          onDeleteMedia={async () => {}}
+          onRenameMedia={async () => {}}
+          onAddUrlBookmark={() => {}}
+          onIntakeFiles={() => {}}
+        />
+      </LocaleProvider>,
+    );
+    expect(screen.getByText(/No URLs yet\. Use “Add URL”/)).toBeTruthy();
+  });
 });
