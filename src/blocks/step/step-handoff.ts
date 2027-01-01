@@ -7,6 +7,7 @@
 //   元のステップのできたものを、最初のステップの欄に候補として出す。覚えるのはページを
 //   作った直後だけで、保存しない（線の根拠は、足した瞬間の操作だけ）
 
+import { syncLinksWithHistory } from "../../features/network-graph/step-rewire";
 import type { BlockLink } from "../../features/block-link/link-types";
 import type { LinkStore } from "../../features/block-link/store";
 import {
@@ -17,6 +18,7 @@ import {
   type ProcessIndex,
 } from "../../features/network-graph/process-index";
 import { addTableColumn, readTable, setTableCellAt } from "../../features/network-graph/table-row-edit";
+import { keepWritingLine } from "./step-fields-actions";
 import {
   appendExternalInputRowToStep,
   findLabeledTableInStep,
@@ -26,36 +28,83 @@ import {
 
 export type ReceiveResult = "done" | "cycle" | "failed";
 
-/**
- * 相手のできたもの 1 つを、このステップの「使ったもの」として受け取る。
- * "cycle" は、受け取るとノートどうしが輪になるので何もしなかった
- */
-export function receiveCrossNoteOutput(args: {
+type ReceiveArgs = {
   editor: any;
   stepBlockId: string;
   output: CrossNoteOutputOccurrence;
   processIndex: ProcessIndex | null;
   labels: () => Map<string, string>;
   setLabel: (blockId: string, label: string) => void;
-  linkStore: Pick<LinkStore, "noteId" | "links" | "addLink">;
+  linkStore: Pick<LinkStore, "noteId" | "links" | "addLink" | "rewriteLinks">;
   /** 表の 1 列目の名前（i18n 済み） */
   nameColumn: string;
-}): ReceiveResult {
+};
+
+/** 表に、その行 ID の行があるか */
+export function hasRow(editor: any, tableBlockId: string, rowIdentity: string): boolean {
+  return JSON.stringify(editor.getBlock(tableBlockId) ?? null).includes(JSON.stringify(rowIdentity));
+}
+
+/**
+ * 相手のできたもの 1 つを、このステップの「使ったもの」として受け取る。
+ * "cycle" は、受け取るとノートどうしが輪になるので何もしなかった
+ */
+export function receiveCrossNoteOutput(args: ReceiveArgs): ReceiveResult {
   const { editor, stepBlockId, output, linkStore } = args;
   if (wouldCreateCrossNoteCycle(args.processIndex, linkStore.noteId, output.noteId, linkStore.links)) {
     return "cycle";
   }
+  // 行を足す・値を写す・色を付ける・書く行を残すを 1 手にまとめる（⌘Z 1 回で全部戻る）
+  const appended = editor.transact(() => {
+    const row = appendReceivedRow(args);
+    if (row) keepWritingLine({ editor, stepId: stepBlockId });
+    return row;
+  });
+  if (!appended) return "failed";
+  if (appended.created) args.setLabel(appended.tableBlockId, "material");
+  const sourceEntityId = appended.rowIdentity;
+  const result = linkStore.addLink({
+    sourceBlockId: stepBlockId,
+    targetBlockId: output.stepId,
+    targetNoteId: output.noteId,
+    targetEntityId: output.entityIdentity,
+    targetEntityIndex: output.outputIndex,
+    targetEntityCount: output.outputCount,
+    targetEntityStable: output.identityStable,
+    targetSourceModifiedAt: output.sourceModifiedAt,
+    sourceEntityId,
+    targetEntityLabel: output.label,
+    targetNoteTitle: output.noteTitle,
+    targetStepTitle: output.stepName,
+    type: "informed_by",
+    createdBy: "human",
+  });
+  if (result.error) {
+    removeExternalInputRow(editor, sourceEntityId);
+    return "failed";
+  }
+  // リンクは本文の取り消し履歴の外にあるので、⌘Z で行が消えたらリンクも外す
+  const link = result.link;
+  syncLinksWithHistory(
+    editor,
+    () => (hasRow(editor, appended.tableBlockId, sourceEntityId) ? "after" : "before"),
+    (state) => linkStore.rewriteLinks(state === "before" ? [link.id] : [], state === "after" ? [link] : []),
+  );
+  return "done";
+}
+
+/** 受け取る行を表に足す。リンクは張らない */
+function appendReceivedRow({ editor, stepBlockId, output, labels, nameColumn }: ReceiveArgs) {
   // 受け取りは [インプット] 表の行にする（D-1 / 2026-08-23 合意）。
   // 行は tableRowIdentity で追跡し、それをリンクの sourceEntityId に持つ
   const appended = appendExternalInputRowToStep(
     editor,
     stepBlockId,
     output.label,
-    (stepId) => findLabeledTableInStep(editor.document ?? [], args.labels(), stepId, "material"),
-    args.nameColumn,
+    (stepId) => findLabeledTableInStep(editor.document ?? [], labels(), stepId, "material"),
+    nameColumn,
   );
-  if (!appended) return "failed";
-  if (appended.created) args.setLabel(appended.tableBlockId, "material");
+  if (!appended) return null;
   // 参照元 output の属性を、選択時点のスナップショットとして列にコピーする
   // （2026-08-24 合意）。以後このノートで自由に編集でき、参照元は変わらない。
   // 参照元の「現在値」はフローパネル側に読み取り専用で並記される。
@@ -78,28 +127,7 @@ export function receiveCrossNoteOutput(args: {
   // @ノートリンクと同じ「青 = リンク」の表現。クリック解決は
   // note-app / side-peek の @ハンドラが data-row-identity で行う
   setExternalInputRowLinkColor(editor, appended.rowIdentity, "blue");
-  const sourceEntityId = appended.rowIdentity;
-  const result = linkStore.addLink({
-    sourceBlockId: stepBlockId,
-    targetBlockId: output.stepId,
-    targetNoteId: output.noteId,
-    targetEntityId: output.entityIdentity,
-    targetEntityIndex: output.outputIndex,
-    targetEntityCount: output.outputCount,
-    targetEntityStable: output.identityStable,
-    targetSourceModifiedAt: output.sourceModifiedAt,
-    sourceEntityId,
-    targetEntityLabel: output.label,
-    targetNoteTitle: output.noteTitle,
-    targetStepTitle: output.stepName,
-    type: "informed_by",
-    createdBy: "human",
-  });
-  if (result.error) {
-    removeExternalInputRow(editor, sourceEntityId);
-    return "failed";
-  }
-  return "done";
+  return appended;
 }
 
 /** このノートのリンクのうち、他のノートから受け取った行（表の行 ID）の一覧 */

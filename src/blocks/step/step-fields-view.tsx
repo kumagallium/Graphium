@@ -48,7 +48,6 @@ import {
   addEntityParam,
   addStage,
   addStageColumn,
-  keepWritingLine,
   removeStage,
   renameStageColumn,
   setStageCell,
@@ -68,6 +67,7 @@ import { REVEAL_TABLE_EVENT } from "./reveal";
 import {
   getPageOrigin,
   handoffCandidates,
+  hasRow,
   receiveCrossNoteOutput,
   receivedRowIdentities,
   receivedRowsKey,
@@ -1031,7 +1031,7 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
       const tableId = row.table?.tableId;
       syncLinksWithHistory(
         editor,
-        () => (tableId && JSON.stringify(editor.getBlock(tableId) ?? null).includes(JSON.stringify(identity)) ? "before" : "after"),
+        () => (tableId && identity && hasRow(editor, tableId, identity) ? "before" : "after"),
         (state) => linkStore.rewriteLinks(state === "after" ? ids : [], state === "before" ? links : []),
       );
     }
@@ -1049,7 +1049,6 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
       linkStore,
       nameColumn: ctx.nameColumn,
     });
-    if (result === "done") keepWritingLine(ctx);
     setNotice(result === "cycle" ? { column: t("stepFields.used"), text: t("step.cycleBlocked") } : null);
     leaveTables();
   };

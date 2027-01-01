@@ -145,6 +145,21 @@ describe("続きのページの候補", () => {
     expect(seen.links).toEqual([]);
   });
 
+  it("受け取ってすぐ ⌘Z で戻すと、線も残らない。やり直すと線も付く", () => {
+    publishSource([["名前"], ["焼成粉末"]]);
+    setPageOrigin(HERE, { noteId: SOURCE, stepId: "fire" });
+    const { editor, within, received, seen } = setup();
+    fireEvent.click(within("first").querySelector('[data-step-candidate="焼成粉末"]')!);
+    const links = seen.links;
+    expect(links).toHaveLength(1);
+    act(() => void editor.undo());
+    expect(received()).toEqual([]);
+    expect(seen.links).toEqual([]);
+    act(() => void editor.redo());
+    expect(received()).toHaveLength(1);
+    expect(seen.links).toEqual(links);
+  });
+
   it("候補を出すのは、ステップから作ったページの最初のステップだけ", () => {
     publishSource([["名前"], ["焼成粉末"]]);
     // 元を覚えていないページには出さない

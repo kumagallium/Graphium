@@ -84,6 +84,9 @@ function linkStore(fail = false) {
       store.links = [...store.links, link];
       return { error: null, link };
     }) as LinkStore["addLink"],
+    rewriteLinks: ((removeIds, add) => {
+      store.links = [...store.links.filter((l) => !removeIds.includes(l.id)), ...add];
+    }) as LinkStore["rewriteLinks"],
   };
   return store;
 }

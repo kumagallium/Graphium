@@ -97,7 +97,7 @@ export function setConditionValue(ctx: FieldsContext, row: CondRow, value: strin
  * 表を新しく作ると、ステップの唯一の空段落が表に置き換わる。表は隠れるので、
  * そのままだとステップに文章を書く行が無くなる。空段落を 1 つ戻す
  */
-export function keepWritingLine(ctx: FieldsContext): void {
+export function keepWritingLine(ctx: Pick<FieldsContext, "editor" | "stepId">): void {
   const children: any[] = findBlock(ctx.editor.document ?? [], ctx.stepId)?.children ?? [];
   if (children.length === 0 || children.some((c) => c.type !== "table")) return;
   try {
