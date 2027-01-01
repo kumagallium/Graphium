@@ -101,7 +101,31 @@ describe("DemoTour", () => {
     expect(document.querySelector("[data-demo-tour]")).toBeNull();
   });
 
-  it("記録があれば移動せず、記録の歩を出す", async () => {
+  it("同じタブで開き直すと、札の歩の画面へ戻る", async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ index: 1 }));
+    await open("#knowledge/topic", false);
+    expect(location.hash).toBe("#knowledge/topic/w1");
+    expect(screen.getByText("Step two")).toBeTruthy();
+  });
+
+  it("札を閉じたあとに開き直しても、連れて行かない", async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ index: 1, closed: true }));
+    await open("#knowledge/topic", false);
+    expect(location.hash).toBe("#knowledge/topic");
+  });
+
+  it("開き直したあとに自分で移動したら、引き戻さない", async () => {
+    sessionStorage.setItem(KEY, JSON.stringify({ index: 0 }));
+    await open("#knowledge/topic", false);
+    expect(location.hash).toBe("#note/n1");
+    await act(async () => {
+      location.hash = "#note/n3";
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(location.hash).toBe("#note/n3");
+  });
+
+  it("行き先の指定があれば移動せず、記録の歩を出す", async () => {
     sessionStorage.setItem(KEY, JSON.stringify({ index: 1 }));
     await open("#compare/n2/n3", true);
     expect(location.hash).toBe("#compare/n2/n3");

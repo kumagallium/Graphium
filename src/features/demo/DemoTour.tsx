@@ -2,7 +2,7 @@
 // 歩の中身（題・一言・行き先）は束（bundle.tour）が持つ。部品は言語を知らない。
 // 進み具合は sessionStorage（タブを閉じれば消える。見本の DB を消す「最初から」でも消す）。
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getDemoId } from "../../lib/demo/demo-mode";
 import { DEMO_LOAD_EVENT, getDemoLoadState, type DemoLoadState } from "../../lib/demo/load";
 import type { DemoTour as DemoTourData } from "../../lib/demo/bundle";
@@ -74,6 +74,16 @@ export function DemoTour({ cameWithTarget = false }: { cameWithTarget?: boolean 
     if (!id || steps.length === 0 || saved || cameWithTarget) return;
     go(0);
   }, [id, steps, saved, cameWithTarget, go]);
+
+  // 同じタブで開き直したとき（記録あり・行き先の指定なし）は、札の歩の画面へ戻す。
+  // 札だけ前回の続きで、画面が既定の一覧だと、説明と見えているものが食い違う。開いた直後の 1 回だけ
+  const resumedRef = useRef(false);
+  useEffect(() => {
+    if (!id || steps.length === 0 || resumedRef.current) return;
+    resumedRef.current = true;
+    if (!saved || saved.closed || cameWithTarget || location.hash !== openedHash) return;
+    go(index);
+  }, [id, steps, saved, cameWithTarget, openedHash, index, go]);
 
   // リンクの行き先が実在しないときも 1 歩目へ連れて行く（確認中に移動していたら連れて行かない）
   useEffect(() => {
