@@ -4739,6 +4739,7 @@ export const ja: Record<string, string> = {
   "ingest.topicsMigrated": "新形式へ移行 {count} 件",
   "ingest.topicsMigratedSkipped": "移行時に読めなかった資料 {count} 件（ゴミ箱・未検出など）",
   "ingest.topicRebuildSourcesSkipped": "反映できなかった資料 {count} 件",
+  "ingest.topicRebuildSourcesUnreadable": "読み直せない資料の内容は、このページから外れました",
   "ingest.sourceCheckPending": "未照合 {count} 文",
   "ingest.droppedFrames": "原文で確認できなかった構造を {n} 件破棄",
   "ingest.omittedExistingClaims": "AI に一度に送れる量に収めるため、関係の薄い既存の知見 {n} 件は統合の候補に入れていません",

@@ -20726,11 +20726,21 @@ export function NoteApp() {
         }));
         // 一部の資料の改訂が断られて飛ばしたときは、作り直せても理由を見せる
         // （成功の表示だけだと、断られた資料の分が黙ってページから抜ける）
-        if (rebuildResult.sourcesSkipped > 0 && rebuildResult.failureError !== undefined) {
-          pushTopicFailureReason(
-            tStatic("ingest.topicRebuildSourcesSkipped", { count: String(rebuildResult.sourcesSkipped) }),
-            rebuildResult.failureError,
-          );
+        if (rebuildResult.sourcesSkipped > 0) {
+          const skippedTitle = tStatic("ingest.topicRebuildSourcesSkipped", { count: String(rebuildResult.sourcesSkipped) });
+          if (rebuildResult.failureError !== undefined) {
+            pushTopicFailureReason(skippedTitle, rebuildResult.failureError);
+          } else {
+            // 読み直せない資料（アプリのチャット・開けない PDF など）の分も、ページから抜けている
+            const lost: IngestToastItem = {
+              id: `topic-skipped:${crypto.randomUUID()}`,
+              status: "error",
+              noteTitle: skippedTitle,
+              result: tStatic("ingest.topicRebuildSourcesUnreadable"),
+              ...(settled.undoAction ? { action: settled.undoAction } : {}),
+            };
+            setIngestToast((prev) => ({ items: [...(prev?.items ?? []), lost] }));
+          }
         }
         return { ok: true, sourcesSkipped: rebuildResult.sourcesSkipped };
       } else if (isSummary) {
