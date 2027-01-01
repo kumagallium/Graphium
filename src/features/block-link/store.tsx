@@ -124,7 +124,7 @@ export function LinkStoreProvider({
 
       // PROV 層は DAG 制約: 循環検出
       if (layer === "prov" && !params.targetNoteId) {
-        const wouldCycle = detectCycle(links, params.sourceBlockId, params.targetBlockId);
+        const wouldCycle = wouldCreateCycle(links, params.sourceBlockId, params.targetBlockId);
         if (wouldCycle) {
           return { error: "cycle_detected", link: null };
         }
@@ -163,8 +163,14 @@ export function LinkStoreProvider({
 
   const rewriteLinks = useCallback((removeIds: readonly string[], add: readonly BlockLink[]) => {
     setLinks((prev) => {
-      const kept = prev.filter((l) => !removeIds.includes(l.id));
-      return [...kept, ...add.filter((a) => !kept.some((l) => l.id === a.id))];
+      const next = prev.filter((l) => !removeIds.includes(l.id));
+      for (const link of add) {
+        if (next.some((l) => l.id === link.id)) continue;
+        // 消えている間に張り直されて、戻すと輪になる線は戻さない
+        if (link.layer === "prov" && !link.targetNoteId && wouldCreateCycle(next, link.sourceBlockId, link.targetBlockId)) continue;
+        next.push(link);
+      }
+      return next;
     });
   }, []);
 
@@ -248,7 +254,7 @@ export function useLinkStore(): LinkStore {
  * PROV 層の DAG 循環検出。
  * source → target の辺を追加した場合に、target から source への経路が存在するかチェック。
  */
-function detectCycle(
+export function wouldCreateCycle(
   links: BlockLink[],
   sourceBlockId: string,
   targetBlockId: string,
