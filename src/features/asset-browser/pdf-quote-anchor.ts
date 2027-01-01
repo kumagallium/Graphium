@@ -7,12 +7,14 @@
 // span の割り方が変わっても、文が同じなら見つけ直せるようにするため。
 // 検索（pdf-search）と同じインデックス（空白を 1 つに畳んだテキスト）を使う。
 
+import { sameExponents } from "../../lib/exponents";
 import type { TextQuoteAnchor } from "../mobile-capture";
 import {
   CJK,
   buildPageTextIndex,
   findMatchOffsets,
   rangeForOffsets,
+  type PageTextIndex,
   type PdfSearchMatch,
 } from "./pdf-search";
 
@@ -123,6 +125,8 @@ function findLooseOffsets(indexText: string, exact: string): Array<[number, numb
  * ページ群から文を探し直す。preferredPage（メモに残したページ）を先に見て、
  * そこに無ければ残りのページを順に見る（ページ番号がずれた版の PDF でも当たるように）。
  * 同じ文が何か所もあれば、前後がいちばん長く一致する 1 か所を選ぶ。見つからなければ null。
+ * 照合は上付きをふつうの数字とみなすので、10³ と 103 の両方に当たる。まず全ページで上付きの
+ * 付き方まで同じ文を探し、無いときだけ（上付きを文字として持たない PDF）違いを許す。
  */
 export function locateQuoteInPages(
   pageEls: Iterable<[number, Element]>,
@@ -135,34 +139,47 @@ export function locateQuoteInPages(
     if (b[0] === preferredPage) return 1;
     return a[0] - b[0];
   });
+  let fallback: PdfSearchMatch | null = null;
   for (const [pageNumber, el] of pages) {
     const index = buildPageTextIndex(el);
     if (!index.text) continue;
-    const offsets = findMatchOffsets(index, anchor.exact, true);
-    if (offsets.length === 0) {
-      // 空白の位置だけ違う同じ文（和文の境目）を拾う。前後の照合はしない（最初の 1 か所）
-      const loose = findLooseOffsets(index.text, anchor.exact);
-      if (loose.length === 0) continue;
-      const looseRange = rangeForOffsets(index, loose[0][0], loose[0][1]);
-      if (looseRange) return { pageNumber, start: loose[0][0], range: looseRange };
-      continue;
-    }
-    let best = offsets[0];
-    let bestScore = -1;
-    for (const at of offsets) {
-      const before = index.text.slice(Math.max(0, at - (anchor.prefix?.length ?? 0)), at);
-      const after = index.text.slice(at + anchor.exact.length, at + anchor.exact.length + (anchor.suffix?.length ?? 0));
-      const score =
-        commonSuffixLength(before, anchor.prefix ?? "") + commonPrefixLength(after, anchor.suffix ?? "");
-      if (score > bestScore) {
-        best = at;
-        bestScore = score;
-      }
-    }
-    const range = rangeForOffsets(index, best, best + anchor.exact.length);
-    if (range) return { pageNumber, start: best, range };
+    const same = locateInPage(pageNumber, index, anchor, true);
+    if (same) return same;
+    fallback ??= locateInPage(pageNumber, index, anchor, false);
   }
-  return null;
+  return fallback;
+}
+
+/** 1 ページの中で文を探す。strictExponents なら、上付きの付き方が違う所は数えない */
+function locateInPage(
+  pageNumber: number,
+  index: PageTextIndex,
+  anchor: TextQuoteAnchor,
+  strictExponents: boolean,
+): PdfSearchMatch | null {
+  const allowed = (start: number, end: number) =>
+    !strictExponents || sameExponents(index.text.slice(start, end), anchor.exact);
+  const offsets = findMatchOffsets(index, anchor.exact, true).filter((at) => allowed(at, at + anchor.exact.length));
+  if (offsets.length === 0) {
+    // 空白の位置だけ違う同じ文（和文の境目）を拾う。前後の照合はしない（最初の 1 か所）
+    const loose = findLooseOffsets(index.text, anchor.exact).find(([start, end]) => allowed(start, end));
+    const range = loose && rangeForOffsets(index, loose[0], loose[1]);
+    return range ? { pageNumber, start: loose[0], range } : null;
+  }
+  let best = offsets[0];
+  let bestScore = -1;
+  for (const at of offsets) {
+    const before = index.text.slice(Math.max(0, at - (anchor.prefix?.length ?? 0)), at);
+    const after = index.text.slice(at + anchor.exact.length, at + anchor.exact.length + (anchor.suffix?.length ?? 0));
+    const score =
+      commonSuffixLength(before, anchor.prefix ?? "") + commonPrefixLength(after, anchor.suffix ?? "");
+    if (score > bestScore) {
+      best = at;
+      bestScore = score;
+    }
+  }
+  const range = rangeForOffsets(index, best, best + anchor.exact.length);
+  return range ? { pageNumber, start: best, range } : null;
 }
 
 /**
