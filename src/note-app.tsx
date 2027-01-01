@@ -656,6 +656,7 @@ import { defuseTrustedMark, markTrustedSection, trustedSuffix } from "./features
 import { hasTrustedMarks, isSourceRefTrusted, ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, isNoteOrDraftExcludedFromAi, isSourceExcludedNow, isTrashedNow, maskKnowledgeText, noteAiBlockReason, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
 import { FolderMenu } from "./features/note-context/FolderMenu";
 import { computeFolderDrop } from "./features/note-context/folder-drop";
+import { followFolderRename, isInFolder, renameFolderPath } from "./features/note-context/folder-rename";
 import { ContextBadge } from "./features/note-context/ContextBadge";
 import { ContextTagPicker } from "./features/note-context/ContextTagPicker";
 import { SourceDateLine } from "./features/source-date/SourceDateLine";
@@ -15993,15 +15994,15 @@ export function NoteApp() {
       renameFolderShareLinks(from, to);
       // 旧名に残ったものがあるときは、旧名の印も残す
       if (!leftBehind) await dropFolderTrustKeys(obsoleteTrustKeys).catch(reportTrustSaveFailure);
-      // 開いていたフォルダの名前が変わったら選択も新しい名前へ移す
-      if (selectedFolder === from) {
-        setSelectedFolder(to);
-        setFolderContextFilter([to]);
-      }
+      // 開いていたフォルダ（その子も）の名前が変わったら、選択と絞り込みも新しい名前へ移す。
+      // 旧名のまま残すと、一覧が空になり、そこで作ったノートが旧名のフォルダを作り直す
+      setSelectedFolder((prev) => (prev === null ? prev : renameFolderPath(prev, { from, to })));
+      setFolderContextFilter((prev) => followFolderRename(prev, { from, to }));
+      if (leftBehind) window.alert(tStatic("nav.folderChangeIncomplete"));
       // ギャラリーのフォルダ絞り込みにも追従させる（AssetGalleryView 側の effect が拾う）
       setRenamedFolderSignal((prev) => ({ from, to, seq: (prev?.seq ?? 0) + 1 }));
     },
-    [fm, capture, selectedFolder, reportTrustSaveFailure],
+    [fm, capture, reportTrustSaveFailure],
   );
 
   // フォルダの削除（タグ剥がし）。中のノートは消さない。
@@ -16019,20 +16020,21 @@ export function NoteApp() {
         window.alert(tStatic("trust.loadFailed"));
         return;
       }
-      await fm.deleteNoteContextEverywhere(path);
-      await capture.remapCaptureContextsEverywhere(path, null);
-      await fm.remapMediaContextsEverywhere(path, null);
+      let leftBehind = false;
+      const onFailure = () => { leftBehind = true; };
+      await fm.deleteNoteContextEverywhere(path, onFailure);
+      await capture.remapCaptureContextsEverywhere(path, null, onFailure);
+      await fm.remapMediaContextsEverywhere(path, null, onFailure);
       setEmptyFolders(await removeFolderDefinition(path));
       removeFolderShareLinksUnder(path);
       // フォルダが無くなるので、そのフォルダの印も除く（同じ名前で作り直したとき、古い印が効かないように）
       await removeFolderTrust(path).catch(reportTrustSaveFailure);
-      // 開いていたフォルダを消したら、全ノート表示に戻す
-      if (selectedFolder === path) {
-        setSelectedFolder(null);
-        setFolderContextFilter([]);
-      }
+      // 開いていたフォルダ（その子も）を消したら、全ノート表示に戻す
+      setSelectedFolder((prev) => (prev !== null && isInFolder(prev, path) ? null : prev));
+      setFolderContextFilter((prev) => (prev.some((v) => isInFolder(v, path)) ? prev.filter((v) => !isInFolder(v, path)) : prev));
+      if (leftBehind) window.alert(tStatic("nav.folderChangeIncomplete"));
     },
-    [fm, capture, selectedFolder, reportTrustSaveFailure],
+    [fm, capture, reportTrustSaveFailure],
   );
 
   // 全体グラフを表示する。サイドバーと、投入口の復元レポート（「グラフを見る」）の
@@ -23512,7 +23514,10 @@ export function NoteApp() {
             insertDisabled={!fm.activeFileId}
             sourceLookup={memoSourceLookup}
             onOpenSource={handleOpenMemoTarget}
-            onCreateMemo={capture.handleCreateCapture}
+            onCreateMemo={saveMemo}
+            readFailed={capture.captureIndexReadFailed}
+            onRetryRead={() => void capture.refreshCaptures()}
+            renamedFolder={renamedFolderSignal ?? undefined}
             creating={capture.capturing}
             onKnowledgeMemos={standardUiEnabled ? (captureIds) => {
               // AI 未設定なら発火させない（enqueueIngest にも同ガードあり）
@@ -24161,7 +24166,8 @@ export function NoteApp() {
             mediaIndex={fm.mediaIndex}
             vaultFolders={noteFolderNames}
             loading={capture.captureLoading}
-            onCreateCapture={capture.handleCreateCapture}
+            onCreateCapture={saveMemo}
+            readFailed={capture.captureIndexReadFailed}
             onDeleteCapture={capture.handleDeleteCaptureWithUndo}
             onEditCapture={editMemoOnMobile}
             onUploadMedia={fm.handleUploadMedia}

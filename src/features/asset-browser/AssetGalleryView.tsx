@@ -1,6 +1,7 @@
 // アセットギャラリービュー（メインエリアに表示）
 // メディアタイプ別にサムネイル一覧を表示、ノート紐付き・削除に対応
 
+import { followFolderRename } from "../note-context/folder-rename";
 import type { MaterialFocus } from "./pdf-quote-anchor";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
 import { safeExternalHref } from "../../lib/safe-href";
@@ -1042,9 +1043,7 @@ export function AssetGalleryView({
   useEffect(() => {
     if (!renamedFolder) return;
     // 本人だけでなく子（from/ で始まるもの）も改名されるので、同じ規則で置き換える
-    const { from, to } = renamedFolder;
-    const rewrite = (v: string) => (v === from ? to : v.startsWith(from + "/") ? to + v.slice(from.length) : v);
-    setFolderFilter((prev) => (prev.some((v) => rewrite(v) !== v) ? prev.map(rewrite) : prev));
+    setFolderFilter((prev) => followFolderRename(prev, renamedFolder));
   }, [renamedFolder]);
   // 素材が属するフォルダ（自分で付けたもの + 使われているノートのフォルダ）を求める。
   // 参照表が渡らない文脈（Storybook など）では自分で付けた分だけになる。

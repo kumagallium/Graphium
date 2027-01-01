@@ -185,7 +185,7 @@ function buildView(props: Partial<Parameters<typeof MobileCaptureView>[0]> = {})
       <MobileCaptureView
         captureIndex={{ version: 1, updatedAt: "2026-07-27T00:00:00.000Z", captures: [] }}
         loading={false}
-        onCreateCapture={async () => {}}
+        onCreateCapture={async () => true}
         creating={false}
         {...props}
       />
@@ -378,7 +378,7 @@ describe("捕獲履歴ホーム", () => {
 
   it("routes a composed memo into the queue as native JSON (not the local capture store)", async () => {
     const enqueueForSend = vi.fn<(files: File[]) => Promise<boolean>>(async () => true);
-    const onCreateCapture = vi.fn(async () => {});
+    const onCreateCapture = vi.fn(async () => true);
     usePushQueueMock.mockReturnValue(pushUi({ enqueueForSend }));
     renderView({ onCreateCapture });
 
@@ -404,7 +404,7 @@ describe("捕獲履歴ホーム", () => {
     // enqueue false = IndexedDB 不可（キュー自体が使えない）。client_id 未設定は
     // もう false にならない（未設定でも積まれる — 下の configured:false テスト参照）
     const enqueueForSend = vi.fn(async () => false);
-    const onCreateCapture = vi.fn(async () => {});
+    const onCreateCapture = vi.fn(async () => true);
     usePushQueueMock.mockReturnValue(pushUi({ enqueueForSend }));
     renderView({ onCreateCapture, onUploadMedia: async () => "file-id" });
 
@@ -414,6 +414,39 @@ describe("捕獲履歴ホーム", () => {
     fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
 
     await waitFor(() => expect(onCreateCapture).toHaveBeenCalledWith("kept locally"));
+  });
+
+  it("keeps the composed memo open when the local save fails", async () => {
+    const onCreateCapture = vi.fn(async () => false);
+    usePushQueueMock.mockReturnValue(pushUi({ enqueueForSend: vi.fn(async () => false) }));
+    renderView({ onCreateCapture });
+
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    const textarea = await screen.findByPlaceholderText(/Write your memo here/);
+    fireEvent.change(textarea, { target: { value: "do not lose me" } });
+    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+
+    await waitFor(() => expect(onCreateCapture).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect((screen.getByPlaceholderText(/Write your memo here/) as HTMLTextAreaElement).value).toBe("do not lose me");
+  });
+
+  it("does not list archived or trashed materials", () => {
+    usePushQueueMock.mockReturnValue(pushUi());
+    const media = (fileId: string, name: string, archivedAt?: string) => ({
+      fileId, name, type: "image" as const, mimeType: "image/jpeg", url: `https://example.com/${fileId}`,
+      thumbnailUrl: `https://example.com/${fileId}-thumb`, uploadedAt: "2026-07-25T12:00:00.000Z", usedIn: [],
+      ...(archivedAt ? { archivedAt } : {}),
+    });
+    renderView({
+      mediaIndex: {
+        version: 4,
+        updatedAt: "2026-07-27T00:00:00.000Z",
+        media: [media("f1", "shown.jpg"), media("f2", "put-away.jpg", "2026-07-26T00:00:00.000Z")],
+      },
+    });
+    expect(screen.getByText("shown.jpg")).toBeTruthy();
+    expect(screen.queryByText("put-away.jpg")).toBeNull();
   });
 
   it("routes a registered URL into the queue as native JSON with its metadata", async () => {
