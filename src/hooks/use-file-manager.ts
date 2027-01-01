@@ -2258,6 +2258,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         sourceSaved = true;
         docCacheRef.current.set(sourceNoteId, updatedSource);
         setActiveDoc(updatedSource);
+        // 版にだけ残っていた画像も、写しが使っている（deriveWholeNote と同じ）
+        void syncNoteAssetUsage(createdFileId, newDoc);
 
         setFiles((prev) => [
           { id: createdFileId, name: `${newDoc.title}.graphium.json`, modifiedTime: now, createdTime: now },
@@ -2284,7 +2286,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         setDeriving(false);
       }
     },
-    [handleOpenFile],
+    [handleOpenFile, syncNoteAssetUsage],
   );
 
   // AI 派生ノートを作成（構築済みの GraphiumDocument を受け取って保存）
@@ -2333,6 +2335,9 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           setActiveDoc(updatedDoc);
         }
 
+        // 回答に入っている画像・資料を、できたノートが使っている（deriveWholeNote と同じ）
+        void syncNoteAssetUsage(newFileId, doc);
+
         // ファイル一覧を更新
         setFiles((prev) => [
           { id: newFileId, name: `${doc.title}.graphium.json`, modifiedTime: now, createdTime: now },
@@ -2361,7 +2366,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         setDeriving(false);
       }
     },
-    [activeDoc, setActiveFileId],
+    [activeDoc, setActiveFileId, syncNoteAssetUsage],
   );
 
   // ゴミ箱に送る（ソフトデリート）

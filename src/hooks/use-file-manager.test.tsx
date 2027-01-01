@@ -2764,6 +2764,41 @@ describe("useFileManager: ノート全体の複製は元のノートを保存し
     expect(usedBy()).toEqual([copy]);
     unmount();
   });
+
+  it.each(["前の版から複製した", "AI の回答から作った"] as const)("%sノートも、作った直後から画像の使用先に載る", async (kind) => {
+    const mock = setupProvider({ src: mockDoc("試作") });
+    const { result, unmount } = await renderFileManager();
+    await waitFor(() => expect(result.current.mediaIndex).not.toBeNull());
+    await act(async () => {
+      await result.current.handleOpenFile("src");
+    });
+    const upload = async (name: string, byte: number) => {
+      let image!: { url: string; fileId: string };
+      await act(async () => {
+        image = (await result.current.handleUploadAsset(new File([new Uint8Array([byte])], name, { type: "image/png" })))!;
+      });
+      const doc = mockDoc(name);
+      doc.pages[0].blocks.push({ id: `block-${byte}`, type: "image", props: { url: image.url, name } } as any);
+      return { doc, fileId: image.fileId };
+    };
+    const old = await upload("前の版の画像.png", 1);
+    mock.appData.set("snapshot:v1", structuredClone(old.doc));
+    // いまの本文は別の画像を使っている。使われている素材が 1 つでもあると、全件の読み直しは走らない
+    const current = await upload("いまの画像.png", 2);
+    await act(async () => {
+      await result.current.handleSave(current.doc);
+    });
+    const usedBy = (fileId: string) =>
+      result.current.mediaIndex?.media.find((m) => m.fileId === fileId)?.usedIn.map((u) => u.noteId);
+    await waitFor(() => expect(usedBy(current.fileId)).toEqual(["src"]));
+    await act(async () => {
+      if (kind === "前の版から複製した") await result.current.handleDeriveFromSnapshot("v1");
+      else await result.current.handleAiDeriveNote({ ...old.doc, derivedFromNoteId: "src" });
+    });
+    const made = [...mock.files.keys()].find((id) => id !== "src")!;
+    await waitFor(() => expect(usedBy(old.fileId)).toEqual([made]));
+    unmount();
+  });
 });
 
 // ---------------------------------------------------------------------------
