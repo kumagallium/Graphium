@@ -340,7 +340,7 @@ Some files already have a home: an organization's synced folder, a lab NAS, a sh
 3. Pick one file, or several at once (up to 500). They have to be inside a registered linked folder; a file that is not is left out and a message says so — register that folder first, or use the regular import.
 4. The linked file is listed by its kind: a PDF or an Office file under documents, a CSV under data, a picture under images. A kind Graphium does not recognise is listed under URLs.
 
-The file appears in the gallery with a **Link** mark. Linking the same file again does not add a second material; it finds the one you already have.
+The file appears in the gallery with a **Link** mark. Linking the same file again does not add a second material; it finds the one you already have. If that one is in the archive, a message says so and it stays there; restore it from **Trash & Archive**.
 
 ### What you see
 

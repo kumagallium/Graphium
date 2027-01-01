@@ -41,6 +41,11 @@ describe("linkFilesNotice: 1 件のとき", () => {
       "linkedFile.listedIn(type=asset.type.data)",
     );
   });
+  it("アーカイブにあるなら、開いている一覧にかかわらず、そう知らせる", () => {
+    const archived = { ...entry("a.csv"), archivedAt: "2026-12-01T00:00:00.000Z" };
+    expect(linkFilesNotice(outcome({ existing: [archived] }), "data", t)).toBe("linkedFile.inArchive");
+    expect(linkFilesNotice(outcome({ existing: [archived] }), "image", t)).toBe("linkedFile.inArchive");
+  });
   it("置き場の外なら、置き場の案内を出す", () => {
     expect(linkFilesNotice(outcome({ outside: 1 }), "data", t)).toBe("linkedFile.outsidePlace");
   });
@@ -54,6 +59,12 @@ describe("linkFilesNotice: 複数のとき", () => {
     const linked = [entry("a.csv"), entry("b.csv"), entry("c.png")];
     expect(linkFilesNotice(outcome({ linked }), "data", t)).toBe(
       "linkedFile.linkedMany(count=3,kinds=linkedFile.kindCount(type=asset.type.data,count=2)linkedFile.kindSeparatorlinkedFile.kindCount(type=asset.type.image,count=1))",
+    );
+  });
+  it("アーカイブにある分は、リンク済みと分けて数える", () => {
+    const archived = { ...entry("b.csv"), archivedAt: "2026-12-01T00:00:00.000Z" };
+    expect(linkFilesNotice(outcome({ existing: [entry("a.csv"), archived] }), "data", t)).toBe(
+      "linkedFile.skippedExisting(count=1) linkedFile.skippedArchived(count=1)",
     );
   });
   it("PDF は左の一覧と同じドキュメントとして数える", () => {
