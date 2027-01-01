@@ -7,7 +7,8 @@
 //   元のステップのできたものを、最初のステップの欄に候補として出す。覚えるのはページを
 //   作った直後だけで、保存しない（線の根拠は、足した瞬間の操作だけ）
 
-import { syncLinksWithHistory } from "../../features/network-graph/step-rewire";
+import type { Node } from "prosemirror-model";
+import { blockInDoc, syncLinksWithHistory } from "../../features/network-graph/step-rewire";
 import type { BlockLink } from "../../features/block-link/link-types";
 import type { LinkStore } from "../../features/block-link/store";
 import {
@@ -41,8 +42,8 @@ type ReceiveArgs = {
 };
 
 /** 表に、その行 ID の行があるか */
-export function hasRow(editor: any, tableBlockId: string, rowIdentity: string): boolean {
-  return JSON.stringify(editor.getBlock(tableBlockId) ?? null).includes(JSON.stringify(rowIdentity));
+export function hasRow(doc: Node, tableBlockId: string, rowIdentity: string): boolean {
+  return JSON.stringify(blockInDoc(doc, tableBlockId)?.node ?? null).includes(JSON.stringify(rowIdentity));
 }
 
 /**
@@ -87,7 +88,7 @@ export function receiveCrossNoteOutput(args: ReceiveArgs): ReceiveResult {
   const link = result.link;
   syncLinksWithHistory(
     editor,
-    () => (hasRow(editor, appended.tableBlockId, sourceEntityId) ? "after" : "before"),
+    (doc) => (hasRow(doc, appended.tableBlockId, sourceEntityId) ? "after" : "before"),
     (state) => linkStore.rewriteLinks(state === "before" ? [link.id] : [], state === "after" ? [link] : []),
   );
   return "done";

@@ -160,6 +160,21 @@ describe("続きのページの候補", () => {
     expect(seen.links).toEqual(links);
   });
 
+  it("続けて 2 つ受け取っても、⌘Z 2 回で線が 2 本とも消える", async () => {
+    publishSource([["名前"], ["焼成粉末"], ["重量変化の記録"]]);
+    setPageOrigin(HERE, { noteId: SOURCE, stepId: "fire" });
+    const { editor, within, received, seen } = setup();
+    for (const name of ["焼成粉末", "重量変化の記録"]) {
+      fireEvent.click(within("first").querySelector(`[data-step-candidate="${name}"]`)!);
+      await act(() => new Promise((r) => setTimeout(r, 560)));
+    }
+    expect(seen.links).toHaveLength(2);
+    act(() => void editor.undo());
+    expect([received().length, seen.links.length]).toEqual([1, 1]);
+    act(() => void editor.undo());
+    expect([received().length, seen.links.length]).toEqual([0, 0]);
+  });
+
   it("候補を出すのは、ステップから作ったページの最初のステップだけ", () => {
     publishSource([["名前"], ["焼成粉末"]]);
     // 元を覚えていないページには出さない

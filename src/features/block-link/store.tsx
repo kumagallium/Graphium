@@ -163,8 +163,14 @@ export function LinkStoreProvider({
 
   const rewriteLinks = useCallback((removeIds: readonly string[], add: readonly BlockLink[]) => {
     setLinks((prev) => {
-      const kept = prev.filter((l) => !removeIds.includes(l.id));
-      return [...kept, ...add.filter((a) => !kept.some((l) => l.id === a.id))];
+      const next = prev.filter((l) => !removeIds.includes(l.id));
+      for (const link of add) {
+        if (next.some((l) => l.id === link.id)) continue;
+        // 消えている間に張り直されて、戻すと輪になる線は戻さない
+        if (link.layer === "prov" && !link.targetNoteId && wouldCreateCycle(next, link.sourceBlockId, link.targetBlockId)) continue;
+        next.push(link);
+      }
+      return next;
     });
   }, []);
 

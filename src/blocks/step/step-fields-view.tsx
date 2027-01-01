@@ -1031,7 +1031,7 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
       const tableId = row.table?.tableId;
       syncLinksWithHistory(
         editor,
-        () => (tableId && identity && hasRow(editor, tableId, identity) ? "before" : "after"),
+        (doc) => (tableId && identity && hasRow(doc, tableId, identity) ? "before" : "after"),
         (state) => linkStore.rewriteLinks(state === "after" ? ids : [], state === "before" ? links : []),
       );
     }
