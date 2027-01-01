@@ -428,7 +428,7 @@ Select text in a PDF, Word preview, or URL reader and a small pill appears: **Sa
 
 When a material is open in the side peek next to a note (for example after clicking an `@` mention of a PDF), the pill also offers **Quote in note**. It saves the selection as a quote memo and puts that memo into the note at the cursor, as the same quote block that **Insert from saved memos** makes. If the cursor sits on an empty line, the quote takes that line. The memo stays in your memos with its source and page, so you can quote it again elsewhere. **Quote in note** does not appear for archived or trashed notes, or for a URL that is not in your materials yet (add it first).
 
-The side panel of the material gallery and a full-screen material offer **Quote in note** too. It opens a window to choose the note to quote into. The note you opened most recently (or the one open beside it) is already selected, and you can pick another. The quote goes to the end of that note.
+The side panel of the material gallery and a full-screen material offer **Quote in note** too. It opens a window to choose the note to quote into. The note you opened most recently (or the one open beside it) is already selected, and you can pick another. The quote goes to the end of that note. If you have no notes yet, press **Quote in a new note** to make one with the quote in it.
 
 ![A PDF in the side peek next to a note: the pill offers Quote in note and Save as memo](/screenshots/pdf-peek-quote-in-note.png)
 
