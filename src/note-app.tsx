@@ -454,8 +454,8 @@ import { createAppUsageRecorder } from "./features/ai-usage/app-recorder";
 import { refsFromCitedTitles } from "./features/ai-usage/usage-log";
 import { contextTitles } from "./features/standalone-chat/used-pages";
 import { loadUsageActivity } from "./features/ai-usage/usage-activity";
-import { takeSnapshot, listSnapshots, deleteSnapshot, renameSnapshot, buildRestoredDocument } from "./features/version-snapshots/snapshot-store";
-import { restoreNoteToSnapshot, runNoteRestore } from "./features/version-snapshots/restore-note";
+import { takeSnapshot, listSnapshots, deleteSnapshot, renameSnapshot } from "./features/version-snapshots/snapshot-store";
+import { buildRestoredNote, restoreNoteToSnapshot, runNoteRestore } from "./features/version-snapshots/restore-note";
 import { restoreNoteToCheckpoint, scheduleCheckpointSweep, writeWithCheckpoint } from "./features/version-snapshots/checkpoint-capture";
 import { listCheckpoints, subscribeCheckpoints } from "./features/version-snapshots/checkpoint-store";
 import type { CheckpointMeta } from "./features/version-snapshots/checkpoint-rules";
@@ -20762,11 +20762,21 @@ export function NoteApp() {
         }));
         // 一部の資料の改訂が断られて飛ばしたときは、作り直せても理由を見せる
         // （成功の表示だけだと、断られた資料の分が黙ってページから抜ける）
-        if (rebuildResult.sourcesSkipped > 0 && rebuildResult.failureError !== undefined) {
-          pushTopicFailureReason(
-            tStatic("ingest.topicRebuildSourcesSkipped", { count: String(rebuildResult.sourcesSkipped) }),
-            rebuildResult.failureError,
-          );
+        if (rebuildResult.sourcesSkipped > 0) {
+          const skippedTitle = tStatic("ingest.topicRebuildSourcesSkipped", { count: String(rebuildResult.sourcesSkipped) });
+          if (rebuildResult.failureError !== undefined) {
+            pushTopicFailureReason(skippedTitle, rebuildResult.failureError);
+          } else {
+            // 読み直せない資料（アプリのチャット・開けない PDF など）の分も、ページから抜けている
+            const lost: IngestToastItem = {
+              id: `topic-skipped:${crypto.randomUUID()}`,
+              status: "error",
+              noteTitle: skippedTitle,
+              result: tStatic("ingest.topicRebuildSourcesUnreadable"),
+              ...(settled.undoAction ? { action: settled.undoAction } : {}),
+            };
+            setIngestToast((prev) => ({ items: [...(prev?.items ?? []), lost] }));
+          }
         }
         return { ok: true, sourcesSkipped: rebuildResult.sourcesSkipped };
       } else if (isSummary) {
@@ -24459,8 +24469,11 @@ export function NoteApp() {
             }
             onRestoreSnapshot={fm.activeDoc?.source === "skill" ? async (snapshotId: string) => {
               const skillId = fm.activeFileId?.replace("skill:", "");
-              const current = fm.activeDoc;
-              if (!skillId || !current) return;
+              if (!skillId) return;
+              // activeDoc は開いた時点の内容。打ちかけを書き出してから、最後に保存した内容を「今」とする
+              await flushPeekSaves(`skill:${skillId}`);
+              const current = fm.getCachedDoc(`skill:${skillId}`) ?? fm.activeDoc;
+              if (!current) return;
               // 新しい版のアプリが保存したページは、版に戻さない（戻すと番号が版のものになり、関所をすり抜ける）
               if (isNewerDocumentVersion(current)) {
                 alert(tStatic("noteVersionGate.notChanged"));
@@ -24476,22 +24489,30 @@ export function NoteApp() {
                   alert(tStatic("noteVersionGate.notChanged"));
                   return;
                 }
-                let restored = buildRestoredDocument(current, snapDoc);
+                let restored = buildRestoredNote(current, snapDoc);
                 const email = await provider.getUserEmail() ?? undefined;
                 const author = loadAuthorIdentity() ?? undefined;
                 restored = await recordRevision(restored, current.pages[0] ?? null, "snapshot_restore", { force: true, email, author });
-                await fm.handleSaveSkillFile(skillId, restored, { skipKnowledgeSchemaRevision: true });
+                // 戻す前の内容を版に残す。残せなければ例外で抜け、スキルは書き換えない
+                await takeSnapshot(provider, skillId, current, t("version.beforeRestoreLabel"), undefined, true);
+                if (!(await fm.handleSaveSkillFile(skillId, restored, { skipKnowledgeSchemaRevision: true }))) {
+                  throw new Error("skill restore was not saved");
+                }
                 // cache は保存で更新済みなので、開き直しでエディタを新内容で再マウントする
                 fm.handleOpenSkillFile(skillId);
               } catch (e) {
                 console.error("版の復元に失敗:", e);
+                pushMaintenanceNotice("error", tStatic("maintenance.restoreFailed"));
               }
             } : fm.activeDoc?.source === "ai" ? async (snapshotId: string) => {
               // Wiki（ナレッジページ）の復元。AI 書き換え前の自動スナップショットを
               // ワンクリックで戻せるようにする経路（スキルと同じ形。§version-snapshots/ai-rewrite.ts）。
               const wikiId = fm.activeFileId?.replace("wiki:", "");
-              const current = fm.activeDoc;
-              if (!wikiId || !current) return;
+              if (!wikiId) return;
+              // activeDoc は開いた時点の内容。打ちかけを書き出してから、最後に保存した内容を「今」とする
+              await flushPeekSaves(`wiki:${wikiId}`);
+              const current = fm.getCachedDoc(`wiki:${wikiId}`) ?? fm.activeDoc;
+              if (!current) return;
               if (isNewerDocumentVersion(current)) {
                 pushMaintenanceNotice("error", tStatic("noteVersionGate.notChanged"));
                 return;
@@ -24512,7 +24533,7 @@ export function NoteApp() {
                   pushMaintenanceNotice("error", tStatic("noteVersionGate.notChanged"));
                   return;
                 }
-                let restored = buildRestoredDocument(current, snapDoc);
+                let restored = buildRestoredNote(current, snapDoc);
                 const email = await provider.getUserEmail() ?? undefined;
                 const author = loadAuthorIdentity() ?? undefined;
                 restored = await recordRevision(restored, current.pages[0] ?? null, "snapshot_restore", { force: true, email, author });

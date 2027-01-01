@@ -4745,6 +4745,7 @@ export const en: Record<string, string> = ownTable({
   "ingest.topicsMigrated": "{count} moved to the new source-based format",
   "ingest.topicsMigratedSkipped": "{count} source(s) for migrated topics could not be read (trashed or missing)",
   "ingest.topicRebuildSourcesSkipped": "{count} source(s) could not be included",
+  "ingest.topicRebuildSourcesUnreadable": "What came from them is no longer on this page because they could not be read again",
   "ingest.sourceCheckPending": "{count} unchecked statement(s) in topics",
   "ingest.droppedFrames": "{n} frame item(s) dropped: not found verbatim in the source",
   "ingest.omittedExistingClaims": "To fit what the AI can read at once, {n} less-related existing claim(s) were not offered as merge targets",

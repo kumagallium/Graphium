@@ -4836,6 +4836,7 @@ export const ko: Record<string, string> = {
   "ingest.topicsMigrated": "{count}개를 원본 자료 기반의 새 형식으로 옮겼습니다",
   "ingest.topicsMigratedSkipped": "옮긴 토픽의 원본 자료 {count}개를 읽지 못했습니다(휴지통에 있거나 찾을 수 없음)",
   "ingest.topicRebuildSourcesSkipped": "원본 자료 {count}개를 반영하지 못했습니다",
+  "ingest.topicRebuildSourcesUnreadable": "다시 읽을 수 없는 자료의 내용은 이 페이지에서 빠졌습니다",
   "ingest.sourceCheckPending": "토픽에 대조하지 않은 문장 {count}개",
   "ingest.droppedFrames": "원문에서 그대로 확인되지 않은 구조 항목 {n}개를 버렸습니다",
   "ingest.omittedExistingClaims": "AI가 한 번에 읽을 수 있는 양에 맞추기 위해, 관련성이 낮은 기존 지견 {n}개는 통합 후보에서 뺐습니다",
