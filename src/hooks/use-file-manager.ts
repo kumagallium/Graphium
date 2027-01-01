@@ -4070,8 +4070,19 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
             sources: options.sources,
           });
         }
+        const before = docCacheRef.current.get(`wiki:${wikiId}`);
         await saveWikiFile(wikiId, doc);
         docCacheRef.current.set(`wiki:${wikiId}`, doc);
+        // 開いているページの本文を AI が書き換えたら、画面も新しい本文にする。古い本文のまま残すと、
+        // 次に 1 文字打った保存が AI の書いた本文を消す。打ちかけの編集がある画面は差し替えない
+        if (options?.activityType?.startsWith("wiki_") && JSON.stringify(before?.pages) !== JSON.stringify(doc.pages)) {
+          const key = `wiki:${wikiId}`;
+          applyLiveExternalDocDetailed(key, doc);
+          if (activeFileIdRef.current === key && !hasPendingPeekEdits(key)) {
+            setActiveDoc(doc);
+            setEditorKey((k) => k + 1);
+          }
+        }
         // 開いているページのメタデータをエディタの外で書き換えた（種類の付け直し・一括付与など）
         // ときは activeDoc の wikiMeta も追従させる。エディタは initialDoc.wikiMeta を抱えて
         // 保存するので、追従しないと次のオートセーブや共有で古い wikiMeta に巻き戻る。
