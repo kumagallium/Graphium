@@ -3881,6 +3881,7 @@ export const ko: Record<string, string> = {
   "memo.sheetDestination": "메모로 저장됩니다(본문에는 들어가지 않습니다)",
   "memo.hintDesktop": "{shortcut} 키로 저장",
   "memo.insert": "노트에 삽입",
+  "memo.readFailed": "메모를 불러오지 못했습니다. 저장된 메모는 바뀌지 않았습니다.",
   "memo.emptyDesktop": "아직 메모가 없습니다. '새 메모'를 누르거나 모바일 화면에서 만들어 주세요.",
   "memo.usedCount": "{count}곳에서 사용",
   "memo.insertConfirmTitle": "메모 삽입",
@@ -4707,6 +4708,7 @@ export const ko: Record<string, string> = {
   "nav.outgoingTooltip": "나가는 링크(이 노트가 참조하는 노트 수)",
   "nav.incomingTooltip": "들어오는 링크(본문에서 이 노트로 링크한 페이지 수). 이 노트로 만든 지견의 출처 인용은 세지 않습니다",
   "nav.removeContextValue": "'{value}' 폴더에서 빼기",
+  "nav.folderChangeIncomplete": "폴더 변경을 저장하지 못한 항목이 있습니다. 원래 폴더에 남아 있으니 다시 시도해 주세요.",
   "nav.contextSaveFailed": "폴더를 저장하지 못했습니다. 다시 시도해 주세요.",
 
   // Skill 一覧・ダイアログ

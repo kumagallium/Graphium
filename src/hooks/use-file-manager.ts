@@ -2936,9 +2936,13 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // 親がツリーに生き返る。確認ダイアログに出す件数（親の totalCount）も子を含んでいるので、
   // 消える範囲と見せた件数をここで一致させる。
   const deleteNoteContextEverywhere = useCallback(
-    async (value: string): Promise<number> => {
+    async (value: string, onFailure?: () => void): Promise<number> => {
       const key = value.trim().toLowerCase();
-      if (!key || !noteIndexRef.current) return 0;
+      if (!key) return 0;
+      if (!noteIndexRef.current) {
+        onFailure?.();
+        return 0;
+      }
       const matches = (c: string): boolean => {
         const k = c.trim().toLowerCase();
         return k === key || k.startsWith(`${key}/`);
@@ -2950,7 +2954,10 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
       let removed = 0;
       for (const entry of targets) {
         const doc = await loadDoc(entry.noteId);
-        if (!doc) continue;
+        if (!doc) {
+          onFailure?.();
+          continue;
+        }
         const next = normalizeNoteContexts((doc.noteContexts ?? []).filter((c) => !matches(c)));
         const nextDoc: GraphiumDocument = {
           ...doc,
@@ -2968,6 +2975,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           removed += 1;
         } catch (err) {
           console.error("フォルダの一括削除に失敗:", entry.noteId, err);
+          onFailure?.();
         }
       }
       if (removed > 0) {

@@ -3787,6 +3787,7 @@ export const ja: Record<string, string> = {
   "memo.sheetDestination": "メモとして保存（本文には入りません）",
   "memo.hintDesktop": "{shortcut} で保存",
   "memo.insert": "ノートに挿入",
+  "memo.readFailed": "メモを読み込めませんでした。保存してあるメモは変えていません。",
   "memo.emptyDesktop": "メモがありません。「メモを作成」ボタンから作成するか、モバイルから追加できます。",
   "memo.usedCount": "{count} 件で使用",
   "memo.insertConfirmTitle": "メモを挿入",
@@ -4615,6 +4616,7 @@ export const ja: Record<string, string> = {
   "nav.outgoingTooltip": "参照先（このノートの本文からリンクしているページの数）",
   "nav.incomingTooltip": "参照元（本文でこのノートにリンクしているページの数）。このノートから作った知見の出典の引用は数えません",
   "nav.removeContextValue": "「{value}」から出す",
+  "nav.folderChangeIncomplete": "フォルダの変更を保存できなかったものがあります。元のフォルダに残っているので、もう一度お試しください。",
   "nav.contextSaveFailed": "フォルダの保存に失敗しました。再度お試しください。",
 
   // Skill 一覧・ダイアログ

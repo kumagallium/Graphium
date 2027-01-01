@@ -3789,6 +3789,7 @@ export const en: Record<string, string> = ownTable({
   "memo.sheetDestination": "Saved as a memo (not added to the note)",
   "memo.hintDesktop": "Press {shortcut} to save",
   "memo.insert": "Insert into note",
+  "memo.readFailed": "Could not load your memos. The saved memos have not been changed.",
   "memo.emptyDesktop": "No memos yet. Click \"New Memo\" or create one from the mobile view.",
   "memo.usedCount": "Used in {count}",
   "memo.insertConfirmTitle": "Insert memo",
@@ -4616,6 +4617,7 @@ export const en: Record<string, string> = ownTable({
   "nav.outgoingTooltip": "Outgoing links (pages this note links to in its body)",
   "nav.incomingTooltip": "Referenced by (pages that link to this note in their body), not counting citations from claims made from it",
   "nav.removeContextValue": "Remove from \"{value}\"",
+  "nav.folderChangeIncomplete": "Some items could not be updated and are still in the original folder. Please try again.",
   "nav.contextSaveFailed": "Failed to save folders. Please try again.",
 
   // Skill 一覧・ダイアログ
