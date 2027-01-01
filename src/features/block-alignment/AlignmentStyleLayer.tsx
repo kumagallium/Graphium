@@ -10,14 +10,18 @@
 
 import { useBlockAlignmentStoreOptional } from "./store";
 
-export function AlignmentStyleLayer() {
+/**
+ * scope: 効かせる範囲のセレクタ。複製したノートはブロックの id が同じなので、同じ画面に 2 つ以上の
+ * ノートを並べるときは、隣のノートに配置が掛からないように渡す
+ */
+export function AlignmentStyleLayer({ scope }: { scope?: string } = {}) {
   const store = useBlockAlignmentStoreOptional();
   if (!store || store.alignments.size === 0) return null;
 
   const rules: string[] = [];
   for (const [blockId, align] of store.alignments) {
     if (align !== "center" && align !== "right") continue;
-    const sel = `.bn-block-outer[data-id="${CSS.escape(blockId)}"]`;
+    const sel = `${scope ? `${scope} ` : ""}.bn-block-outer[data-id="${CSS.escape(blockId)}"]`;
     if (align === "center") {
       rules.push(`${sel} .bn-block-content table { margin-left: auto; margin-right: auto; }`);
       rules.push(`${sel} > .bn-block > .bn-block-content { justify-content: center; }`);

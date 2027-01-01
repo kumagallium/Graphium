@@ -10,6 +10,9 @@ import { computeStepFields, type EntityRow } from "../../blocks/step/step-fields
 import { normalizeNfkc } from "../../lib/normalize-text";
 import { splitAttrLabel } from "../network-graph/activity-graph-adapter";
 
+/** 一度に比べられるノートの数（一覧の「並べて比べる」もこの数まで） */
+export const MAX_COMPARE_NOTES = 30;
+
 export type CompareNote = {
   noteId: string;
   title: string;

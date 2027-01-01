@@ -4,7 +4,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { LocaleProvider } from "../../i18n";
 import { CompareNotesView, type CompareIndexNote } from "./CompareNotesView";
 import { collectNoteValues } from "./compare-notes";
-import { sampleDoc, sinterDoc } from "./sample";
+import { plainDoc, sampleDoc, sinterDoc } from "./sample";
+
+// 本文の表示はブロック一式を読み込む。jsdom では pdf.js が動かないので差し替える
+vi.mock("react-pdf", () => ({ Document: () => null, Page: () => null, pdfjs: { GlobalWorkerOptions: {} } }));
 
 afterEach(cleanup);
 
@@ -13,7 +16,6 @@ const entry = (noteId: string, createdAt: string, modifiedAt = createdAt): Compa
   title: noteId,
   createdAt,
   modifiedAt,
-  steps: [{}],
 });
 const docs: Record<string, any> = {
   first: sampleDoc("first", "230 °C", "7.2 cm"),
@@ -48,6 +50,53 @@ it("古い順に並べ、上から変わった値だけに印を付ける", asyn
     ["250 °C", "No value here"],
   ]);
   expect(screen.getByTestId("compare-same").textContent).toContain("40 min");
+});
+
+const plainDocs: Record<string, any> = {
+  first: plainDoc("first", "こね上げ 24 ℃ だった"),
+  second: plainDoc("second", "一次発酵を冷蔵にした"),
+};
+
+it("値が無ければ本文を並べ、切り替えは出さない", async () => {
+  const { props } = show(["second", "first"], { loadDoc: async (id) => plainDocs[id] ?? null });
+  await screen.findByTestId("compare-bodies");
+  expect(screen.getByText(/so the text of the notes is shown/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Conditions table" })).toBeNull();
+  expect(screen.queryByTestId("compare-table")).toBeNull();
+  await screen.findByText("こね上げ 24 ℃ だった");
+  expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["first", "second"]);
+  expect(screen.queryByLabelText(/^Remove/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "second" }));
+  expect(props.onOpenNote).toHaveBeenCalledWith("second");
+});
+
+it("値が 2 件以上なら表が先で、本文に切り替えられる", async () => {
+  const { props } = show(["first", "second", "third"]);
+  await screen.findByTestId("compare-table");
+  expect(screen.queryByTestId("compare-bodies")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Text" }));
+  expect(screen.getByTestId("compare-bodies")).toBeTruthy();
+  expect(screen.queryByText(/so the text of the notes is shown/)).toBeNull();
+  expect(screen.getAllByRole("region")).toHaveLength(3);
+  fireEvent.click(screen.getByLabelText("Remove “second”"));
+  expect(props.onChangeNoteIds).toHaveBeenCalledWith(["first", "third"]);
+  fireEvent.click(screen.getByRole("button", { name: "Conditions table" }));
+  expect(screen.getByTestId("compare-table")).toBeTruthy();
+});
+
+it("値のあるノートが 1 件だけなら本文を並べる", async () => {
+  show(["first", "second"], { loadDoc: async (id) => (id === "first" ? docs.first : plainDocs.second) });
+  await screen.findByTestId("compare-bodies");
+  expect(screen.queryByTestId("compare-table")).toBeNull();
+  await screen.findByText("一次発酵を冷蔵にした");
+});
+
+it("ステップの無いノートも足せる", async () => {
+  const { props } = show(["first", "second"]);
+  await screen.findByTestId("compare-table");
+  fireEvent.click(screen.getByText("Add a note"));
+  fireEvent.click(await screen.findByText("third"));
+  expect(props.onChangeNoteIds).toHaveBeenCalledWith(["first", "second", "third"]);
 });
 
 it("値を押すと、その値のあるステップを開く", async () => {

@@ -5,7 +5,8 @@ import { useGoneSharedIds } from "../sharing/shared-library-store";
 import { labelInk } from "../../lib/label-ink";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { MAX_COMPARE_NOTES } from "../compare";
+// 一覧は数だけ使う。画面の部品（エディタ一式）は読み込まない
+import { MAX_COMPARE_NOTES } from "../compare/compare-notes";
 import { BookOpen, Filter, Archive, Image as ImageIcon, FileText, Share2, Plus, FolderInput, Download, Folder, Bot, Table2, Sparkles } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
@@ -715,12 +716,9 @@ export function NoteListView({
 
 
 
-  // 「並べて比べる」は、ステップのあるノートを 2 件以上選んだときだけ表に出す。
+  // 「並べて比べる」は、2 件以上選んだときに表に出す（ステップが無くても本文を並べられる）。
   // 表に並べるのは 3 つまでなので、そのあいだ「ナレッジ化」は「その他」へ回す
-  const canCompare =
-    !!onCompareNotes &&
-    selectedIds.size >= 2 &&
-    (noteIndex?.notes ?? []).filter((n) => selectedIds.has(n.noteId) && n.steps?.length).length >= 2;
+  const canCompare = !!onCompareNotes && selectedIds.size >= 2;
   const knowledgeAction: BulkAction[] = onIngestNotes ? [{
     id: "knowledge",
     label: t("bulk.knowledge"),

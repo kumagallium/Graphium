@@ -10798,8 +10798,7 @@ function NoteEditorInner({
                       markDirty();
                     }}
                   />
-                {/* 丸ごと複製したノートの、元のノートと「並べて比べる」。比べる値はステップに書くので、
-                    両方にステップがあるときだけ出す */}
+                {/* 丸ごと複製したノートの、元のノートと「並べて比べる」 */}
                 {initialDoc?.derivedFromNoteId &&
                   !initialDoc.derivedFromBlockId &&
                   initialDoc.source !== "ai" &&
@@ -10808,7 +10807,7 @@ function NoteEditorInner({
                   (() => {
                     const from = noteIndex?.notes.find((n) => n.noteId === initialDoc.derivedFromNoteId);
                     const self = noteIndex?.notes.find((n) => n.noteId === fileId);
-                    if (!from?.steps?.length || !self?.steps?.length) return null;
+                    if (!from || !self) return null;
                     if (from.deletedAt || from.archivedAt || isPlanNote(from) || isPlanNote(self)) return null;
                     return (
                       <div style={{ paddingTop: 6, display: "flex", flexWrap: "wrap", gap: 8 }} data-test="note-copied-from">

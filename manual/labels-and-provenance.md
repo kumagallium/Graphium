@@ -55,12 +55,14 @@ When the work moves to another day, or someone else takes over partway, you can 
 
 ### Compare notes side by side <Badge type="tip" text="Added in v0.234.3 (2026-12-25)" /> {#compare-notes}
 
-When you repeat the same work with one thing changed, you can see what you changed and how the result moved in one table.
+When you repeat the same work with one thing changed, you can see what you changed and how the result moved in one table. Notes without values for a table are shown as text, side by side.
 
 | Where you are | What to press |
 |---|---|
 | A note you made with **Duplicate as new note** | **Compare side by side** under the title |
-| The note list | Select two or more notes that have steps, then **Compare side by side** in the bar |
+| The note list | Select two or more notes, then **Compare side by side** in the bar |
+
+When two or more of the notes have values in their steps, the **Conditions table** comes first. Switch to **Text** at the top to read the notes side by side. When fewer than two notes have values, the text is shown from the start.
 
 ![Three Country loaf notes in one table. The columns are Water amount, Temperature, Loaf height and Score, and the values that differ from the nearest value above are highlighted. A line under the table says what was compared. The note of the selected value is open on the right at its Bake step](/screenshots/compare-notes.png)
 
@@ -69,10 +71,11 @@ When you repeat the same work with one thing changed, you can see what you chang
 - Values that are the same in every note are gathered under the table.
 - Click a value to open its step next to the table. When you correct it there, the table follows.
 - **Add a note** puts another note in the table. You can compare up to 30 notes.
-- A note with no values in its steps is left out of the table, and its name is shown above it.
-- The table only reads your notes and is not saved. It is built from the notes each time you open it.
+- A note with no values in its steps is left out of the table, and its name is shown above it. It still appears under **Text**.
+- **Text** gives each note a column, the oldest on the left. When the columns don't fit, scroll sideways; they all scroll up and down together. Click a title to open that note beside them. With three or more notes, the **×** on a column removes it.
+- Comparing only reads your notes, and nothing is saved. It is built from the notes each time you open it.
 
-What it compares is what you wrote in steps: the [fields](#step-fields) and the text you labeled. Unmarked text and anything outside steps are not compared, so notes can still differ there even when every value in the table is the same. The line under the table says this too. **No value here** means only that this column has no value for that note; the note may still say it somewhere else. Values line up when the step name, the item they belong to and the parameter name are the same, so a step called "Bake" in one note and "Baking" in another becomes two columns. A value without a parameter name, such as "250 °C", is shown under its unit (in conditions, as "Condition (°C)").
+What the table compares is what you wrote in steps: the [fields](#step-fields) and the text you labeled. Unmarked text and anything outside steps are not compared, so notes can still differ there even when every value in the table is the same. The line under the table says this too. **No value here** means only that this column has no value for that note; the note may still say it somewhere else. Values line up when the step name, the item they belong to and the parameter name are the same, so a step called "Bake" in one note and "Baking" in another becomes two columns. A value without a parameter name, such as "250 °C", is shown under its unit (in conditions, as "Condition (°C)").
 
 ### Step fields <Badge type="tip" text="Added in v0.232.0 (2026-12-23)" /> {#step-fields}
 
