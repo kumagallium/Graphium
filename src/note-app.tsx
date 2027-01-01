@@ -659,7 +659,7 @@ import { computeFolderDrop } from "./features/note-context/folder-drop";
 import { ContextBadge } from "./features/note-context/ContextBadge";
 import { ContextTagPicker } from "./features/note-context/ContextTagPicker";
 import { SourceDateLine } from "./features/source-date/SourceDateLine";
-import { normalizeStoredSourceDate } from "./lib/source-date";
+import { isFromSource, normalizeStoredSourceDate } from "./lib/source-date";
 import { aggregateNoteContexts, addNoteContext, removeNoteContext, replaceNoteContext } from "./features/note-context/context-tags";
 import { OpenedCopyNotice } from "./features/asset-browser/OpenedCopyNotice";
 import {
@@ -10785,11 +10785,13 @@ function NoteEditorInner({
                     }}
                   />
                 )}
-                {/* 日付の静かな 1 行（資料の日付 · 作成日）。資料の日付は年だけ・年月だけでも付けられる */}
+                {/* 日付の静かな 1 行（資料の日付 · 作成日）。資料の日付は年だけ・年月だけでも付けられる。
+                    自分で書き始めたノートには「＋ 資料の日付」を出さず、作成日から付ける */}
                 <SourceDateLine
                     value={sourceDate}
                     createdAt={initialDoc?.createdAt}
                     editable={!readOnlyPage && !restoring}
+                    offerSourceDate={isFromSource(initialDoc)}
                     onChange={(next) => {
                       if (readOnlyPage || restoreLockRef.current) return;
                       sourceDateRef.current = next;

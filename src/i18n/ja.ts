@@ -2773,6 +2773,8 @@ export const ja: Record<string, string> = {
   "sourceDate.created": "作成",
   "sourceDate.modified": "更新",
   "sourceDate.tooltip": "その資料がいつのものか（論文の出版日・ブログの公開日・議事録の日付など）。作成日時とは別に持ちます",
+  "sourceDate.addFromCreated": "押すと、資料の日付（論文の出版日・会議の日付など）を付けられます。作成日は変わりません",
+  "sourceDate.addFromCreatedAria": "{value}。押すと資料の日付を付けられます",
   "sourceDate.editAria": "資料の日付（{value}）を直す",
   "sourceDate.help": "年だけ・年月だけでも書けます。ノートの作成日時は変わりません。",
   "sourceDate.placeholder": "例: 2012 / 2012-03 / 2012-03-15",

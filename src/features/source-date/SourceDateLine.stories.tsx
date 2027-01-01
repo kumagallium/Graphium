@@ -22,10 +22,12 @@ function HeaderRow({
   initial,
   defaultOpen,
   editable = true,
+  offerSourceDate = true,
 }: {
   initial?: string;
   defaultOpen?: boolean;
   editable?: boolean;
+  offerSourceDate?: boolean;
 }) {
   const [value, setValue] = useState<string | undefined>(initial);
   return (
@@ -43,6 +45,7 @@ function HeaderRow({
           value={value}
           createdAt={CREATED}
           editable={editable}
+          offerSourceDate={offerSourceDate}
           onChange={setValue}
           defaultOpen={defaultOpen}
         />
@@ -53,8 +56,13 @@ function HeaderRow({
 }
 
 export const Unset: Story = {
-  name: "資料の日付が無い（作成日だけ）",
+  name: "取り込んだ資料（資料の日付が無い）",
   render: () => <HeaderRow />,
+};
+
+export const OwnNote: Story = {
+  name: "自分で書き始めたノート（作成日を押して付ける）",
+  render: () => <HeaderRow offerSourceDate={false} />,
 };
 
 export const YearOnly: Story = {

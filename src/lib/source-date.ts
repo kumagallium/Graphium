@@ -141,3 +141,16 @@ export function compareSourceDateToCutoff(sourceDate: string, cutoff: string): S
   if (a.start > c.end) return "after";
   return "overlaps";
 }
+
+/**
+ * 外の資料（Web ページ・PDF・文書ファイル）から作ったノートか。
+ * 資料の日付を付けるよう画面で促すのは、このノートだけにする
+ */
+export function isFromSource(
+  doc:
+    | { sourceUrl?: string; sourcePdfFileId?: string; sourceDocumentFileId?: string }
+    | null
+    | undefined,
+): boolean {
+  return !!(doc?.sourceUrl || doc?.sourcePdfFileId || doc?.sourceDocumentFileId);
+}

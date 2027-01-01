@@ -2867,6 +2867,8 @@ export const ko: Record<string, string> = {
   "sourceDate.created": "작성",
   "sourceDate.modified": "수정일",
   "sourceDate.tooltip": "그 자료가 언제의 것인지(논문 출판일·블로그 게시일·회의 날짜 등). 생성 일시와 따로 보관합니다",
+  "sourceDate.addFromCreated": "누르면 자료 날짜(논문 출판일·회의 날짜 등)를 붙일 수 있습니다. 작성일은 바뀌지 않습니다",
+  "sourceDate.addFromCreatedAria": "{value}. 누르면 자료 날짜를 붙일 수 있습니다",
   "sourceDate.editAria": "자료 날짜({value}) 수정",
   "sourceDate.help": "연도만, 연월만 써도 됩니다. 노트의 생성 일시는 바뀌지 않습니다.",
   "sourceDate.placeholder": "예: 2012 / 2012-03 / 2012-03-15",
