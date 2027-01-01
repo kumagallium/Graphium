@@ -1,7 +1,7 @@
 // AI アシスタントの状態管理
 // チャットパネル・引用ブロック・チャット履歴・実行状態を管理する
 
-import { ReactNode, createContext, useCallback, useContext, useState } from "react";
+import { ReactNode, createContext, useCallback, useContext, useRef, useState, type MutableRefObject } from "react";
 import type { ChatMessage, ScopeChat } from "../../lib/document-types";
 import { aiErrorCodeOf } from "../../lib/ai-error-codes";
 
@@ -122,6 +122,12 @@ export type AiAssistantActions = {
 };
 
 export type AiAssistantStore = AiAssistantState & AiAssistantActions & {
+  /**
+   * パネルの書きかけ（質問・添えたもの）の置き場。中身の形はパネルが決める。
+   * パネルは右側のタブを替えると外れるので、ノートごとに残るここに預ける。
+   * 打つたびに書くので state にしない（ノート全体が描き直される）
+   */
+  panelDraftRef: MutableRefObject<unknown>;
   /** AI バックエンドが利用可能か */
   aiAvailable: boolean;
 };
@@ -208,6 +214,7 @@ export function upsertChat(chats: ScopeChat[], chat: ScopeChat | null): ScopeCha
 
 export function AiAssistantProvider({ children, aiAvailable = true }: { children: ReactNode; aiAvailable?: boolean }) {
   const [state, setState] = useState<AiAssistantState>(INITIAL_STATE);
+  const panelDraftRef = useRef<unknown>(null);
 
   const openChat = useCallback(
     (params: { sourceBlockIds: string[]; quotedMarkdown: string }) => {
@@ -411,6 +418,7 @@ export function AiAssistantProvider({ children, aiAvailable = true }: { children
       value={{
         ...state,
         aiAvailable,
+        panelDraftRef,
         openChat,
         setLoading,
         setError,

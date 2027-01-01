@@ -59,9 +59,16 @@ export type ChatDocumentIntake = {
 /** 素材に入れている途中のファイル（チップに「入れています」を出す） */
 export type UploadingChatFile = { id: string; name: string };
 
-export function useChatImageInput(opts: { disabled?: boolean; documents?: ChatDocumentIntake } = {}) {
+export function useChatImageInput(
+  opts: {
+    disabled?: boolean;
+    documents?: ChatDocumentIntake;
+    /** 最初から並べておく画像（前の書きかけを戻すとき） */
+    initialImages?: readonly PendingChatImage[];
+  } = {},
+) {
   const t = useT();
-  const [images, setImages] = useState<PendingChatImage[]>([]);
+  const [images, setImages] = useState<PendingChatImage[]>(() => [...(opts.initialImages ?? [])]);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   // 縮小中の枚数。縮小中は送れない（送った後に画像だけ入力欄へ残るのを防ぐ）
@@ -74,7 +81,7 @@ export function useChatImageInput(opts: { disabled?: boolean; documents?: ChatDo
   // 子要素をまたぐと dragleave が連続で来るので、入った回数で数える
   const dragDepth = useRef(0);
   // 上限の数え方: 並んでいる枚数＋縮小中の枚数。連続で貼ったときも正しく数えるため ref で持つ
-  const countRef = useRef(0);
+  const countRef = useRef(opts.initialImages?.length ?? 0);
   // clear() のたびに進める。古い世代の縮小が後から終わっても並べない
   const generationRef = useRef(0);
 
