@@ -112,7 +112,7 @@ describe("TrashView の範囲選択", () => {
     rerenderWith({ trashedNotes: list("deletedAt").filter((n) => n.noteId !== "deletedAt-1") });
     // 先頭はツールバー（行にも同じ名前のボタンがある）。確認の画面のボタンは最後に出る
     fireEvent.click(screen.getAllByRole("button", { name: t("trash.permanentDelete") })[0]);
-    fireEvent.click(screen.getAllByRole("button", { name: t("trash.permanentDeleteConfirm") }).at(-1)!);
+    fireEvent.click(screen.getAllByRole("button", { name: t("trash.permanentDeleteConfirm") }).slice(-1)[0]);
     await waitFor(() => expect(props.onPermanentDelete).toHaveBeenCalledWith(["deletedAt-2"]));
   });
 
