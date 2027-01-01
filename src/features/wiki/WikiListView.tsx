@@ -5,7 +5,7 @@
 
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Bot, Filter, Search, Share2, Trash2, RefreshCw, Globe2, Eraser, Merge } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { WikiListMenu } from "./WikiListMenu";
@@ -33,7 +33,7 @@ import { ListBackTitle } from "../../components/ListBackTitle";
 import { useLocale, useT } from "../../i18n";
 import { listCollationLocale } from "../../lib/locale-format";
 import { ExperimentalMark } from "../../ui/experimental-mark";
-import { useRangeSelect } from "../../hooks/use-range-select";
+import { keepListed, useRangeSelect } from "../../hooks/use-range-select";
 import { useResponsiveColumns } from "../../hooks/use-responsive-columns";
 import { useIncrementalRows } from "../../hooks/use-incremental-rows";
 import { tableMinWidth } from "../../lib/responsive-columns";
@@ -640,6 +640,13 @@ export function WikiListView({
     `${wikiKind}|${searchQuery}|${sortKey}|${sortDir}|${typeFilter.join(",")}|${sourceCheckNeedsReviewOnly}|${reactionFilter.join(",")}`,
   );
   const range = useRangeSelect(orderedIds, selectedIds, setSelectedIds);
+  // この種類の一覧に無いものは選択から外す。種類（トピック・知見など）を切り替えても同じ部品が
+  // 使い回されるので、外さないと、見えていない別の種類のページまで削除・統合の対象に残る
+  // 外すものがあるときだけ書く（空振りの更新でも描き直しが入り、Shift+クリックの起点が消える）
+  useEffect(() => {
+    const kept = keepListed(selectedIds, wikiEntries.map((e) => e.id));
+    if (kept !== selectedIds) setSelectedIds(kept);
+  }, [wikiEntries, selectedIds]);
 
   // 行に渡すハンドラの束。親（note-app）の再描画のたびに onOpenWiki などの関数が作り直されても、
   // 束の参照は変えない（中身は ref から最新のものを読む）。参照が変わると memo した行が

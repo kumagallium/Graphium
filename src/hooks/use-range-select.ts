@@ -42,6 +42,14 @@ type DragState = {
 
 const DRAG_THRESHOLD_PX = 5;
 
+/** 選択のうち、一覧にまだあるものだけを残す。減らなければ同じ Set を返す（描き直しを起こさない） */
+export function keepListed(selected: Set<string>, listedIds: Iterable<string>): Set<string> {
+  if (selected.size === 0) return selected;
+  const listed = new Set(listedIds);
+  const kept = [...selected].filter((id) => listed.has(id));
+  return kept.length === selected.size ? selected : new Set(kept);
+}
+
 export function useRangeSelect(
   orderedIds: string[],
   selectedIds: Set<string>,
