@@ -122,7 +122,7 @@ export const en = {
     "Inside Graphium, the AI you connect with an API key, a GitHub Copilot subscription, or a ChatGPT Plus / Pro plan (desktop app). From outside, the desktop app registers itself with Claude Desktop, Claude Code, Codex and the ChatGPT desktop app in one click (Settings → AI → Use your notes from other AI assistants); other MCP clients such as Cursor take a JSON snippet. In ChatGPT it works from Work-mode conversations in the desktop app; Chat mode, the web, and the phone apps can't reach a tool on your computer.",
   "faq.scope.q": "Can I control what the AI reads?",
   "faq.scope.a":
-    "Yes. Every AI conversation has a three-way grounding scope: External adds a fresh web search and is told to cite only what it actually finds, Internal cross-searches the knowledge distilled from your notes, and This note narrows down to just what the note cites — originals first, so quotes come from the source text rather than a summary.",
+    "Yes, with the Grounding switch next to the input. Records in Graphium searches your notes, materials and knowledge pages for what relates to your question. External does the same and also searches the web; it needs a web search tool set up. This note searches nothing else: it passes only what the note cites, or, in a chat on its own, only what you attached. How to answers from Graphium's manual without reading your records.",
   "faq.zettel.q": "Is Graphium a Zettelkasten?",
   "faq.zettel.a":
     "In spirit, yes. Insights play the role of permanent notes (one context-free claim per page, traceable to its sources), memos play fleeting notes, and the URLs and papers you ingest play literature notes. The citation note you weave from selected Insights is the structure note (MOC) — and that map doubles as the AI's reading scope. The difference: the AI drafts the candidates and you decide what stays, with every step traceable. The weaving of Insights into new Ideas stays yours.",
@@ -288,7 +288,7 @@ export const ja: Record<keyof typeof en, string> = {
     "Graphium の中では、API キー、GitHub Copilot のサブスク、ChatGPT Plus / Pro のプラン（デスクトップ版）でつないだ AI が使えます。外からは、デスクトップ版の設定（⚙ 設定 → AI → 外の AI からノートを使う）のボタン 1 つで、Claude Desktop・Claude Code・Codex・ChatGPT のデスクトップアプリに登録できます。Cursor など、ほかの MCP 対応アシスタントには JSON を貼り付けます。ChatGPT で使えるのは、デスクトップアプリの Work モードの会話です。Chat モード・Web 版・スマホのアプリからは、パソコンの中のツールにつなげません。",
   "faq.scope.q": "AI が読む範囲は選べますか?",
   "faq.scope.a":
-    "選べます。AI との会話には「渡す範囲」という切り替えが付いています。「Web」は Web を検索して実際に見つかった出典だけを引くよう指示され、「ナレッジ」はノートから蒸留された知識を横断検索し、「このノート」は引用したものだけに絞る、という 3 段階です。範囲を絞るのは、引用や数値を要約ではなく原文から引くためです。",
+    "選べます。入力欄の横の「渡す範囲」で切り替えます。「Graphium の記録」は、質問に関係するものを、ノート・素材・ナレッジから探します。「Web」は、それに加えて Web も検索します（Web 検索の設定が要ります）。「このノート」は、ほかを探しません。渡すのは、ノートで引用したものか、独立した会話なら添えたものだけです。「使い方」は、記録を読まずに、Graphium のマニュアルから答えます。",
   "faq.zettel.q": "Graphium は Zettelkasten ですか?",
   "faq.zettel.a":
     "考え方は Zettelkasten を受け継いでいます。「洞察」が permanent notes（1 ページ 1 主張・出どころまで辿れる）、「メモ」が fleeting notes（走り書き）、取り込んだ URL・論文が literature notes（文献ノート）に当たります。そして洞察を選んで編む引用ノートが structure notes（MOC）で、その「地図」はそのまま AI に渡す範囲としても働きます。違いは、候補を AI が下書きし、残すかどうかをあなたが決めること。委ねた工程はすべて辿れて、発想へ編む工程はあなたの手に残してあります。",
