@@ -85,4 +85,21 @@ describe("URL の一覧が 0 件", () => {
     expect(screen.getByText("No URLs yet")).toBeTruthy();
     expect(screen.queryByText("No media found")).toBeNull();
   });
+
+  it("素材が 1 件も無くても、取り込みの案内ではなく URL の文言を出す", () => {
+    render(
+      <LocaleProvider>
+        <AssetGalleryView
+          mediaIndex={{ ...mediaIndex, media: [] }}
+          mediaType="url"
+          onBack={() => {}}
+          onNavigateNote={() => {}}
+          onDeleteMedia={async () => {}}
+          onRenameMedia={async () => {}}
+          onIntakeFiles={() => {}}
+        />
+      </LocaleProvider>,
+    );
+    expect(screen.getByText("No URLs yet")).toBeTruthy();
+  });
 });

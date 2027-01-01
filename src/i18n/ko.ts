@@ -3871,7 +3871,7 @@ export const ko: Record<string, string> = {
   // ── メモ ──
   "memo.title": "메모",
   "memo.count": "{count}개",
-  "memo.emptyQueueHome": "아직 기록한 것이 없습니다. 아래 버튼으로 시작해 보세요.",
+  "memo.emptyQueueHome": "여기에서 가져온 것은 아직 없습니다. 아래 버튼으로 시작해 보세요.",
   "memo.new": "새 메모",
   "memo.placeholder": "여기에 메모를 쓰세요…",
   "memo.saving": "Google Drive에 저장하는 중…",

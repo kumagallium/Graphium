@@ -368,12 +368,12 @@ describe("捕獲履歴ホーム", () => {
       }),
     );
     const view = renderView();
-    expect(screen.queryByText(/No past captures yet/)).toBeNull();
+    expect(screen.queryByText(/Nothing captured here yet/)).toBeNull();
     view.unmount();
 
     usePushQueueMock.mockReturnValue(pushUi({ items: [] }));
     renderView();
-    expect(screen.getByText(/No past captures yet/)).toBeTruthy();
+    expect(screen.getByText(/Nothing captured here yet/)).toBeTruthy();
   });
 
   it("routes a composed memo into the queue as native JSON (not the local capture store)", async () => {
@@ -712,7 +712,7 @@ describe("実験フラグ撤去後の昇格（唯一のモバイル体験）", (
     expect(screen.getByText("memo from the legacy home")).toBeTruthy();
     expect(screen.getByText("legacy-whiteboard.jpg")).toBeTruthy();
     // 履歴が空でも過去のローカル項目があるなら空状態にしない
-    expect(screen.queryByText(/No past captures yet/)).toBeNull();
+    expect(screen.queryByText(/Nothing captured here yet/)).toBeNull();
     const states = Array.from(
       document.querySelectorAll("[data-testid=capture-history-row]"),
     ).map((row) => row.getAttribute("data-status"));

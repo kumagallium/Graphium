@@ -3779,7 +3779,7 @@ export const en: Record<string, string> = ownTable({
   // ── メモ ──
   "memo.title": "Memos",
   "memo.count": "{count} items",
-  "memo.emptyQueueHome": "No past captures yet. Start with the capture buttons below.",
+  "memo.emptyQueueHome": "Nothing captured here yet. Start with the capture buttons below.",
   "memo.new": "New Memo",
   "memo.placeholder": "Write your memo here...",
   "memo.saving": "Saving to Google Drive...",

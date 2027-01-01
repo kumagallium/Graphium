@@ -3777,7 +3777,7 @@ export const ja: Record<string, string> = {
   // ── メモ ──
   "memo.title": "メモ",
   "memo.count": "{count} 件",
-  "memo.emptyQueueHome": "過去の記録はまだありません。下のボタンから始めましょう。",
+  "memo.emptyQueueHome": "ここで取り込んだものはまだありません。下のボタンから始めましょう。",
   "memo.new": "メモを作成",
   "memo.placeholder": "メモを入力...",
   "memo.saving": "Google Drive に保存中...",
