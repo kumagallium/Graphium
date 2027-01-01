@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.234.44](https://github.com/kumagallium/Graphium/compare/v0.234.43...v0.234.44) - 2027-01-01
+
+- [fix] Import every dropped file and print embedded PDF pages by @kumagallium in https://github.com/kumagallium/Graphium/pull/2864
+- [fix] Never replace saved memos when they could not be read by @kumagallium in https://github.com/kumagallium/Graphium/pull/2865
+- [fix] Keep page content when AI rewrites or a version is restored by @kumagallium in https://github.com/kumagallium/Graphium/pull/2867
+- [fix] Let undo work in notes with calculations and step links by @kumagallium in https://github.com/kumagallium/Graphium/pull/2866
+
 ## [v0.234.43](https://github.com/kumagallium/Graphium/compare/v0.234.42...v0.234.43) - 2027-01-01
 
 - [fix] Send earlier turns when asking AI about a material by @kumagallium in https://github.com/kumagallium/Graphium/pull/2859
