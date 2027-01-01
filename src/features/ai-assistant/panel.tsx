@@ -67,6 +67,7 @@ import {
   UploadingChatFileChips,
   useChatImageInput,
   useChatModelAcceptsImages,
+  type PendingChatImage,
 } from "../chat-images";
 import { ChatMentionMenu, useChatMention } from "./chat-mention";
 import type { MediaIndex, MediaIndexEntry } from "../asset-browser/media-index";
@@ -82,6 +83,14 @@ export type AttachedNote = {
   assetType?: string;
   /** 自作の HTML の素材を、中身ごと AI に渡す添付（「AI に直してもらう」だけが立てる） */
   htmlSource?: boolean;
+};
+
+/** 送る前の書きかけ。タブを替えて戻ったときに、そのまま続きを書けるように預ける */
+type PanelDraft = {
+  input: string;
+  attachedNotes: AttachedNote[];
+  images: PendingChatImage[];
+  scope: GroundingScope;
 };
 
 /** 送信の添え物。画像も Python ブロックの頼みも無ければ undefined */
@@ -260,10 +269,12 @@ export function AiAssistantPanel({
 }: AiAssistantPanelProps) {
   const {
     messages, loading, error, errorInfo, parkChat,
-    chats, selectChat, sourceBlockIds, quotedMarkdown, activeChatId,
+    chats, selectChat, sourceBlockIds, quotedMarkdown, activeChatId, panelDraftRef,
   } = useAiAssistant();
+  // 前に開いていたときの書きかけ（右側のタブを替えるとこのパネルは外れる）
+  const [savedDraft] = useState(() => panelDraftRef.current as PanelDraft | null);
   const t = useT();
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(savedDraft?.input ?? "");
   // "connected" = バックエンド接続済み＆モデルあり
   // "no-models" = バックエンド接続済みだがモデル未登録
   // "no-backend" = バックエンドに接続できない（GitHub Pages 等）
@@ -272,7 +283,8 @@ export function AiAssistantPanel({
   // sourceBlockIds がある = openChat で起動された → 新規チャット画面
   // sourceBlockIds が空 + chats あり = 一覧表示
   const [showChatList, setShowChatList] = useState(
-    sourceBlockIds.length === 0 && chats.length > 0
+    // 書きかけがあれば、それが見える会話の画面から始める
+    sourceBlockIds.length === 0 && chats.length > 0 && !savedDraft?.input.trim() && !savedDraft?.images.length
   );
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -285,7 +297,7 @@ export function AiAssistantPanel({
   const sourceLinks = useSourceLinks(noteIndex, messages.length, onOpenWiki, onOpenNote, onOpenAsset);
 
   // @ メンション機能
-  const [attachedNotes, setAttachedNotes] = useState<AttachedNote[]>([]);
+  const [attachedNotes, setAttachedNotes] = useState<AttachedNote[]>(savedDraft?.attachedNotes ?? []);
   // 入力欄に添える画像（貼り付け・ドロップ・ボタン）。ノートなしのチャットと同じ部品
   // 文書を素材に入れたら、入れた素材をこのチャットの添付に足す（同じ素材は 1 つだけ）
   const documents = useMemo(
@@ -305,10 +317,14 @@ export function AiAssistantPanel({
         : undefined,
     [onUploadAsset],
   );
-  const imageInput = useChatImageInput({ disabled: loading, documents });
+  const imageInput = useChatImageInput({ disabled: loading, documents, initialImages: savedDraft?.images });
   const imagesAccepted = useChatModelAcceptsImages(imageInput.images.length > 0);
   // grounding スコープ（外部参照/内部参照/ノート内参照）。Composer と共通のチップで切り替える。
-  const [scope, setScope] = useState<GroundingScope>(DEFAULT_GROUNDING_SCOPE);
+  const [scope, setScope] = useState<GroundingScope>(savedDraft?.scope ?? DEFAULT_GROUNDING_SCOPE);
+  const { images: pendingImages } = imageInput;
+  useEffect(() => {
+    panelDraftRef.current = { input, attachedNotes, images: pendingImages, scope } satisfies PanelDraft;
+  }, [panelDraftRef, input, attachedNotes, pendingImages, scope]);
   // 頼む先の Python ブロックが消えていて送らなかった（書き直すか、次に送るまで出す）
   const [pythonAskGone, setPythonAskGone] = useState(false);
   const pythonAskRef = useRef(pythonAsk);

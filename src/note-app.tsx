@@ -363,6 +363,7 @@ import {
   buildAiDerivedDocument,
 } from "./features/ai-assistant";
 import { toChatAppPanels } from "./features/ai-assistant/api";
+import { createSendPreparations } from "./features/ai-assistant/send-preparation";
 import { suggestNoteTitle } from "./features/note-title/suggest-title";
 import { BulkNoteTitleDialog } from "./features/note-title/BulkNoteTitleDialog";
 import type { RenameProposal } from "./ui/rename-review-dialog";
@@ -6225,6 +6226,9 @@ function NoteEditorInner({
     return pythonAskPreview(code, tables, full);
   }, []);
 
+  // 送る準備をしている質問（停止ボタンを、送信が始まる前から効かせる）
+  const sendPreparationsRef = useRef(createSendPreparations());
+
   // AI チャットパネル用ハンドラー（継続対話）
   const handleAiChatSubmit = useCallback(
     async (
@@ -6339,6 +6343,8 @@ function NoteEditorInner({
         aiAssistant.addMessage(userChatMessage, chatId);
       }
       aiAssistant.setLoading(true);
+      // 停止は、送る準備（本文・添付の読み込み、横断検索）の間から効かせる
+      const preparation = sendPreparationsRef.current.begin(chatId);
       try {
         const isFirstMessage = baseMessages.length === 0;
         let userMessage = questionForAi;
@@ -6537,6 +6543,11 @@ function NoteEditorInner({
           language: getGenerationLanguage(),
           options: { max_turns: 5, ...(selectedModel && { model: selectedModel }) },
         };
+        // 準備の間に止められていたら送らない（質問は会話に残る。待っている表示は停止のときに消してある）
+        if (preparation.stopped) {
+          opts?.onAnswer?.(null);
+          return;
+        }
         // 完了処理はノート切替後（このコンポーネントの unmount 後）にも走るため、
         // i18n 文言は送信時に確定してクロージャに固定する
         const fromNotesHeading = t("chat.sources.fromNotes");
@@ -6678,13 +6689,19 @@ function NoteEditorInner({
         );
       } catch (err) {
         // プロンプト組み立て（エディタ・ストレージ依存の前処理）で失敗した場合。
-        // run は未開始なので従来どおりその場でエラー表示する
+        // run は未開始なので従来どおりその場でエラー表示する（止めたあとの失敗は知らせない）
+        if (preparation.stopped) {
+          opts?.onAnswer?.(null);
+          return;
+        }
         // localizeAiError は副作用があるので 1 回だけ呼ぶ
         aiAssistant.setError(localizeAiError(err), {
           code: aiErrorCodeOf(err),
           raw: err instanceof Error ? err.message : String(err),
         });
         opts?.onAnswer?.(null);
+      } finally {
+        preparation.end();
       }
     },
     [chatStorageId, aiAssistant, noteIndex, captureIndexProp, mediaIndex, title],
@@ -6704,8 +6721,10 @@ function NoteEditorInner({
   // fetch abort + サーバー側 LLM 停止で、無駄なトークン消費を止めて入力に戻れる。
   const handleAiChatStop = useCallback(() => {
     const chatId = aiAssistant.activeChatId;
-    if (chatId) chatRunManager.abortRunsForChat(chatId);
-  }, [aiAssistant.activeChatId]);
+    if (!chatId) return;
+    if (sendPreparationsRef.current.stop(chatId)) aiAssistant.setLoading(false);
+    chatRunManager.abortRunsForChat(chatId);
+  }, [aiAssistant.activeChatId, aiAssistant.setLoading]);
 
   // Composer 結果をドキュメント末尾にブロックとして挿入するヘルパー。
   // Compose / Insert PROV で共通利用。scope は意図的に気にせず常に末尾挿入（Composer の呼び出し点は
