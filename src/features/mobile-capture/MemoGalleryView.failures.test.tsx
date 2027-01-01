@@ -82,6 +82,7 @@ describe("メモ一覧の失敗", () => {
   it("読めなかったときは「ありません」と言わず、読み直しを出す", () => {
     let retried = 0;
     render(ui({ captureIndex: { ...INDEX, captures: [] }, readFailed: true, onRetryRead: () => retried++ }));
+    expect(screen.queryByText(/^0/)).toBeNull();
     expect(screen.getByText(/Could not load your memos/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Reload" }));
     expect(retried).toBe(1);

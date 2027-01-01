@@ -622,7 +622,7 @@ export function MemoGalleryView({
         </button>
         <h1 className="whitespace-nowrap text-base font-semibold text-foreground">{showConnections ? t("memoConnection.listHeading") : t("memo.title")}</h1>
         <span className="whitespace-nowrap text-xs text-muted-foreground">
-          {loading ? t("common.loading") : t("memo.count", { count: String(showConnections ? connectionItems.length : captures.length) })}
+          {loading ? t("common.loading") : readFailed ? null : t("memo.count", { count: String(showConnections ? connectionItems.length : captures.length) })}
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {/* gallery モードの「すべて選択」。list は列ヘッダのチェックボックスが担う */}
