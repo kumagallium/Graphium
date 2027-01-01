@@ -124,7 +124,7 @@ export function LinkStoreProvider({
 
       // PROV 層は DAG 制約: 循環検出
       if (layer === "prov" && !params.targetNoteId) {
-        const wouldCycle = detectCycle(links, params.sourceBlockId, params.targetBlockId);
+        const wouldCycle = wouldCreateCycle(links, params.sourceBlockId, params.targetBlockId);
         if (wouldCycle) {
           return { error: "cycle_detected", link: null };
         }
@@ -248,7 +248,7 @@ export function useLinkStore(): LinkStore {
  * PROV 層の DAG 循環検出。
  * source → target の辺を追加した場合に、target から source への経路が存在するかチェック。
  */
-function detectCycle(
+export function wouldCreateCycle(
   links: BlockLink[],
   sourceBlockId: string,
   targetBlockId: string,

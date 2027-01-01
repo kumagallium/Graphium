@@ -22,6 +22,7 @@ import { useMediaInlineLabelStoreOptional } from "../../features/inline-label/me
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { splitAttrLabel } from "../../features/network-graph/activity-graph-adapter";
+import { syncLinksWithHistory } from "../../features/network-graph/step-rewire";
 import {
   getLatestProcessIndex,
   subscribeLatestProcessIndex,
@@ -1020,12 +1021,20 @@ export function StepFieldsView({ editor, stepId }: { editor: any; stepId: string
 
   /** 行を消す。受け取った物は、ノートをまたぐ線も一緒に外す */
   const removeRow = (row: EntityRow) => {
-    if (row.received) {
-      for (const link of linkStore.links) {
-        if (link.sourceEntityId === row.received.rowIdentity && link.targetNoteId) linkStore.removeLink(link.id);
-      }
-    }
+    const identity = row.received?.rowIdentity;
+    const links = identity ? linkStore.links.filter((l) => l.sourceEntityId === identity && l.targetNoteId) : [];
+    const ids = links.map((l) => l.id);
+    if (ids.length > 0) linkStore.rewriteLinks(ids, []);
     removeEntityRow(ctx, row);
+    // 線は本文の取り消し履歴の外にあるので、⌘Z で行が戻ったら線も戻す
+    if (ids.length > 0) {
+      const tableId = row.table?.tableId;
+      syncLinksWithHistory(
+        editor,
+        () => (tableId && JSON.stringify(editor.getBlock(tableId) ?? null).includes(JSON.stringify(identity)) ? "before" : "after"),
+        (state) => linkStore.rewriteLinks(state === "after" ? ids : [], state === "before" ? links : []),
+      );
+    }
   };
 
   /** 候補を受け取る（選ぶ窓で選んだときと同じ結果になる） */
