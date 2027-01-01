@@ -3522,6 +3522,7 @@ export const ko: Record<string, string> = {
   "asset.noMedia": "미디어가 없습니다",
   "asset.noUrlAdd": "아직 URL이 없습니다. 위의 ‘URL 추가’로 웹 페이지를 넣을 수 있습니다.",
   "asset.noUrl": "아직 URL이 없습니다",
+  "asset.urlInArchive": "이미 추가한 URL이며 아카이브에 있습니다. \"휴지통·아카이브\"에서 복원할 수 있습니다.",
   "asset.unused": "어느 노트에서도 쓰지 않음",
   "asset.deleteConfirmTitle": "미디어 삭제",
   "asset.deleteConfirmMessage": "'{name}' 파일을 휴지통으로 옮기시겠습니까? 나중에 복원할 수 있습니다.",

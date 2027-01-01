@@ -3427,6 +3427,7 @@ export const ja: Record<string, string> = {
   "asset.noMedia": "メディアが見つかりません",
   "asset.noUrlAdd": "URL はまだありません。上の「URL を追加」から、ウェブのページを入れられます。",
   "asset.noUrl": "URL はまだありません",
+  "asset.urlInArchive": "この URL は追加済みで、アーカイブにあります。「ゴミ箱・アーカイブ」から戻せます。",
   "asset.unused": "どのノートでも使用されていません",
   "asset.deleteConfirmTitle": "メディアの削除",
   "asset.deleteConfirmMessage": "「{name}」をゴミ箱に移動しますか？あとで戻せます。",

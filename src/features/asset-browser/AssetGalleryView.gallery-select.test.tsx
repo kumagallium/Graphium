@@ -285,3 +285,40 @@ describe("ドキュメント種別の絞り込み", () => {
     expect(screen.queryByRole("button", { name: /^PDF\d+$/ })).toBeNull();
   });
 });
+
+describe("一覧から外れた素材は、選択からも外れる", () => {
+  const view = (media: MediaIndexEntry[], onEditMediaContexts?: () => Promise<void>) => (
+    <LocaleProvider>
+      <AssetGalleryView
+        mediaIndex={{ ...MEDIA_INDEX, media }}
+        mediaType={media[0].type}
+        onBack={() => {}}
+        onNavigateNote={() => {}}
+        onDeleteMedia={async () => {}}
+        onRenameMedia={async () => {}}
+        onEditMediaContexts={onEditMediaContexts}
+      />
+    </LocaleProvider>
+  );
+
+  it("絞り込んで見えなくなった素材を、選んだ件数に数えない", () => {
+    const docs = [
+      documentEntry("d-xlsx", "a.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+      documentEntry("d-docx", "b.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    ];
+    render(view(docs));
+    toggle(0);
+    toggle(1);
+    expect(screen.getByText("2 selected")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Word/ }));
+    expect(screen.getByText("1 selected")).toBeTruthy();
+  });
+
+  it("別の画面から消えた素材は、選択に残らない。残った選択はそのまま", () => {
+    const { rerender } = render(view(MEDIA_INDEX.media));
+    toggle(0);
+    toggle(1);
+    rerender(view(MEDIA_INDEX.media.slice(1)));
+    expect(screen.getByText("1 selected")).toBeTruthy();
+  });
+});
