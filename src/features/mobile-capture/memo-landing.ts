@@ -2,6 +2,8 @@
 // 実際の着地に合わせる: 文やページまで進めるのは PDF だけ（MediaPreview の focus）。
 // Web・文書は先頭から、ノートは段落のメモでもノートを開くだけ。
 
+import { spellExponents } from "../../lib/exponents";
+import { normalizeNfkc } from "../../lib/normalize-text";
 import type { CaptureEntry } from "./capture-store";
 import { splitMemoBodyAndSource } from "./memo-insert";
 import type { MemoSourceView } from "./memo-source";
@@ -25,7 +27,8 @@ export function memoLanding(source: MemoSourceView): MemoLanding {
   }
 }
 
-const squash = (text: string) => text.normalize("NFKC").replace(/\s+/g, "");
+/** 空白と全角半角の違いを除く。10³ と 103 は別の値のまま残す（PDF では「10 ³」と割れるので、空白を先に除く） */
+const squash = (text: string) => normalizeNfkc(spellExponents(text.replace(/\s+/g, "")));
 
 /**
  * 引用した文を、読む形で返す。sourceAsset.quote は PDF の中を探すための形で、合字の割れ（fi rst）が残る。

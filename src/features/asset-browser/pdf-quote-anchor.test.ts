@@ -87,6 +87,38 @@ describe("locateQuoteInPages", () => {
     const page = makePage(["Bake at 220 C."]);
     expect(locateQuoteInPages([[1, page]], { exact: "proof overnight" }, 1)).toBeNull();
   });
+
+  describe("10³ と 103", () => {
+    it("両方あれば、書き方が同じ値のほうへ着く", () => {
+      const page = makePage(["Pressed at 103 Pa.", "Pressed at 10³ Pa."]);
+      const at = (exact: string) => locateQuoteInPages([[1, page]], { exact }, 1)?.range.startContainer;
+      expect(at("Pressed at 10³ Pa.")).toBe(textNode(page, 1));
+      expect(at("Pressed at 103 Pa.")).toBe(textNode(page, 0));
+    });
+
+    it("前後がよく合っていても、別の値は選ばない", () => {
+      const page = makePage(["Next, pressed at 103 Pa. Done.", "Pressed at 10³ Pa."]);
+      const match = locateQuoteInPages([[1, page]], { exact: "ressed at 10³ Pa.", prefix: "Next, p", suffix: " Done." }, 1);
+      expect(match?.range.startContainer).toBe(textNode(page, 1));
+    });
+
+    it("残したページに別の値しか無ければ、ほかのページの同じ値へ着く", () => {
+      const p1 = makePage(["Pressed at 103 Pa."]);
+      const p2 = makePage(["Pressed at 10³ Pa."]);
+      expect(locateQuoteInPages([[1, p1], [2, p2]], { exact: "Pressed at 10³ Pa." }, 1)?.pageNumber).toBe(2);
+    });
+
+    it("空白の位置が違う和文でも、書き方が同じ値のほうへ着く", () => {
+      const page = makePage(["圧力は 103", "Pa とした。", "圧力は 10³", "Pa とした。"]);
+      const match = locateQuoteInPages([[1, page]], { exact: "圧力は10³ Pa とした" }, 1);
+      expect(match?.range.startContainer).toBe(textNode(page, 2));
+    });
+
+    it("上付きの情報を持たない PDF でも、同じ文へ着く", () => {
+      const page = makePage(["Pressed at 103 Pa."]);
+      expect(locateQuoteInPages([[1, page]], { exact: "Pressed at 10³ Pa." }, 1)?.pageNumber).toBe(1);
+    });
+  });
 });
 
 // 出典照合の抜粋（pdf-text-extractor が文字片を空白でつないだ原文から取ったもの）で PDF を開く

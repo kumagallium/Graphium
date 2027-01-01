@@ -38,6 +38,15 @@ describe("memoRepeatsQuote", () => {
     expect(memoRepeatsQuote("蒸気は最初の\n10分だけ\n\n自分の窯でも同じ?", quote.exact)).toBe(true);
     expect(memoRepeatsQuote("自分の窯でも同じ?", quote.exact)).toBe(false);
   });
+
+  it("10³ と 103 は別の値なので、同じ文とみなさない", () => {
+    expect(memoRepeatsQuote("圧力は 103 Pa とした", "圧力は 10³ Pa とした")).toBe(false);
+    expect(memoRepeatsQuote("圧力は 10³ Pa とした", "圧力は 103 Pa とした")).toBe(false);
+    expect(memoRepeatsQuote("圧力は 10³ Pa とした。次も同じ?", "圧力は 10³ Pa とした")).toBe(true);
+    expect(memoRepeatsQuote("体積は 5 cm3", "体積は 5 cm³")).toBe(true);
+    // PDF から取った文は、上付きの前に空白が入ることがある
+    expect(memoRepeatsQuote("圧力は 10³ Pa", "圧力は 10 ³ Pa")).toBe(true);
+  });
 });
 
 describe("memoQuoteText", () => {

@@ -7,6 +7,7 @@
 //   列が分かれるほうが間違いに気づける
 
 import { computeStepFields, type EntityRow } from "../../blocks/step/step-fields";
+import { spellExponents } from "../../lib/exponents";
 import { normalizeNfkc } from "../../lib/normalize-text";
 import { splitAttrLabel } from "../network-graph/activity-graph-adapter";
 
@@ -59,14 +60,6 @@ export type Comparison = {
 type Found = Omit<CompareColumn, "cells"> & { value: string; stepId: string };
 
 const fold = (s: string) => normalizeNfkc(s).trim().replace(/\s+/g, " ").toLowerCase();
-
-// 数の直後の上付き（10³・10⁻³）。NFKC は上付きをふつうの数字にするので、そのままだと 10³ と 103 が
-// 同じになる。単位（cm³）や化学式の数字は取り違えないので、ここでは扱わない
-const EXPONENT = /(?<=\p{Nd})[⁺⁻]?[⁰¹²³⁴-⁹]+/gu;
-
-/** 10³ → 10^3、10⁻³ → 10^-3 */
-const spellExponents = (value: string): string =>
-  value.replace(EXPONENT, (run) => `^${run.replace("⁻", "-").replace("⁺", "+")}`);
 
 /** 書き方だけの違い（全角半角・数と単位の間の空き・べき乗の書き方）を同じとみなすための形 */
 export function comparableValue(value: string): string {
