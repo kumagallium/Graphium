@@ -3426,6 +3426,7 @@ export const en: Record<string, string> = ownTable({
   "asset.count": "{count} items",
   "asset.search": "Search media...",
   "asset.noMedia": "No media found",
+  "asset.noUrlAdd": "No URLs yet. Use “Add URL” above to save a web page.",
   "asset.noUrl": "No URLs yet",
   "asset.unused": "Not used in any note",
   "asset.deleteConfirmTitle": "Delete media",
@@ -3779,7 +3780,7 @@ export const en: Record<string, string> = ownTable({
   // ── メモ ──
   "memo.title": "Memos",
   "memo.count": "{count} items",
-  "memo.emptyQueueHome": "No past captures yet. Start with the capture buttons below.",
+  "memo.emptyQueueHome": "Nothing captured here yet. Start with the capture buttons below.",
   "memo.new": "New Memo",
   "memo.placeholder": "Write your memo here...",
   "memo.saving": "Saving to Google Drive...",

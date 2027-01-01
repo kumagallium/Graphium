@@ -19,7 +19,7 @@ export function ListBackTitle({
         <button
           type="button"
           onClick={onBack}
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap shrink-0"
+          className="gph-touch-target text-sm text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap shrink-0"
         >
           {t("common.back")}
         </button>

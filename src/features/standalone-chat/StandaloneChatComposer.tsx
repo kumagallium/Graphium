@@ -263,6 +263,8 @@ export function StandaloneChatComposer({
             size="sm"
             onClick={() => void handleSend()}
             disabled={loading || imageInput.busy || !input.trim()}
+            data-tooltip={t("aiChat.send")}
+            aria-label={t("aiChat.send")}
             className="self-end"
           >
             <Send size={12} />

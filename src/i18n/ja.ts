@@ -3425,6 +3425,7 @@ export const ja: Record<string, string> = {
   "asset.count": "{count} 件",
   "asset.search": "メディアを検索...",
   "asset.noMedia": "メディアが見つかりません",
+  "asset.noUrlAdd": "URL はまだありません。上の「URL を追加」から、ウェブのページを入れられます。",
   "asset.noUrl": "URL はまだありません",
   "asset.unused": "どのノートでも使用されていません",
   "asset.deleteConfirmTitle": "メディアの削除",
@@ -3777,7 +3778,7 @@ export const ja: Record<string, string> = {
   // ── メモ ──
   "memo.title": "メモ",
   "memo.count": "{count} 件",
-  "memo.emptyQueueHome": "過去の記録はまだありません。下のボタンから始めましょう。",
+  "memo.emptyQueueHome": "ここで取り込んだものはまだありません。下のボタンから始めましょう。",
   "memo.new": "メモを作成",
   "memo.placeholder": "メモを入力...",
   "memo.saving": "Google Drive に保存中...",

@@ -2144,7 +2144,7 @@ export function AssetGalleryView({
           {/* サイドピークが inline で並んで狭くなっても縦折れしないよう nowrap にする */}
           <button
             onClick={onBack}
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap shrink-0"
+            className="gph-touch-target text-sm text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap shrink-0"
           >
             {t("common.back")}
           </button>
@@ -2382,13 +2382,13 @@ export function AssetGalleryView({
               </>
             )}
             {/* ビュー切替 */}
-            <div className="ml-2 inline-flex rounded border border-border overflow-hidden">
+            <div className="gph-touch-segment ml-2 inline-flex rounded border border-border overflow-hidden">
               <button
                 onClick={() => changeViewMode("gallery")}
                 data-tooltip={t("asset.viewGallery")}
                 aria-label={t("asset.viewGallery")}
                 aria-pressed={viewMode === "gallery"}
-                className={`px-2 py-1 transition-colors ${
+                className={`gph-touch-target px-2 py-1 transition-colors ${
                   viewMode === "gallery"
                     ? "bg-primary/10 text-primary"
                     : "text-muted-foreground hover:text-foreground"
@@ -2401,7 +2401,7 @@ export function AssetGalleryView({
                 data-tooltip={t("asset.viewList")}
                 aria-label={t("asset.viewList")}
                 aria-pressed={viewMode === "list"}
-                className={`px-2 py-1 transition-colors border-l border-border ${
+                className={`gph-touch-target px-2 py-1 transition-colors border-l border-border ${
                   viewMode === "list"
                     ? "bg-primary/10 text-primary"
                     : "text-muted-foreground hover:text-foreground"
@@ -2543,16 +2543,16 @@ export function AssetGalleryView({
               <div className="flex items-center justify-center py-16">
                 <p className="text-sm text-muted-foreground">{t("asset.conversation.empty")}</p>
               </div>
-            ) : onIntakeFiles && mediaIndex && mediaIndex.media.length === 0 ? (
+            ) : mediaType !== "url" && onIntakeFiles && mediaIndex && mediaIndex.media.length === 0 ? (
               <div className="py-10 max-w-[560px] mx-auto">
                 <IntakeReceptacle lead={t("intake.emptyMaterialsLead")} onFilesSelected={onIntakeFiles} />
               </div>
             ) : (
               <div className="flex items-center justify-center py-16">
                 {/* URL が 1 件も無いのは検索の失敗ではないので、そう書く（絞り込みの 0 件は従来の文のまま） */}
-                <p className="text-sm text-muted-foreground">
+                <p className="px-6 text-center text-sm text-muted-foreground text-balance">
                   {mediaType === "url" && !mediaIndex.media.some((m) => !m.archivedAt && isInMediaList(m, "url"))
-                    ? t("asset.noUrl")
+                    ? t(onAddUrlBookmark ? "asset.noUrlAdd" : "asset.noUrl")
                     : t("asset.noMedia")}
                 </p>
               </div>

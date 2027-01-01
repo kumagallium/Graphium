@@ -604,7 +604,7 @@ export function MemoGalleryView({
       <div className="flex flex-wrap items-center gap-3 px-6 py-4 border-b border-border">
         <button
           onClick={onBack}
-          className="whitespace-nowrap text-sm text-muted-foreground hover:text-foreground transition-colors"
+          className="gph-touch-target whitespace-nowrap text-sm text-muted-foreground hover:text-foreground transition-colors"
         >
           {t("common.back")}
         </button>
@@ -612,7 +612,7 @@ export function MemoGalleryView({
         <span className="whitespace-nowrap text-xs text-muted-foreground">
           {loading ? t("common.loading") : t("memo.count", { count: String(showConnections ? connectionItems.length : captures.length) })}
         </span>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        <div className="gph-touch-actions ml-auto flex flex-wrap items-center gap-2">
           {/* gallery モードの「すべて選択」。list は列ヘッダのチェックボックスが担う */}
           {!showConnections && viewMode === "gallery" && captures.length > 0 && (
             <input
@@ -635,7 +635,7 @@ export function MemoGalleryView({
               if (rect) setFolderFilterPos({ top: rect.bottom + 4, left: rect.left, anchorRect: rect });
               setFolderFilterOpen((v) => !v);
             }}
-            className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded border transition-colors ${
+            className={`gph-touch-target inline-flex items-center gap-1 px-2 py-1 text-xs rounded border transition-colors ${
               folderFilter.length > 0
                 ? "border-primary/40 text-primary bg-primary/10"
                 : "border-border text-muted-foreground hover:text-foreground"
@@ -654,7 +654,7 @@ export function MemoGalleryView({
               if (rect) setOriginFilterPos({ top: rect.bottom + 4, left: rect.left, anchorRect: rect });
               setOriginFilterOpen((v) => !v);
             }}
-            className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded border transition-colors ${
+            className={`gph-touch-target inline-flex items-center gap-1 px-2 py-1 text-xs rounded border transition-colors ${
               originFilter.length > 0
                 ? "border-primary/40 text-primary bg-primary/10"
                 : "border-border text-muted-foreground hover:text-foreground"
@@ -674,7 +674,7 @@ export function MemoGalleryView({
                 if (rect) setReactionFilterPos({ top: rect.bottom + 4, left: rect.left, anchorRect: rect });
                 setReactionFilterOpen((v) => !v);
               }}
-              className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded border transition-colors ${
+              className={`gph-touch-target inline-flex items-center gap-1 px-2 py-1 text-xs rounded border transition-colors ${
                 reactionFilter.length > 0
                   ? "border-primary/40 text-primary bg-primary/10"
                   : "border-border text-muted-foreground hover:text-foreground"
@@ -687,13 +687,13 @@ export function MemoGalleryView({
             </button>
           )}
           {/* ビュー切替 */}
-          <div className="inline-flex rounded border border-border overflow-hidden">
+          <div className="gph-touch-segment inline-flex rounded border border-border overflow-hidden">
             <button
               onClick={() => setViewMode("gallery")}
               data-tooltip={t("memo.viewGallery")}
               aria-label={t("memo.viewGallery")}
               aria-pressed={viewMode === "gallery"}
-              className={`px-2 py-1 transition-colors ${
+              className={`gph-touch-target px-2 py-1 transition-colors ${
                 viewMode === "gallery"
                   ? "bg-primary/10 text-primary"
                   : "text-muted-foreground hover:text-foreground"
@@ -706,7 +706,7 @@ export function MemoGalleryView({
               data-tooltip={t("memo.viewList")}
               aria-label={t("memo.viewList")}
               aria-pressed={viewMode === "list"}
-              className={`px-2 py-1 transition-colors border-l border-border ${
+              className={`gph-touch-target px-2 py-1 transition-colors border-l border-border ${
                 viewMode === "list"
                   ? "bg-primary/10 text-primary"
                   : "text-muted-foreground hover:text-foreground"
@@ -798,7 +798,7 @@ export function MemoGalleryView({
         ) : captures.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-3">
             <StickyNote size={32} className="text-muted-foreground/50" />
-            <p className="text-sm text-muted-foreground">{t("memo.emptyDesktop")}</p>
+            <p className="text-center text-sm text-muted-foreground">{t("memo.emptyDesktop")}</p>
           </div>
         ) : showConnections ? (
           <MemoConnectionList

@@ -156,7 +156,7 @@ export function StepsHubView({
             {onBack && (
               <button
                 onClick={onBack}
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors shrink-0"
+                className="gph-touch-target text-sm text-muted-foreground hover:text-foreground transition-colors shrink-0"
               >
                 {t("common.back")}
               </button>

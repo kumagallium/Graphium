@@ -3520,6 +3520,7 @@ export const ko: Record<string, string> = {
   "asset.count": "{count}개",
   "asset.search": "미디어 검색…",
   "asset.noMedia": "미디어가 없습니다",
+  "asset.noUrlAdd": "아직 URL이 없습니다. 위의 ‘URL 추가’로 웹 페이지를 넣을 수 있습니다.",
   "asset.noUrl": "아직 URL이 없습니다",
   "asset.unused": "어느 노트에서도 쓰지 않음",
   "asset.deleteConfirmTitle": "미디어 삭제",
@@ -3871,7 +3872,7 @@ export const ko: Record<string, string> = {
   // ── メモ ──
   "memo.title": "메모",
   "memo.count": "{count}개",
-  "memo.emptyQueueHome": "아직 기록한 것이 없습니다. 아래 버튼으로 시작해 보세요.",
+  "memo.emptyQueueHome": "여기에서 가져온 것은 아직 없습니다. 아래 버튼으로 시작해 보세요.",
   "memo.new": "새 메모",
   "memo.placeholder": "여기에 메모를 쓰세요…",
   "memo.saving": "Google Drive에 저장하는 중…",

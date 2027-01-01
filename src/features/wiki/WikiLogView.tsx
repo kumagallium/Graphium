@@ -87,7 +87,9 @@ export function WikiLogView({ onBack, onOpenWiki }: Props) {
       <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
         <button
           onClick={onBack}
-          className="text-muted-foreground hover:text-foreground transition-colors"
+          aria-label={t("nav.back")}
+          data-tooltip={t("nav.back")}
+          className="gph-touch-target text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft size={16} />
         </button>
@@ -100,7 +102,9 @@ export function WikiLogView({ onBack, onOpenWiki }: Props) {
         <button
           onClick={loadEntries}
           disabled={loading}
-          className="text-muted-foreground hover:text-foreground transition-colors"
+          aria-label={t("sidebar.refresh")}
+          data-tooltip={t("sidebar.refresh")}
+          className="gph-touch-target text-muted-foreground hover:text-foreground transition-colors"
         >
           <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
         </button>
