@@ -565,8 +565,12 @@ class LexicalSearchService {
       }
       return processed;
     } finally {
-      this.pendingByLane.delete(lane);
-      this.activeLanes.delete(lane);
+      // 同じレーンで新しい reconcile が始まっていたら、残り件数と「索引中」はそちらの持ち物。
+      // 古い側の後始末で消すと、まだ読んでいる途中なのに「準備ができた」ことになる
+      if (this.laneTokens.get(lane) === laneToken) {
+        this.pendingByLane.delete(lane);
+        this.activeLanes.delete(lane);
+      }
       if (this.awaitingByLane.get(lane)?.owner === owner) this.awaitingByLane.delete(lane);
       if (this.index === idx) {
         this.setStatus({ state: this.activeLanes.size > 0 ? "indexing" : "ready", pending: this.totalPending() });

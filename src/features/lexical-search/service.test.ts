@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { lexicalIndexStore } from "./index-store";
-import { lexicalSearch, type DesiredSource } from "./service";
+import { lexicalSearch, type DesiredSource, type SourceLoader } from "./service";
 import MiniSearch from "minisearch";
 import { LEXICAL_FORMAT_VERSION, miniSearchOptions, type LexicalDoc } from "./lexical-index";
 
@@ -132,6 +132,38 @@ describe("lexicalSearch service", () => {
     // 1 本目は s1 の loader 完了時点でトークンが変わっており、s2 には進まない
     expect(slow.mock.calls.map((c) => c[0].sourceId)).not.toContain("s2");
     expect(lexicalSearch.hasSource("s3")).toBe(true);
+  });
+
+  it("止められた古い reconcile の後始末が、新しい方の「索引中」を消さない", async () => {
+    await lexicalSearch.ensureLoaded("s1");
+    const gate = () => {
+      let open!: () => void;
+      const opened = new Promise<void>((r) => (open = r));
+      return { open, opened };
+    };
+    const slow = () => {
+      const started = gate();
+      const finish = gate();
+      const loader: SourceLoader = async (d) => {
+        started.open();
+        await finish.opened;
+        return { ...d, title: d.sourceId, chunks: [{ chunkId: "c", text: "試料 TGK417" }] };
+      };
+      return { loader, started: started.opened, finish: finish.open };
+    };
+    const older = slow();
+    const newer = slow();
+    const options = { kinds: ["asset" as const], concurrency: 2 };
+    const first = lexicalSearch.reconcile([{ kind: "asset", sourceId: "pdf", fingerprint: "1" }], older.loader, options);
+    await older.started;
+    const second = lexicalSearch.reconcile([{ kind: "asset", sourceId: "pdf", fingerprint: "2" }], newer.loader, options);
+    await newer.started;
+    older.finish();
+    await first;
+    expect(lexicalSearch.getStatus()).toMatchObject({ state: "indexing", pending: 1 });
+    newer.finish();
+    await second;
+    expect(lexicalSearch.getStatus()).toMatchObject({ state: "ready", pending: 0, documents: 1 });
   });
 
   it("kinds が違う reconcile は並走し、互いを止めない", async () => {
