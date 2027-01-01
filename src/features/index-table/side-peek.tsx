@@ -3488,7 +3488,7 @@ function SidePeekInner({
                 );
               })()}
               {/* table / audio / file の配置揃えを CSS で適用 */}
-              <AlignmentStyleLayer />
+              <AlignmentStyleLayer scope="[data-side-peek]" />
               {/* 外部画像のローカル取り込みの進行トースト（メインエディタと同じ右下ピル） */}
               <RemoteImportToast state={remoteImportToast} />
               {/* 用語の印の説明の小窓（メインの画面と同じ） */}

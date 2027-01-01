@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// 一覧の「並べて比べる」: ステップのあるノートを 2 件以上選んだときだけ表に出る
+// 一覧の「並べて比べる」: ステップの有無を問わず、2 件以上選んだら表に出る
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
@@ -28,12 +28,11 @@ const entry = (noteId: string, steps: boolean): NoteIndexEntry => ({
   ...(steps ? { steps: [{ blockId: `${noteId}-s`, text: "Bake" }] } : {}),
 });
 
-it("ステップのあるノートが 2 件そろうまでは出さず、ナレッジ化も表に残す", async () => {
-  const onCompareNotes = vi.fn();
+const show = (notes: NoteIndexEntry[], onCompareNotes: (ids: string[]) => void) =>
   render(
     <LocaleProvider>
       <NoteListView
-        noteIndex={{ version: 1, updatedAt: at, notes: [entry("plain", false), entry("one", true), entry("two", true)] }}
+        noteIndex={{ version: 1, updatedAt: at, notes }}
         onOpenNote={() => {}}
         onBack={() => {}}
         onDeleteNotes={(async () => {}) as any}
@@ -45,18 +44,28 @@ it("ステップのあるノートが 2 件そろうまでは出さず、ナレ�
       />
     </LocaleProvider>,
   );
+
+// 選択は mousedown で起きる（行ドラッグの範囲選択と同じ道）
+const pick = (title: string) => {
+  fireEvent.mouseDown(screen.getByText(title).closest("tr")!.querySelector("input[type=checkbox]")!.parentElement!);
+  fireEvent.mouseUp(window);
+};
+
+it("1 件では出さず、ナレッジ化も表に残す", async () => {
+  show([entry("plain", false), entry("one", true)], vi.fn());
   await screen.findByText("one");
-  // 選択は mousedown で起きる（行ドラッグの範囲選択と同じ道）
-  const pick = (title: string) => {
-    fireEvent.mouseDown(screen.getByText(title).closest("tr")!.querySelector("input[type=checkbox]")!.parentElement!);
-    fireEvent.mouseUp(window);
-  };
-  pick("plain");
   pick("one");
   expect(screen.queryByText("Compare side by side")).toBeNull();
   expect(screen.getByText("Add to Knowledge")).toBeTruthy();
-  pick("two");
+});
+
+it("ステップの無い 2 件でも出て、ナレッジ化は「その他」へ回る", async () => {
+  const onCompareNotes = vi.fn();
+  show([entry("plain", false), entry("memo", false)], onCompareNotes);
+  await screen.findByText("memo");
+  pick("plain");
+  pick("memo");
   fireEvent.click(screen.getByText("Compare side by side"));
-  expect(onCompareNotes).toHaveBeenCalledWith(["plain", "one", "two"]);
+  expect(onCompareNotes).toHaveBeenCalledWith(["plain", "memo"]);
   expect(screen.queryByText("Add to Knowledge")).toBeNull();
 });

@@ -1,7 +1,8 @@
 // ノートを並べて比べる画面（メイン領域に開く）。
 //
 // 論文の表の形: 1 行が 1 つのノートで、列はノートの間で違う値だけ。どのノートでも同じ値は
-// 表の下に 1 か所でまとめる。ノートは読むだけで、比べた結果は保存しない。
+// 表の下に 1 か所でまとめる。表にできる値が無いノートでも比べられるように、本文を横に並べる
+// 見方もある。ノートは読むだけで、比べた結果は保存しない。
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus, X } from "lucide-react";
@@ -14,10 +15,9 @@ import { useT } from "../../i18n";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { migrateToLatest } from "../../lib/document-migration";
 import { normalizeNfkc } from "../../lib/normalize-text";
-import { collectNoteValues, compareNotes, isNumericColumn, type CompareColumn, type CompareNote } from "./compare-notes";
+import { CompareBodies, type CompareBody } from "./CompareBodies";
+import { collectNoteValues, compareNotes, isNumericColumn, MAX_COMPARE_NOTES, type CompareColumn, type CompareNote } from "./compare-notes";
 
-/** 一度に比べられるノートの数（一覧の「並べて比べる」もこの数まで） */
-export const MAX_COMPARE_NOTES = 30;
 /** 「ノートを足す」に一度に出す候補の数 */
 const MAX_CANDIDATES = 50;
 
@@ -27,7 +27,6 @@ export type CompareIndexNote = {
   title: string;
   createdAt: string;
   modifiedAt: string;
-  steps?: readonly unknown[];
 };
 
 export type CompareNotesViewProps = {
@@ -46,11 +45,6 @@ export type CompareNotesViewProps = {
    */
   sidePeek?: (opts: { floating: boolean }) => ReactNode;
 };
-
-/** 古い形で保存されたノートも、開いたときと同じ移行をかけてから読む（保存はしない） */
-function pageOf(doc: GraphiumDocument): CompareNote["page"] {
-  return (migrateToLatest(structuredClone(doc)).pages?.[0] ?? {}) as CompareNote["page"];
-}
 
 /** 古いものを上に置く。上から順に「前のノートから何を変えたか」と読めるようにするため */
 export function orderForCompare(ids: readonly string[], notes: readonly CompareIndexNote[]): CompareIndexNote[] {
@@ -74,7 +68,14 @@ export function CompareNotesView({
   const rows = useMemo(() => orderForCompare(noteIds, notes), [noteIds, notes]);
   // 横に開いたノートを直して保存すると modifiedAt が変わるので、読み直して表に反映する
   const version = JSON.stringify(rows.map((r) => [r.noteId, r.modifiedAt]));
-  const [loaded, setLoaded] = useState<{ notes: CompareNote[]; empty: string[]; failed: string[] } | null>(null);
+  const [loaded, setLoaded] = useState<{
+    notes: CompareNote[];
+    bodies: CompareBody[];
+    empty: string[];
+    failed: string[];
+  } | null>(null);
+  // 表と本文のどちらを見るか。開くたびに表から始める（保存しない）
+  const [view, setView] = useState<"table" | "body">("table");
   const [selected, setSelected] = useState<string | null>(null);
 
   const rowRef = useRef<HTMLDivElement>(null);
@@ -105,20 +106,24 @@ export function CompareNotesView({
     void Promise.all(rows.map((r) => loadDoc(r.noteId).catch(() => null))).then((docs) => {
       if (cancelled) return;
       const next: CompareNote[] = [];
+      const bodies: CompareBody[] = [];
       const empty: string[] = [];
       const failed: string[] = [];
       docs.forEach((doc, i) => {
-        const { noteId, title } = rows[i];
+        const { noteId, title, createdAt, modifiedAt } = rows[i];
         if (!doc) {
           failed.push(title);
           return;
         }
-        const note: CompareNote = { noteId, title, page: pageOf(doc) };
+        // 古い形で保存されたノートも、開いたときと同じ移行をかけてから読む（写しに対して。保存はしない）
+        const migrated = migrateToLatest(structuredClone(doc));
+        bodies.push({ noteId, title, createdAt, version: modifiedAt, doc: migrated });
+        const note: CompareNote = { noteId, title, page: (migrated.pages?.[0] ?? {}) as CompareNote["page"] };
         // 値の無いノートを並べると、行が空になるだけでなく、ほかで同じ値まで「違う値」の列になる
         if (collectNoteValues(note).length > 0) next.push(note);
         else empty.push(title);
       });
-      setLoaded({ notes: next, empty, failed });
+      setLoaded({ notes: next, bodies, empty, failed });
     });
     return () => {
       cancelled = true;
@@ -127,7 +132,16 @@ export function CompareNotesView({
 
   const comparison = useMemo(() => (loaded ? compareNotes(loaded.notes) : null), [loaded]);
   const untitled = t("nav.untitled");
-  const count = loaded?.notes.length ?? rows.length;
+  // 値のあるノートが 2 件そろわなければ表にならないので、本文を並べる
+  const hasTable = !!loaded && loaded.notes.length >= 2;
+  const showBodies = !!loaded && loaded.bodies.length >= 2 && (!hasTable || view === "body");
+  const count = showBodies ? loaded.bodies.length : (loaded?.notes.length ?? rows.length);
+  const remove = (noteId: string) => onChangeNoteIds(rows.map((r) => r.noteId).filter((id) => id !== noteId));
+  const failedNotice = loaded && loaded.failed.length > 0 && (
+    <p role="status" className="m-0 mb-4 text-muted-foreground">
+      {t("compare.failed", { titles: loaded.failed.map((x) => x || untitled).join(", ") })}
+    </p>
+  );
 
   const itemName = (c: CompareColumn) => {
     if (c.kind === "used") return t("stepFields.used");
@@ -153,10 +167,28 @@ export function CompareNotesView({
   return (
     <div ref={rowRef} className="flex h-full min-w-0 bg-background" data-testid="compare-notes-view">
     <div className="flex min-w-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-border max-sm:flex-wrap">
         <ListBackTitle onBack={onBack} title={t("compare.title")} />
         <span className="text-xs text-muted-foreground whitespace-nowrap">{t("compare.count", { count: String(count) })}</span>
         <div className="flex-1" />
+        {hasTable && (
+          <div className="inline-flex overflow-hidden rounded border border-border text-xs whitespace-nowrap">
+            {(["table", "body"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+                className={cn(
+                  "px-2.5 py-1 transition-colors hover:bg-muted",
+                  view === v ? "bg-muted font-semibold" : "bg-background text-muted-foreground",
+                )}
+              >
+                {t(v === "table" ? "compare.viewTable" : "compare.viewBodies")}
+              </button>
+            ))}
+          </div>
+        )}
         <AddNote
           notes={notes}
           current={rows.map((r) => r.noteId)}
@@ -164,12 +196,19 @@ export function CompareNotesView({
         />
       </div>
 
+      {showBodies ? (
+        <>
+          {(!hasTable || loaded.failed.length > 0) && (
+            <div className="border-b border-border px-6 pt-3 text-sm">
+              {failedNotice}
+              {!hasTable && <p className="m-0 mb-3 text-muted-foreground">{t("compare.bodiesOnly")}</p>}
+            </div>
+          )}
+          <CompareBodies bodies={loaded.bodies} onOpenNote={onOpenNote} onRemove={remove} />
+        </>
+      ) : (
       <div className="flex-1 overflow-auto px-6 py-6 text-sm text-foreground">
-        {loaded && loaded.failed.length > 0 && (
-          <p role="status" className="m-0 mb-4 text-muted-foreground">
-            {t("compare.failed", { titles: loaded.failed.map((x) => x || untitled).join(", ") })}
-          </p>
-        )}
+        {failedNotice}
         {loaded && loaded.notes.length > 0 && loaded.empty.length > 0 && (
           <p role="status" className="m-0 mb-4 text-muted-foreground">
             {t("compare.leftOut", { titles: loaded.empty.map((x) => x || untitled).join(", ") })}
@@ -177,8 +216,6 @@ export function CompareNotesView({
         )}
         {!comparison || !loaded ? (
           <p className="m-0 text-muted-foreground">{t("common.loading")}</p>
-        ) : loaded.notes.length === 0 && loaded.empty.length > 0 ? (
-          <p className="m-0 max-w-xl leading-relaxed text-muted-foreground">{t("compare.noValues")}</p>
         ) : loaded.notes.length < 2 ? (
           <p className="m-0 text-muted-foreground">{t("compare.needTwo")}</p>
         ) : (
@@ -237,7 +274,7 @@ export function CompareNotesView({
                               type="button"
                               aria-label={t("compare.remove", { title: note.title || untitled })}
                               data-tooltip={t("compare.remove", { title: note.title || untitled })}
-                              onClick={() => onChangeNoteIds(rows.map((r) => r.noteId).filter((id) => id !== note.noteId))}
+                              onClick={() => remove(note.noteId)}
                               className="mt-0.5 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                             >
                               <X size={12} />
@@ -328,6 +365,7 @@ export function CompareNotesView({
           </>
         )}
       </div>
+      )}
     </div>
     {peek}
     </div>
@@ -351,9 +389,8 @@ function AddNote({
     if (!pos) return [];
     const taken = new Set(current);
     const q = normalizeNfkc(query).trim().toLowerCase();
-    // ステップの無いノートは比べる値を持たないので、候補に出さない
     return notes
-      .filter((n) => n.steps?.length && !taken.has(n.noteId) && normalizeNfkc(n.title).toLowerCase().includes(q))
+      .filter((n) => !taken.has(n.noteId) && normalizeNfkc(n.title).toLowerCase().includes(q))
       .sort((a, b) => (a.modifiedAt < b.modifiedAt ? 1 : -1))
       .slice(0, MAX_CANDIDATES);
   }, [pos, notes, current, query]);

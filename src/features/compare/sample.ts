@@ -66,3 +66,21 @@ export function sinterDoc(id: string, temperature: string, remark?: string): any
     ],
   };
 }
+
+/** ステップも値も無い、文章だけの架空のパンの試作 */
+export function plainDoc(id: string, ...paragraphs: string[]): any {
+  return {
+    version: 6,
+    title: id,
+    pages: [
+      {
+        id: "main",
+        title: id,
+        blocks: paragraphs.map((p, i) => ({ id: `${id}-p${i}`, type: "paragraph", props: {}, content: [text(p)], children: [] })),
+        labels: {},
+        provLinks: [],
+        knowledgeLinks: [],
+      },
+    ],
+  };
+}
