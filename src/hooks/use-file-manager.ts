@@ -2592,6 +2592,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         if (!opts?.skipRefresh) await refreshFiles();
       } catch (err) {
         console.error("完全削除に失敗:", err);
+        // 呼び出し元（ゴミ箱の画面）が「削除できませんでした」と知らせる
+        throw err;
       }
     },
     [activeFileId, refreshFiles, setActiveFileId, removeLoadedProcessIndexEntry]
@@ -2600,8 +2602,17 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // まとめて完全削除。一覧の読み直し（Wiki 全件の索引の組み直しにつながる）は最後に 1 回だけ
   const handlePermanentDeleteMany = useCallback(
     async (fileIds: string[]) => {
-      for (const id of fileIds) await handlePermanentDelete(id, { skipRefresh: true });
+      // 1 件失敗しても残りは消す。失敗は最後に知らせる
+      const failures: unknown[] = [];
+      for (const id of fileIds) {
+        try {
+          await handlePermanentDelete(id, { skipRefresh: true });
+        } catch (err) {
+          failures.push(err);
+        }
+      }
       if (fileIds.length > 0) await refreshFiles();
+      if (failures.length > 0) throw failures[0];
     },
     [handlePermanentDelete, refreshFiles],
   );

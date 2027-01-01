@@ -2355,6 +2355,22 @@ describe("useFileManager: 完全削除と、新しい版の親・子（関所）
     expect(mock.files.has("child")).toBe(false);
   });
 
+  it("まとめて消すとき、1 件失敗しても残りは消し、失敗は呼び出し元に伝える", async () => {
+    const mock = setupProvider({ a: mockDoc("A"), b: mockDoc("B"), c: mockDoc("C") });
+    const { result } = await renderFileManager();
+    const original = mock.provider.deleteFile;
+    mock.provider.deleteFile = async (id: string) => {
+      if (id === "b") throw new Error("保存先に届かない");
+      return original.call(mock.provider, id);
+    };
+    let failure: unknown = null;
+    await act(async () => {
+      await result.current.handlePermanentDeleteMany(["a", "b", "c"]).catch((err: unknown) => { failure = err; });
+    });
+    expect(failure).toBeInstanceOf(Error);
+    expect([...mock.files.keys()]).toEqual(["b"]);
+  });
+
   it("新しい版の子（派生先）は書き換えず、削除は進む", async () => {
     const NEWER = (MAX_DOCUMENT_VERSION + 1) as number;
     const mock = setupProvider({
