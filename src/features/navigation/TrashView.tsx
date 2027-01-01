@@ -17,7 +17,7 @@ import type { CaptureEntry, CaptureIndex } from "../mobile-capture/capture-store
 import { useT } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
 import { ListBackTitle } from "../../components/ListBackTitle";
-import { useRangeSelect } from "../../hooks/use-range-select";
+import { keepListed, useRangeSelect } from "../../hooks/use-range-select";
 
 type TabKey = "trash" | "archive";
 
@@ -214,6 +214,9 @@ export function TrashView({
 
   // タブごとのメモ一覧（ゴミ箱 / アーカイブ）
   const memoList = tab === "trash" ? trashedMemos : archivedMemos;
+  // タブに出す件数。中に並ぶもの（ノート・素材・メモ）をすべて数える
+  const trashCount = trashedNotes.length + trashedMedia.length + trashedMemos.length;
+  const archiveCount = archivedNotes.length + archivedMedia.length + archivedMemos.length;
 
   const handleMemoPermanentDelete = async (m: CaptureEntry) => {
     if (!onPermanentDeleteMemo) return;
@@ -251,6 +254,12 @@ export function TrashView({
   const orderedKey = sorted.map((n) => n.noteId).join("\n");
   const orderedIds = useMemo(() => orderedKey.split("\n"), [orderedKey]);
   const range = useRangeSelect(orderedIds, selectedIds, setSelectedIds);
+  // 一覧から無くなったノートは選択からも外す。横に開いた画面から戻したノートが選ばれたまま残ると、
+  // 続けて「完全に削除」を押したときに、戻したノートまで消える
+  useEffect(() => {
+    const kept = keepListed(selectedIds, orderedIds);
+    if (kept !== selectedIds) setSelectedIds(kept);
+  }, [orderedIds, selectedIds]);
 
   const switchTab = (next: TabKey) => {
     setTab(next);
@@ -319,7 +328,8 @@ export function TrashView({
     if (!confirmTarget) return;
     setBusy(true);
     try {
-      await onPermanentDelete(confirmTarget);
+      // 一部だけ消せたあとにもう一度押したときは、まだ残っているものだけを消す
+      await onPermanentDelete([...keepListed(new Set(confirmTarget), orderedIds)]);
       setSelectedIds((prev) => {
         const next = new Set(prev);
         for (const id of confirmTarget) next.delete(id);
@@ -369,10 +379,8 @@ export function TrashView({
           >
             <Trash2 size={12} />
             {t("nav.trash")}
-            {trashedNotes.length + trashedMedia.length > 0 && (
-              <span className="ml-1 text-[10px] text-muted-foreground">
-                {trashedNotes.length + trashedMedia.length}
-              </span>
+            {trashCount > 0 && (
+              <span className="ml-1 text-[10px] text-muted-foreground">{trashCount}</span>
             )}
           </button>
           <button
@@ -381,8 +389,8 @@ export function TrashView({
           >
             <Archive size={12} />
             {t("nav.archive")}
-            {archivedNotes.length > 0 && (
-              <span className="ml-1 text-[10px] text-muted-foreground">{archivedNotes.length}</span>
+            {archiveCount > 0 && (
+              <span className="ml-1 text-[10px] text-muted-foreground">{archiveCount}</span>
             )}
           </button>
         </div>

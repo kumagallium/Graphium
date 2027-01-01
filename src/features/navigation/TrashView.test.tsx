@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
 // ゴミ箱・アーカイブの行の範囲選択（フック本体の仕様は use-range-select.test.tsx）
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { LocaleProvider, syncLocale, t } from "../../i18n";
 import { TrashView } from "./TrashView";
 import type { NoteIndexEntry } from "./index-file";
+import type { MediaIndexEntry } from "../asset-browser/media-index";
+import type { CaptureEntry } from "../mobile-capture/capture-store";
 
 const entry = (flag: "deletedAt" | "archivedAt", i: number): NoteIndexEntry => ({
   noteId: `${flag}-${i}`,
@@ -37,7 +40,11 @@ function setup() {
     </LocaleProvider>
   );
   const { rerender } = render(ui(props));
-  return { props, rerenderWithFreshLists: () => rerender(ui({ ...props, trashedNotes: list("deletedAt") })) };
+  return {
+    props,
+    rerenderWithFreshLists: () => rerender(ui({ ...props, trashedNotes: list("deletedAt") })),
+    rerenderWith: (next: Partial<ComponentProps<typeof TrashView>>) => rerender(ui({ ...props, ...next } as typeof props)),
+  };
 }
 
 const title = (i: number) => screen.getByText(`note ${i}`);
@@ -97,6 +104,29 @@ describe("TrashView の範囲選択", () => {
     fireEvent.click(title(2));
     expect(props.onOpenNote).toHaveBeenCalledWith("deletedAt-2", false);
     expect(props.onPermanentDelete).not.toHaveBeenCalled();
+  });
+
+  it("選んだあとで横の画面などから戻したノートは、完全削除の対象に残らない", async () => {
+    const { props, rerenderWith } = setup();
+    drag(1, 2);
+    rerenderWith({ trashedNotes: list("deletedAt").filter((n) => n.noteId !== "deletedAt-1") });
+    // 先頭はツールバー（行にも同じ名前のボタンがある）。確認の画面のボタンは最後に出る
+    fireEvent.click(screen.getAllByRole("button", { name: t("trash.permanentDelete") })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: t("trash.permanentDeleteConfirm") }).slice(-1)[0]);
+    await waitFor(() => expect(props.onPermanentDelete).toHaveBeenCalledWith(["deletedAt-2"]));
+  });
+
+  it("タブの件数は、ノート・素材・メモを合わせた数になる", () => {
+    const { rerenderWith } = setup();
+    const media = (fileId: string) => ({ fileId, name: fileId, type: "image", usedIn: [] }) as unknown as MediaIndexEntry;
+    const memo = (id: string) => ({ id, text: id, createdAt: "2026-11-01T00:00:00Z" }) as unknown as CaptureEntry;
+    rerenderWith({
+      trashedNotes: [], archivedNotes: [],
+      trashedMedia: [media("a")], trashedMemos: [memo("m1"), memo("m2")],
+      archivedMedia: [media("b"), media("c")], archivedMemos: [memo("m3")],
+    });
+    expect(screen.getByRole("button", { name: /^Trash/ }).textContent).toContain("3");
+    expect(screen.getByRole("button", { name: /^Archive/ }).textContent).toContain("3");
   });
 
   it("キーボードの Space（input の change）でも 1 行ずつ選べる", () => {
