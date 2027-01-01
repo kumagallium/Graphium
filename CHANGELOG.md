@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.234.41](https://github.com/kumagallium/Graphium/compare/v0.234.40...v0.234.41) - 2027-01-01
+
+- [fix] Tell 10³ and 103 apart when finding a quoted sentence by @kumagallium in https://github.com/kumagallium/Graphium/pull/2844
+- [fix] Let a quote start a new note when there are no notes yet by @kumagallium in https://github.com/kumagallium/Graphium/pull/2845
+- [fix] Hide overlapping titles in the Global Graph by @kumagallium in https://github.com/kumagallium/Graphium/pull/2846
+
 ## [v0.234.40](https://github.com/kumagallium/Graphium/compare/v0.234.39...v0.234.40) - 2027-01-01
 
 - fix(deps): raise ws, glob and minimatch to patched versions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2833
