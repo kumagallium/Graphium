@@ -4220,6 +4220,7 @@ export const en: Record<string, string> = ownTable({
   "docx.export": "Word (.docx)",
   "docx.exportHint": "Save the text, tables, images and charts as a Word file. Formulas become Word equations (a few, such as matrices, stay as LaTeX text).",
   "docx.exportFailed": "Could not create the Word file.",
+  "export.saveFailed": "Could not save the file",
   "docx.placeholder.image": "[Image: {name}]",
   "docx.placeholder.video": "[Video: {name}]",
   "docx.placeholder.audio": "[Audio: {name}]",

@@ -6107,6 +6107,7 @@ function NoteEditorInner({
       });
     } catch (e) {
       console.error("[markdown-export] export failed:", e);
+      showAiTitleToast({ kind: "error", message: t("export.saveFailed") });
     }
   }, [title]);
 
@@ -6155,7 +6156,10 @@ function NoteEditorInner({
     });
     const blob = new Blob([JSON.stringify(jsonLd, null, 2)], { type: "application/ld+json" });
     // タイトルが空なら noteId をファイル名・label に使う（'.jsonld' の隠しファイル化を避ける）
-    void downloadBlob(blob, `${(title || noteId).replace(/[/\\?%*:|"<>]/g, "_")}.jsonld`);
+    downloadBlob(blob, `${(title || noteId).replace(/[/\\?%*:|"<>]/g, "_")}.jsonld`).catch((e) => {
+      console.error("[prov-export] export failed:", e);
+      showAiTitleToast({ kind: "error", message: t("export.saveFailed") });
+    });
   }, [fileId, title, initialDoc, captureDocument, captureIndexProp, mediaIndex, provWikiEntities, linkStore.links, rawNoteIndex, noteIndex]);
 
   // ラベル・リンク・テーブル注釈・配置変更時に自動保存トリガー

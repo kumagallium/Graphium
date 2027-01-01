@@ -79,9 +79,31 @@ async function renderProvGraphToPng(doc: ProvJsonLd): Promise<string | null> {
   }
 }
 
+/** canvas（PDF のページなど）は複製しても絵が写らず白紙になるので、いまの絵を画像にして置き換える */
+function freezeCanvases(source: HTMLElement, clone: HTMLElement): void {
+  const originals = source.querySelectorAll("canvas");
+  clone.querySelectorAll("canvas").forEach((copy, i) => {
+    const original = originals[i];
+    try {
+      const src = original.toDataURL("image/png");
+      if (!src?.startsWith("data:image/")) return;
+      const img = copy.ownerDocument.createElement("img");
+      img.src = src;
+      img.className = copy.className;
+      img.style.cssText = copy.style.cssText;
+      copy.replaceWith(img);
+    } catch (err) {
+      // 絵を取り出せない canvas（外の画像を描いたもの）は、そのまま残す
+      console.warn("[print] canvas を画像にできませんでした:", err);
+    }
+  });
+}
+
 /** エディタの操作 UI を落として、本文だけのクローンを作る（テストから直接叩く） */
 export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   const clone = editorElement.cloneNode(true) as HTMLElement;
+  // ほかの要素を外す前に行う（元と複製の canvas を並び順で対にする）
+  freezeCanvases(editorElement, clone);
 
   // サイドメニュー・プラスボタン
   clone
@@ -111,6 +133,12 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
   clone.querySelectorAll("[data-chart-ui]").forEach((el) => el.remove());
   // Python ブロックのボタン（実行・コードを開く など）。紙には、画面で見えている結果とコードだけを残す
   clone.querySelectorAll("[data-python-ui]").forEach((el) => el.remove());
+  // PDF のページ送り。ページは画面では中で送れるので、紙では 1 ページ全部が見えるように広げる
+  clone.querySelectorAll("[data-pdf-ui]").forEach((el) => el.remove());
+  clone.querySelectorAll<HTMLElement>("[data-pdf-page]").forEach((el) => {
+    el.style.maxHeight = "none";
+    el.style.overflow = "visible";
+  });
   // 図（Mermaid）の「編集」
   clone.querySelectorAll("[data-diagram-ui]").forEach((el) => el.remove());
   // 計算ブロックのボタン。紙には式と結果の両方を残す（何を計算したかの記録）。

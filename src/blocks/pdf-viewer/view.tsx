@@ -144,7 +144,7 @@ export const PdfViewerBlock = createReactBlockSpec(
             <div style={styles.header}>
               <span style={styles.fileName}>{name || "PDF"}</span>
             </div>
-            <div style={styles.viewer} data-memo-anchor="">
+            <div style={styles.viewer} data-memo-anchor="" data-pdf-page="">
               <div style={styles.loading}>{t("common.loading")}</div>
             </div>
           </div>
@@ -165,7 +165,7 @@ export const PdfViewerBlock = createReactBlockSpec(
           {/* ヘッダー：ファイル名 + ページ操作 */}
           <div style={styles.header}>
             <span style={styles.fileName}>{name || "PDF"}</span>
-            <div style={styles.controls}>
+            <div style={styles.controls} data-pdf-ui="">
               <button
                 style={{
                   ...styles.navButton,
@@ -198,7 +198,7 @@ export const PdfViewerBlock = createReactBlockSpec(
 
           {/* PDF 表示エリア。data-memo-anchor は、ノート上のメモの印（MemoBlockLayer）を重ねる位置
               （ヘッダーのページ送りと重ならない） */}
-          <div style={styles.viewer} data-memo-anchor="">
+          <div style={styles.viewer} data-memo-anchor="" data-pdf-page="">
             <Document
               file={blobUrl}
               onLoadSuccess={onDocumentLoadSuccess}
