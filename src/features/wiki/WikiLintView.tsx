@@ -473,7 +473,7 @@ export function WikiLintView({
   );
 
   const emptyStart = (
-          <div className="flex flex-col items-center justify-center h-48 text-xs text-muted-foreground gap-3">
+          <div className="flex flex-col items-center justify-center h-48 px-4 text-center text-xs text-muted-foreground gap-3">
             <AlertTriangle size={28} className="opacity-30" />
             <p>{t("wikiLint.emptyHint")}</p>
             <div className="flex gap-2">
@@ -683,7 +683,9 @@ export function WikiLintView({
       <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
         <button
           onClick={onBack}
-          className="text-muted-foreground hover:text-foreground transition-colors"
+          aria-label={t("nav.back")}
+          data-tooltip={t("nav.back")}
+          className="gph-touch-target text-muted-foreground hover:text-foreground transition-colors"
         >
           <ArrowLeft size={16} />
         </button>

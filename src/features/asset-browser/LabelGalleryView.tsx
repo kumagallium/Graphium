@@ -460,7 +460,7 @@ export function LabelGalleryView({
         {!hideBack && (
           <button
             onClick={onBack}
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+            className="gph-touch-target text-sm text-muted-foreground hover:text-foreground transition-colors"
           >
             {t("common.back")}
           </button>

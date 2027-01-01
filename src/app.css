@@ -3730,6 +3730,20 @@ body[data-note-tools-dock] .fixed.right-6.bottom-6 {
     /* 縦は低い行（約 28px）からはみ出さない量にする。上下の行の操作を奪わない */
     inset: -4px -6px;
   }
+  /* 角丸の枠に並ぶ切り替え。overflow: hidden のままだと広げた範囲が切り取られるので外し、
+     角は中のボタンで丸める。左右は隣と接しているので上下だけ広げる */
+  .gph-touch-segment {
+    overflow: visible;
+  }
+  .gph-touch-segment > :first-child {
+    border-radius: 3px 0 0 3px;
+  }
+  .gph-touch-segment > :last-child {
+    border-radius: 0 3px 3px 0;
+  }
+  .gph-touch-segment > .gph-touch-target::after {
+    inset: -6px 0;
+  }
 }
 
 @layer base {
