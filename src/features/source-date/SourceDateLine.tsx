@@ -5,7 +5,9 @@
 // 資料の日付だけを色付きのバッジにすると、ほかの日付より強く見えてしまうので、どちらも文字にした
 // （2026-11-24 の利用者の判断。Notion 風の欄は、全部のノートで本文が下がるので採らない）。
 //
-// 資料の日付が無いノートは作成日だけを出し、その後ろに薄い「＋ 資料の日付」を置く。
+// 資料の日付が無いノートは作成日だけを出す。取り込んだ資料のノート（offerSourceDate）には、その後ろに
+// 薄い「＋ 資料の日付」を置く。自分で書き始めたノートでは、書く前から選ばせないように置かず、
+// 作成日を押すと同じ入力欄が開く（紙の記録を書き写したときなど、付けたい場面は残るため）。
 // 資料の日付を押すと小さな入力欄が開き、年だけ・年月だけでも書ける。
 // 値の読み取りは lib/source-date.ts（parseSourceDate）。ここは保存形だけを onChange に渡す。
 
@@ -24,6 +26,8 @@ type Props = {
   createdAt?: string;
   /** 直せるか（アーカイブ・ゴミ箱のノートは false） */
   editable?: boolean;
+  /** 資料の日付が無いとき「＋ 資料の日付」を出しておくか。false なら作成日を押して付ける */
+  offerSourceDate?: boolean;
   /** 付けた・直した（保存形）か、外した（undefined） */
   onChange: (next: string | undefined) => void;
   /** Storybook 用: 最初から入力欄を開いておく */
@@ -41,6 +45,7 @@ export function SourceDateLine({
   value,
   createdAt,
   editable = true,
+  offerSourceDate = true,
   onChange,
   defaultOpen = false,
   variant = "line",
@@ -87,6 +92,10 @@ export function SourceDateLine({
 
   const precisionLabel = (v: string) => t(`sourceDate.precision.${sourceDatePrecision(v)}`);
   const created = variant === "line" && createdAt ? formatDate(createdAt) : "";
+  const createdText = created ? `${t("sourceDate.created")} ${created}` : "";
+  // 作成日が無いノートでは押す所が無くなるので、「＋」のほうを出す
+  const showAdd = !value && editable && (offerSourceDate || !created);
+  const addFromCreated = !value && editable && !showAdd;
   // 欄の中では見出しが「資料の日付」なので、値の前の「資料」は付けない
   const valueText = value ? (variant === "line" ? `${t("sourceDate.short")} ${value}` : value) : "";
 
@@ -120,8 +129,21 @@ export function SourceDateLine({
         {sourcePart}
         {sourcePart && note && <span className="text-text-tertiary">{note}</span>}
         {sourcePart && created && <span aria-hidden="true">·</span>}
-        {created && <span>{t("sourceDate.created")} {created}</span>}
-        {!value && editable && (
+        {addFromCreated ? (
+          <button
+            ref={buttonRef}
+            type="button"
+            onClick={toggle}
+            className="gph-hit [--gph-hit-inset:-8px_-3px_-14px] rounded px-0.5 -mx-0.5 hover:text-foreground hover:underline underline-offset-2 transition-colors"
+            data-tooltip={t("sourceDate.addFromCreated")}
+            aria-label={t("sourceDate.addFromCreatedAria", { value: createdText })}
+          >
+            {createdText}
+          </button>
+        ) : (
+          created && <span>{createdText}</span>
+        )}
+        {showAdd && (
           <button
             ref={buttonRef}
             type="button"

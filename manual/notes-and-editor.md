@@ -113,9 +113,9 @@ When the window is narrow, the list leaves out some columns so the title keeps a
 
 A note made today from a 2012 paper is still about something from 2012. The **source date** says when the source itself is from — a paper's publication date, a blog post's date, the date of a meeting — and is kept apart from the date the note was made, which never changes. That way a note you bring in later does not pretend to be older than it is, and you can still line up your notes by when things happened.
 
-Under the note's title, next to the folder chips, one quiet line shows the dates: **Source 2016 · Created 2026-11-22**. A note without a source date shows only its creation date, followed by a faint **+ Source date**.
+Under the note's title, next to the folder chips, one quiet line shows the dates: **Source 2016 · Created 2026-11-22**. A note without a source date shows only its creation date. On a note made from a web page, a PDF or a document file, a faint **+ Source date** follows it.
 
-- **Setting it.** Press **+ Source date** and type the date. Write only what you know: `2012`, `2012-03` or `2012-03-15` (`2012/3/15` and `2012年3月15日` are read too). A year stays a year; it is not filled in as January 1. Below the box you see how it will be saved, for example "Will be set to 2012-03 (year and month)". Press **Set** or `Enter`.
+- **Setting it.** Press **+ Source date** and type the date. On a note you started yourself, press the creation date (**Created 2026-11-22**) instead; the same box opens, and the creation date stays as it is. Write only what you know: `2012`, `2012-03` or `2012-03-15` (`2012/3/15` and `2012年3月15日` are read too). A year stays a year; it is not filled in as January 1. Below the box you see how it will be saved, for example "Will be set to 2012-03 (year and month)". Press **Set** or `Enter`.
 - **Changing or removing it.** Press the date (**Source 2012-03**) to change it, or **Remove** to take it off.
 
 ![Under the note title "Hydration level and crumb structure in sourdough": the folder chip Sources/Papers, + Folder, and the line Source 2012-03 · Created 2026-11-22. The date is open for editing: a box with 2012-03 typed in, the line "Will be set to 2012-03 (year and month)", and the Remove and Set buttons](/screenshots/source-date-line.png)
