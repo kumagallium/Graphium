@@ -3736,10 +3736,12 @@ body[data-note-tools-dock] .fixed.right-6.bottom-6 {
     overflow: visible;
   }
   .gph-touch-segment > :first-child {
-    border-radius: 3px 0 0 3px;
+    border-top-left-radius: inherit;
+    border-bottom-left-radius: inherit;
   }
   .gph-touch-segment > :last-child {
-    border-radius: 0 3px 3px 0;
+    border-top-right-radius: inherit;
+    border-bottom-right-radius: inherit;
   }
   .gph-touch-segment > .gph-touch-target::after {
     inset: -6px 0;
