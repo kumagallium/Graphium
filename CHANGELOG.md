@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.234.40](https://github.com/kumagallium/Graphium/compare/v0.234.39...v0.234.40) - 2027-01-01
+
+- fix(deps): raise ws, glob and minimatch to patched versions by @kumagallium in https://github.com/kumagallium/Graphium/pull/2833
+- [feat] Compare any notes side by side, with or without steps by @kumagallium in https://github.com/kumagallium/Graphium/pull/2841
+- [fix] Offer the source date only on notes made from a source by @kumagallium in https://github.com/kumagallium/Graphium/pull/2842
+
 ## [v0.234.39](https://github.com/kumagallium/Graphium/compare/v0.234.38...v0.234.39) - 2026-12-31
 
 - [fix] Keep the chosen row in search when results change by @kumagallium in https://github.com/kumagallium/Graphium/pull/2836
