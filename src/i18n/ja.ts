@@ -4220,6 +4220,7 @@ export const ja: Record<string, string> = {
   "docx.export": "Word（.docx）",
   "docx.exportHint": "本文・表・画像・グラフを Word のファイルにします。数式は Word の数式で入ります（行列など一部の式は LaTeX の文字）",
   "docx.exportFailed": "Word のファイルを作れませんでした",
+  "export.saveFailed": "ファイルを書き出せませんでした",
   "docx.placeholder.image": "[画像: {name}]",
   "docx.placeholder.video": "[動画: {name}]",
   "docx.placeholder.audio": "[音声: {name}]",

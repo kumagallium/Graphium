@@ -4313,6 +4313,7 @@ export const ko: Record<string, string> = {
   "docx.export": "Word(.docx)",
   "docx.exportHint": "본문, 표, 이미지, 차트를 Word 파일로 저장합니다. 수식은 Word 수식으로 들어갑니다(행렬 등 일부 수식은 LaTeX 텍스트).",
   "docx.exportFailed": "Word 파일을 만들지 못했습니다.",
+  "export.saveFailed": "파일을 내보내지 못했습니다",
   "docx.placeholder.image": "[이미지: {name}]",
   "docx.placeholder.video": "[동영상: {name}]",
   "docx.placeholder.audio": "[오디오: {name}]",

@@ -54,6 +54,33 @@ describe("cloneEditorContent", () => {
     expect(clone.textContent).toContain("本文");
   });
 
+  it("埋め込んだ PDF のページ（canvas）は画像にして刷る。ページ送りは落とし、1 ページ全部を見せる", () => {
+    const editor = makeEditor(`
+      <div data-content-type="pdf">
+        <span>論文.pdf</span><div data-pdf-ui=""><button>›</button></div>
+        <div data-pdf-page="" style="max-height: 500px; overflow: auto"><canvas class="page" style="width: 560px"></canvas></div>
+      </div>
+      <canvas data-tainted=""></canvas>
+    `);
+    const [page, tainted] = editor.querySelectorAll("canvas");
+    page.toDataURL = () => "data:image/png;base64,AAAA";
+    tainted.toDataURL = () => {
+      throw new DOMException("tainted", "SecurityError");
+    };
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const clone = cloneEditorContent(editor);
+    const img = clone.querySelector<HTMLImageElement>("[data-pdf-page] img");
+    expect(img?.src).toBe("data:image/png;base64,AAAA");
+    expect(img?.style.width).toBe("560px");
+    expect(clone.querySelector("[data-pdf-ui]")).toBeNull();
+    expect(clone.querySelector<HTMLElement>("[data-pdf-page]")?.style.maxHeight).toBe("none");
+    expect(clone.textContent).toContain("論文.pdf");
+    // 絵を取り出せない canvas があっても、印刷そのものは止めない
+    expect(clone.querySelector("canvas[data-tainted]")).not.toBeNull();
+    // 画面の方は変えない
+    expect(editor.querySelectorAll("canvas")).toHaveLength(2);
+  });
+
   it("声で書くの目印（チャットに送りました）を落とす", () => {
     const editor = makeEditor(`<div class="bn-block-group"><div class="gm-voice-ask-mark">チャットに送りました</div><p>本文</p></div>`);
     expect(cloneEditorContent(editor).textContent?.trim()).toBe("本文");
