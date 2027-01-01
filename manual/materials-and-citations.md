@@ -16,7 +16,7 @@ Inside the gallery you can:
 | Search box | Filter materials by name (typing an extension such as `.m4a` works too) |
 | **All** / **PDF** / **Word** / **Excel** / **PowerPoint** | In **Documents**, show one kind of file. Older `.doc` / `.xls` / `.ppt` files count with Word, Excel, and PowerPoint. Only kinds you have at least one file of are listed |
 | **Upload** | In **Images**, **Data**, **Videos** and **Audio**: upload files of the current type. Like **Add PDF** below, they go through the intake sheet, so you see progress and a report |
-| **Add URL** | In **URLs**: register a web page as a URL bookmark |
+| **Add URL** | In **URLs**: register a web page as a URL bookmark. If the same URL is in the archive, Graphium tells you (it does not restore it by itself) |
 | **Link a file from a registered folder** | In the image, document, data, video, audio and URL galleries, desktop app only: link a file that lives in a registered linked folder without copying it — see [Link a file without copying it](#linked-files) |
 | **Add PDF** / **Add Word** | In **Documents**, under the **⋯** menu at the top right: add PDF or Word files as materials — no note is created. They go through the same intake sheet as [Bring in what you already have](#bring-in-what-you-already-have), so you see progress and a report, and the work keeps going if you move to another screen |
 | Checkboxes | Multi-select for bulk download, delete, or bulk AI actions — in either view. Drag across items, or shift-click, to select a range |

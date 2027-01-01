@@ -27,14 +27,14 @@ import { ensureAiGate, withoutAiExcludedMedia } from "../source-trust/ai-gate";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { thumbnailUrlFor, useInView } from "./thumbnail-source";
 import { DataSummaryLine, DataThumbnail } from "./data-thumbnail";
-import { useRangeSelect } from "../../hooks/use-range-select";
+import { keepListed, useRangeSelect } from "../../hooks/use-range-select";
 import { formatDateTime } from "../../lib/format-datetime";
 import { phraseHitsBySource, useLexicalStatus, type BestHit } from "../lexical-search";
 import { materialListDate, materialSourceDateSortKey, type DocumentKind, type EditMediaContexts, type MediaIndex, type MediaIndexEntry, type MediaType } from "./media-index";
 import { canCountPages, canExtractTitle, hasPageCountFailed } from "./document-info";
 import { BulkTitleRenameDialog } from "./bulk-title-rename-dialog";
 import { buildVersionGroups } from "./material-versions";
-import { getFaviconUrl, canExtractEmbeddedImages, hasExtractedImages, documentKindOf, persistOcrTextPatch, isLocalPreviewRef, isPptxEntry, isFilelessMediaEntry, withFreshUrlMeta } from "./media-index";
+import { getFaviconUrl, canExtractEmbeddedImages, hasExtractedImages, documentKindOf, persistOcrTextPatch, isLocalPreviewRef, isPptxEntry, isFilelessMediaEntry, isTrashedMedia, withFreshUrlMeta } from "./media-index";
 import { usePptxCover } from "./pptx-cover";
 import { canOpenInApp, openInApp, openInAppFailureKey } from "./open-in-app";
 import { matchesAllTokens, sourceInfoSearchText, formatSourceLine } from "./source-info-text";
@@ -1650,6 +1650,12 @@ export function AssetGalleryView({
   // 表示中エントリーの順序付き ID（範囲選択用）
   const orderedIds = useMemo(() => filtered.map((e) => e.fileId), [filtered]);
   const range = useRangeSelect(orderedIds, selectedIds, setSelectedIds);
+  // 一覧から外れた素材（絞り込み・別の画面での削除など）は選択からも外す。
+  // 残すと、バーの件数と実際の対象がずれ、フォルダの付け外しは見えていない素材にも効く
+  useEffect(() => {
+    const kept = keepListed(selectedIds, orderedIds);
+    if (kept !== selectedIds) setSelectedIds(kept);
+  }, [orderedIds, selectedIds]);
   // 複数選択のバーの「AI の扱い…」（選んだ素材に「信頼できる／参照しない」をまとめて付ける）
   const selectedIdList = useMemo(() => [...selectedIds], [selectedIds]);
   const trustBulk = useTrustBulkAction(selectedIdList, "media");
@@ -2900,7 +2906,11 @@ export function AssetGalleryView({
           <MediaPickerModal
             mediaIndex={mediaIndex}
             mediaType="url"
-            onSelect={() => setShowUrlModal(false)}
+            onSelect={(entry) => {
+              setShowUrlModal(false);
+              // 登録済みの URL がアーカイブにあると、追加しても一覧に出ない。どこにあるかを知らせる
+              if (entry.archivedAt && !isTrashedMedia(entry)) setLinkNotice(t("asset.urlInArchive"));
+            }}
             onClose={() => setShowUrlModal(false)}
             onAddUrlBookmark={onAddUrlBookmark}
           />

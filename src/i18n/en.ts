@@ -3427,6 +3427,7 @@ export const en: Record<string, string> = ownTable({
   "asset.search": "Search media...",
   "asset.noMedia": "No media found",
   "asset.noUrl": "No URLs yet",
+  "asset.urlInArchive": "This URL is already saved and is in the archive. You can restore it from \"Trash & Archive\".",
   "asset.unused": "Not used in any note",
   "asset.deleteConfirmTitle": "Delete media",
   "asset.deleteConfirmMessage": "Move \"{name}\" to trash? You can restore it later.",

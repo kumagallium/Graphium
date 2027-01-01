@@ -2,7 +2,7 @@
 // URL の一覧が 0 件のときの文言（検索の失敗と読めないように）
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 
 vi.mock("react-pdf", () => ({
   pdfjs: { GlobalWorkerOptions: {} as Record<string, unknown> },
@@ -84,5 +84,34 @@ describe("URL の一覧が 0 件", () => {
     );
     expect(screen.getByText("No URLs yet")).toBeTruthy();
     expect(screen.queryByText("No media found")).toBeNull();
+  });
+});
+
+describe("アーカイブにある URL をもう一度追加する", () => {
+  it("一覧には出ないので、アーカイブにあることを知らせる（勝手に戻さない）", async () => {
+    const onAddUrlBookmark = vi.fn();
+    const archived = {
+      ...mediaIndex.media[0], fileId: "url-1", name: "sample page", type: "url" as const,
+      url: "https://example.test/page", archivedAt: "2026-01-05T00:00:00.000Z",
+    };
+    render(
+      <LocaleProvider>
+        <AssetGalleryView
+          mediaIndex={{ ...mediaIndex, media: [archived] }}
+          mediaType="url"
+          onBack={() => {}}
+          onNavigateNote={() => {}}
+          onDeleteMedia={async () => {}}
+          onRenameMedia={async () => {}}
+          onAddUrlBookmark={onAddUrlBookmark}
+        />
+      </LocaleProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add URL" }));
+    const input = document.querySelector<HTMLInputElement>('input[type="url"]')!;
+    fireEvent.change(input, { target: { value: "https://example.test/page" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect((await screen.findByTestId("link-notice")).textContent).toContain("archive");
+    expect(onAddUrlBookmark).not.toHaveBeenCalled();
   });
 });
