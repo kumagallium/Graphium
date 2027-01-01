@@ -44,6 +44,7 @@ import {
 import {
   applyLiveBodyWidth,
   applyLiveExternalDoc,
+  applyLiveNoteContexts,
   applyLiveMentionRename,
   flushPeekSaves,
   pendingPeekSave,
@@ -172,6 +173,10 @@ export function ViewerWindow({ initialTarget }: { initialTarget: ViewerTarget })
           case "body-width":
             viewerDocCache.set(msg.id, msg.doc);
             applyLiveBodyWidth(msg.id, msg.width, msg.doc);
+            return;
+          case "note-contexts":
+            viewerDocCache.set(msg.id, msg.doc);
+            applyLiveNoteContexts(msg.id, msg.doc);
             return;
           case "external-doc":
             viewerDocCache.set(msg.id, msg.doc);

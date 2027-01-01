@@ -290,6 +290,8 @@ export type MainToViewerMessage =
       includeWikiLabels: boolean;
     }
   | { type: "body-width"; id: string; width: BusBodyWidth; doc: GraphiumDocument }
+  /** フォルダが外から変わった（ファイルは書き換え済み） */
+  | { type: "note-contexts"; id: string; doc: GraphiumDocument }
   | { type: "external-doc"; id: string; doc: GraphiumDocument }
   /** graph-request の返事。作れなかったときは data が null */
   | { type: "graph-data"; nonce: string; id: string; data: NoteGraphData | null; lineageTree: LineageNode | null }

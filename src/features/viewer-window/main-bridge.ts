@@ -205,6 +205,11 @@ export function installViewerMainBridge(deps: ViewerMainBridgeDeps): () => void 
         edit.lastDoc = savedDoc;
         send({ type: "body-width", id, width, doc: savedDoc });
       },
+      applyNoteContexts: (savedDoc) => {
+        // 呼び出し側は先に書き出させていないので、未保存の本文を持つ lastDoc にはフォルダだけを重ねる
+        edit.lastDoc = { ...edit.lastDoc, noteContexts: savedDoc.noteContexts, kind: savedDoc.kind };
+        send({ type: "note-contexts", id, doc: savedDoc });
+      },
       // 呼び出し側は先に未保存を書き出させている（flushPeekSaves）。別ウィンドウは、差し替えを
       // 断る状態なら保存先から読み直す
       applyExternalDoc: (doc) => {

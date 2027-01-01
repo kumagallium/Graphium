@@ -2403,6 +2403,38 @@ describe("useFileManager: 新しい版のノートからは派生しない（関
 });
 
 // ---------------------------------------------------------------------------
+// フォルダの変更は、横に開いているノートにも知らせる（知らせないと、次の保存が元のフォルダに戻す）
+// ---------------------------------------------------------------------------
+
+describe("useFileManager: フォルダの変更を、横に開いているノートに知らせる", () => {
+  it("付け外し・改名・削除のどれでも、新しいフォルダの入った doc が届く", async () => {
+    setupProvider({ n1: mockDoc("N", { noteContexts: ["焼成"] }) });
+    const { result } = await renderFileManager();
+    const got: (string[] | undefined)[] = [];
+    const unregister = registerLivePeek("n1", {
+      hasUnsaved: () => false,
+      flush: () => {},
+      applyNoteContexts: (doc) => got.push(doc.noteContexts),
+    });
+    try {
+      await waitFor(() => expect(result.current.noteIndex?.notes.length).toBe(1));
+      await act(async () => {
+        await result.current.updateNoteContexts("n1", ["焼成", "試作"]);
+      });
+      await act(async () => {
+        await result.current.renameNoteContextEverywhere("焼成", "焼き上げ");
+      });
+      await act(async () => {
+        await result.current.deleteNoteContextEverywhere("試作");
+      });
+    } finally {
+      unregister();
+    }
+    expect(got).toEqual([["焼成", "試作"], ["焼き上げ", "試作"], ["焼き上げ"]]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // ブロックからの派生は、元のノートを保存しきってから作る。保存前の新しいノートには id が無く、
 // 待たずに作ると派生の線が両側とも付かない
 // ---------------------------------------------------------------------------
@@ -3009,6 +3041,34 @@ describe("useFileManager: 「参照しない」のノートの写しにも印を
     const copyId = [...mock.files.keys()].find((id) => id !== "src")!;
     expect(mock.files.get(copyId)?.doc.title).toBe("↳ 前の内容");
     expect(marksNow()).toEqual({ src: "excluded", [copyId]: "excluded" });
+  });
+
+  it("前の版からの複製は、元のノートの書きかけを書き切ってから線を足す（打った分も線も残る）", async () => {
+    const { mock } = setupMarked({ src: mockDoc("いまの内容") }, {});
+    mock.appData.set("snapshot:v1", mockDoc("前の内容"));
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleOpenFile("src");
+    });
+    let unsaved = true;
+    const typed = mockDoc("打った直後の題");
+    const unregister = registerLivePeek("src", {
+      hasUnsaved: () => unsaved,
+      flush: () => {
+        unsaved = false;
+        void queuePeekSave("src", typed, () => mock.provider.saveFile("src", typed));
+      },
+    });
+    try {
+      await act(async () => {
+        await result.current.handleDeriveFromSnapshot("v1");
+      });
+    } finally {
+      unregister();
+    }
+    const source = mock.files.get("src")!.doc;
+    expect(source.title).toBe("打った直後の題");
+    expect(source.noteLinks).toHaveLength(1);
   });
 
   it("前の版からの複製: 元のノートを保存できなければ、写しを残さずに知らせる（やり直しても 1 つ）", async () => {
