@@ -31,7 +31,7 @@ export function DemoBanner() {
     <div
       role="status"
       data-demo-banner
-      className="fixed inset-x-0 top-0 z-[90] flex h-9 items-center gap-3 border-b border-border bg-muted px-3 text-xs text-foreground"
+      className="fixed inset-x-0 top-0 z-[90] flex h-9 items-center gap-2 border-b border-border bg-muted px-2 text-xs sm:gap-3 sm:px-3 text-foreground"
     >
       <span className="rounded-sm bg-foreground/10 px-1.5 py-0.5 font-medium">{t("demo.label")}</span>
       {/* 狭い画面では全文が「見本の記録と、そ…」で切れ、いちばん要る「自分のノートには残らない」が読めない */}
@@ -41,7 +41,7 @@ export function DemoBanner() {
       <span className="hidden min-w-0 flex-1 truncate sm:block" title={message}>{message}</span>
       <button
         type="button"
-        className="rounded-sm px-2 py-1 hover:bg-foreground/10"
+        className="rounded-sm px-1 py-1 hover:bg-foreground/10 sm:px-2"
         onClick={() => void resetDemo(demoDbName(id))}
         data-tooltip={t("demo.resetHint")}
       >
