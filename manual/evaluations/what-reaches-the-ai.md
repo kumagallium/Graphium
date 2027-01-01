@@ -10,7 +10,7 @@ Current summary: [Chat answers and search](/evaluations/answers-and-search). Thi
 
 On 2026-11-10 I used my own library, read-only. It holds 2,624 knowledge pages (1,885 claims, 442 topics, 183 insights and 114 older-format summaries), which split into 5,485 sections, the unit that search works on.
 
-What I measured is the cross-search that runs when the grounding scope is **Internal** or **External** (and when you chat without a note open). With the default scope, **This note**, that search does not run.
+What I measured is the cross-search that runs when the grounding scope is **Records in Graphium** or **External** (and when you chat without a note open). With the default scope, **This note**, that search does not run.
 
 **What reaches the AI.** Section extraction, the full-text index, rank fusion and the step that packs passages into 2,000 characters were called from the app's own code (v0.129.4). For the search by meaning, I embedded the 5,485 sections again with `bge-m3`, the app's default. As [How search works](/how-search-works) describes, the top 20 by words and the top 20 by meaning are fused, and passages are taken from the top until 2,000 characters are full.
 

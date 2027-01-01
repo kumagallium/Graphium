@@ -148,8 +148,8 @@ every time you talk to the AI. Every AI conversation in Graphium carries a
 
 | Scope | What the AI reads | When I reach for it |
 |---|---|---|
-| **External** | Everything Internal reads, plus the web searched fresh — with instructions to cite only sources that actually appeared in the results | Investigating something new |
-| **Internal** | Everything you cited, plus a cross-search of what you have accumulated — the Knowledge layer first, and short passages from your own notes and assets that match your question by keyword. On desktop, if you have a shared library configured, its entries are cross-searched the same way (excludable in Settings → Sharing) | Connecting and structuring what you have |
+| **External** | Everything Records in Graphium reads, plus the web searched fresh — with instructions to cite only sources that actually appeared in the results | Investigating something new |
+| **Records in Graphium** | Everything you cited, plus a cross-search of what you have accumulated — the Knowledge layer first, and short passages from your own notes and assets that match your question by keyword. On desktop, if you have a shared library configured, its entries are cross-searched the same way (excludable in Settings → Sharing) | Connecting and structuring what you have |
 | **This note** (default) | Only what the note cites, with the original documents taking priority over anything AI-derived | Writing accurately, quoting faithfully |
 
 The chat that is not tied to a note adds a fourth setting, **How to**,
@@ -157,8 +157,8 @@ which reads neither brain: it answers whether and how Graphium does
 something from the user manual bundled into the app, so questions
 about the tool never mix with your own records.
 
-Two details carry the design. The cross-search in **Internal** reads the
-crystallized layer first, and it also pulls in a few short passages from raw
+Two details carry the design. The cross-search in **Records in
+Graphium** reads the crystallized layer first, and it also pulls in a few short passages from raw
 notes and assets (image OCR, URL excerpts, PDF and Word text) — but only passages that
 match your question by keyword, found by a lexical index that lives on your
 device and needs no embedding model, and handed to the AI labeled as raw
@@ -170,7 +170,7 @@ context as a quantity — more is better. Here, narrowing the scope is the
 point: it is how you tell the AI **which brain to think with**.
 
 One asymmetry in that table is deliberate. A scope controls what the AI
-reads; none of them automates ideation. **Internal** is the scope I reach
+reads; none of them automates ideation. **Records in Graphium** is the scope I reach
 for when ideating — it hands you the material — but weaving Insights into
 new Ideas is the step I keep in human hands (§5). No scope automates that.
 
