@@ -93,7 +93,7 @@ function submitOptsOf(refs: ChatMessage["images"], ask?: { blockId: string; cont
   return { ...(images ? { images } : {}), ...(pythonAsk ? { pythonAsk } : {}) };
 }
 
-type AiAssistantPanelProps = {
+export type AiAssistantPanelProps = {
   /** AI にメッセージを送信する。rewindIndex 指定時はその位置以降を破棄して再実行する */
   onSubmit: (
     question: string,
@@ -187,6 +187,10 @@ type AiAssistantPanelProps = {
    * 添える（同じ中身が既にあれば登録し直さない）。渡さない画面は、これまでどおり画像だけ受ける
    */
   onUploadAsset?: (file: File) => Promise<{ fileId: string; entry: MediaIndexEntry }>;
+  /** 画像の添付（ボタン・貼り付け・ドロップ）を受けるか。渡した画像を AI に送らない画面は false にする */
+  acceptsImages?: boolean;
+  /** 参照する範囲の切り替えを出すか。選んでも使わない画面は false にする */
+  showScope?: boolean;
 };
 
 /**
@@ -251,6 +255,8 @@ export function AiAssistantPanel({
   onVerb,
   mediaIndex,
   onUploadAsset,
+  acceptsImages = true,
+  showScope = true,
 }: AiAssistantPanelProps) {
   const {
     messages, loading, error, errorInfo, parkChat,
@@ -760,7 +766,7 @@ export function AiAssistantPanel({
 
           {/* 入力エリア。ファイルを持ってきたら全体が画像の受け皿になる */}
           {/* 右下の丸（メモ・素材に入れる入口）が送信ボタンや範囲の切り替えに重ならないよう、入力欄ごとよけてもらう */}
-          <div ref={dockAvoidRef} className="relative border-t border-border p-3" {...imageInput.dropHandlers}>
+          <div ref={dockAvoidRef} className="relative border-t border-border p-3" {...(acceptsImages ? imageInput.dropHandlers : {})}>
             <ChatImageDropOverlay visible={imageInput.dragging} withFiles={!!documents} />
             {/* 「参照しない」で AI に渡らない資料があることを、送る前から見えるようにする（0 件なら出ない） */}
             <AiExcludedSourcesNote className="-mt-2 mb-1.5" />
@@ -819,7 +825,7 @@ export function AiAssistantPanel({
                 onChange={handleInputChange}
                 {...compositionHandlers}
                 onKeyDown={handleKeyDown}
-                onPaste={imageInput.onPaste}
+                onPaste={acceptsImages ? imageInput.onPaste : undefined}
                 placeholder={pythonAsk ? t(pythonAsk.hasCode ? "python.askAi.placeholder.fix" : "python.askAi.placeholder.write") : noteIndex ? `${t("aiChat.placeholder")}  ${t(mediaIndex ? "aiChat.mentionHintAssets" : "aiChat.mentionHint")}` : t("aiChat.placeholder")}
                 disabled={loading}
                 rows={2}
@@ -850,13 +856,17 @@ export function AiAssistantPanel({
             {/* 3 セグメントのチップは縮まないため、320px 級の狭幅では 2 行目に折り返す */}
             <div className="text-xs text-muted-foreground mt-2 flex flex-wrap items-center justify-between gap-3">
               <span className="flex items-center gap-1.5">
-                <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} withFiles={!!documents} />
+                {acceptsImages && (
+                  <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} withFiles={!!documents} />
+                )}
                 <VoiceInputButton onText={handleVoiceText} disabled={loading} className="-ml-1" />
                 {!isTouchDevice() && t("aiChat.sendHint", { shortcut: formatShortcut(["mod", "Enter"], { macSeparator: "+" }) })}
               </span>
-              <span className="ml-auto">
-                <GroundingScopeChip value={scope} onChange={setScope} />
-              </span>
+              {showScope && (
+                <span className="ml-auto">
+                  <GroundingScopeChip value={scope} onChange={setScope} />
+                </span>
+              )}
             </div>
           </div>
         </>

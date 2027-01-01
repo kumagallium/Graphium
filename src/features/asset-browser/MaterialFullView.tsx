@@ -192,6 +192,10 @@ export function MaterialFullView({
         return;
       }
       const chatId = aiAssistant.activeChatId ?? crypto.randomUUID();
+      // ここまでのやり取り。サーバーは会話を覚えないので、毎回こちらから渡す。
+      // 送り直しのときは、捨てる分を含めない
+      const baseMessages =
+        rewindIndex !== undefined ? aiAssistant.messages.slice(0, rewindIndex) : aiAssistant.messages;
       const userMessage = { role: "user" as const, content: question, timestamp: new Date().toISOString() };
       // 送り直し・再生成は、その位置から先を捨てて置き換える（足すと同じ質問が二重になる）
       if (rewindIndex !== undefined) aiAssistant.rewriteFrom(rewindIndex, userMessage, chatId);
@@ -227,10 +231,7 @@ export function MaterialFullView({
             captureIndex: captureIndex ?? null,
             provider: getActiveProvider(),
             scope: DEFAULT_GROUNDING_SCOPE,
-            passageQuery: passageQueryOf(
-              question,
-              rewindIndex !== undefined ? aiAssistant.messages.slice(0, rewindIndex) : aiAssistant.messages,
-            ),
+            passageQuery: passageQueryOf(question, baseMessages),
             // URL 素材の本文取得。これが無いと excerpt（取り込み時の抜粋）どまりになり、
             // PDF を指す URL（arXiv 等）では文脈が空になって AI が中身に答えられない。
             loadUrlText,
@@ -251,6 +252,11 @@ export function MaterialFullView({
         const selectedModel = getChatSynthesisModelName();
         const response = await runAgent({
           message,
+          // 素材の本文はいまの質問にだけ付ける（過去の質問に積むと、会話が伸びるほど同じ本文が重なる）
+          messages: [
+            ...baseMessages.map((m) => ({ role: m.role, content: m.content })),
+            { role: "user", content: message },
+          ],
           language: getGenerationLanguage(),
           options: { max_turns: 5, ...(selectedModel ? { model: selectedModel } : {}) },
         }, controller.signal);
@@ -435,6 +441,9 @@ export function MaterialFullView({
                   onStop={handleAssetChatStop}
                   pendingAttachment={assetAttachment}
                   noteIndex={null}
+                  // このチャットが読むのは素材の文字だけ。画像と範囲の切り替えは使わないので出さない
+                  acceptsImages={false}
+                  showScope={false}
                 />
               )}
               {rightTab === "graph" && onNavigateNote && (
