@@ -1,0 +1,302 @@
+name: iOS TestFlight
+
+# リリースされたら iPad / iPhone 版を作って TestFlight へ送る。
+# リリースが続いて待ちが重なったときは、最後に並んだ 1 件だけを送る（ふつうは最新の版。入れる側に要るのは最新だけ）。
+# デスクトップ版（tauri-build.yml）とは別のワークフローなので、ここが失敗してもデスクトップ版の配布は進む。
+#
+# 起動は tauri-build.yml と同じ release: created（tagpr が PAT でリリースを作るので発火する）と、
+# タグを指定する手動実行。pull_request では動かさない（署名の鍵を扱うため）。
+#
+# job は 3 つに分ける:
+#   1. preflight — タグの形と、鍵が設定されているかを見る（未設定なら注意書きを出して終わる）
+#   2. build     — 依存パッケージやビルドのスクリプトを動かして、署名なしのアーカイブを作る。秘密は渡さない
+#   3. upload    — 鍵を持つ。リポジトリの checkout も依存の導入もせず、xcodebuild で署名して送る
+#
+# Secrets は Environment「release」に置く（main と v* タグからの実行だけが読める）:
+#   APP_STORE_CONNECT_API_KEY_P8 / APP_STORE_CONNECT_API_KEY_ID /
+#   APP_STORE_CONNECT_API_ISSUER_ID / APPLE_TEAM_ID（デスクトップ版の公証と同じもの）
+
+on:
+  release:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to send to TestFlight (e.g. v0.3.1)"
+        required: true
+
+permissions:
+  contents: read
+
+# 送信を途中で打ち切らない。待ちが重なったときは、GitHub が最後に並んだ待ちだけを残す
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    environment: release
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - name: Check the tag and the secrets
+        id: check
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          # 値は渡さず、有る無しだけを受け取る
+          HAS_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 != '' }}
+          HAS_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID != '' }}
+          HAS_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID != '' }}
+          HAS_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::release tag must look like v1.2.3"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_KEY" = "true" ] && [ "$HAS_KEY_ID" = "true" ] \
+            && [ "$HAS_ISSUER_ID" = "true" ] && [ "$HAS_TEAM_ID" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::App Store Connect secrets are not set, so nothing is sent to TestFlight."
+          fi
+
+  build:
+    needs: preflight
+    if: needs.preflight.outputs.ready == 'true'
+    # rust-checks.yml の iOS の確認と同じ macos-latest。SDK の版は下で確かめる
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      CARGO_INCREMENTAL: 0
+      TAG: ${{ needs.preflight.outputs.tag }}
+      # 同じ版を送り直しても重ならないビルド番号（実行の通し番号.やり直しの回数）。
+      # 送る job だけをやり直すと番号は変わらない。届いた後に送り直すときは、全部の job をやり直す
+      BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ needs.preflight.outputs.tag }}
+          persist-credentials: false
+
+      - name: Check the version and the SDK
+        run: |
+          set -euo pipefail
+          version="$(jq -r '.version' src-tauri/tauri.conf.json)"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::tauri.conf.json version $version does not match the tag $TAG"
+            exit 1
+          fi
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          xcodebuild -version
+          echo "iOS SDK $sdk"
+          if [ "${sdk%%.*}" -lt 26 ]; then
+            echo "::error::iOS SDK 26.0 or later is required, found $sdk"
+            exit 1
+          fi
+
+      - uses: flatt-security/setup-takumi-guard-npm@6d4182745c1e474c35a023573c2612c085be45a4 # v1
+
+      # llvm-tools はリリースのビルドに要る（swift-rs が llvm-objcopy で Swift の入口を公開する）
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-ios
+          components: llvm-tools
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache Japanese webfonts
+        uses: actions/cache@v4
+        with:
+          path: public/fonts/jp
+          key: jp-fonts-${{ runner.os }}-${{ hashFiles('scripts/fetch-fonts.mjs') }}
+
+      # リポジトリのひな形は iPad だけ（"2"）のままにし、TestFlight へ送る版だけ iPhone にも入れる。
+      # ここで送る版は社内テスト専用（下の testFlightInternalTestingOnly）なので、審査には出せない
+      - name: Include iPhone (CI only)
+        run: |
+          set -euo pipefail
+          sed -i '' 's/^\([[:space:]]*TARGETED_DEVICE_FAMILY:\) "2"$/\1 "1,2"/' src-tauri/ios/project.yml
+          if [ "$(grep -c '^[[:space:]]*TARGETED_DEVICE_FAMILY: "1,2"$' src-tauri/ios/project.yml)" != "1" ]; then
+            echo "::error::could not set TARGETED_DEVICE_FAMILY in src-tauri/ios/project.yml"
+            exit 1
+          fi
+
+      # 同梱する Python を置いてから Xcode のプロジェクトを作る。
+      # アイコンの生成（scripts/ios-icons.mjs）は build の beforeBuildCommand が行う
+      - name: Create the Xcode project
+        run: |
+          set -euo pipefail
+          node scripts/fetch-pyodide.mjs
+          pnpm tauri ios init --ci --skip-targets-install \
+            --config "{\"bundle\":{\"iOS\":{\"bundleVersion\":\"$BUILD_NUMBER\"}}}"
+
+      # 署名なしのアーカイブは、署名で付く entitlements を持たない。今は空なので失うものは無い。
+      # 中身が増えたら、送る側で付け直す方法を決めるまで止める
+      - name: Check that there are no entitlements to lose
+        run: |
+          set -euo pipefail
+          files=(src-tauri/gen/apple/*_iOS/*.entitlements)
+          [ "${#files[@]}" -eq 1 ]
+          if [ "$(plutil -convert json -o - "${files[0]}")" != "{}" ]; then
+            echo "::error::the app has entitlements; an unsigned archive would drop them"
+            exit 1
+          fi
+
+      - name: Build an unsigned archive
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          pnpm tauri ios build --ci --target aarch64 --no-sign --archive-only \
+            --config "{\"bundle\":{\"iOS\":{\"bundleVersion\":\"$BUILD_NUMBER\"}}}"
+
+      # 権限と記号リンクを保つため、tar にまとめて渡す
+      - name: Check and pack the archive
+        run: |
+          set -euo pipefail
+          archives=(src-tauri/gen/apple/build/*.xcarchive)
+          [ "${#archives[@]}" -eq 1 ]
+          archive="${archives[0]}"
+          apps=("$archive"/Products/Applications/*.app)
+          [ "${#apps[@]}" -eq 1 ]
+          plist="${apps[0]}/Info.plist"
+          short="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
+          build="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")"
+          family="$(plutil -extract UIDeviceFamily json -o - "$plist")"
+          echo "version $short build $build devices $family"
+          [ "v$short" = "$TAG" ]
+          [ "$build" = "$BUILD_NUMBER" ]
+          [ "$family" = "[1,2]" ]
+          # 受け取る側が名前を読まずに済むよう、決まった名前にして渡す
+          mkdir "$RUNNER_TEMP/pack"
+          mv "$archive" "$RUNNER_TEMP/pack/Graphium.xcarchive"
+          tar -czf "$RUNNER_TEMP/archive.tar.gz" -C "$RUNNER_TEMP/pack" Graphium.xcarchive
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-archive
+          path: ${{ runner.temp }}/archive.tar.gz
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+
+  upload:
+    needs: [preflight, build]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    environment: release
+    steps:
+      # この job では checkout も依存の導入もしない（鍵のある場所で第三者のコードを動かさない）
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ios-unsigned-archive
+          path: ${{ runner.temp }}/artifact
+
+      # 成果物は信用しない: 依存パッケージのコードが動く job で作られている。
+      # 中の名前や値を、環境変数（GITHUB_ENV）にもコマンドの文字列にも、ログにも渡さない。
+      # ここで守るのは鍵と送り先。アプリの中身そのものは build の結果をそのまま署名する
+      - name: Unpack and check the archive
+        env:
+          TAG: ${{ needs.preflight.outputs.tag }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          # 探せなかったとき（読めないフォルダなど）も、見つからなかった扱いにせず止める
+          none() { local message="$1" found; shift; found="$(find "$@" -print -quit 2>/dev/null)" || fail "could not read the archive"; [ -z "$found" ] || fail "$message"; }
+          only() { [ "$(find "$1" -mindepth 1 -maxdepth 1 -print0 2>/dev/null | tr -dc '\0' | wc -c | tr -d ' ')" = "1" ] || fail "$2"; }
+          value() { /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null || true; }
+
+          root="$RUNNER_TEMP/archive"
+          mkdir "$root"
+          tar -xzf "$RUNNER_TEMP/artifact/archive.tar.gz" -C "$root" 2>/dev/null || fail "could not unpack the archive"
+          chmod -RP u+rwX "$root" 2>/dev/null || fail "could not read the archive"
+          only "$root" "unexpected files next to the archive"
+          # 記号リンクは、鍵など外のファイルを指せる。このアプリは使わない
+          none "the archive contains a symbolic link" "$root" -type l
+          archive="$root/Graphium.xcarchive"
+          app="$archive/Products/Applications/Graphium.app"
+          [ -d "$app" ] || fail "Graphium.app is missing"
+          only "$archive/Products" "unexpected files in Products"
+          only "$archive/Products/Applications" "expected one app"
+
+          # xcodebuild は表紙（アーカイブの Info.plist）の書く場所からアプリを探す。下で調べる本体と同じ物を指すこと
+          [ "$(value "$archive/Info.plist" ApplicationProperties:ApplicationPath)" = "Applications/Graphium.app" ] || fail "unexpected application path"
+          [ "$(value "$archive/Info.plist" ApplicationProperties:CFBundleIdentifier)" = "com.graphium.app" ] || fail "unexpected bundle id"
+          [ "$(value "$app/Info.plist" CFBundleIdentifier)" = "com.graphium.app" ] || fail "unexpected bundle id in the app"
+          [ "$(value "$app/Info.plist" CFBundleExecutable)" = "Graphium" ] && [ -f "$app/Graphium" ] || fail "unexpected executable"
+          [ "v$(value "$app/Info.plist" CFBundleShortVersionString)" = "$TAG" ] || fail "the app version does not match the tag"
+          # 大きすぎる番号を入れられると、同じ版を後から送れなくなる
+          build="$(value "$app/Info.plist" CFBundleVersion)"
+          [[ "$build" =~ ^([0-9]{1,9})\.([0-9]{1,4})$ ]] || fail "unexpected build number"
+          [ "${BASH_REMATCH[1]}" = "$RUN_NUMBER" ] && [ "${BASH_REMATCH[2]}" -le "$RUN_ATTEMPT" ] || fail "unexpected build number"
+
+          # 拡張や入れ子のアプリは持っていない。増えていたら、署名せずに止める
+          none "unexpected nested bundle" "$archive" -mindepth 1 ! -path "$app" \( -iname '*.app' -o -iname '*.appex' -o -iname '*.xpc' -o -iname PlugIns -o -iname Extensions -o -iname Watch -o -iname XPCServices -o -iname AppClips -o -iname SystemExtensions \)
+          # 署名なしで作っているので、本体に権限（entitlements）は付いていないはず
+          [ -z "$(codesign -d --entitlements - --xml "$app/Graphium" 2>/dev/null)" ] || fail "the app has entitlements"
+
+      # 署名は Apple が預かる配布用の証明書（クラウド署名）で行う。証明書のファイルは持たない。
+      # プロビジョニングプロファイルは -allowProvisioningUpdates が API キーで用意する
+      - name: Sign and upload to App Store Connect
+        env:
+          API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$API_KEY_ID" =~ ^[A-Z0-9]+$ ]] || { echo "::error::APP_STORE_CONNECT_API_KEY_ID has an unexpected form"; exit 1; }
+          [[ "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::APPLE_TEAM_ID has an unexpected form"; exit 1; }
+
+          key="$RUNNER_TEMP/AuthKey.p8"
+          (umask 077 && printf '%s\n' "$API_KEY_P8" > "$key")
+
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          cat > "$options" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>destination</key><string>upload</string>
+          <key>signingStyle</key><string>automatic</string>
+          <key>teamID</key><string>$TEAM_ID</string>
+          <key>manageAppVersionAndBuildNumber</key><false/>
+          <key>uploadSymbols</key><true/>
+          <key>testFlightInternalTestingOnly</key><true/>
+          </dict></plist>
+          PLIST
+          plutil -lint "$options"
+
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/archive/Graphium.xcarchive" \
+            -exportOptionsPlist "$options" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" \
+            -authenticationKeyID "$API_KEY_ID" \
+            -authenticationKeyIssuerID "$API_ISSUER_ID"
+
+      - name: Remove the API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
