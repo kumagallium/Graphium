@@ -24,7 +24,7 @@ import { listCollationLocale } from "../../lib/locale-format";
 import { Breadcrumb } from "../../components/Breadcrumb";
 import { ListBackTitle } from "../../components/ListBackTitle";
 import { bestHitsBySource, useLexicalStatus } from "../lexical-search";
-import { useRangeSelect } from "../../hooks/use-range-select";
+import { keepListed, useRangeSelect } from "../../hooks/use-range-select";
 import { useListPeekKeys } from "../../hooks/use-list-peek-keys";
 import { useResponsiveColumns } from "../../hooks/use-responsive-columns";
 import { useIsDesktop } from "../../hooks/use-media-query";
@@ -319,6 +319,9 @@ export function NoteListView({
       const result = await source.loadNoteList();
       if (!cancelled) {
         setEntries(result);
+        // 一覧から無くなったノート（ゴミ箱へ送った・索引から消えた）は選択からも外す。検索や
+        // 絞り込みで隠れているだけのものは残す（条件を変えながら選び足せるように）
+        setSelectedIds((prev) => keepListed(prev, result.map((e) => e.noteId)));
         setLoading(false);
       }
     })();
