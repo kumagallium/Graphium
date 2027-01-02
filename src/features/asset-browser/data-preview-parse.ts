@@ -8,7 +8,7 @@ import { SYNC_PARSE_MAX_CHARS } from "../data-import/large-file";
 import { parseDelimited, parseDelimitedLinesAsync } from "../data-import/parse";
 import type { DelimitedImportOptions, ParsedDelimited } from "../data-import/types";
 
-/** 本文 → 表。lines は splitLines(text) の結果（大きい本文で分割し直さないため受け取る） */
+/** 本文 → 表。lines は linesFor(text, options) の結果（大きい本文で分割し直さないため受け取る） */
 export function parsePreviewText(
   text: string,
   lines: string[],

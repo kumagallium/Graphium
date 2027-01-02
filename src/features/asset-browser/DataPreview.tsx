@@ -15,7 +15,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { detectImportOptions } from "../data-import/detect";
 import { extractHeaderMeta } from "../data-import/header-meta";
-import { splitLines } from "../data-import/parse";
+import { lineUnitFor, splitLines, splitRecords } from "../data-import/parse";
 import { readDataFileText } from "../data-import/read-file";
 import { SortableTable } from "../table-meta/expand-modal";
 import { sortRows, type SortState } from "../table-meta/sort-table";
@@ -69,13 +69,16 @@ export function DataPreview({ entry }: { entry: MediaIndexEntry }) {
         const allLines = splitLines(text);
         // 取り込みダイアログと同じ自動判定で読む。ここで読み方を変えたいときは
         // 取り込み（/データ）に進んで設定を調整してもらう
-        const options = detectImportOptions(allLines);
+        // 表にする行だけはセル内改行をつなぐ（元のテキストのタブは物理行のまま）
+        const lineUnit = lineUnitFor(text);
+        const tableLines = lineUnit ? splitRecords(text) : allLines;
+        const options = { ...detectImportOptions(tableLines), ...(lineUnit ? { lineUnit } : {}) };
         // 元のテキストのタブ用。末尾の改行で生じる空行は行数に数えない
         const lines = allLines.slice();
         while (lines.length > 0 && lines[lines.length - 1].trim() === "") lines.pop();
         // 大きな本文は小分けで変換する（その間は「読み込み中」のまま）。
         // 待つ間にアンマウント・素材の切り替えがあれば結果は捨てる
-        const parsed = await parsePreviewText(text, allLines, options);
+        const parsed = await parsePreviewText(text, tableLines, options);
         if (cancelled) return;
         const table =
           parsed.headers.length > 0

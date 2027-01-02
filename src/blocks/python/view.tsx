@@ -45,6 +45,7 @@ import {
 import { useTableMetaStoreOptional } from "../../features/table-meta/store";
 import { computeTableDisplayNames } from "../../features/table-meta/auto-name";
 import { readCellText } from "../../features/table-meta/table-cells";
+import { readCellDataText } from "../chart/chart-data";
 import { withProtectionBypass } from "../../features/table-meta/column-protection";
 import { collectTableTexts, type TableText } from "../calc/table-scope";
 import {
@@ -331,7 +332,8 @@ export const PythonBlock = createReactBlockSpec(
         const block = ed.getBlock?.(tableBlockId);
         if (!block || block.type !== "table") return;
         const want = [headers, ...rows];
-        const current: string[][] = (block.content?.rows ?? []).map((r: any) => (r.cells ?? []).map((c: any) => readCellText(c).trim()));
+        // Python に渡したときと同じ読み方で比べる（違うと、触っていない上付きのセルを書き換えてしまう）
+        const current: string[][] = (block.content?.rows ?? []).map((r: any, i: number) => (r.cells ?? []).map((c: any) => (i === 0 ? readCellText(c) : readCellDataText(c)).trim()));
         if (current.length === want.length && current.every((r, i) => r.length === want[i].length && r.every((c, j) => c === want[i][j].trim()))) return;
         const { columnWidths, ...rest } = block.content ?? {};
         const cellOf = (text: string) => (text === "" ? [] : [{ type: "text", text, styles: {} }]);

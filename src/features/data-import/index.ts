@@ -4,7 +4,7 @@
 // パーサ（parse / detect / header-meta）は純関数で、UI（DataImportModal）は
 // その上の薄い層。挿入経路は必ず buildTableSource を通して出所を残す。
 
-export { parseDelimited, splitLines, splitLine, resolveDelimiter } from "./parse";
+export { parseDelimited, splitLines, splitRecords, linesFor, lineUnitFor, toRecordOptions, splitLine, resolveDelimiter } from "./parse";
 export { detectImportOptions } from "./detect";
 export { extractHeaderMeta } from "./header-meta";
 export { buildTableSource } from "./source";

@@ -1323,6 +1323,8 @@ The header row, the range to read, and the delimiter are already guessed when it
 - **Row range** — the header row and the last data row. The preamble and the trailing notes fall outside it
 - **Delimiter** — comma, tab, space, or any single character. For output padded with runs of spaces to line the columns up, use **Treat consecutive delimiters as one**
 
+A quoted cell that contains line breaks (as CSV and Excel write them) stays one cell, and the row numbers then count such a row as one. UTF-8, UTF-16 with a byte-order mark, Shift_JIS and Windows-1252 files are read.
+
 ![The data import screen: the original file on the left, the resulting table on the right](/screenshots/data-import.png)
 
 Lines like `Device Model: OVEN-LOG T4` from the preamble are **kept alongside the table as the conditions the data was measured under**. A converter usually discards them first; in a lab note they are part of the record.
@@ -1366,7 +1368,7 @@ Open **Filter** on the import screen to choose the columns to keep and the condi
 
 A table can change form after it is already in the note, in both directions. Open the ⠿ menu beside the block and choose:
 
-- **Turn into a data table** — the rows are written out as a CSV **Data** asset and the block becomes a reference to it, so the note gets light again without importing anything a second time. Above 200 rows the same action also appears as a badge on the table's caption row, which is how a long table pasted from a spreadsheet gets rescued.
+- **Turn into a data table** — the rows are written out as a CSV **Data** asset and the block becomes a reference to it, so the note gets light again without importing anything a second time. Above 200 rows the same action also appears as a badge on the table's caption row, which is how a long table pasted from a spreadsheet gets rescued. Superscripts in cells are written with `^` (10^19). Link destinations, images, and superscripts in headings cannot be kept in a data table, so you are asked first when the table has any.
 - **Turn into a note table** — the rows come back into the body, and the table's name and its link to the asset come back with them, so nothing is lost by going either way. Only tables of at most 1,000 rows can return: putting a longer one back would bring in the very weight a data table exists to avoid, so the entry is greyed out and says so.
 
 Turning a table into a data table never removes anything from your library. The asset stays there, just as an image does when you delete it from a note. Going back and forth does not pile up copies either: as long as the rows still match, the same asset is used again, and a new one is written only once you have actually changed something.

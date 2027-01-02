@@ -3,7 +3,7 @@
 // 本文の表をデータ素材にするとき、またデータ表を計算列込みで書き出すときの
 // 共通部分。RFC 4180 に沿って、区切り・引用符・改行を含むセルだけ引用符で囲む。
 
-import { readCellText } from "./table-cells";
+import { readCellImages, readCellLinks, readCellText, readCellValueText } from "./table-cells";
 
 /** セルを CSV の 1 フィールドに */
 export function csvEscape(value: string): string {
@@ -27,11 +27,23 @@ export function noteTableToRows(block: any): { headers: string[]; rows: string[]
   if (!block || block.type !== "table") return null;
   const rows: any[] = block.content?.rows ?? [];
   if (rows.length < 1) return null;
-  const headers: string[] = (rows[0].cells ?? []).map((c: any) => readCellText(c));
+  // 見出しは、計算やグラフが列を名前で指しているので、今までと同じ名前のまま。
+  // 名前が空に読めるもの（リンク・数式だけの見出し）だけ、中の文字を入れる
+  const headers: string[] = (rows[0].cells ?? []).map((c: any) => readCellText(c) || readCellValueText(c));
   const body: string[][] = rows
     .slice(1)
-    .map((r: any) => (r.cells ?? []).map((c: any) => readCellText(c)));
+    .map((r: any) => (r.cells ?? []).map((c: any) => readCellValueText(c)));
   return { headers, rows: body };
+}
+
+/** データ表に持てないもの（リンクの行き先・画像・見出しの上付き）があるか */
+export function tableLosesContentAsData(block: any): boolean {
+  const rows: any[] = block?.content?.rows ?? [];
+  const headers: any[] = rows[0]?.cells ?? [];
+  if (headers.some((c) => readCellText(c) !== "" && readCellText(c) !== readCellValueText(c))) return true;
+  return rows.some((r: any) =>
+    (r?.cells ?? []).some((c: any) => readCellLinks(c).length > 0 || readCellImages(c).length > 0),
+  );
 }
 
 /** 表の名前からファイル名を作る（拡張子は .csv、ファイル名に使えない文字は置き換える） */

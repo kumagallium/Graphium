@@ -28,6 +28,7 @@ export function buildTableSource(params: {
       collapseConsecutive: options.collapseConsecutive,
     },
   };
+  if (options.lineUnit) source.options.lineUnit = options.lineUnit;
   if (fileId) source.fileId = fileId;
   if (options.customDelimiter) source.options.customDelimiter = options.customDelimiter;
   if (meta.length > 0) source.meta = meta;

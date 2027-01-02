@@ -5258,6 +5258,7 @@ export const en: Record<string, string> = ownTable({
   "tableMeta.columnProtected": "Protect",
   "tableMeta.unprotectConfirm": "Remove protection from this column? Its cells will become editable.",
   "tableMeta.protectedBadgeHint": "This column is protected. Turn it off under Column attributes in the column's ⋮⋮ menu.",
+  "tableMeta.toDataTableDropsLinks": "A data table doesn't keep link destinations, images, or superscripts in headings. Continue?",
 
   // 記録テーブル
   // 見出しが空の列に日時を付けるときに入れる見出し
@@ -5709,6 +5710,8 @@ export const en: Record<string, string> = ownTable({
   "dataImport.target.recommendedDataTable": "{count} rows — a data table is recommended",
   "dataImport.target.tableTooLarge": "A note table can hold up to {limit} rows (this one has {count}). Import larger tables as a data table",
   "dataImport.pastedTableFileName": "pasted-table",
+  "dataImport.registerFailed": "The table wasn't inserted because the file couldn't be added to your assets. Please try again.",
+  "dataImport.tableNotInserted": "The file was added to your assets, but the table wasn't inserted because you switched notes.",
 
   // ── Data table block (a table that shows an asset) ──
   "dataTable.captionPlaceholder": "Table name",

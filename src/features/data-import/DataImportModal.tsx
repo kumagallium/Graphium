@@ -24,6 +24,9 @@ import {
   parseDelimitedLinesAsync,
   parseDelimitedSample,
   splitLines,
+  splitRecords,
+  lineUnitFor,
+  toRecordOptions,
 } from "./parse";
 import { applyExtract, isActiveCondition } from "../data-extract/apply";
 import { ExtractSection } from "../data-extract/components/ExtractSection";
@@ -145,7 +148,19 @@ export function DataImportModal({
 }) {
   useLocaleSubscription();
   const initialExtract = showExtract ? initialExtractProp : undefined;
-  const lines = useMemo(() => splitLines(text), [text]);
+  // 行番号の数え方。セル内改行があればレコードで数える（前回の物理行の指定は直して開く）
+  const restored = useMemo(
+    () => (initialOptions ? toRecordOptions(text, initialOptions) : undefined),
+    [text, initialOptions]
+  );
+  const lineUnit = useMemo(
+    () => (restored ? restored.lineUnit : lineUnitFor(text)),
+    [text, restored]
+  );
+  const lines = useMemo(
+    () => (lineUnit ? splitRecords(text) : splitLines(text)),
+    [text, lineUnit]
+  );
   // 推定 → 上限で丸める、を初期値だけに適用する。再取り込み（initialOptions あり）は
   // 前回の設定が正なので触らない
   const detected = useMemo(
@@ -156,15 +171,15 @@ export function DataImportModal({
   // 「2,000 行に丸めたから文書の表でよい」と逆の判断になる）
   const detectedRowCount = detected
     ? Math.max(0, detected.endRow - detected.headerRow)
-    : initialOptions
-      ? Math.max(0, initialOptions.endRow - initialOptions.headerRow)
+    : restored
+      ? Math.max(0, restored.endRow - restored.headerRow)
       : 0;
   const initialTargetValue: ImportTarget =
     initialTarget ?? (showTargetChoice ? defaultImportTarget(detectedRowCount) : "table");
   const [target, setTarget] = useState<ImportTarget>(initialTargetValue);
   const [options, setOptions] = useState<DelimitedImportOptions>(() => {
-    if (initialOptions) return initialOptions;
-    const d = detected!;
+    if (restored) return restored;
+    const d: DelimitedImportOptions = { ...detected!, ...(lineUnit ? { lineUnit } : {}) };
     // データ表は本文に表を作らないので、行数の上限で丸めない
     if (rowLimit === null || initialTargetValue === "dataTable") return d;
     const limited = Math.min(d.endRow, d.headerRow + rowLimit);

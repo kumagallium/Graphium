@@ -16,6 +16,125 @@ export function splitLines(text: string): string[] {
   return body.split(/\r\n|\r|\n/);
 }
 
+/** 引用の開き・閉じの前後にあれば、フィールドの境目とみなす文字 */
+const FIELD_SEPARATORS = ",\t;|";
+/** 引用が閉じるのを待つ行数の上限。壊れた引用符 1 つで残り全部を飲み込まないため */
+const MAX_JOINED_LINES = 300;
+
+/** from 以降で、引用を閉じる単独の " の位置（"" は中の引用符）。無ければ -1 */
+function closingQuote(line: string, from: number): number {
+  for (let i = line.indexOf('"', from); i !== -1; i = line.indexOf('"', i + 2)) {
+    if (line[i + 1] !== '"') return i;
+  }
+  return -1;
+}
+
+/** from 以降に、フィールドの先頭で始まり、この行で閉じない引用があるか */
+function opensQuote(line: string, from: number): boolean {
+  for (let i = line.indexOf('"', from); i !== -1; i = line.indexOf('"', i + 1)) {
+    if (i > 0 && !FIELD_SEPARATORS.includes(line[i - 1])) continue;
+    const close = closingQuote(line, i + 1);
+    if (close === -1) return true;
+    i = close;
+  }
+  return false;
+}
+
+/** start 行で開いた引用が正しく閉じる最後の行。閉じなければ -1 */
+function recordEnd(lines: string[], start: number): number {
+  const limit = Math.min(lines.length, start + MAX_JOINED_LINES);
+  for (let i = start + 1; i < limit; i++) {
+    const close = closingQuote(lines[i], 0);
+    if (close === -1) continue;
+    const next = lines[i][close + 1];
+    if (next !== undefined && !FIELD_SEPARATORS.includes(next)) return -1;
+    if (!opensQuote(lines[i], close + 1)) return i;
+  }
+  return -1;
+}
+
+/** 物理行をレコードにまとめる。starts は各レコードが始まる物理行（0 起点） */
+function joinRecords(lines: string[]): { records: string[]; starts: number[] } {
+  const records: string[] = [];
+  const starts: number[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    starts.push(i);
+    const end = opensQuote(lines[i], 0) ? recordEnd(lines, i) : -1;
+    if (end === -1) {
+      records.push(lines[i]);
+    } else {
+      records.push(lines.slice(i, end + 1).join("\n"));
+      i = end;
+    }
+  }
+  return { records, starts };
+}
+
+/** 引用の中の改行でつないだ「レコード」に割る（CSV・Excel のセル内改行のため） */
+export function splitRecords(text: string): string[] {
+  const lines = splitLines(text);
+  return text.includes('"') ? joinRecords(lines).records : lines;
+}
+
+/** 新しく取り込む本文の数え方。セル内改行が無ければ undefined（保存する形を変えない） */
+export function lineUnitFor(text: string): "record" | undefined {
+  if (!text.includes('"')) return undefined;
+  const lines = splitLines(text);
+  return joinRecords(lines).records.length !== lines.length ? "record" : undefined;
+}
+
+/** 末尾の空行を除いた行数 */
+function contentLength(lines: string[]): number {
+  let n = lines.length;
+  while (n > 0 && lines[n - 1].trim() === "") n--;
+  return n;
+}
+
+type LineOptions = Pick<DelimitedImportOptions, "lineUnit" | "headerRow" | "endRow" | "delimiter">;
+
+/**
+ * 以前の「データ表にする」は、終了行をレコード数で保存しながら物理行で読んでいたため、
+ * セル内改行があると末尾の行が消えた。その形にぴったり合うときだけレコードで読み直す
+ */
+function truncatedRecords(lines: string[], options: LineOptions): string[] | null {
+  if (options.headerRow !== 1 || options.delimiter !== "comma") return null;
+  if (contentLength(lines) <= options.endRow) return null;
+  const { records } = joinRecords(lines);
+  return contentLength(records) === options.endRow ? records : null;
+}
+
+/** 保存された読み方の headerRow / endRow が指す単位で、本文を行に割る */
+export function linesFor(text: string, options: LineOptions): string[] {
+  if (options.lineUnit === "record") return splitRecords(text);
+  const lines = splitLines(text);
+  if (!text.includes('"')) return lines;
+  return truncatedRecords(lines, options) ?? lines;
+}
+
+/**
+ * 物理行で数えた読み方を、レコードで数える形に直す（取り込みの開き直し用）。
+ * 本文にセル内改行が無ければ、そのまま返す
+ */
+export function toRecordOptions<T extends LineOptions>(text: string, options: T): T {
+  if (options.lineUnit === "record" || !text.includes('"')) return options;
+  const lines = splitLines(text);
+  const { records, starts } = joinRecords(lines);
+  if (records.length === lines.length) return options;
+  if (truncatedRecords(lines, options)) return { ...options, lineUnit: "record" };
+  // その物理行を含むレコードの番号（1 起点）
+  const recordOf = (row: number) => {
+    let n = 0;
+    while (n < starts.length && starts[n] <= row - 1) n++;
+    return Math.max(1, n);
+  };
+  return {
+    ...options,
+    headerRow: recordOf(options.headerRow),
+    endRow: recordOf(options.endRow),
+    lineUnit: "record",
+  };
+}
+
 /** その設定で実際に使う区切り文字。custom が空なら null（＝区切らない） */
 export function resolveDelimiter(
   options: Pick<DelimitedImportOptions, "delimiter" | "customDelimiter">
@@ -198,10 +317,10 @@ export function parseDelimited(
   text: string,
   options: DelimitedImportOptions
 ): ParsedDelimited {
-  return parseDelimitedLines(splitLines(text), options);
+  return parseDelimitedLines(linesFor(text, options), options);
 }
 
-/** 分割済みの行から変換する版。大きな本文を何度も割り直さないために分けてある */
+/** 分割済みの行（linesFor の結果）から変換する版。大きな本文を何度も割り直さないために分けてある */
 export function parseDelimitedLines(
   lines: string[],
   options: DelimitedImportOptions

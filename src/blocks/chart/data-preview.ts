@@ -6,6 +6,8 @@
 
 import {
   splitLines,
+  splitRecords,
+  lineUnitFor,
   splitLine,
   parseDelimited,
   resolveDelimiter,
@@ -88,8 +90,9 @@ function analyzeHead(fullText: string): Head {
     const cut = body.lastIndexOf("\n", PREVIEW_MAX_CHARS);
     text = body.slice(0, cut > 0 ? cut : PREVIEW_MAX_CHARS);
   }
-  const lines = splitLines(text);
-  const options = detectImportOptions(lines);
+  const lineUnit = lineUnitFor(text);
+  const lines = lineUnit ? splitRecords(text) : splitLines(text);
+  const options = { ...detectImportOptions(lines), ...(lineUnit ? { lineUnit } : {}) };
   const parsed = parseDelimited(text, options);
   const table: TableData = { headers: parsed.headers, rows: parsed.rows };
   const headers = table.headers;
@@ -152,6 +155,15 @@ function* iterRows(h: Head): Generator<string[] | null, void, void> {
   const body = h.body;
   const delimiter = resolveDelimiter(h.options);
   const collapse = h.options.collapseConsecutive;
+  // セル内改行がある本文は、物理行の位置では辿れないのでレコードに割って読む
+  if (h.options.lineUnit === "record") {
+    let count = 0;
+    for (const line of splitRecords(body).slice(h.options.headerRow)) {
+      if (line.trim() !== "") yield delimiter === null ? [] : splitLine(line, delimiter, collapse);
+      if (++count % YIELD_EVERY_ROWS === 0) yield null;
+    }
+    return;
+  }
   let pos = bodyStartOffset(body, h.options.headerRow);
   if (pos < 0) return;
   let sinceYield = 0;
