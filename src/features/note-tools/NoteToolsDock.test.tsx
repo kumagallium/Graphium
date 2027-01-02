@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
-import { NoteToolsDockView, dockCorner, isCompactWidth, isKeyboardUp, liftOverBar, menuSpot, openMenuNearDock, type NoteTool } from "./NoteToolsDock";
+import { NoteToolsDock, STRIP_CLEARANCE, NoteToolsDockView, dockCorner, alignToBar, isCompactWidth, isKeyboardUp, menuSpot, needsRaisedMenu, openMenuNearDock, type NoteTool } from "./NoteToolsDock";
 
 const tools: NoteTool[] = [
   { id: "ink", icon: <span>i</span>, label: "Handwriting", onClick: () => {} },
@@ -13,7 +13,7 @@ const tools: NoteTool[] = [
 function view(props: Partial<Parameters<typeof NoteToolsDockView>[0]>) {
   return render(
     <LocaleProvider>
-      <NoteToolsDockView tools={tools} open={false} keyboardUp={false} onToggle={() => {}} onPick={() => {}} {...props} />
+      <NoteToolsDockView tools={tools} open={false} onToggle={() => {}} onPick={() => {}} {...props} />
     </LocaleProvider>,
   );
 }
@@ -31,23 +31,6 @@ describe("ノートの右下の道具のまとまり", () => {
     expect(container.querySelectorAll("button")).toHaveLength(3);
     fireEvent.click(container.querySelector('[data-test="noteTool-ink"]')!);
     expect(onPick).toHaveBeenCalledWith(tools[0]);
-  });
-
-  it("キーボードが出ている間は、畳んでいても道具を並べ、開閉のボタンは出さない", () => {
-    const { container } = view({ keyboardUp: true });
-    expect(container.querySelectorAll("button")).toHaveLength(2);
-    expect(container.querySelector('[data-test="noteToolsToggle"]')).toBeNull();
-  });
-
-  it("狭い幅では、キーボードが出ていても畳んだ丸で始め、押すと道具が並ぶ", () => {
-    const folded = view({ keyboardUp: true, compact: true });
-    expect(folded.container.querySelectorAll("button")).toHaveLength(1);
-    expect(folded.container.querySelector('[data-test="noteToolsToggle"]')).not.toBeNull();
-    folded.unmount();
-    const opened = view({ keyboardUp: true, compact: true, open: true });
-    expect(opened.container.querySelectorAll("button")).toHaveLength(3);
-    expect(isCompactWidth(393)).toBe(true);
-    expect(isCompactWidth(768)).toBe(false);
   });
 
   it("道具を押しても、エディタの選択を動かさない（mousedown の既定の動作を止める）", () => {
@@ -72,13 +55,49 @@ describe("置き場所", () => {
   });
 });
 
-describe("キーボードの上の書式バーとの重なり", () => {
-  it("横に離れていれば上げない。右下まで届く幅なら、バーの上端からすき間を空けて上げる", () => {
-    const dock = { left: 1130, bottom: 490 };
-    expect(liftOverBar(null, dock)).toBe(0);
-    expect(liftOverBar({ right: 980, top: 440, height: 44 }, dock)).toBe(0);
-    // 縦向き・小さい iPad
-    expect(liftOverBar({ right: 780, top: 440, height: 44 }, { left: 632, bottom: 490 })).toBe(58);
+describe("隣のバーと高さをそろえる", () => {
+  it("書式バーと中心の高さをそろえる。バーが無ければ動かさない", () => {
+    expect(alignToBar(null, 490)).toBe(0);
+    // 丸の中心 463、バーの中心 462 → 1px 上げる
+    expect(alignToBar({ top: 440, height: 44 }, 490)).toBe(1);
+    expect(alignToBar({ top: 450, height: 44 }, 490)).toBe(-9);
+  });
+
+  it("外付けのキーボードの帯が出ている間は、帯が受け取る高さに丸を入れない", () => {
+    // 帯は右側も画面の端までタップを受ける（iPadOS 27）。帯の上端（画面の下端から 68）より下に置くと押せない。
+    // 見える高さは帯よりずっと多く縮むので、そこから置くと浮く
+    const viewport = Object.assign(new EventTarget(), { offsetLeft: 0, offsetTop: 0, width: 1210, height: 652, scale: 1 });
+    vi.stubGlobal("visualViewport", viewport);
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
+    const height = vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(802);
+    try {
+      render(
+        <LocaleProvider>
+          <NoteToolsDock tools={tools} force />
+        </LocaleProvider>,
+      );
+      const box = document.querySelector<HTMLElement>('[data-dock-scope="note"]')!;
+      expect(box.style.top).toBe(`${802 - STRIP_CLEARANCE}px`);
+      expect(STRIP_CLEARANCE).toBeGreaterThan(68);
+    } finally {
+      cleanup();
+      height.mockRestore();
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(navigator, "maxTouchPoints");
+    }
+  });
+
+  it("残りが低い横向きの iPad だけ、一覧を道具の上に広げる", () => {
+    expect(needsRaisedMenu({ width: 1210, height: 380 })).toBe(true);
+    expect(needsRaisedMenu({ width: 834, height: 760 })).toBe(false);
+    expect(needsRaisedMenu({ width: 390, height: 420 })).toBe(false);
+    expect(isCompactWidth(768)).toBe(false);
+  });
+
+  it("書式バーは、丸のぶんの場所を右に空ける", () => {
+    const css = readFileSync("src/app.css", "utf8");
+    expect(css).toMatch(/body\[data-note-tools-dock\] \.bn-mobile-formatting-toolbar \{\s*padding-inline: 12px 78px;/);
   });
 
   // 帯は画面の幅いっぱいにあり、見えないまま道具のタップを横取りしていた（実機の報告）
