@@ -131,7 +131,7 @@ describe("computeSystemSkillDefaultHash / buildSystemSkillDocument の往復整�
       }
     }
     expect(actual).toEqual({
-      "default-voice-ja@v1": "161c22a98c898ba9849c7a30729709ceb7e6b4447fb90d5254c7071c5226894d",
+      "default-voice-ja@v2": "927b585175b67208f61069602ff42d713fb67f46aa3944a99b8aa4d6c1177ebf",
       "default-voice-en@v1": "fb75eebf1f5d2ae29c0a416f056804aad1febc8ad8083e46049497769daf2d2a",
       "knowledge-schema@v4:en": "8ad913a8563782e4184070fba2139526184158abb0c445ee204462cdb9cc28bb",
       "knowledge-schema@v4:ja": "2ff09a0d60cb86c36d69b7e0a168c1e89b94532a65c08c2a7f2d1a391517cd3a",

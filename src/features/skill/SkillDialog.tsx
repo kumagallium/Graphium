@@ -18,11 +18,13 @@ export type SkillFormValues = {
   purposes?: SkillPurpose[];
   /** 適用言語。undefined = 全言語に適用 */
   language?: GenerationLanguage;
+  /** 作るノートの本文（AI が読む指示）。例から作るときだけ。渡すとダイアログに本文の欄を出す */
+  prompt?: string;
 };
 
 type Props = {
   mode: "create" | "edit";
-  /** 編集時の初期値。create のときは未指定でよい。 */
+  /** 編集時の初期値。create のときは、例から作るときだけ渡す。 */
   initial?: SkillFormValues;
   systemSkillId?: string;
   onClose: () => void;
@@ -36,6 +38,8 @@ export function SkillDialog({ mode, initial, systemSkillId, onClose, onSubmit }:
   const [purposes, setPurposes] = useState<SkillPurpose[]>(() => initialFormPurposes(initial));
   // 適用言語: "all"（全言語）= language 未指定
   const [language, setLanguage] = useState<"all" | GenerationLanguage>(initial?.language ?? "all");
+
+  const [prompt, setPrompt] = useState(initial?.prompt ?? "");
 
   const isEdit = mode === "edit";
   const isKnowledgeSchema = systemSkillId === "knowledge-schema";
@@ -52,6 +56,7 @@ export function SkillDialog({ mode, initial, systemSkillId, onClose, onSubmit }:
         ? legacyAvailableForIngest(resolved.purposes)
         : initial?.availableForIngest ?? true,
       ...resolved,
+      ...(initial?.prompt !== undefined ? { prompt } : {}),
       language: isKnowledgeSchema
         ? initial?.language
         : language === "all" ? undefined : language,
@@ -60,7 +65,7 @@ export function SkillDialog({ mode, initial, systemSkillId, onClose, onSubmit }:
 
   return (
     <div className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}>
-      <div className="bg-background border border-border rounded-lg shadow-lg w-full max-w-md mx-4">
+      <div className="bg-background border border-border rounded-lg shadow-lg w-full max-w-md mx-4 max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <div className="flex items-center justify-between px-4 py-3 border-b border-border">
           <h2 className="text-sm font-semibold">{isEdit ? t("skill.editTitle") : t("skill.new")}</h2>
           <button onClick={onClose} className="text-muted-foreground hover:text-foreground">
@@ -142,6 +147,21 @@ export function SkillDialog({ mode, initial, systemSkillId, onClose, onSubmit }:
                 {t("skill.purposesHelp")}
               </p>
             </fieldset>
+          )}
+          {initial?.prompt !== undefined && (
+            <div>
+              <label htmlFor="skill-dialog-prompt" className="block text-xs font-medium text-foreground mb-1">
+                {t("skill.promptLabel")}
+              </label>
+              <textarea
+                id="skill-dialog-prompt"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                rows={6}
+                className="w-full px-3 py-2 text-sm rounded border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              />
+              <p className="mt-1 text-[10px] text-muted-foreground">{t("skill.promptHelp")}</p>
+            </div>
           )}
           <div className="flex justify-end gap-2 pt-2">
             <button
