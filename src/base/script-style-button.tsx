@@ -22,6 +22,7 @@ import { withSafeDownloadButton } from "./safe-download-button";
 import { scriptStyleShortcutLabel, toggleScriptStyle } from "./script-styles";
 import { withLocalizedPreviewButton } from "./file-preview-button";
 import { withAlignableButtons } from "./align-button";
+import { withQuickBlockTypeButtons } from "./quick-block-type-buttons";
 
 const ICONS = { superscript: Superscript, subscript: Subscript } as const;
 
@@ -92,7 +93,7 @@ export function withScriptStyleButtons(items: ReactElement[]): ReactElement[] {
 export function DefaultFormattingToolbar(props: FormattingToolbarProps) {
   return (
     <FormattingToolbar {...props}>
-      {withAlignableButtons(withSafeDownloadButton(withLocalizedPreviewButton(withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems)))))}
+      {withAlignableButtons(withSafeDownloadButton(withLocalizedPreviewButton(withScriptStyleButtons(withQuickBlockTypeButtons(getFormattingToolbarItems(props.blockTypeSelectItems))))))}
     </FormattingToolbar>
   );
 }
