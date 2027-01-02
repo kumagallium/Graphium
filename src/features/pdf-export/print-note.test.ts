@@ -6,6 +6,8 @@
 // 持たないので、実ブラウザでの確認に任せる）。
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { t } from "../../i18n";
+import { DATA_TABLE_PRINT_ROW_LIMIT, registerDataTablePrint, type DataTablePrintData } from "../../blocks/data-table/print";
 import { cloneEditorContent, buildHeader, printAndWait, printJobName, printNote, shrinkCalcBlocksToFit } from "./print-note";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -472,5 +474,75 @@ describe("cloneEditorContent（末尾の空の段落）", () => {
     expect(countBlocks(block("table") + paragraph("本文"))).toBe(2);
     expect(countBlocks(paragraph())).toBe(1);
     expect(countBlocks(block("pageBreak") + paragraph())).toBe(2);
+  });
+});
+
+describe("閉じたトグル", () => {
+  it("空のトグルの「ブロックを追加」と、データ表のボタンは紙に出さない", () => {
+    const editor = document.createElement("div");
+    editor.innerHTML = `<div class="bn-toggle-frame"><button class="bn-toggle-button" aria-expanded="true"></button>
+      <button class="bn-toggle-add-block-button">追加</button></div><button data-data-table-ui>拡大</button>`;
+    const clone = cloneEditorContent(editor);
+    expect(clone.querySelectorAll(".bn-toggle-add-block-button, [data-data-table-ui]")).toHaveLength(0);
+  });
+
+  it("紙では開いて中身を出す（画面は閉じたまま）", () => {
+    const editor = makeEditor(`
+      <div class="bn-toggle-frame"><button class="bn-toggle-button" aria-expanded="false"></button>
+        <div class="bn-toggle-slot"><div class="bn-block-content">見出し</div><div class="bn-block-group">中身</div></div></div>
+    `);
+    const clone = cloneEditorContent(editor);
+    expect(clone.querySelector(".bn-toggle-button")!.getAttribute("aria-expanded")).toBe("true");
+    expect(editor.querySelector(".bn-toggle-button")!.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("データ表の印刷", () => {
+  const rowsOf = (n: number) => Array.from({ length: n }, (_, i) => [String(i), `試料 ${i}`]);
+
+  /** 画面のデータ表（見えている行だけを持つ）に見立てた DOM */
+  function makeTableEditor(getData: () => DataTablePrintData | null) {
+    const editor = makeEditor(`<div data-data-table-block><div data-data-grid role="table"><div role="row">見えている行</div></div></div>`);
+    registerDataTablePrint(editor.querySelector("[data-data-grid]")!, getData);
+    return editor;
+  }
+  const data = (n: number, order = rowsOf(n).map((_, i) => i)) => () => ({
+    headers: ["id", "name"],
+    rows: rowsOf(n),
+    order,
+    numeric: [true, false],
+  });
+
+  it("素のデータから静的な表を組む（行番号つき）", () => {
+    const editor = makeTableEditor(data(2));
+    const clone = cloneEditorContent(editor);
+    expect(clone.querySelector("[data-data-grid]")).toBeNull();
+    const trs = [...clone.querySelectorAll("[data-data-table-print] tr")].map((tr) => [...tr.children].map((c) => c.textContent));
+    expect(trs).toEqual([[t("dataTable.rowNumber"), "id", "name"], ["1", "0", "試料 0"], ["2", "1", "試料 1"]]);
+    expect(clone.querySelector(".graphium-print-folded-rows")).toBeNull();
+    // 画面は変えない
+    expect(editor.querySelector("[data-data-grid]")!.textContent).toBe("見えている行");
+  });
+
+  it("画面の並び順に従う", () => {
+    const clone = cloneEditorContent(makeTableEditor(data(3, [2, 0, 1])));
+    const firsts = [...clone.querySelectorAll("[data-data-table-print] tr")].slice(1).map((tr) => tr.firstElementChild!.textContent);
+    expect(firsts).toEqual(["3", "1", "2"]);
+  });
+
+  it("上限を超える行は省き、省いた行数を下に書く", () => {
+    const clone = cloneEditorContent(makeTableEditor(data(DATA_TABLE_PRINT_ROW_LIMIT + 3000)));
+    expect(clone.querySelectorAll("[data-data-table-print] tr")).toHaveLength(DATA_TABLE_PRINT_ROW_LIMIT + 1);
+    expect(clone.querySelector(".graphium-print-folded-rows")!.textContent).toBe(t("print.foldedRows", { count: "3000" }));
+  });
+
+  it("行が 0 件なら見出しだけ", () => {
+    const clone = cloneEditorContent(makeTableEditor(data(0)));
+    expect(clone.querySelectorAll("[data-data-table-print] tr")).toHaveLength(1);
+  });
+
+  it("データが取れないときは今のまま", () => {
+    const clone = cloneEditorContent(makeTableEditor(() => null));
+    expect(clone.querySelector("[data-data-grid]")!.textContent).toBe("見えている行");
   });
 });

@@ -665,3 +665,47 @@ describe("画像の注釈（annotateImage）", () => {
     expect(called).toBe(0);
   });
 });
+
+describe("ブロックとセルの色", () => {
+  const props = { textColor: "red", backgroundColor: "blue" };
+  const block = (type: string, extra: Record<string, unknown> = {}) => ({
+    type, props: { ...props, ...extra }, content: [text("色つき")], children: [],
+  });
+
+  it.each(["paragraph", "heading", "bulletListItem", "numberedListItem", "checkListItem", "quote"])(
+    "%s の文字色と背景色が出る",
+    async (type) => {
+      const { xml } = await build([block(type, type === "heading" ? { level: 1 } : {})], { title: "" });
+      expect(xml).toContain('<w:color w:val="e03e3e"/>');
+      expect(xml).toMatch(/<w:pPr>(?:(?!<\/w:pPr>).)*w:fill="ddebf1"/);
+    },
+  );
+
+  it("文字単位の色があればそちらを使う", async () => {
+    const { xml } = await build([{ ...block("paragraph"), content: [text("緑", { textColor: "green" })] }], { title: "" });
+    expect(xml).toContain('<w:color w:val="4d6461"/>');
+    expect(xml).not.toContain('<w:color w:val="e03e3e"/>');
+  });
+
+  it("default の色は何も足さない", async () => {
+    const { xml } = await build(
+      [{ ...block("paragraph"), props: { textColor: "default", backgroundColor: "default" } }],
+      { title: "" },
+    );
+    expect(xml).not.toContain("<w:color");
+    expect(xml).not.toContain("w:fill");
+  });
+
+  it("表のセルの文字色が出る（文字単位の色が優先）", async () => {
+    const cell = (c: unknown[]) => ({ type: "tableCell", props: { textColor: "purple" }, content: c });
+    const { xml } = await build(
+      [{
+        type: "table", props: {}, children: [],
+        content: { type: "tableContent", rows: [{ cells: [cell([text("a")]), cell([text("b", { textColor: "green" })])] }] },
+      }],
+      { title: "" },
+    );
+    expect(xml).toContain('<w:color w:val="6940a5"/>');
+    expect(xml).toContain('<w:color w:val="4d6461"/>');
+  });
+});

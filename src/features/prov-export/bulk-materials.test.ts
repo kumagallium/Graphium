@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // PROV-JSON-LD の一括書き出しの素材つき（bulk-materials.ts と buildProvZipFiles の materials）のテスト
 
 import { describe, expect, it } from "vitest";
@@ -330,5 +331,35 @@ describe("collectMaterialFiles with place", () => {
     expect(out.placedBytes).toBe(0);
     expect(out.binaries.size).toBe(5);
     expect(out.materials).toBe(5);
+  });
+});
+
+describe("rewriteMaterialLinks の media: 形", () => {
+  const paths = new Map([["f_1-a", "materials/図 (1).png"]]);
+  const linked = "../materials/%E5%9B%B3%20%281%29.png";
+
+  it("画像記法の行き先を相対リンクにする（名前の角括弧・表の中も）", async () => {
+    const { rewriteMaterialLinks } = await import("./bulk-export");
+    expect(rewriteMaterialLinks("| ![a\\]b](media:f_1-a) |", paths)).toBe(`| ![a\\]b](${linked}) |`);
+    expect(rewriteMaterialLinks("![](media:f_1-a)![x](media:f_1-a)", paths)).toBe(`![](${linked})![x](${linked})`);
+  });
+
+  it("本文に書いた media: の文字と、入れていない素材は変えない", async () => {
+    const { rewriteMaterialLinks } = await import("./bulk-export");
+    for (const s of ["media:f_1-a と書く", "[a](media:f_1-a)", "![a](media:other)", "\\!\\[a\\](media:f_1-a)"]) {
+      expect(rewriteMaterialLinks(s, paths)).toBe(s);
+    }
+  });
+
+  it("文中画像を書き出した Markdown がそのまま置き換わる", async () => {
+    const { rewriteMaterialLinks } = await import("./bulk-export");
+    const { blocksToMarkdown } = await import("../markdown-export/blocks-to-markdown");
+    const { BlockNoteEditor } = await import("@blocknote/core");
+    const markdown = await blocksToMarkdown(
+      BlockNoteEditor.create(),
+      [{ type: "paragraph", props: {}, children: [], content: [{ type: "inlineImage", props: { fileId: "f_1-a", name: "x_y.png" } }] }],
+      { forExport: true },
+    );
+    expect(rewriteMaterialLinks(markdown, paths)).toContain(`](${linked})`);
   });
 });

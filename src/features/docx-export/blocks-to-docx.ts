@@ -519,6 +519,11 @@ async function renderBlock(
   const alignment = alignmentOf(props);
   const left = indentLevel(level) * INDENT_STEP;
   const out: Rendered[] = [];
+  // ブロックに付けた色。文字は下地の指定にして（文字単位の色が勝つ）、背景は段落の塗りにする
+  const textColor = resolveColor(COLOR_TEXT, props.textColor);
+  const colored: RunBase = textColor ? { color: textColor } : {};
+  const fill = resolveColor(COLOR_BACKGROUND, props.backgroundColor);
+  const background = fill ? { shading: { type: ShadingType.CLEAR, fill, color: "auto" } } : {};
 
   switch (block.type) {
     case "docxChart": {
@@ -569,7 +574,8 @@ async function renderBlock(
           heading: headings[lv - 1],
           alignment,
           indent: left > 0 ? { left } : undefined,
-          children: await inlinesToChildren(block.content, state),
+          ...background,
+          children: await inlinesToChildren(block.content, state, colored),
         }),
       );
       break;
@@ -585,7 +591,8 @@ async function renderBlock(
           },
           alignment,
           spacing: SPACING_LIST_ITEM,
-          children: await inlinesToChildren(block.content, state),
+          ...background,
+          children: await inlinesToChildren(block.content, state, colored),
         }),
       );
       // リスト項目の子はレベルを 1 つ深く
@@ -603,10 +610,11 @@ async function renderBlock(
           indent: { left: left + 720, hanging: 360 },
           tabStops: [{ type: TabStopType.LEFT, position: left + 720 }],
           spacing: SPACING_LIST_ITEM,
+          ...background,
           children: [
-            new TextRun({ text: mark, ...(toggle ? {} : { font: FONT_MARK }) }),
+            new TextRun({ text: mark, ...colored, ...(toggle ? {} : { font: FONT_MARK }) }),
             new TextRun({ children: [new Tab()] }),
-            ...(await inlinesToChildren(block.content, state)),
+            ...(await inlinesToChildren(block.content, state, colored)),
           ],
         }),
       );
@@ -619,7 +627,8 @@ async function renderBlock(
           indent: { left: left + 360 },
           spacing: { before: 80, after: 160 },
           border: { left: { style: BorderStyle.SINGLE, size: 18, color: COLOR_RULE, space: 8 } },
-          children: await inlinesToChildren(block.content, state, { color: COLOR_MUTED }),
+          ...background,
+          children: await inlinesToChildren(block.content, state, { color: textColor ?? COLOR_MUTED }),
         }),
       );
       break;
@@ -684,7 +693,8 @@ async function renderBlock(
         new Paragraph({
           alignment,
           indent: left > 0 ? { left } : undefined,
-          children: await inlinesToChildren(block.content, state),
+          ...background,
+          children: await inlinesToChildren(block.content, state, colored),
         }),
       );
     }
@@ -842,7 +852,8 @@ async function renderCell(
     p.r === 0 && p.rowspan === 1
       ? { bottom: { style: BorderStyle.SINGLE, size: TABLE_RULE_HEADER, color: COLOR_TABLE_RULE } }
       : undefined;
-  const children = await inlinesToChildren(inlines, state, { bold: isHeader });
+  const textColor = resolveColor(COLOR_TEXT, cp.textColor);
+  const children = await inlinesToChildren(inlines, state, { bold: isHeader, ...(textColor ? { color: textColor } : {}) });
   return new TableCell({
     width: { size: width, type: WidthType.DXA },
     columnSpan: p.colspan > 1 ? p.colspan : undefined,

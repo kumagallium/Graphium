@@ -29,6 +29,7 @@ import { provDocToFlowGraph } from "../network-graph/activity-graph-adapter";
 import type { FlowGraphData } from "../network-graph/activity-graph-adapter";
 import { buildPrintFlowSvg, choosePrintFlow, type PrintFlowKind } from "./print-flow";
 import { sanitizeFilename } from "../markdown-export/filenames";
+import { replaceDataTablesForPrint } from "../../blocks/data-table/print";
 import { STEP_HIDDEN_TABLE_CLASS } from "../../blocks/step/step-fields-hidden-plugin";
 import { overlayImageAnnotations } from "./overlay-annotations";
 import { alignNumericColumnsInDom } from "../table-meta/numeric-columns";
@@ -139,6 +140,12 @@ export function cloneEditorContent(editorElement: HTMLElement): HTMLElement {
     el.style.maxHeight = "none";
     el.style.overflow = "visible";
   });
+  // データ表は見えている行だけを描くので、素のデータから組んだ静的な表に差し替える
+  replaceDataTablesForPrint(editorElement, clone);
+  // 閉じたトグルの中身も紙には出す（開閉は CSS が aria-expanded を見る）
+  clone.querySelectorAll(".bn-toggle-button").forEach((el) => el.setAttribute("aria-expanded", "true"));
+  // 空のトグルの「ブロックを追加」と、データ表の拡大・書き出しのボタン
+  clone.querySelectorAll(".bn-toggle-add-block-button, [data-data-table-ui]").forEach((el) => el.remove());
   // 図（Mermaid）の「編集」
   clone.querySelectorAll("[data-diagram-ui]").forEach((el) => el.remove());
   // 計算ブロックのボタン。紙には式と結果の両方を残す（何を計算したかの記録）。
@@ -355,6 +362,7 @@ export function shrinkCalcBlocksToFit(root: HTMLElement): void {
       for (const c of cols) c.style.fontSize = `${size - 0.5}px`;
     }
   });
+  fitDataTables(root);
   // 結果の表は、画面では横に送れるが紙では送れない。列が切れないよう、幅に収まるまで表ごと縮める
   root.querySelectorAll<HTMLElement>("[data-calc-table-scroll]").forEach((box) => {
     const table = box.querySelector<HTMLElement>("table");
@@ -366,6 +374,28 @@ export function shrinkCalcBlocksToFit(root: HTMLElement): void {
     let zoom = Math.floor((box.clientWidth / box.scrollWidth) * 100);
     do table.style.zoom = String(zoom / 100);
     while (overflowing() && --zoom > 10);
+  });
+}
+
+/**
+ * 列が多くて紙幅に収まらないデータ表を、切れないように詰める。
+ * WebKit は縮めても文字が 9px より小さくならないので、縮めるのは 9px 相当（11px × 0.82）まで。
+ * 足りなければ数値も折り返し、それでも足りなければ列を紙幅に等分する
+ */
+function fitDataTables(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>("[data-data-table-print]").forEach((box) => {
+    const table = box.querySelector<HTMLElement>("table");
+    const overflowing = () => box.scrollWidth > box.clientWidth + 1;
+    if (!table || box.clientWidth === 0 || !overflowing()) return;
+    // WebKit は幅 100% のまま縮めると収まらないので、中身の幅にしてから縮める
+    table.style.width = "auto";
+    const zoom = Math.max(82, Math.floor((box.clientWidth / box.scrollWidth) * 100));
+    table.style.zoom = String(zoom / 100);
+    if (!overflowing()) return;
+    box.setAttribute("data-tight", "");
+    if (!overflowing()) return;
+    table.style.width = "100%";
+    table.style.tableLayout = "fixed";
   });
 }
 

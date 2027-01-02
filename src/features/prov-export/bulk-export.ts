@@ -614,19 +614,28 @@ function decodeId(raw: string): string {
   }
 }
 
+/** 文中の画像の行き先（sanitize-blocks.ts の `![名前](media:<素材 id>)`）。本文の media: の文字は対象にしない */
+const INLINE_MEDIA_IMAGE = /(?<!\\)(!\[(?:\\.|[^\]\\\n])*\]\()media:([^()\s\\]+)(?=\))/g;
+
 /**
  * Markdown の中の素材 URL を、ZIP の中のファイルへの相対リンク（notes/ から見た ../materials/…）にする。
  * ZIP に入れなかった素材はそのまま残す。パスは URL として符号化する（括弧や空白でリンクが途切れないように）。
  */
 export function rewriteMaterialLinks(markdown: string, pathOf: Map<string, string>): string {
   if (pathOf.size === 0) return markdown;
-  return markdown.replace(MEDIA_URL_GLOBAL, (whole, raw: string) => {
+  const linkTo = (raw: string): string | null => {
     const path = pathOf.get(decodeId(raw));
-    if (!path) return whole;
+    if (!path) return null;
     const encoded = path
       .split("/")
       .map((seg) => encodeURIComponent(seg).replace(/[()']/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`))
       .join("/");
     return `../${encoded}`;
-  });
+  };
+  return markdown
+    .replace(MEDIA_URL_GLOBAL, (whole, raw: string) => linkTo(raw) ?? whole)
+    .replace(INLINE_MEDIA_IMAGE, (whole, head: string, raw: string) => {
+      const link = linkTo(raw);
+      return link ? head + link : whole;
+    });
 }

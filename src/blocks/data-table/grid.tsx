@@ -3,12 +3,13 @@
 // ブロック内の表示と拡大モーダルの両方で使う。行の高さを固定にして、スクロール位置から
 // 描くべき行を計算で出す（仮想スクロール）。並べ替えは表示だけで、データは変えない。
 
-import { useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp, Calculator } from "lucide-react";
 import { t } from "../../i18n";
 import type { SortState } from "../../features/table-meta/sort-table";
 import type { DataTableData } from "./data";
 import type { LinkedColumn } from "./linked";
+import { registerDataTablePrint } from "./print";
 import {
   HEADER_HEIGHT,
   INDEX_COLUMN_WIDTH,
@@ -43,6 +44,13 @@ export function DataGrid({
   const [scrollTop, setScrollTop] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // 印刷の複製は見えている行しか写せないので、素のデータの取り出し口を渡しておく（print.ts）
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    registerDataTablePrint(el, () => ({ headers, rows, order, numeric: columns.map((c) => c.numeric) }));
+  }, [headers, rows, order, columns]);
+
   const height = viewportHeightFor(rows.length, visibleRows);
   const bodyHeight = height - HEADER_HEIGHT;
   const { start, end } = visibleRowRange(scrollTop, bodyHeight, rows.length);
@@ -67,6 +75,7 @@ export function DataGrid({
       onScroll={onScroll}
       style={{ ...styles.scroller, height }}
       role="table"
+      data-data-grid
       aria-rowcount={rows.length + 1}
       aria-colcount={headers.length + 1}
       // 表の中はブロックの編集対象ではない（テキスト選択はできる）

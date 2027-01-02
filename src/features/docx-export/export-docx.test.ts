@@ -94,3 +94,79 @@ describe("題の下のノートの日付", () => {
     expect(without).not.toContain("作成");
   });
 });
+
+/** 縦横 40x20 と向き（EXIF）だけを持つ最小の JPEG。orientation が null なら EXIF なし */
+function jpeg(orientation: number | null, le = false): Uint8Array {
+  const n16 = (v: number) => (le ? [v & 255, v >> 8] : [v >> 8, v & 255]);
+  const n32 = (v: number) => (le ? [...n16(v & 65535), ...n16(v >>> 16)] : [...n16(v >>> 16), ...n16(v & 65535)]);
+  const tiff = [...(le ? [0x49, 0x49] : [0x4d, 0x4d]), ...n16(42), ...n32(8), ...n16(1),
+    ...n16(0x0112), ...n16(3), ...n32(1), ...n16(orientation ?? 1), 0, 0, ...n32(0)];
+  const body = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff];
+  const app1 = orientation === null ? [] : [0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 255, ...body];
+  return new Uint8Array([0xff, 0xd8, ...app1, 0xff, 0xc0, 0, 11, 8, 0, 20, 0, 40, 1, 1, 0x11, 0, 0xff, 0xd9]);
+}
+
+describe("向きつきの JPEG", () => {
+  it("向き 1・EXIF なしは 1 バイトも変えない", async () => {
+    for (const bytes of [jpeg(1), jpeg(null)]) {
+      const img = await bytesToDocxImage(bytes);
+      expect(img).toEqual({ data: bytes, type: "jpg", width: 40, height: 20 });
+      expect(img!.data).toBe(bytes);
+    }
+  });
+
+  it("焼き直せない環境では、枠の縦横を向きに合わせる", async () => {
+    for (const o of [5, 6, 7, 8]) {
+      expect(await bytesToDocxImage(jpeg(o, o % 2 === 0))).toMatchObject({ width: 20, height: 40 });
+    }
+    for (const o of [2, 3, 4]) {
+      expect(await bytesToDocxImage(jpeg(o))).toMatchObject({ width: 40, height: 20 });
+    }
+  });
+
+  it("canvas が使えれば、向きを反映した JPEG に焼き直す", async () => {
+    const baked = jpeg(null);
+    const drawn: number[][] = [];
+    vi.stubGlobal("Image", class {
+      naturalWidth = 20;
+      naturalHeight = 40;
+      onload?: () => void;
+      set src(_v: string) {
+        queueMicrotask(() => this.onload?.());
+      }
+    });
+    vi.stubGlobal("document", {
+      createElement: () => {
+        const canvas = {
+          width: 0,
+          height: 0,
+          getContext: () => ({ drawImage: () => drawn.push([canvas.width, canvas.height]) }),
+          toBlob: (cb: (b: Blob) => void) => cb(new Blob([baked as BlobPart])),
+        };
+        return canvas;
+      },
+    });
+    try {
+      const img = await bytesToDocxImage(jpeg(6));
+      expect(drawn).toEqual([[20, 40]]);
+      expect(img).toMatchObject({ type: "jpg", width: 20, height: 40 });
+      expect(img!.data).toEqual(baked);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("向きつきの JPEG への注釈", () => {
+  it("向きを合わせた縦横で合成する", async () => {
+    const compose = vi.fn(async () => null);
+    await buildNoteDocxBlob({
+      title: "t",
+      blocks: [{ id: "i1", type: "image", props: { url: "u" }, children: [] }],
+      loadMedia: () => bytesToDocxImage(jpeg(6)),
+      imageAnnotations: { i1: [{ id: "a", kind: "text", color: "black", x: 0.1, y: 0.1, text: "x", size: "m" }] },
+      composeAnnotatedImage: compose,
+    });
+    expect(compose.mock.calls[0]).toMatchObject([{ width: 20, height: 40 }, expect.anything()]);
+  });
+});
