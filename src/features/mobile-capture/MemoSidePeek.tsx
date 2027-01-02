@@ -277,14 +277,14 @@ export function MemoSidePeek({
     onNavigateNote?.(noteId);
   };
 
-  // ESC で閉じる
+  // ESC で閉じる。書き直している間は閉じない（欄の外にフォーカスがあると、直した文が消える）
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !editing) onClose();
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [onClose]);
+  }, [onClose, editing]);
 
   const containerStyle: CSSProperties = {
     background: "var(--color-card)",

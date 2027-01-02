@@ -114,4 +114,26 @@ describe("AudioRecorderSheetView", () => {
     renderSheet({ status: "error", errorKind: "noDevice" });
     expect(screen.getByText("No microphone was found on this device.")).toBeTruthy();
   });
+
+  it.each(["recording", "processing", "recorded"] as const)(
+    "does not drop the recording on a backdrop tap or Esc while %s",
+    (status) => {
+      const onClose = vi.fn();
+      renderSheet({ status, previewUrl: "blob:preview", onClose });
+
+      fireEvent.click(screen.getByTestId("audio-recorder-sheet"));
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(onClose).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("still closes on Esc when there is nothing recorded", () => {
+    const onClose = vi.fn();
+    renderSheet({ status: "error", errorKind: "denied", onClose });
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

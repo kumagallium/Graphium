@@ -72,6 +72,7 @@ const foreignBlocks = (): Block[] => [
     props: {
       summaryBlockIds: JSON.stringify(["victimblock"]),
       summaryHash: "abc",
+      summaryShape: "def",
       writtenBlockIds: '["v2"]',
       expandedBlockIds: "",
       memoNoteIds: JSON.stringify(["victim-note"]),

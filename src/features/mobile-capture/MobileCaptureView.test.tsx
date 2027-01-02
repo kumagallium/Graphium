@@ -864,3 +864,48 @@ describe("未接続のまま撮ったときの「つないで送る」帯", () =
     expect(screen.queryByTestId("reconnect-nudge-banner")).toBeNull();
   });
 });
+
+describe("MobileCaptureView のメモの書き直し", () => {
+  const captureIndex = {
+    version: 1 as const,
+    updatedAt: "2026-07-27T00:00:00.000Z",
+    captures: [{ id: "m1", text: "直す前の文", createdAt: "2026-07-27T09:00:00.000Z" }],
+  };
+  const openEditor = () => {
+    renderView({ captureIndex, onEditCapture: () => {} });
+    fireEvent.click(screen.getByText("直す前の文"));
+    fireEvent.click(screen.getByText("Click to edit"));
+    const textarea = screen.getByDisplayValue("直す前の文") as HTMLTextAreaElement;
+    const backdrop = textarea.closest(".fixed.inset-0") as HTMLElement;
+    return { textarea, backdrop };
+  };
+
+  it("文が変わっていれば、背景と Esc で閉じない", () => {
+    const { textarea, backdrop } = openEditor();
+    fireEvent.change(textarea, { target: { value: "直した文" } });
+    fireEvent.click(backdrop);
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(screen.getByDisplayValue("直した文")).toBeTruthy();
+  });
+
+  it("空にした場合も、直しかけとして閉じない", () => {
+    const { textarea, backdrop } = openEditor();
+    fireEvent.change(textarea, { target: { value: "" } });
+    fireEvent.click(backdrop);
+    expect(document.contains(textarea)).toBe(true);
+  });
+
+  it("変換中の Esc では閉じない", () => {
+    const { textarea } = openEditor();
+    fireEvent.compositionStart(textarea);
+    fireEvent.keyDown(textarea, { key: "Escape", isComposing: true, keyCode: 229 });
+    expect(document.contains(textarea)).toBe(true);
+  });
+
+  it.each(["背景", "Esc"])("変わっていなければ %s で閉じる", (how) => {
+    const { textarea, backdrop } = openEditor();
+    if (how === "Esc") fireEvent.keyDown(textarea, { key: "Escape" });
+    else fireEvent.click(backdrop);
+    expect(document.contains(textarea)).toBe(false);
+  });
+});

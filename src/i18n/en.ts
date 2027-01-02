@@ -3816,6 +3816,8 @@ export const en: Record<string, string> = ownTable({
   "memo.networkTitle": "Memo usage network",
   "memo.networkEmpty": "No memos have been inserted into notes yet.",
   "memo.clickToEdit": "Click to edit",
+  "memo.discardConfirm": "Discard what you wrote and close?",
+  "memo.discard": "Discard and close",
   "memo.showMore": "Show more",
   "memo.showLess": "Show less",
   "memo.editHistory": "Edit history",

@@ -94,17 +94,24 @@ function MobileMemoEditModal({
     setEditing(false);
   }, [editText, entry, onEdit]);
 
+  const ime = useImeEnterGuard();
+  // 直している途中の文は、誤タップや Esc で失わせない（✕ と「キャンセル」では閉じる）
+  const dirty = editing && editText.trim() !== entry.text.trim();
+
   // ESC で閉じる
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || dirty || ime.isImeKey({ keyCode: e.keyCode, nativeEvent: e })) return;
+      onClose();
+    };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [onClose]);
+  }, [onClose, dirty, ime]);
 
   return (
     <div
       className={`fixed inset-0 ${DIALOG_LAYER} flex items-end bg-black/40`}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && !dirty) onClose(); }}
     >
       <div className="bg-background border-t border-border rounded-t-2xl shadow-2xl w-full max-h-[80dvh] flex flex-col overflow-hidden animate-slide-up">
         {/* ヘッダー */}
@@ -145,6 +152,7 @@ function MobileMemoEditModal({
               <textarea
                 value={editText}
                 onChange={(e) => setEditText(e.target.value)}
+                {...ime.compositionHandlers}
                 autoFocus
                 className="flex-1 w-full min-h-[120px] resize-none bg-background border border-border rounded-lg p-3 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
               />

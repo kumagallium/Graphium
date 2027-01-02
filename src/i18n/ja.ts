@@ -3814,6 +3814,8 @@ export const ja: Record<string, string> = {
   "memo.networkTitle": "メモの使用状況",
   "memo.networkEmpty": "まだメモがノートに挿入されていません。",
   "memo.clickToEdit": "クリックで編集",
+  "memo.discardConfirm": "書いた文を捨てて閉じますか？",
+  "memo.discard": "捨てて閉じる",
   "memo.showMore": "続きを表示",
   "memo.showLess": "短くする",
   "memo.editHistory": "編集履歴",

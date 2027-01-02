@@ -17,7 +17,7 @@ import {
   type SummaryDocItem,
   type SummaryDocTopic,
 } from "../../features/meeting-recorder/artifacts";
-import { buildSummaryPlan, existingIds, hashTexts, parseIdList, pruneNestedIds, type SummaryLabels } from "./summary";
+import { buildSummaryPlan, existingIds, hashTexts, parseIdList, pruneNestedIds, summaryShapeOf, type SummaryLabels } from "./summary";
 
 type LinkApi = Pick<LinkStore, "addLink" | "removeLinksForBlock">;
 
@@ -355,7 +355,12 @@ export function writeOutSummary(
   const oldSet = new Set(old);
   const prevWritten = existingIds(editor, cur.props?.writtenBlockIds).filter((id) => !oldSet.has(id));
   editor.updateBlock(cur, {
-    props: { summaryBlockIds: JSON.stringify(ids), summaryHash: hash, writtenBlockIds: JSON.stringify([...prevWritten, ...ids]) },
+    props: {
+      summaryBlockIds: JSON.stringify(ids),
+      summaryHash: hash,
+      summaryShape: summaryShapeOf(editor, ids),
+      writtenBlockIds: JSON.stringify([...prevWritten, ...ids]),
+    },
   });
   return ids;
 }

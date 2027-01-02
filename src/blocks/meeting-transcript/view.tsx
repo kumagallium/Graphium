@@ -870,6 +870,8 @@ export const MeetingTranscriptBlockSpec = createReactBlockSpec(
       summaryBlockIds: { default: "" },
       // 差し込んだ要約のテキストのハッシュ。人が書き換えたかの判定に使う
       summaryHash: { default: "" },
+      // 書き出したときの種類・装飾・子の控え（無いのは前の版で書き出したもの）
+      summaryShape: { default: "" },
       // 「ノートに書き出す」で足したブロックの id（JSON 文字列の配列）。次の書き出しはこの後ろに足す
       writtenBlockIds: { default: "" },
       // 「メモを取る」で作ったメモのノートの id（JSON 文字列の配列）。清書・要約の手がかりに読む

@@ -12,6 +12,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { LocaleProvider } from "../../i18n";
 import { CaptureDialog, sheetBox } from "./CaptureDialog";
+import { __setConfirmResponderForTest } from "../../ui/confirm-dialog";
 import { __setReactionProviderForTest } from "../reactions/reaction-store";
 import type { MemoTarget } from "./memo-target";
 
@@ -266,5 +267,53 @@ describe("モバイルの下からの入力欄（sheet）", () => {
     expect(sheetBox({ offsetTop: 110, height: 508 }, 844)).toEqual({ top: 110, height: 508, keyboardUp: true });
     expect(sheetBox({ offsetTop: 0, height: 844 }, 844)).toEqual({ top: 0, height: 844, keyboardUp: false });
     expect(sheetBox(null, 844)).toEqual({ top: 0, height: 844, keyboardUp: false });
+  });
+});
+
+describe("CaptureDialog の書きかけを守る", () => {
+  afterEach(() => __setConfirmResponderForTest(null));
+
+  const open = (variant: "centered" | "sheet" = "centered") => {
+    const onClose = vi.fn();
+    setup({ variant, onClose });
+    return { onClose, textarea: screen.getByRole("textbox") as HTMLTextAreaElement };
+  };
+  const backdrop = () => document.querySelector(".fixed.inset-0") as HTMLElement;
+
+  it("変換中の Esc では閉じない", () => {
+    const { onClose, textarea } = open();
+    fireEvent.compositionStart(textarea);
+    fireEvent.keyDown(textarea, { key: "Escape", isComposing: true, keyCode: 229 });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("中央の版は、書きかけがあると背景を押しても閉じない", () => {
+    const { onClose, textarea } = open();
+    fireEvent.change(textarea, { target: { value: "　書きかけ" } });
+    fireEvent.click(backdrop());
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("空白だけなら、背景でも Esc でもそのまま閉じる", () => {
+    const { onClose, textarea } = open();
+    fireEvent.change(textarea, { target: { value: "　 " } });
+    fireEvent.click(backdrop());
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["centered", "sheet"] as const)("%s: 書きかけの Esc は確かめ、断ると残り、認めると閉じる", async (variant) => {
+    let answer = false;
+    const ask = vi.fn(() => answer);
+    __setConfirmResponderForTest(ask);
+    const { onClose, textarea } = open(variant);
+    fireEvent.change(textarea, { target: { value: "書きかけ" } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(textarea.value).toBe("書きかけ");
+    answer = true;
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 });

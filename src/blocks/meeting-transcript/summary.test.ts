@@ -160,7 +160,7 @@ describe("insertSummary", () => {
     });
     expect(ls.addLink).toHaveBeenCalledWith(expect.objectContaining({ sourceBlockId: bullets[1].id, targetBlockId: "p2" }));
     expect(e.updateBlock).toHaveBeenCalledWith(expect.anything(), {
-      props: { summaryBlockIds: JSON.stringify(ids), summaryHash: expect.any(String) },
+      props: { summaryBlockIds: JSON.stringify(ids), summaryHash: expect.any(String), summaryShape: expect.any(String) },
     });
   });
 

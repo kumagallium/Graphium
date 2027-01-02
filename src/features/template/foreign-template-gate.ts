@@ -27,6 +27,7 @@ export const MEETING_REFERENCE_PROPS = [
   "writtenBlockIds",
   "summaryBlockIds",
   "summaryHash",
+  "summaryShape",
   "expandedBlockIds",
   "memoNoteIds",
   "minutesNoteId",

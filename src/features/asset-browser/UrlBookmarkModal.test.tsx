@@ -66,6 +66,27 @@ function setup() {
   return { view, onRegister, typeUrl, registerButton, waitForPreview };
 }
 
+describe("UrlBookmarkModal: 直した題を誤タップで失わない", () => {
+  it("題を直したあとは外側のクリックと Esc で閉じない。直していなければ閉じる", async () => {
+    const onClose = vi.fn();
+    const view = render(
+      <LocaleProvider>
+        <UrlBookmarkModal onRegister={() => {}} onClose={onClose} />
+      </LocaleProvider>,
+    );
+    const backdrop = view.container.ownerDocument.querySelector(".fixed.inset-0")!;
+    fireEvent.change(view.getByPlaceholderText("https://example.com/article"), { target: { value: URL_A } });
+    const title = await waitFor(() => view.getByDisplayValue("A サイトの記事"), { timeout: 3000 });
+    fireEvent.click(backdrop);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(title, { target: { value: "自分で付けた題" } });
+    fireEvent.click(backdrop);
+    fireEvent.keyDown(title, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("UrlBookmarkModal: 登録エントリと URL の一致", () => {
   it("プレビュー取得後に URL を書き換えて即登録しても、前のサイトのメタデータは混ざらない", async () => {
     const { onRegister, typeUrl, registerButton, waitForPreview } = setup();

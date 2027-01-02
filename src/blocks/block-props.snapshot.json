@@ -352,6 +352,11 @@
      "values": null,
      "type": null
     },
+    "summaryShape": {
+     "default": "",
+     "values": null,
+     "type": null
+    },
     "writtenBlockIds": {
      "default": "",
      "values": null,
