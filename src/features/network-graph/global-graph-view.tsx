@@ -9,6 +9,7 @@
 //   - レイアウト切替（有機的 force ⇄ 列）。列モードでは参照（破線）を既定で隠す。
 // 配色は knowledge-colors.ts と 2 ホップグラフ（view.tsx）に合わせている。
 
+import { folderKey } from "../../lib/folder-path";
 import { followGraphTheme, graphColor, themedGraphStyle } from "./graph-dark";
 import { useIsDark } from "../../lib/use-is-dark";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -203,7 +204,7 @@ export function filterGlobalGraph(
   let nodes = data.nodes.filter((n) => visibleIds.has(n.id));
   if (contextFilter && contextFilter.size > 0) {
     const hasSelectedTag = (n: NoteNode) =>
-      (n.noteContexts ?? []).some((c) => contextFilter.has(c.toLowerCase()));
+      (n.noteContexts ?? []).some((c) => contextFilter.has(folderKey(c)));
     const taggedIds = new Set(nodes.filter(hasSelectedTag).map((n) => n.id));
     const neighborIds = new Set<string>();
     for (const e of edges) {
@@ -1822,7 +1823,7 @@ export function GlobalGraphCanvas({
       const byTag = new Map<string, string[]>();
       for (const node of shownNodes) {
         for (const c of node.noteContexts ?? []) {
-          const key = c.toLowerCase();
+          const key = folderKey(c);
           const list = byTag.get(key);
           if (list) list.push(node.id);
           else byTag.set(key, [node.id]);
@@ -2874,7 +2875,7 @@ function ContextLegend({
   return (
     <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
       {tags.map(({ value, count }) => {
-        const key = value.toLowerCase();
+        const key = folderKey(value);
         const h = noteContextHue(value);
         const on = selected.has(key);
         return (
@@ -3531,10 +3532,10 @@ export function GlobalGraphView({
                   label={t("globalGraph.folderFilter")}
                   hint={t("globalGraph.folderFilterHint")}
                   items={folderTags.map(({ value, count }) => ({
-                    key: value.toLowerCase(),
+                    key: folderKey(value),
                     label: value,
-                    checked: selectedContexts.has(value.toLowerCase()),
-                    onChange: () => toggleContext(value.toLowerCase()),
+                    checked: selectedContexts.has(folderKey(value)),
+                    onChange: () => toggleContext(folderKey(value)),
                     suffix: `(${count})`,
                   }))}
                 />

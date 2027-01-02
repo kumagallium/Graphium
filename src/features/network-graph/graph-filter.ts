@@ -1,3 +1,4 @@
+import { folderKey } from "../../lib/folder-path";
 import type cytoscape from "cytoscape";
 import type { NoteNode } from "./graph-builder";
 
@@ -39,7 +40,7 @@ export function applyGraphFilter(
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const q = filter.query.trim().toLowerCase();
   const useFolders = filter.contexts.size > 0;
-  const nodeHasFolder = (n: NoteNode) => (n.noteContexts ?? []).some((c) => filter.contexts.has(c.toLowerCase()));
+  const nodeHasFolder = (n: NoteNode) => (n.noteContexts ?? []).some((c) => filter.contexts.has(folderKey(c)));
   const canHaveFolder = (n: NoteNode) => !n.external && !n.isWiki;
   const isUncategorized = (n: NoteNode) => canHaveFolder(n) && (n.noteContexts ?? []).length === 0;
 

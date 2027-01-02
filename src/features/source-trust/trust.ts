@@ -8,7 +8,7 @@
 // 資料の良し悪しを言う語ではなく、扱いを決める語にしている（2026-12-22 の合意）。
 // 印はフォルダに付け、配下に効く。子に自分の印があれば、子の印が勝つ。
 
-import { normalizeNfc } from "../../lib/normalize-text";
+import { folderKey } from "../../lib/folder-path";
 
 export type SourceTrust = "trusted" | "excluded";
 
@@ -21,14 +21,8 @@ export type ResolvedTrust = {
   inherited: boolean;
 };
 
-/** path の表記ゆれ（大文字小文字・区切りごとの前後の空白・Unicode の合成の違い）をそろえた鍵 */
-export function trustKey(path: string): string {
-  return normalizeNfc(path)
-    .split("/")
-    .map((part) => part.trim())
-    .join("/")
-    .toLowerCase();
-}
+/** path の表記ゆれ（大文字小文字・区切りごとの前後の空白・空の段・Unicode の合成の違い）をそろえた鍵 */
+export const trustKey: (path: string) => string = folderKey;
 
 /**
  * フォルダに効いている印を返す。自分の印 → 近い親の印の順に探し、無ければ null（印なし）。

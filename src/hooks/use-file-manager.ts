@@ -150,6 +150,8 @@ import {
   mimeToMediaType,
   readMediaIndex,
   ensureMediaIndex,
+  readMediaIndexOrUnreadable,
+  setMediaIndexWriteBlocked,
   findSameAsset,
   computeAssetContentHash,
   backfillContentHashes,
@@ -175,6 +177,7 @@ import { pathSourceOf } from "../lib/storage/path-source";
 
 import { isIncomingDocNewer } from "./doc-recency";
 import { normalizeNoteContexts } from "../features/note-context/context-tags";
+import { folderKey, isFolderOrChild, rebaseFolderPath } from "../lib/folder-path";
 import { applyNewNoteWidth, buildNewNoteDraft, newNoteWidthDocFields } from "../features/paper-mode/new-note-draft";
 import { definedBodyWidthFields, type BodyWidth } from "../features/paper-mode/body-width";
 import { isNewNotesOnA4 } from "../features/settings/store";
@@ -899,8 +902,12 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     createProcessIndexScope,
   ]);
 
+  // 起動時に素材の索引を読めず、読み直している間だけ true
+  const mediaUnreadableRef = useRef(false);
   // メディアインデックスを再読み込み（Pull-to-Refresh 用）
   const refreshMediaIndex = useCallback(async () => {
+    // 起動時に索引を読めなかった間は差し替えない（その間に足した分が画面から消える。読み直しが合わせる）
+    if (mediaUnreadableRef.current) return;
     try {
       const idx = await readMediaIndex();
       if (idx) {
@@ -1385,19 +1392,60 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   }, [authenticated, files, wikiFiles, filesLoading]);
 
   // メディアインデックスの先行読み込み（既存ファイルから即座に取得 — モバイル高速表示用）
+  // 読めなかったときは書き込みを止め、読めるまで読み直す（空の索引に素材を足して保存すると、
+  // もとの一覧が失われる。ノート索引と同じ扱い）
+  const mediaPrefetchRef = useRef<Promise<void> | null>(null);
   useEffect(() => {
     if (!authenticated) return;
     let cancelled = false;
-    (async () => {
-      try {
-        const idx = await readMediaIndex();
-        if (!cancelled && idx && !mediaIndexRef.current) {
-          mediaIndexRef.current = idx;
-          setMediaIndex(idx);
+    mediaUnreadableRef.current = false;
+    setMediaIndexWriteBlocked(true);
+    // 読めた中身を受け取る。読めるまでの間に足した分は合わせて書く
+    const adopt = (stored: MediaIndex | null) => {
+      setMediaIndexWriteBlocked(false);
+      mediaUnreadableRef.current = false;
+      setMediaIndexReadFailed(false);
+      const session = mediaIndexRef.current;
+      if (!session) {
+        if (stored) {
+          mediaIndexRef.current = stored;
+          setMediaIndex(stored);
         }
-      } catch {
-        // 先行読み込み失敗は無視（後続の ensureMediaIndex で構築される）
+        return;
       }
+      const ids = new Set(stored?.media.map((m) => m.fileId));
+      const urls = new Set(stored?.media.filter((m) => m.type === "url").map((m) => m.url));
+      const added = session.media.filter((m) => !ids.has(m.fileId) && !(m.type === "url" && urls.has(m.url)));
+      const merged: MediaIndex = {
+        ...(stored ?? session),
+        updatedAt: new Date().toISOString(),
+        media: [...(stored?.media ?? []), ...added],
+      };
+      mediaIndexRef.current = merged;
+      setMediaIndex(merged);
+      saveMediaIndex(merged).catch((err) => console.warn("メディアインデックス保存失敗:", err));
+    };
+    const recover = async () => {
+      while (!cancelled) {
+        await new Promise((resolve) => setTimeout(resolve, INDEX_RECOVERY_INTERVAL_MS));
+        if (cancelled) return;
+        const { index, unreadable } = await readMediaIndexOrUnreadable([]);
+        if (cancelled) return;
+        if (unreadable) continue;
+        adopt(index);
+        return;
+      }
+    };
+    mediaPrefetchRef.current = (async () => {
+      const { index, unreadable } = await readMediaIndexOrUnreadable();
+      if (cancelled) return;
+      if (!unreadable) {
+        adopt(index);
+        return;
+      }
+      mediaUnreadableRef.current = true;
+      setMediaIndexReadFailed(true);
+      void recover();
     })();
     return () => { cancelled = true; };
   }, [authenticated]);
@@ -1412,6 +1460,14 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     if (!authenticated || !noteIndex) return;
     let cancelled = false;
     (async () => {
+      // 先行読み込みで読めるかを確かめてから組む
+      await mediaPrefetchRef.current;
+      if (cancelled) return;
+      // 読めていない間は組み直さない（読めた中身を受け取ってから）
+      if (mediaUnreadableRef.current) {
+        if (!mediaIndexRef.current) setMediaIndex(createEmptyIndex());
+        return;
+      }
       try {
         // Wiki ノートは PDF を document-level (`wikiMeta.derivedFromNotes`) に持つため、
         // PDF アセットの usedIn を埋めるには Wiki も走査対象に含める必要がある。
@@ -2982,6 +3038,70 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     [setNoteIndex, queueSaveIndex],
   );
 
+  // フォルダの改名・削除で、対象のノートを 1 件ずつ書き直す。1 件ごとに保存を待つので、その間に
+  // ほかのノートや対象そのものがゴミ箱へ入る・作られる・直される。始めに取った索引の写しは
+  // 持ち回さず、書けたノートを、その時点の索引に当てる（丸ごと戻すと途中の操作が巻き戻る）。
+  const rewriteNoteFolders = useCallback(
+    async (
+      folder: string,
+      edit: (contexts: string[]) => string[],
+      failureLabel: string,
+      onFailure?: () => void,
+    ): Promise<number> => {
+      if (!noteIndexRef.current) {
+        onFailure?.();
+        return 0;
+      }
+      const inIndex = (noteId: string): boolean =>
+        !!noteIndexRef.current?.notes.some((n) => n.noteId === noteId);
+      const targets = noteIndexRef.current.notes.filter((n) =>
+        (n.noteContexts ?? []).some((c) => isFolderOrChild(c, folder)),
+      );
+      let changed = 0;
+      for (const { noteId } of targets) {
+        // 同じノートのフォルダの付け外しと順に通す（互いの結果を古い中身で消さない）
+        await noteContextsSerialRef.current(noteId, async () => {
+          // 横に開いているエディタの未保存を先に書き出してもらう
+          await flushPeekSaves(noteId);
+          // 待つ間に完全に消されたノートは、書き直して生き返らせない
+          if (!inIndex(noteId)) return;
+          const loaded = await loadDoc(noteId);
+          if (!loaded) {
+            onFailure?.();
+            return;
+          }
+          // 読み込みを待つ間に保存された中身があれば、そちらを元にする
+          const doc = docCacheRef.current.get(noteId) ?? loaded;
+          const nextDoc: GraphiumDocument = {
+            ...doc,
+            noteContexts: normalizeNoteContexts(edit(doc.noteContexts ?? [])),
+            // フォルダを動かしても種類（計画か）は変えない（旧ノートは動かす前の読み替えで確定させる）
+            // 置き場を変えただけなので、更新日時は進めない
+            kind: kindBeforeFolderChange(doc),
+          };
+          try {
+            await saveFile(noteId, nextDoc);
+            docCacheRef.current.set(noteId, nextDoc);
+            applyLiveNoteContexts(noteId, nextDoc);
+            if (noteId === activeFileIdRef.current) setActiveDoc(nextDoc);
+            // ゴミ箱・アーカイブの印は updateIndexEntry が引き継ぐ
+            if (noteIndexRef.current && inIndex(noteId)) {
+              setNoteIndex(updateIndexEntry(noteIndexRef.current, noteId, nextDoc));
+            }
+            changed += 1;
+          } catch (err) {
+            console.error(failureLabel, noteId, err);
+            onFailure?.();
+          }
+        });
+      }
+      // 索引の保存は終わりに 1 回
+      if (changed > 0 && noteIndexRef.current) queueSaveIndex(noteIndexRef.current);
+      return changed;
+    },
+    [loadDoc, setNoteIndex, queueSaveIndex]
+  );
+
   // フォルダ（文脈ラベル）を全ノートから一括削除する。使用中の各ノートから外して保存し、
   // インデックス・doc キャッシュを更新する。どのノートも使わなくなるので候補一覧からも消える。
   // 削除した件数を返す（呼び出し側の確認ダイアログは別途 count を見て出す）。
@@ -2991,55 +3111,15 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   // 消える範囲と見せた件数をここで一致させる。
   const deleteNoteContextEverywhere = useCallback(
     async (value: string, onFailure?: () => void): Promise<number> => {
-      const key = value.trim().toLowerCase();
-      if (!key) return 0;
-      if (!noteIndexRef.current) {
-        onFailure?.();
-        return 0;
-      }
-      const matches = (c: string): boolean => {
-        const k = c.trim().toLowerCase();
-        return k === key || k.startsWith(`${key}/`);
-      };
-      const targets = noteIndexRef.current.notes.filter((n) =>
-        (n.noteContexts ?? []).some(matches),
+      if (!folderKey(value)) return 0;
+      return rewriteNoteFolders(
+        value,
+        (contexts) => contexts.filter((c) => !isFolderOrChild(c, value)),
+        "フォルダの一括削除に失敗:",
+        onFailure,
       );
-      let updatedIndex = noteIndexRef.current;
-      let removed = 0;
-      for (const entry of targets) {
-        const doc = await loadDoc(entry.noteId);
-        if (!doc) {
-          onFailure?.();
-          continue;
-        }
-        const next = normalizeNoteContexts((doc.noteContexts ?? []).filter((c) => !matches(c)));
-        const nextDoc: GraphiumDocument = {
-          ...doc,
-          noteContexts: next,
-          // フォルダを動かしても種類（計画か）は変えない（旧ノートは動かす前の読み替えで確定させる）
-          // 置き場を変えただけなので、更新日時は進めない
-          kind: kindBeforeFolderChange(doc),
-        };
-        try {
-          await saveFile(entry.noteId, nextDoc);
-          docCacheRef.current.set(entry.noteId, nextDoc);
-          applyLiveNoteContexts(entry.noteId, nextDoc);
-          if (entry.noteId === activeFileIdRef.current) setActiveDoc(nextDoc);
-          updatedIndex = updateIndexEntry(updatedIndex, entry.noteId, nextDoc);
-          removed += 1;
-        } catch (err) {
-          console.error("フォルダの一括削除に失敗:", entry.noteId, err);
-          onFailure?.();
-        }
-      }
-      if (removed > 0) {
-        noteIndexRef.current = updatedIndex;
-        setNoteIndex(updatedIndex);
-        queueSaveIndex(updatedIndex);
-      }
-      return removed;
     },
-    [loadDoc, setNoteIndex, queueSaveIndex]
+    [rewriteNoteFolders]
   );
 
   /**
@@ -3050,65 +3130,16 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
    */
   const renameNoteContextEverywhere = useCallback(
     async (from: string, to: string, onFailure?: () => void): Promise<number> => {
-      const fromKey = from.trim().toLowerCase();
-      const nextValue = to.trim();
-      if (!fromKey || !nextValue) return 0;
-      if (!noteIndexRef.current) {
-        onFailure?.();
-        return 0;
-      }
-      // "親" の rename では "親/子" も対象にする
-      const matches = (c: string): boolean => {
-        const key = c.trim().toLowerCase();
-        return key === fromKey || key.startsWith(`${fromKey}/`);
-      };
-      const rewrite = (c: string): string => {
-        const key = c.trim().toLowerCase();
-        if (key === fromKey) return nextValue;
+      if (!folderKey(from) || !folderKey(to)) return 0;
+      return rewriteNoteFolders(
+        from,
         // 子は親部分だけ差し替え、子の表記はそのまま保つ
-        return `${nextValue}${c.trim().slice(from.trim().length)}`;
-      };
-      const targets = noteIndexRef.current.notes.filter((n) =>
-        (n.noteContexts ?? []).some(matches),
+        (contexts) => contexts.map((c) => (isFolderOrChild(c, from) ? rebaseFolderPath(c, from, to) : c)),
+        "フォルダ名の変更に失敗:",
+        onFailure,
       );
-      let updatedIndex = noteIndexRef.current;
-      let changed = 0;
-      for (const entry of targets) {
-        const doc = await loadDoc(entry.noteId);
-        if (!doc) {
-          onFailure?.();
-          continue;
-        }
-        const next = normalizeNoteContexts(
-          (doc.noteContexts ?? []).map((c) => (matches(c) ? rewrite(c) : c)),
-        );
-        const nextDoc: GraphiumDocument = {
-          ...doc,
-          noteContexts: next,
-          // フォルダを動かしても種類（計画か）は変えない（旧ノートは動かす前の読み替えで確定させる）
-          // 置き場を変えただけなので、更新日時は進めない
-          kind: kindBeforeFolderChange(doc),
-        };
-        try {
-          await saveFile(entry.noteId, nextDoc);
-          docCacheRef.current.set(entry.noteId, nextDoc);
-          applyLiveNoteContexts(entry.noteId, nextDoc);
-          if (entry.noteId === activeFileIdRef.current) setActiveDoc(nextDoc);
-          updatedIndex = updateIndexEntry(updatedIndex, entry.noteId, nextDoc);
-          changed += 1;
-        } catch (err) {
-          console.error("フォルダ名の変更に失敗:", entry.noteId, err);
-          onFailure?.();
-        }
-      }
-      if (changed > 0) {
-        noteIndexRef.current = updatedIndex;
-        setNoteIndex(updatedIndex);
-        queueSaveIndex(updatedIndex);
-      }
-      return changed;
     },
-    [loadDoc, setNoteIndex, queueSaveIndex]
+    [rewriteNoteFolders]
   );
 
   // 素材アップロード（メディアインデックス登録 + fileId / entry も返す）

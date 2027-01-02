@@ -84,7 +84,7 @@ export function lineUnitFor(text: string): "record" | undefined {
 }
 
 /** 末尾の空行を除いた行数 */
-function contentLength(lines: string[]): number {
+export function contentLength(lines: string[]): number {
   let n = lines.length;
   while (n > 0 && lines[n - 1].trim() === "") n--;
   return n;

@@ -377,6 +377,8 @@ Both buttons are available while the status is **No change** or **The original h
 
 The table remembers the size and modified time of the file when you imported it. If the original is edited later, the table's source badge shows **The original data has changed**. Pressing the badge reads the file again so you can re-import it. If the table was not imported on this device (for example, it came in a shared note), Graphium first tells you which file it will read and asks whether to continue.
 
+If the end row was the last line of data when you imported the table, re-importing reads up to the current last line, including rows added since. If you set the end row earlier, that range is kept; when there are rows after it, the dialog says **N more rows after the previous range**, and **Extend to the end** includes them. A note table can hold up to 1,000 rows. A larger range can't be imported, so lower the end row or narrow it down with conditions.
+
 ### Name a linked file as the source data <Badge type="tip" text="Added in v0.148.0 (2026-11-19)" /> {#source-data}
 
 Say you link a 40 GB `raw.csv`, analyse it on your own computer, and bring the small `summary.csv` into Graphium. You can record that `summary.csv` came from `raw.csv`.

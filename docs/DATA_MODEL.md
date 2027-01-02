@@ -652,6 +652,8 @@ type TableSource = {
     collapseConsecutive: boolean;          // treat runs of the delimiter as one
     lineUnit?: "record";                   // headerRow / endRow count records (a quoted line break does not
                                            // start a new one). Absent: physical lines
+    toEnd?: boolean;                       // endRow was the last line of data when the table was
+                                           // imported from a linked file (see §6.5). Optional
   };
   meta?: { key: string; value: string }[]; // `key: value` lines read from the preamble
   derivation?: TableDerivation;            // only on a table made by filtering a file
@@ -6083,6 +6085,10 @@ the table's source badge shows "The original data has changed". Re-importing
 reads the linked file again, and only when the material is one this note
 already uses (`usedIn` lists the note); otherwise nothing is read. The import
 dialog shows "File read: <place name> / <path>" before the user confirms.
+If `options.toEnd` is set, re-importing extends `endRow` to the current last
+line of data. Without it (older notes, or an end row set earlier by the user)
+`endRow` is kept, and the dialog reports the rows after it with a button to
+extend. The 1,000-row limit of note tables applies to linked imports too.
 
 **A filtered copy is an ordinary asset.** When the import dialog filters a
 linked file (columns and conditions), the small result CSV is registered as a

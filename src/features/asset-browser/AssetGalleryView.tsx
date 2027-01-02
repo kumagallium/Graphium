@@ -1,6 +1,7 @@
 // アセットギャラリービュー（メインエリアに表示）
 // メディアタイプ別にサムネイル一覧を表示、ノート紐付き・削除に対応
 
+import { folderKey } from "../../lib/folder-path";
 import { followFolderRename } from "../note-context/folder-rename";
 import type { MaterialFocus } from "./pdf-quote-anchor";
 import type { MemoCreateResult } from "../mobile-capture/memo-create-result";
@@ -1414,7 +1415,7 @@ export function AssetGalleryView({
     if (folderFilter.length > 0) {
       const wantsUnfiled = folderFilter.includes(UNFILED_PATH);
       const set = new Set(
-        folderFilter.filter((c) => c !== UNFILED_PATH).map((c) => c.toLowerCase()),
+        folderFilter.filter((c) => c !== UNFILED_PATH).map(folderKey),
       );
       result = result.filter((m) => {
         // 導出込み。ノートに貼っただけの素材も、そのノートのフォルダで拾える。
@@ -1423,7 +1424,7 @@ export function AssetGalleryView({
           assetFolderValues(v, noteFolderLookup ?? emptyLookup),
         );
         if (wantsUnfiled && all.length === 0) return true;
-        return all.some((c) => set.has(c.trim().toLowerCase()));
+        return all.some((c) => set.has(folderKey(c)));
       });
     }
     if (searchQuery.trim()) {

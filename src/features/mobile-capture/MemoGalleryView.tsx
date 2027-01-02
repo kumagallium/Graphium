@@ -1,6 +1,7 @@
 // PC 向けメモギャラリービュー
 // サイドバーの「メモ」クリックで表示。カード一覧・リスト + メモのサイドピーク
 
+import { folderKey } from "../../lib/folder-path";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
@@ -463,12 +464,12 @@ export function MemoGalleryView({
     if (folderFilter.length > 0) {
       const wantsUnfiled = folderFilter.includes(UNFILED_PATH);
       const wanted = new Set(
-        folderFilter.filter((v) => v !== UNFILED_PATH).map((v) => v.toLowerCase()),
+        folderFilter.filter((v) => v !== UNFILED_PATH).map(folderKey),
       );
       result = result.filter((c) => {
         const folders = c.noteContexts ?? [];
         if (wantsUnfiled && folders.length === 0) return true;
-        return folders.some((v) => wanted.has(v.trim().toLowerCase()));
+        return folders.some((v) => wanted.has(folderKey(v)));
       });
     }
     // 出どころ・リアクションの絞り込み（フォルダの絞り込みと AND）

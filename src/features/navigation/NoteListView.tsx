@@ -1,6 +1,7 @@
 // ノート一覧ビュー（メインエディタ領域に表示）
 // 全ノートをテーブル形式で表示し、ソート・フィルタ・検索・削除に対応
 
+import { folderKey } from "../../lib/folder-path";
 import { useGoneSharedIds } from "../sharing/shared-library-store";
 import { labelInk } from "../../lib/label-ink";
 import type { DropdownPosition } from "@/ui/dropdown";
@@ -470,12 +471,12 @@ export function NoteListView({
     if (contextFilter.length > 0) {
       const hasUnfiled = contextFilter.includes(UNFILED_PATH);
       const set = new Set(
-        contextFilter.filter((c) => c !== UNFILED_PATH).map((c) => c.toLowerCase()),
+        contextFilter.filter((c) => c !== UNFILED_PATH).map(folderKey),
       );
       result = result.filter(
         (e) =>
           (hasUnfiled && e.noteContexts.length === 0) ||
-          e.noteContexts.some((c) => set.has(c.toLowerCase())),
+          e.noteContexts.some((c) => set.has(folderKey(c))),
       );
     }
 
@@ -663,7 +664,7 @@ export function NoteListView({
               ? `${t("sourceDate.created")} ${formatDate(entry.createdAt)}`
               : `${t("sourceDate.modified")} ${formatDateTime(entry.modifiedAt)}`;
     // 開いているフォルダの名前は、どの行にも同じ文字が並ぶだけなので出さない
-    return [value, ...entry.noteContexts.filter((c) => c !== selectedFolder)].join(" · ");
+    return [value, ...entry.noteContexts.filter((c) => !selectedFolder || folderKey(c) !== folderKey(selectedFolder))].join(" · ");
   };
 
   // 文脈ラベルの更新（楽観的にローカル entries を先に書き換え、保存を後追いさせる）

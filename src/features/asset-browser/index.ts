@@ -6,6 +6,8 @@ export type { AssetGalleryViewProps } from "./AssetGalleryView";
 export {
   readMediaIndex,
   saveMediaIndex,
+  readMediaIndexOrUnreadable,
+  setMediaIndexWriteBlocked,
   createEmptyIndex,
   addMediaEntry,
   removeMediaEntry,

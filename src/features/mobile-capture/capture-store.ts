@@ -1,6 +1,7 @@
 // 付箋キャプチャの軽量インデックス（.graphium-captures.json）
 // メディアインデックスと同じパターンで、Google Drive / Local / Filesystem に対応
 
+import { folderKey, isFolderOrChild, rebaseFolderPath } from "../../lib/folder-path";
 import { readAppDataFileStrict } from "../../lib/storage/app-data-file";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { normalizeNoteContexts } from "../note-context/context-tags";
@@ -434,12 +435,8 @@ export function remapCaptureContexts(
   from: string,
   to: string | null,
 ): { index: CaptureIndex; changed: number } {
-  const fromKey = from.trim().toLowerCase();
-  if (!fromKey) return { index, changed: 0 };
-  const matches = (c: string): boolean => {
-    const k = c.trim().toLowerCase();
-    return k === fromKey || k.startsWith(`${fromKey}/`);
-  };
+  if (!folderKey(from)) return { index, changed: 0 };
+  const matches = (c: string): boolean => isFolderOrChild(c, from);
   const nextValue = to?.trim();
   let changed = 0;
   const captures = index.captures.map((c) => {
@@ -449,7 +446,7 @@ export function remapCaptureContexts(
       if (!matches(value)) return [value];
       if (!nextValue) return [];
       // "親" → "新しい親" のとき、"親/子" は "新しい親/子" になる
-      return [nextValue + value.slice(from.trim().length)];
+      return [rebaseFolderPath(value, from, nextValue)];
     });
     changed += 1;
     return { ...c, noteContexts: normalizeNoteContexts(remapped) };

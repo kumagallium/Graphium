@@ -10,6 +10,7 @@
 //   よく使うフォルダが「残りを表示」の奥に沈まないようにするため。同数は名前順
 
 import { aggregateNoteContexts } from "./context-tags";
+import { cleanFolderPath, folderKey } from "../../lib/folder-path";
 
 /**
  * 「未分類」（noteContexts が空のノート）をフォルダ選択・文脈フィルタで表すための特殊値。
@@ -72,8 +73,8 @@ export function validateFolderPath(value: string): "ok" | "empty" | "invalid" | 
  * 子フォルダ・未知の path は子を持たないので空を返す。
  */
 export function childFoldersOf(tree: readonly FolderNode[], path: string): FolderNode[] {
-  const key = path.trim().toLowerCase();
-  const node = tree.find((n) => n.path.toLowerCase() === key);
+  const key = folderKey(path);
+  const node = tree.find((n) => folderKey(n.path) === key);
   return node ? node.children : [];
 }
 
@@ -158,7 +159,7 @@ export function buildFolderTree(
   const roots = new Map<string, MutableNode>();
 
   const ensureRoot = (name: string): MutableNode => {
-    const key = name.toLowerCase();
+    const key = folderKey(name);
     let node = roots.get(key);
     if (!node) {
       node = { name, path: name, directCount: 0, children: new Map(), seenAsSelf: false };
@@ -168,7 +169,7 @@ export function buildFolderTree(
   };
 
   const add = (rawValue: string, count: number): void => {
-    const value = rawValue.trim();
+    const value = cleanFolderPath(rawValue);
     if (!value) return;
     const { parent, leaf } = splitFolderPath(value);
     if (parent === null) {
@@ -183,7 +184,7 @@ export function buildFolderTree(
       return;
     }
     const node = ensureRoot(parent);
-    const childKey = leaf.toLowerCase();
+    const childKey = folderKey(leaf);
     const child = node.children.get(childKey);
     if (child) {
       child.count += count;

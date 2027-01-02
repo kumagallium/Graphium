@@ -3,6 +3,7 @@
 // 判定はノートの実体（sharedRef と中身の指紋）で行う。索引の sharedEntryId だけでは、
 // 変更の有無も、「変更の提案」として共有中のノートも見分けられないため。
 
+import { cleanFolderPath } from "../../lib/folder-path";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { ownGet } from "../../lib/own-table";
 import type { NoteIndexEntry } from "../navigation/index-file";
@@ -51,7 +52,8 @@ export function collectFolderShareNotes<T extends IndexNote>(
         break;
       }
       if (!k.startsWith(`${key}/`)) continue;
-      const name = context.trim().slice(context.trim().indexOf("/") + 1).trim();
+      const path = cleanFolderPath(context);
+      const name = path.slice(path.indexOf("/") + 1);
       if (ownGet(links, k)) {
         separate.set(k, name);
         continue;

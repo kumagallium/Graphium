@@ -1,16 +1,17 @@
 // フォルダの改名に、画面が覚えているパス（開いているフォルダ・絞り込み）を追従させる
 
+import { isFolderOrChild, rebaseFolderPath } from "../../lib/folder-path";
+
 export type FolderRename = { from: string; to: string };
 
 /** 本人か子（from/ で始まるもの）なら新しいパスにする。ほかはそのまま */
 export function renameFolderPath(path: string, { from, to }: FolderRename): string {
-  if (path === from) return to;
-  return path.startsWith(`${from}/`) ? to + path.slice(from.length) : path;
+  return isFolderOrChild(path, from) ? rebaseFolderPath(path, from, to) : path;
 }
 
 /** フォルダそのものか、その中か */
 export function isInFolder(path: string, folder: string): boolean {
-  return path === folder || path.startsWith(`${folder}/`);
+  return isFolderOrChild(path, folder);
 }
 
 /** 絞り込みの一覧に当てる。変わらなければ同じ配列を返す */

@@ -7,6 +7,7 @@ import { act, renderHook } from "@testing-library/react";
 import { useFileManager } from "./use-file-manager";
 import { registerProvider, setActiveProvider } from "../lib/storage/registry";
 import { buildIndexEntry, INDEX_SCHEMA_VERSION, type GraphiumIndex } from "../features/navigation/index-file";
+import { clearMediaIndexCache, CURRENT_MEDIA_INDEX_VERSION } from "../features/asset-browser/media-index";
 import type { StorageProvider } from "../lib/storage/types";
 import type { GraphiumDocument } from "../lib/document-types";
 
@@ -23,6 +24,12 @@ const file = (id: string) => ({ id, name: `${id}.graphium.json`, modifiedTime: A
 
 const appData = new Map<string, unknown>();
 let indexDown = true;
+let mediaDown = false;
+const bookmark = (id: string) => ({
+  fileId: id, name: id, type: "url" as const, url: `https://example.com/${id}`,
+  mimeType: "text/uri-list", thumbnailUrl: "", uploadedAt: AT, usedIn: [],
+});
+const storedMediaIds = () => (appData.get("media-index") as { media: { fileId: string }[] }).media.map((m) => m.fileId);
 const stored = () => appData.get("note-index") as GraphiumIndex;
 
 beforeEach(() => {
@@ -30,6 +37,9 @@ beforeEach(() => {
   localStorage.clear();
   appData.clear();
   indexDown = true;
+  mediaDown = false;
+  appData.set("media-index", { version: CURRENT_MEDIA_INDEX_VERSION, updatedAt: AT, media: [bookmark("kept")] });
+  clearMediaIndexCache();
   appData.set("note-index", {
     version: INDEX_SCHEMA_VERSION,
     updatedAt: AT,
@@ -50,9 +60,14 @@ beforeEach(() => {
     extractFileId: () => null,
     getUserEmail: async () => "test@example.com",
     listMediaFiles: async () => [],
-    readAppData: async (key: string) => (key === "note-index" && indexDown ? null : structuredClone(appData.get(key) ?? null)),
+    readAppData: async (key: string) =>
+      (key === "note-index" && indexDown) || (key === "media-index" && mediaDown)
+        ? null
+        : structuredClone(appData.get(key) ?? null),
     readAppDataStrict: async (key: string) => {
-      if (key === "note-index" && indexDown) throw new Error("appdata read failed: 503");
+      if ((key === "note-index" && indexDown) || (key === "media-index" && mediaDown)) {
+        throw new Error("appdata read failed: 503");
+      }
       return structuredClone(appData.get(key) ?? null);
     },
     writeAppData: async (key: string, data: unknown) => void appData.set(key, structuredClone(data)),
@@ -85,5 +100,35 @@ it("一瞬の失敗なら、ゴミ箱のノートを一覧に出さない", asyn
   indexDown = false;
   await wait(1500);
   expect(result.current.noteIndex?.notes.map((n) => n.noteId)).toEqual(["n1"]);
+  unmount();
+});
+
+it("素材の索引が読めない間は上書きせず、読めたら足した分と合わせる", async () => {
+  indexDown = false;
+  mediaDown = true;
+  const { result, unmount } = renderHook(() => useFileManager(true));
+  await wait(4000);
+  await act(async () => result.current.handleAddUrlBookmark(bookmark("added")));
+  await wait(100);
+  expect(storedMediaIds()).toEqual(["kept"]);
+
+  mediaDown = false;
+  await wait(6000);
+  expect(storedMediaIds()).toEqual(["kept", "added"]);
+  expect(result.current.mediaIndex?.media.map((m) => m.fileId)).toEqual(["kept", "added"]);
+  expect(result.current.mediaIndexReadFailed).toBe(false);
+  unmount();
+});
+
+it("素材の索引の読み込みが一瞬失敗しただけなら、そのまま元の一覧に足せる", async () => {
+  indexDown = false;
+  mediaDown = true;
+  const { result, unmount } = renderHook(() => useFileManager(true));
+  await wait(200);
+  mediaDown = false;
+  await wait(1500);
+  await act(async () => result.current.handleAddUrlBookmark(bookmark("added")));
+  await wait(100);
+  expect(storedMediaIds()).toEqual(["kept", "added"]);
   unmount();
 });

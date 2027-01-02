@@ -8,10 +8,12 @@
 // 表記揺れ（"lab" / "Lab"）は「小文字比較で名寄せ・表示は初出の形」で吸収する。
 // 正規化キーを別途永続化はしない（1 つ以上のノートが持つ値だけが実体化する設計）。
 
+import { cleanFolderPath, folderKey } from "../../lib/folder-path";
+
 /**
  * 文脈ラベル配列を正規化する。
  * - 文字列以外を除去
- * - trim + 空文字除去
+ * - 前後と "/" まわりの空白・空の段を落とし、空文字は除去
  * - 小文字比較で重複除去（表示は初出の形を保持）
  * - 1 つも残らなければ undefined（「未分類」）
  */
@@ -23,9 +25,9 @@ export function normalizeNoteContexts(
   const result: string[] = [];
   for (const raw of input) {
     if (typeof raw !== "string") continue;
-    const value = raw.trim();
+    const value = cleanFolderPath(raw);
     if (!value) continue;
-    const key = value.toLowerCase();
+    const key = folderKey(value);
     if (seen.has(key)) continue;
     seen.add(key);
     result.push(value);
@@ -46,7 +48,7 @@ export function aggregateNoteContexts(
     const contexts = normalizeNoteContexts(entry.noteContexts);
     if (!contexts) continue;
     for (const value of contexts) {
-      const key = value.toLowerCase();
+      const key = folderKey(value);
       let bucket = buckets.get(key);
       if (!bucket) {
         bucket = { displayCounts: new Map(), total: 0 };
@@ -82,10 +84,10 @@ export function folderSuggestions(
   emptyFolders: readonly string[] = [],
 ): { value: string; count: number }[] {
   const result = aggregateNoteContexts(entries);
-  const seen = new Set(result.map((r) => r.value.toLowerCase()));
+  const seen = new Set(result.map((r) => folderKey(r.value)));
   for (const raw of emptyFolders) {
-    const value = raw.trim();
-    const key = value.toLowerCase();
+    const value = cleanFolderPath(raw);
+    const key = folderKey(value);
     if (!value || seen.has(key)) continue;
     seen.add(key);
     result.push({ value, count: 0 });
@@ -112,8 +114,8 @@ export function removeNoteContext(
   current: readonly string[] | undefined,
   value: string,
 ): string[] | undefined {
-  const key = value.trim().toLowerCase();
-  return normalizeNoteContexts((current ?? []).filter((c) => c.trim().toLowerCase() !== key));
+  const key = folderKey(value);
+  return normalizeNoteContexts((current ?? []).filter((c) => folderKey(c) !== key));
 }
 
 /**
@@ -129,10 +131,10 @@ export function replaceNoteContext(
   from: string,
   to: string,
 ): string[] | undefined {
-  const fromKey = from.trim().toLowerCase();
+  const fromKey = folderKey(from);
   const list = current ?? [];
-  if (!list.some((c) => c.trim().toLowerCase() === fromKey)) return normalizeNoteContexts(list);
-  return normalizeNoteContexts(list.map((c) => (c.trim().toLowerCase() === fromKey ? to : c)));
+  if (!list.some((c) => folderKey(c) === fromKey)) return normalizeNoteContexts(list);
+  return normalizeNoteContexts(list.map((c) => (folderKey(c) === fromKey ? to : c)));
 }
 
 /**
@@ -146,7 +148,7 @@ export function replaceNoteContext(
  */
 export function noteContextHue(value: string): number {
   let hash = 0;
-  const key = value.trim().toLowerCase();
+  const key = folderKey(value);
   for (let i = 0; i < key.length; i++) {
     hash = (Math.imul(hash, 31) + key.charCodeAt(i)) | 0;
   }
