@@ -1,5 +1,6 @@
 // 声で書いている間の左ナビの表示。音声ノートの録音中と同じ部品（MeetingRecorderInline / Rail）を、
 // 同じ場所（ロゴの行・畳んだときのレール）に出す。見た目を揃えるため、新しい部品は作らない。
+// 声でできる操作の案内は、右下の道具の上に出し続ける（VoiceWritingStatus）
 
 import { useEffect, useState } from "react";
 import { useT } from "../../i18n";
@@ -7,9 +8,6 @@ import { MeetingRecorderInline, MeetingRecorderRail } from "../meeting-recorder/
 import { useMeetingRecorder } from "../meeting-recorder/use-meeting-recorder";
 import { stopVoiceWriting } from "./controller";
 import { isVoiceWritingActive, useVoiceWriting } from "./store";
-
-/** 「次へ・取り消し・終わり」の知らせを出しておく時間 */
-const START_HINT_MS = 6_000;
 
 /** 始めた時刻からの経過ミリ秒。1 秒ごとに更新する（使っていなければ 0） */
 function useElapsed(startedAt: number | null): number {
@@ -42,8 +40,6 @@ export function VoiceWritingSidebar({ variant }: { variant: "inline" | "rail" })
       usage={voice.phase === "transcribing" ? t("voiceWriting.transcribing") : undefined}
       stopLabel={t("voiceWriting.sidebarStop")}
       stopTooltip={t("voiceWriting.sidebarStopTooltip")}
-      startHint={elapsedMs < START_HINT_MS}
-      startHintText={t("voiceWriting.startHint")}
       onStop={() => stopVoiceWriting()}
     />
   );

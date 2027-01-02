@@ -3,15 +3,8 @@
 import { Loader2, Mic, Square } from "lucide-react";
 import { IconButton } from "@ui/icon-button";
 import { useT } from "../../i18n";
+import { VoiceErrorCard } from "./VoiceErrorCard";
 import { useVoiceInput, type VoiceInputError, type VoiceInputStatus } from "./use-voice-input";
-
-const ERROR_KEY: Record<VoiceInputError, string> = {
-  "model-missing": "voiceInput.error.modelMissing",
-  "no-speech": "voiceInput.error.noSpeech",
-  "no-device": "voiceInput.error.noDevice",
-  "mic-denied": "voiceInput.error.micDenied",
-  failed: "voiceInput.error.failed",
-};
 
 /** 表示だけの部品（Storybook でも使う） */
 export function VoiceInputButtonView({
@@ -20,6 +13,7 @@ export function VoiceInputButtonView({
   error,
   disabled,
   onToggle,
+  onClearError = () => {},
   className,
 }: {
   status: VoiceInputStatus;
@@ -27,6 +21,8 @@ export function VoiceInputButtonView({
   error: VoiceInputError | null;
   disabled?: boolean;
   onToggle: () => void;
+  /** 小窓を閉じる */
+  onClearError?: () => void;
   className?: string;
 }) {
   const t = useT();
@@ -65,12 +61,7 @@ export function VoiceInputButtonView({
         </IconButton>
       </span>
       {error && (
-        <span
-          role="status"
-          className="absolute bottom-full right-0 z-10 mb-1.5 w-max max-w-[18rem] rounded-md border border-border bg-popover px-2 py-1 text-xs text-destructive shadow-sm"
-        >
-          {t(ERROR_KEY[error])}
-        </span>
+        <VoiceErrorCard kind={error} onClose={onClearError} className="absolute bottom-full right-0 z-10 mb-1.5" />
       )}
     </span>
   );
@@ -95,6 +86,7 @@ export function VoiceInputButton({
       error={voice.error}
       disabled={disabled}
       onToggle={voice.toggle}
+      onClearError={voice.clearError}
       className={className}
     />
   );

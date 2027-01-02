@@ -14,9 +14,10 @@ import {
   startVoiceInput,
   stopVoiceInput,
 } from "../voice-input/api";
-import { initialAutoStopState, stepAutoStop, type AutoStopState } from "../voice-input/auto-stop";
+import { initialAutoStopState, nextAutoStopState, stepAutoStop, type AutoStopState } from "../voice-input/auto-stop";
 import { micErrorKind } from "../voice-input/error-kind";
 import { voiceLanguage } from "../voice-input/language";
+import { forgetVoiceModelReady, isVoiceModelKnownReady, isVoiceModelReady } from "../voice-input/model-ready";
 import { cleanVoiceText } from "../voice-input/clean-text";
 import { buildVoiceHint, currentVoiceHintTerms, VOICE_HINT_MAX_CHARS } from "../voice-input/hint-terms";
 import { parseProposalReply, parseVoiceUtterance, type VoiceAction } from "./commands";
@@ -128,6 +129,8 @@ type Session = {
   /** マイクが録っている最中か（イベントの二重処理を防ぐ） */
   recording: boolean;
   autoStop: AutoStopState;
+  /** 音量の知らせが途絶えたのを見る時計 */
+  levelTimer?: ReturnType<typeof setTimeout>;
   /** 書いたもの・組み直したものの山（取り消しは 1 つずつ） */
   undoStack: UndoEntry[];
   /** 今回の「声で書く」で書いた段落（AI が触ってよいのはこれだけ）。id と、頭の時刻を除いた文 */
@@ -666,18 +669,19 @@ function end(s: Session, error: VoiceWritingError | null): void {
   current = null;
   s.disposed = true;
   s.endedAt = Date.now();
+  clearTimeout(s.levelTimer);
   s.unlistens.forEach((fn) => fn());
   s.unlistens = [];
   if (s.recording) {
     s.recording = false;
     void cancelVoiceInput().catch(() => {});
   }
-  setVoiceWritingState({ phase: "idle", level: 0, startedAt: null, error });
+  setVoiceWritingState({ phase: "idle", level: 0, startedAt: null, error, errorAt: error ? Date.now() : null });
 }
 
 async function listen(s: Session): Promise<void> {
   if (current !== s) return;
-  s.autoStop = initialAutoStopState;
+  s.autoStop = nextAutoStopState(s.autoStop);
   s.recording = true;
   setVoiceWritingState({ phase: "listening", level: 0 });
   try {
@@ -690,6 +694,20 @@ async function listen(s: Session): Promise<void> {
   }
   // 開始を待つ間に stop / 終了されていたら、始まった録音を捨てる
   if (current !== s) void cancelVoiceInput().catch(() => {});
+  else watchNoLevel(s);
+}
+
+/** 音量の知らせは約 100 ms ごとに届く。これだけ途絶えたら、マイクから音が来ていない */
+const NO_LEVEL_MS = 3000;
+
+/** マイクから音がまったく届かないとき、「聞いています」のまま黙らずに知らせる（裏にいる間は届かないのがふつうなので見ない） */
+function watchNoLevel(s: Session): void {
+  clearTimeout(s.levelTimer);
+  s.levelTimer = setTimeout(() => {
+    if (current !== s || !s.recording) return;
+    if (document.visibilityState === "visible") setVoiceWritingState({ unheard: true });
+    watchNoLevel(s);
+  }, NO_LEVEL_MS);
 }
 
 /** 聞いた分を文字にして反映し、続けて次を聞く */
@@ -726,7 +744,9 @@ async function transcribeAndContinue(s: Session): Promise<void> {
     raw = result.text ?? "";
     longTake = (result.seconds ?? 0) > LONG_TAKE_SECONDS;
   } catch (e) {
-    end(s, errText(e).includes("model-missing") ? "model-missing" : "failed");
+    const missing = errText(e).includes("model-missing");
+    if (missing) forgetVoiceModelReady(settings.meetingModelSize);
+    end(s, missing ? "model-missing" : "failed");
     return;
   }
   if (current !== s) return; // stop のあとに届いた結果は書かない
@@ -739,6 +759,7 @@ async function transcribeAndContinue(s: Session): Promise<void> {
     end(s, null);
     return;
   }
+  if (!text) setVoiceWritingState({ unheard: true });
   // 提案が出ているあいだだけ、「入れて」「やめて」を返事として受ける
   const proposal = text && !longTake ? pendingProposal(s) : null;
   const reply = proposal ? parseProposalReply(text) : null;
@@ -806,10 +827,11 @@ async function transcribeAndContinue(s: Session): Promise<void> {
   await listen(s);
 }
 
-/** 話し終えず静かなまま 8 秒: 文字にせず捨てて、黙って次を始める */
+/** 静かなまま 8 秒: 文字にせず捨てて次を始める。話しているのに届いていないこともあるので、そう知らせておく */
 function restartSilently(s: Session): void {
   if (current !== s || !s.recording) return;
   s.recording = false;
+  setVoiceWritingState({ unheard: true });
   void cancelVoiceInput()
     .catch(() => {})
     .then(() => listen(s));
@@ -849,7 +871,7 @@ export async function startVoiceWriting({
   current = s;
   // 「AI の扱い」の印を読んでおく（読めないうちは、ノートの中身を AI に送らない側になる）
   void ensureAiGate().catch(() => {});
-  setVoiceWritingState({ phase: "listening", startedAt: Date.now(), noteId, error: null, level: 0, notice: null, noticeAt: null });
+  setVoiceWritingState({ phase: "listening", startedAt: Date.now(), noteId, error: null, errorAt: null, level: 0, notice: null, noticeAt: null, unheard: false });
 
   const keep = (p: Promise<() => void>) => {
     p.then((fn) => (s.disposed ? fn() : s.unlistens.push(fn))).catch(() => {});
@@ -858,7 +880,9 @@ export async function startVoiceWriting({
     onVoiceLevel((e) => {
       if (current !== s || !s.recording) return;
       setVoiceWritingState({ level: e.level });
+      watchNoLevel(s);
       const r = stepAutoStop(s.autoStop, { level: e.level, atMs: e.seconds * 1000 });
+      if (r.state.speechSeen && !s.autoStop.speechSeen) setVoiceWritingState({ unheard: false });
       s.autoStop = r.state;
       if (r.decision === "stop-after-speech") void transcribeAndContinue(s);
       else if (r.decision === "stop-no-speech") restartSilently(s);
@@ -876,6 +900,17 @@ export async function startVoiceWriting({
     }),
   );
 
+  // モデルが無ければ、マイクを開かずに終える（取得済みと分かっている大きさは待たない）
+  const size = loadSettings().meetingModelSize;
+  if (!isVoiceModelKnownReady(size)) {
+    const ready = await isVoiceModelReady(size);
+    // 待つ間に止められた・別の開始に替わった
+    if (current !== s) return;
+    if (!ready) {
+      end(s, "model-missing");
+      return;
+    }
+  }
   await listen(s);
 }
 

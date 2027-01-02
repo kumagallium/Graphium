@@ -7848,6 +7848,7 @@ pub fn run() {
             sandbox_host::sandbox_ticket,
             meeting_audio::meeting_rec_permission,
             meeting_audio::meeting_rec_open_screen_settings,
+            meeting_audio::meeting_rec_open_mic_settings,
             meeting_audio::meeting_rec_start,
             meeting_audio::meeting_rec_stop,
             meeting_audio::meeting_rec_status,

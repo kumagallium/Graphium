@@ -8,6 +8,7 @@ import { useT } from "../../i18n";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { onMenuAction } from "../../lib/menu-events";
 import { isVoiceWritingAiEnabled } from "../settings/store";
+import { isStickyVoiceError, VoiceErrorCard } from "../voice-input/VoiceErrorCard";
 import { useMeetingPhase } from "../meeting-recorder/use-meeting-recorder";
 import { startVoiceWriting, stopVoiceWriting, type VoiceAsk } from "./controller";
 import {
@@ -48,14 +49,6 @@ export function isVoiceWritingShortcut(e: {
 export function isMeetingBusy(phase: string): boolean {
   return phase === "recording" || phase === "stopping";
 }
-
-const ERROR_KEY: Record<VoiceWritingError, string> = {
-  "model-missing": "voiceInput.error.modelMissing",
-  "no-device": "voiceInput.error.noDevice",
-  "mic-denied": "voiceInput.error.micDenied",
-  busy: "voiceWriting.error.busy",
-  failed: "voiceWriting.error.failed",
-};
 
 const NOTICE_KEY: Record<VoiceWritingNotice, string> = {
   existing: "voiceWriting.notice.existing",
@@ -111,6 +104,7 @@ export function VoiceWritingButtonView({
   error,
   notice = null,
   onToggle,
+  onClearError = () => {},
   hideMic = false,
 }: {
   /**
@@ -122,11 +116,13 @@ export function VoiceWritingButtonView({
   active: boolean;
   /** 押せない理由（あれば無効にして tooltip に出す） */
   disabledReason?: string | null;
-  /** 数秒だけ出す終わった理由（出さないときは null） */
+  /** 終わった理由の小窓（出さないときは null） */
   error: VoiceWritingError | null;
   /** 数秒だけ出す案内（出さないときは null） */
   notice?: VoiceWritingNotice | null;
   onToggle: () => void;
+  /** 終わった理由の小窓を閉じる */
+  onClearError?: () => void;
 }) {
   const t = useT();
   const disabled = !!disabledReason;
@@ -162,12 +158,7 @@ export function VoiceWritingButtonView({
         </span>
       )}
       {error && (
-        <span
-          role="status"
-          className="absolute right-0 top-full z-50 mt-1.5 w-max max-w-[18rem] rounded-md border border-border bg-popover px-2 py-1 text-xs text-destructive shadow-sm"
-        >
-          {t(ERROR_KEY[error])}
-        </span>
+        <VoiceErrorCard kind={error} onClose={onClearError} className="absolute right-0 top-full z-50 mt-1.5" />
       )}
     </div>
   );
@@ -278,26 +269,28 @@ export function VoiceWritingButton({
   // このノートの画面が閉じたら、このノートで使っている声で書くを止める
   useEffect(
     () => () => {
+      setShownError(null);
       const s = getVoiceWritingState();
       if (s.noteId === noteId && isVoiceWritingActive(s)) stopVoiceWriting();
     },
     [noteId],
   );
 
-  // 終わった理由を数秒だけ出す。開いた時点で残っていた古い理由は出さない
+  // 終わった理由を出す（取得・許可の案内は閉じるまで、ほかは数秒）。開いた時点で残っていた古い理由は出さない
   const [shownError, setShownError] = useState<VoiceWritingError | null>(null);
-  const seenError = useRef<VoiceWritingError | null>(voice.error);
+  const seenError = useRef({ error: voice.error, at: voice.errorAt });
   useEffect(() => {
-    if (voice.error === seenError.current) return;
-    seenError.current = voice.error;
+    if (voice.error === seenError.current.error && voice.errorAt === seenError.current.at) return;
+    seenError.current = { error: voice.error, at: voice.errorAt };
     if (!voice.error) {
       setShownError(null);
       return;
     }
     setShownError(voice.error);
+    if (isStickyVoiceError(voice.error)) return;
     const id = window.setTimeout(() => setShownError(null), ERROR_SHOW_MS);
     return () => window.clearTimeout(id);
-  }, [voice.error]);
+  }, [voice.error, voice.errorAt]);
 
   // 終わりではない案内（書き終えた記録は声では変えない、など）を数秒だけ出す
   const [shownNotice, setShownNotice] = useState<VoiceWritingNotice | null>(null);
@@ -321,6 +314,7 @@ export function VoiceWritingButton({
       error={shownError}
       notice={shownNotice}
       onToggle={toggle}
+      onClearError={() => setShownError(null)}
       hideMic={hideMic}
     />
   );

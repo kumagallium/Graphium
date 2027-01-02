@@ -54,7 +54,7 @@ describe("VoiceWritingButtonView", () => {
 
   it("hideMic のときはボタンを出さず、終わった理由だけを出す", () => {
     show(<VoiceWritingButtonView {...props} hideMic error="busy" />);
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByLabelText("声で書く")).toBeNull();
     expect(screen.getByRole("status")).toBeTruthy();
   });
 

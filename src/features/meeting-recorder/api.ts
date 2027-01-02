@@ -32,6 +32,7 @@ export const startRecording = (options: MeetingRecStartOptions) =>
   invoke<MeetingRecStartResult>("meeting_rec_start", { options });
 export const stopRecording = () => invoke<MeetingRecStopResult>("meeting_rec_stop");
 export const openScreenSettings = () => invoke<void>("meeting_rec_open_screen_settings");
+export const openMicSettings = () => invoke<void>("meeting_rec_open_mic_settings");
 export const getStatus = () => invoke<MeetingRecStatus>("meeting_rec_status");
 
 /** 戻り値は購読解除関数 */

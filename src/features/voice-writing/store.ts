@@ -19,9 +19,13 @@ export type VoiceWritingState = {
   noteId: string | null;
   /** 直前に終わった理由（次に始めるか、閉じるまで残す） */
   error: VoiceWritingError | null;
+  /** 終わった時刻。同じ理由が続けて起きても、もう一度出すための合図 */
+  errorAt: number | null;
   /** 数秒だけ出す案内（書き終えた記録は声では変えない、など）。noticeAt は出した時刻で、同じ案内を続けて出す合図 */
   notice: VoiceWritingNotice | null;
   noticeAt: number | null;
+  /** 声が届いていない（静かなまま録り直した・聞き取れる言葉が無かった）。声を拾ったら戻す */
+  unheard: boolean;
 };
 
 /** 終わりではなく、続けながら出す案内 */
@@ -53,7 +57,7 @@ export type VoiceWritingNotice =
   /** 入れた提案を戻せなかった（入れたあとに本文が変わった） */
   | "undoFailed";
 
-const initial: VoiceWritingState = { phase: "idle", level: 0, startedAt: null, noteId: null, error: null, notice: null, noticeAt: null };
+const initial: VoiceWritingState = { phase: "idle", level: 0, startedAt: null, noteId: null, error: null, errorAt: null, notice: null, noticeAt: null, unheard: false };
 
 let state: VoiceWritingState = initial;
 const listeners = new Set<() => void>();

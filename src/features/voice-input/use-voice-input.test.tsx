@@ -15,6 +15,12 @@ vi.mock("./api", () => ({
   onVoiceLimit: (cb: Handler) => ((handlers.limit = cb), Promise.resolve(() => {})),
   onVoiceError: (cb: Handler) => ((handlers.error = cb), Promise.resolve(() => {})),
 }));
+const ready = vi.hoisted(() => ({
+  isVoiceModelKnownReady: vi.fn(),
+  isVoiceModelReady: vi.fn(),
+  forgetVoiceModelReady: vi.fn(),
+}));
+vi.mock("./model-ready", () => ready);
 vi.mock("../../lib/platform", () => ({ isTauri: () => true }));
 vi.mock("../settings/store", () => ({
   loadSettings: () => ({ meetingLanguage: "ja", meetingModelSize: "small", meetingVocabulary: "" }),
@@ -33,6 +39,7 @@ async function setup() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  ready.isVoiceModelKnownReady.mockReturnValue(true);
   api.startVoiceInput.mockResolvedValue(undefined);
   api.cancelVoiceInput.mockResolvedValue(undefined);
   api.stopVoiceInput.mockResolvedValue({ text: "えっと、会議の要約。", seconds: 3 });
@@ -59,6 +66,34 @@ describe("useVoiceInput", () => {
     await act(async () => result.current.stop());
     expect(result.current.error).toBe("model-missing");
     expect(onText).not.toHaveBeenCalled();
+    expect(ready.forgetVoiceModelReady).toHaveBeenCalledWith("small");
+  });
+
+  it("モデルが無ければ、マイクを開かずに model-missing。自分では消えない", async () => {
+    vi.useFakeTimers();
+    ready.isVoiceModelKnownReady.mockReturnValue(false);
+    ready.isVoiceModelReady.mockResolvedValue(false);
+    const { result } = await setup();
+    await act(async () => result.current.start());
+    expect(api.startVoiceInput).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("idle");
+    await act(async () => vi.advanceTimersByTime(60_000));
+    expect(result.current.error).toBe("model-missing");
+    await act(async () => result.current.clearError());
+    expect(result.current.error).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it("確かめている間にもう一度押したら、録音を始めない", async () => {
+    ready.isVoiceModelKnownReady.mockReturnValue(false);
+    let answer: (ok: boolean) => void = () => {};
+    ready.isVoiceModelReady.mockImplementation(() => new Promise<boolean>((r) => (answer = r)));
+    const { result } = await setup();
+    await act(async () => result.current.toggle());
+    await act(async () => result.current.toggle());
+    await act(async () => answer(true));
+    expect(api.startVoiceInput).not.toHaveBeenCalled();
+    expect(result.current.status).toBe("idle");
   });
 
   it("声が無ければ no-speech", async () => {
