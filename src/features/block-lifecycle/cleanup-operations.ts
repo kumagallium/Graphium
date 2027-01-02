@@ -8,6 +8,7 @@
 
 import type { LabelStore } from "../context-label/store";
 import type { LinkStore } from "../block-link/store";
+import { isProvLink } from "../block-link/link-types";
 
 type LabelStoreLike = Pick<
   LabelStore,
@@ -61,16 +62,27 @@ export function copyLabelsByIdMap(
  * 旧 ID → 新 ID のマップに従って provLinks を複製する。
  * コピー対象集合の内側で閉じたリンクのみ運ぶ。
  * 片端しか含まれないリンクは意味論が曖昧なので運ばない。
+ * ただし知識層でほかのノートを指すリンク（@リンク・引用）は、行き先がもともと
+ * 複製の外にあるので、出どころだけ付け替えて運ぶ。
+ *
+ * @param rowRemap 複製した表の行の identity の振り直し（新ブロック ID → 旧 → 新）
  */
 export function copyLinksByIdMap(
   idMap: ReadonlyMap<string, string>,
   linkStore: LinkStoreLike,
+  rowRemap: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map(),
 ): void {
   const existing = linkStore.getAllLinks();
   for (const link of existing) {
     const newSource = idMap.get(link.sourceBlockId);
-    const newTarget = idMap.get(link.targetBlockId);
-    if (!newSource || !newTarget) continue;
+    const layer = link.layer ?? (isProvLink(link.type) ? "prov" : "knowledge");
+    const newTarget =
+      idMap.get(link.targetBlockId) ??
+      (layer === "knowledge" && link.targetNoteId ? link.targetBlockId : undefined);
+    if (!newSource || newTarget === undefined) continue;
+    const rowIdentity = link.sourceRowIdentity
+      ? rowRemap.get(newSource)?.get(link.sourceRowIdentity) ?? link.sourceRowIdentity
+      : undefined;
     linkStore.addLink({
       sourceBlockId: newSource,
       targetBlockId: newTarget,
@@ -79,6 +91,9 @@ export function copyLinksByIdMap(
       targetPageId: link.targetPageId,
       targetNoteId: link.targetNoteId,
       layer: link.layer,
+      // 表の行に入れた @リンクは、どの行のものかも運ぶ
+      ...(rowIdentity ? { sourceRowIdentity: rowIdentity } : {}),
+      ...(link.fromAnswer ? { fromAnswer: link.fromAnswer } : {}),
     });
   }
 }

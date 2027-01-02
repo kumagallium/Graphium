@@ -256,3 +256,28 @@ describe("copyLinksByIdMap", () => {
     );
   });
 });
+
+describe("copyLinksByIdMap: @リンク", () => {
+  it("行き先が複製の外にある知識リンクを、出どころと行を付け替えて運ぶ", () => {
+    const base = { type: "reference", layer: "knowledge", createdBy: "human" } as const;
+    const linkStore = makeLinkStoreStub([
+      { ...base, id: "k1", sourceBlockId: "old1", targetBlockId: "", targetNoteId: "note-2", sourceRowIdentity: "row_a" },
+      { ...base, id: "k2", sourceBlockId: "old1", targetBlockId: "far", targetNoteId: "note-3" },
+      { ...base, id: "k3", sourceBlockId: "old1", targetBlockId: "outside" },
+    ]);
+
+    copyLinksByIdMap(
+      new Map([["old1", "new1"]]),
+      linkStore,
+      new Map([["new1", new Map([["row_a", "row_b"]])]]),
+    );
+
+    expect(linkStore.addLink).toHaveBeenCalledTimes(2);
+    expect(linkStore.addLink).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceBlockId: "new1", targetBlockId: "", targetNoteId: "note-2", sourceRowIdentity: "row_b" }),
+    );
+    expect(linkStore.addLink).toHaveBeenCalledWith(
+      expect.objectContaining({ sourceBlockId: "new1", targetBlockId: "far", targetNoteId: "note-3" }),
+    );
+  });
+});

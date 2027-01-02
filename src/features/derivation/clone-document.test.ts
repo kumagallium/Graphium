@@ -10,6 +10,7 @@ import {
 import type { BlockLink } from "../block-link/link-types";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { migrateToLatest } from "../../lib/document-migration";
+import { buildIndexEntry } from "../navigation/index-file";
 
 function makeLink(
   id: string,
@@ -515,5 +516,98 @@ describe("buildDerivedDocument の計算とチャート", () => {
     expect(JSON.parse(h.props.config).series[0].sourceBlockId).toBe(c.id);
     expect((sourceDoc.pages[0].blocks as any[])[1].props.targets).toBe(targets);
     expect((sourceDoc.pages[0].blocks as any[])[2].props.config).toBe(config);
+  });
+});
+
+// ── 複製で落ちていた内容 ──
+
+describe("buildDerivedDocument: @リンクとノートの欄を引き継ぐ", () => {
+  function know(id: string, source: string, extra: Partial<BlockLink> = {}): BlockLink {
+    return {
+      id,
+      sourceBlockId: source,
+      targetBlockId: "",
+      type: "reference",
+      layer: "knowledge",
+      createdBy: "human",
+      ...extra,
+    };
+  }
+  const derive = (sourceDoc: GraphiumDocument) =>
+    buildDerivedDocument({ sourceDoc, sourceNoteId: "src-note", derivedTitle: "Copy" });
+
+  it("@リンク（targetBlockId が空）と、ほかのノートのブロックを指すリンクを残す", () => {
+    const src = mockDoc();
+    src.pages[0].knowledgeLinks = [
+      know("k1", "p", { targetNoteId: "note-2", sourceRowIdentity: "row_a" }),
+      know("k2", "p", { targetNoteId: "data:file1" }),
+      know("k3", "p", { targetNoteId: "note-3", targetBlockId: "far", targetPageId: "main" }),
+      know("k4", "gone", { targetNoteId: "note-4" }),
+      know("k5", "p", { targetBlockId: "gone" }),
+    ];
+    const page = derive(src).pages[0];
+    const pId = page.blocks[1].id;
+    expect(page.knowledgeLinks.map((l) => [l.sourceBlockId, l.targetNoteId, l.targetBlockId])).toEqual([
+      [pId, "note-2", ""],
+      [pId, "data:file1", ""],
+      [pId, "note-3", "far"],
+    ]);
+    expect(page.knowledgeLinks[0].sourceRowIdentity).toBe("row_a");
+    expect(page.knowledgeLinks[2].targetPageId).toBe("main");
+    expect(page.knowledgeLinks.map((l) => l.id)).not.toContain("k1");
+  });
+
+  it("元のノート自身を指すリンクは、ブロックなら写しの中へ、ノート全体なら元のまま", () => {
+    const src = mockDoc();
+    src.pages[0].knowledgeLinks = [
+      know("k1", "p", { targetNoteId: "src-note", targetBlockId: "h" }),
+      know("k2", "p", { targetNoteId: "src-note" }),
+    ];
+    const page = derive(src).pages[0];
+    expect(page.knowledgeLinks[0].targetBlockId).toBe(page.blocks[0].id);
+    expect(page.knowledgeLinks[0].targetNoteId).toBeUndefined();
+    expect(page.knowledgeLinks[1].targetNoteId).toBe("src-note");
+  });
+
+  const noteFields: Partial<GraphiumDocument> = {
+    noteContexts: ["研究/熱電"],
+    kind: "plan",
+    sourceDate: "2025-03",
+    sourceDateKind: "published",
+    sourceUrl: "https://example.com/paper",
+    sourceTitle: "Paper",
+    sourceFetchedAt: "2026-01-01T00:00:00.000Z",
+    sourceTextFileId: "text-1",
+    sourcePdfFileId: "pdf-1",
+    sourcePdfName: "paper.pdf",
+    sourceDocumentFileId: "docx-1",
+    sourceDocumentName: "memo.docx",
+    citedAssetFileIds: ["f1"],
+  };
+
+  it("フォルダ・種類・資料の日付・出どころ・引用素材を引き継ぐ", () => {
+    expect(derive({ ...mockDoc(), ...noteFields })).toMatchObject(noteFields);
+  });
+
+  it("元のノートだけの記録（共有の控え・取り込みの重複判定など）は持ち込まない", () => {
+    const derived = derive({
+      ...mockDoc(),
+      sharedRef: { id: "s", type: "note", sharedAt: "x", hash: "h" },
+      importSource: { path: "a.md", contentHash: "sha256:0", importedAt: "x" },
+      partOfPlanNoteId: "plan-1",
+    });
+    expect(derived.sharedRef).toBeUndefined();
+    expect(derived.importSource).toBeUndefined();
+    expect(derived.partOfPlanNoteId).toBeUndefined();
+  });
+
+  it("索引が写しのフォルダと @リンクを読む", () => {
+    const src = { ...mockDoc(), noteContexts: ["研究/熱電"] };
+    src.pages[0].knowledgeLinks = [know("k1", "p", { targetNoteId: "note-2" })];
+    const entry = buildIndexEntry("copy-note", derive(src));
+    expect(entry.noteContexts).toEqual(["研究/熱電"]);
+    expect(entry.outgoingLinks).toContainEqual(
+      expect.objectContaining({ targetNoteId: "note-2", layer: "knowledge" }),
+    );
   });
 });
