@@ -17,6 +17,7 @@ import type { GraphiumDocument } from "../../lib/document-types";
 import { inertMediaBlockSpecs } from "./inert-media-elements";
 import { extractInlineText } from "./sanitize-blocks";
 import { blocksToMarkdown } from "./blocks-to-markdown";
+import { escapeHeadingText } from "./escape-text";
 
 // ヘッドレスエディタは生成コストがあるため、一括変換中は 1 個を使い回す
 let headlessEditor: { blocksToMarkdownLossy: (blocks: any[]) => Promise<string> } | null = null;
@@ -36,7 +37,7 @@ function getHeadlessEditor() {
 
 /** タイトルを H1 として本文 Markdown の先頭に付ける（単一・一括で共通のファイル体裁） */
 export function buildMarkdownFileContent(title: string, markdown: string): string {
-  const heading = title.trim() ? `# ${title.trim()}` : "";
+  const heading = title.trim() ? `# ${escapeHeadingText(title.trim())}` : "";
   const body = markdown.trim();
   if (!heading) return `${body}\n`;
   if (!body) return `${heading}\n`;
@@ -64,10 +65,11 @@ function blocksToPlainText(blocks: unknown): string {
  * 複数ページのノートはページタイトルを H2 で区切って連結する。
  * ヘッドレス変換が失敗したノートはプレーンテキスト抽出にフォールバックする。
  * hideMedia は、中身を書かない素材の判定。forShare は、共有フォルダに置く写しか（blocks/markdown-block.ts）。
+ * forExport は、ファイルとして書き出すか（blocks-to-markdown.ts）。AI に渡すときは付けない。
  */
 export async function graphiumDocToMarkdown(
   doc: GraphiumDocument,
-  options?: { hideMedia?: (fileId: string) => boolean; forShare?: boolean },
+  options?: { hideMedia?: (fileId: string) => boolean; forShare?: boolean; forExport?: boolean },
 ): Promise<string> {
   const pages = Array.isArray(doc.pages) ? doc.pages : [];
   const sections: string[] = [];
@@ -79,6 +81,7 @@ export async function graphiumDocToMarkdown(
         tableMeta: page.tableMeta,
         hideMedia: options?.hideMedia,
         forShare: options?.forShare,
+        forExport: options?.forExport,
       });
     } catch (e) {
       console.warn("[markdown-export] blocksToMarkdownLossy failed, falling back to plain text:", e);
@@ -87,7 +90,8 @@ export async function graphiumDocToMarkdown(
     // 単一ページのノート（大多数）はページ見出しを付けない
     if (pages.length > 1) {
       const pageTitle = (page.title ?? "").trim();
-      sections.push(pageTitle ? `## ${pageTitle}\n\n${body.trim()}` : body.trim());
+      const heading = options?.forExport ? escapeHeadingText(pageTitle) : pageTitle;
+      sections.push(pageTitle ? `## ${heading}\n\n${body.trim()}` : body.trim());
     } else {
       sections.push(body.trim());
     }

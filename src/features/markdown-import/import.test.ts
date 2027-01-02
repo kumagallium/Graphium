@@ -274,27 +274,24 @@ describe("importMarkdownToGraphiumDoc の画像参照走査（細工入力）", 
 
   it("閉じない `![` の繰り返しでも短時間で返る（2 次の計算量にならない）", async () => {
     const t = Date.now();
-    await rewriteImageReferences("![".repeat(100_000), opts, []);
+    await rewriteImageReferences("![".repeat(100_000), opts);
     expect(Date.now() - t).toBeLessThan(2000);
   });
 
   it("閉じない `![a](` の繰り返しでも短時間で返る", async () => {
     const t = Date.now();
-    await rewriteImageReferences("![a](".repeat(50_000), opts, []);
+    await rewriteImageReferences("![a](".repeat(50_000), opts);
     expect(Date.now() - t).toBeLessThan(2000);
   });
 
-  it("長い data: URL の画像も出現順に控える（後ろの通常画像とずれない）", async () => {
+  it("長い data: URL の画像があっても、後ろの通常画像とずれない", async () => {
     const data = "data:image/png;base64," + "A".repeat(5000);
     const md = `![a](${data})\n\n![b](pic.png)`;
-    const ordered: string[] = [];
-    const out = await rewriteImageReferences(
-      md,
-      { resolveImage: async () => new File(["x"], "pic.png"), uploadImage: async () => "uploaded://pic" },
-      ordered,
-    );
-    expect(ordered).toEqual([data, "uploaded://pic"]);
-    expect(out.startsWith(`![a](${data})`)).toBe(true);
+    const { doc } = await importMarkdownToGraphiumDoc(new File([md], "x.md"), {
+      resolveImage: async () => new File(["x"], "pic.png"),
+      uploadImage: async () => "uploaded://pic",
+    });
+    expect((doc.pages[0].blocks as any[]).map((b) => b.props.url)).toEqual([data, "uploaded://pic"]);
   });
 
   it("alt・title が長くても従来どおり当たる（従来の正規表現と同じ結果）", async () => {
@@ -320,7 +317,6 @@ describe("importMarkdownToGraphiumDoc の画像参照走査（細工入力）", 
           },
           uploadImage: async () => "u",
         },
-        [],
       );
       expect(got).toEqual([...new Set(expected)].filter((u) => !/^[a-z]+:\/\//i.test(u)));
     }
@@ -328,7 +324,7 @@ describe("importMarkdownToGraphiumDoc の画像参照走査（細工入力）", 
 
   it("空白の前で止まる `![a](x` の繰り返しでも短時間で返る", async () => {
     const t = Date.now();
-    await rewriteImageReferences("![a](x".repeat(30_000) + " ".repeat(30_000) + '"', opts, []);
+    await rewriteImageReferences("![a](x".repeat(30_000) + " ".repeat(30_000) + '"', opts);
     expect(Date.now() - t).toBeLessThan(2000);
   });
 

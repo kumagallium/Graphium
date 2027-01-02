@@ -47,6 +47,103 @@ const MAX_INLINE_LATEX = 200;
  */
 export const INLINE_MATH_RE = /(?<![$\\])\$(?!\s)([^$\n]*[^\s$])\$(?![$\d])/g;
 
+// 素の URL と <scheme:...>。$ { } は数式の区切りになりうるので含めない
+const URL_RE = /<[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>|(?:https?:\/\/|www\.)[!#-%&-;=?-z|~]+/g;
+
+/**
+ * 行き先の \( \) \\ を戻す。取り込み側は戻さず、画像では \ が / に変わる。
+ * 括弧が対にならないものは、行き先が途中で切れないようパーセント符号にする。
+ */
+function unescapeDestination(destination: string): string {
+  if (!destination.includes("\\")) return destination;
+  const plain = destination.replace(/\\([\\()])/g, "$1");
+  let depth = 0;
+  for (const c of plain) {
+    if (c === "(") depth++;
+    else if (c === ")" && --depth < 0) break;
+  }
+  if (depth === 0) return plain;
+  return destination.replace(/\\\(/g, "%28").replace(/\\\)/g, "%29").replace(/\\\\/g, "\\");
+}
+
+/**
+ * リンク・画像の行き先 ](…) と URL を退避する（パース前）。中の \( \) は URL の括弧で、
+ * 数式の区切りではない。拾うと href に目印が残る。
+ */
+function maskUrls(markdown: string): { text: string; restore: (s: string) => string } {
+  const stash: string[] = [];
+  const taken = takenSlots(markdown, "GWURL");
+  const keep = (s: string) => `{{GWURL_${pushToFreeSlot(stash, s, taken)}}}`;
+
+  // 行の中で対になる括弧を 1 回の走査で求める（閉じない ]( が並んでも読み直さない）
+  const closeOf = new Map<number, number>();
+  const open: number[] = [];
+  for (let i = 0; i < markdown.length; i++) {
+    const c = markdown[i];
+    if (c === "\\") i++;
+    else if (c === "\n") open.length = 0;
+    else if (c === "(") open.push(i);
+    else if (c === ")" && open.length > 0) closeOf.set(open.pop()!, i);
+  }
+  let text = "";
+  let pos = 0;
+  for (let at = markdown.indexOf("]("); at >= 0; at = markdown.indexOf("](", at + 2)) {
+    const close = closeOf.get(at + 1);
+    if (close === undefined || at + 2 < pos || close === at + 2) continue;
+    text += markdown.slice(pos, at + 2) + keep(unescapeDestination(markdown.slice(at + 2, close)));
+    pos = close;
+  }
+  text += markdown.slice(pos);
+
+  text = text.replace(URL_RE, (url) => {
+    // URL の直後で閉じる数式の区切り（\(http://…\) の \)）は URL に含めない
+    const tail = /\\[)\]]$/.exec(url)?.[0];
+    if (tail && !url.includes(tail === "\\)" ? "\\(" : "\\[")) return keep(url.slice(0, -2)) + tail;
+    return keep(url);
+  });
+
+  return {
+    text,
+    restore: (s) => s.replace(/\{\{GWURL_(\d+)\}\}/g, (full, n: string) => stash[Number(n)] ?? full),
+  };
+}
+
+/** props や href に残った数式の目印は元の書き方に戻す */
+function restoreStrings(blocks: any[], written: string[]): any[] {
+  const back = (s: string) => s.replace(SENTINEL_REGEX, (slot, n: string) => written[Number(n)] ?? slot);
+  const inlines = (list: any[]): any[] =>
+    list.map((inline) =>
+      inline?.type === "link" && typeof inline.href === "string"
+        ? { ...inline, href: back(inline.href) }
+        : inline,
+    );
+  return blocks.map((block) => {
+    const next = { ...block };
+    if (block.props && block.type !== "math") {
+      next.props = Object.fromEntries(
+        Object.entries(block.props).map(([key, value]) => {
+          if (typeof value !== "string") return [key, value];
+          return [key, back(value)];
+        }),
+      );
+    }
+    if (Array.isArray(block.content)) next.content = inlines(block.content);
+    else if (Array.isArray(block.content?.rows)) {
+      next.content = {
+        ...block.content,
+        rows: block.content.rows.map((row: any) => ({
+          ...row,
+          cells: row.cells?.map((cell: any) =>
+            Array.isArray(cell) ? inlines(cell) : Array.isArray(cell?.content) ? { ...cell, content: inlines(cell.content) } : cell,
+          ),
+        })),
+      };
+    }
+    if (Array.isArray(block.children) && block.children.length > 0) next.children = restoreStrings(block.children, written);
+    return next;
+  });
+}
+
 // ─────────────────────────────────────────────
 // パース前: 数式をセンチネルへ退避
 // ─────────────────────────────────────────────
@@ -61,18 +158,23 @@ export const INLINE_MATH_RE = /(?<![$\\])\$(?!\s)([^$\n]*[^\s$])\$(?![$\d])/g;
  *
  * written を渡すと、数式の元の書き方（区切りを含む）を、math と同じ番号で入れる。
  */
-export function stashMath(markdown: string, written: string[] = []): { text: string; math: MathStash[] } {
+export function stashMath(
+  markdown: string,
+  written: string[] = [],
+  options?: { skipUrls?: boolean },
+): { text: string; math: MathStash[] } {
   const math: MathStash[] = [];
   const taken = takenSlots(markdown, "GWMATH");
   const { text: masked, codes } = maskCodeRegions(markdown);
-  const guarded = guardScriptTagEscapes(masked);
+  const urls = options?.skipUrls ? maskUrls(masked) : { text: masked, restore: (s: string) => s };
+  const guarded = guardScriptTagEscapes(urls.text);
   // 数式の中身。数式がタグをまたいでいたときに挟まった目印は外す
-  const latexOf = (inner: string): string => guarded.restore(inner).trim();
+  const latexOf = (inner: string): string => urls.restore(guarded.restore(inner)).trim();
 
   const push = (full: string, latex: string, display: boolean): string => {
     const idx = pushToFreeSlot(math, { latex, display }, taken);
     // 数式の中に、先に退避した数式があることがある（「$200\(x\)は$」のように、金額の「$」を区切りと読んだとき）
-    written[idx] = unmaskCodeRegions(guarded.restore(full), codes).replace(
+    written[idx] = unmaskCodeRegions(urls.restore(guarded.restore(full)), codes).replace(
       PADDED_SENTINEL_REGEX,
       (slot, n: string) => written[Number(n)] ?? slot,
     );
@@ -105,7 +207,7 @@ export function stashMath(markdown: string, written: string[] = []): { text: str
     return latex && latex.length <= MAX_INLINE_LATEX ? push(full, latex, false) : full;
   });
 
-  return { text: unmaskCodeRegions(guarded.restore(text), codes), math };
+  return { text: unmaskCodeRegions(urls.restore(guarded.restore(text)), codes), math };
 }
 
 // ─────────────────────────────────────────────
@@ -251,7 +353,8 @@ function expandSentinelInlines(inlines: any[], math: MathStash[], inLink = false
  * markdown-export/sanitize-blocks.ts がこのタグで書く）。
  */
 export function parseMarkdownToBlocksWithMath(editor: any, markdown: string): any[] {
-  const { text, math } = stashMath(markdown);
+  const written: string[] = [];
+  const { text, math } = stashMath(markdown, written, { skipUrls: true });
   // Markdown の記法から生まれない型は落とす（生の HTML で動くブロックを作らせない。
   // lib/markdown-block-allowlist.ts）。数式・図の変換より前に通す
   const blocks = keepMarkdownBlocks(editor.tryParseMarkdownToBlocks(markScriptTags(text)) as any[]);
@@ -260,7 +363,8 @@ export function parseMarkdownToBlocksWithMath(editor: any, markdown: string): an
   // 文字参照（&amp; など）は BlockNote 0.51 からのパーサが戻さないので、ここで戻す
   // （lib/markdown-entities.ts。上付き・下付きの中は restoreScriptTags が戻し済み）
   // 言語が mermaid のコードブロックは図ブロックにする（features/diagram/lift-mermaid.ts）
-  return liftMermaidBlocks(restoreMath(decodeEntitiesInBlocks(restoreScriptTags(blocks)), math));
+  const restored = restoreMath(decodeEntitiesInBlocks(restoreScriptTags(blocks)), math);
+  return liftMermaidBlocks(restoreStrings(restored, written));
 }
 
 // ─────────────────────────────────────────────

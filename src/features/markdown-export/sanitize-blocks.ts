@@ -19,6 +19,7 @@ import { inlineMathToMarkdown } from "../math/markdown-math";
 import { blockMarkdownConverters } from "../../blocks/markdown";
 import { scriptStyleToMarkdown } from "../../lib/script-styles";
 import { inlineContentToText } from "./inline-text";
+import { escapeInlineTexts } from "./escape-text";
 import { ownSet } from "../../lib/own-table";
 import { boundTableNumbers } from "../../lib/table-bounds";
 
@@ -68,7 +69,11 @@ export function mentionToWikiLinkText(item: InlineItem): string | null {
 }
 
 /** inline content 配列をサニタイズする（未知 inline type はプレーンテキスト化） */
-function sanitizeInlines(content: unknown, knownStyles: ReadonlySet<string>): InlineItem[] {
+function sanitizeInlines(
+  content: unknown,
+  knownStyles: ReadonlySet<string>,
+  userItems?: WeakSet<object>,
+): InlineItem[] {
   if (!Array.isArray(content)) return [];
   const out: InlineItem[] = [];
   for (const item of content) {
@@ -86,16 +91,19 @@ function sanitizeInlines(content: unknown, knownStyles: ReadonlySet<string>): In
         typeof item.text === "string" ? item.text : "",
         item.styles,
       );
-      out.push({
+      const next = {
         type: "text",
         text,
         styles: sanitizeStyles(styles, knownStyles),
-      });
+      };
+      // 打たれた文字のままのものを控える（コードと、タグで包んだ上付き・下付きは除く）
+      if (!item.styles?.code && text === item.text) userItems?.add(next);
+      out.push(next);
     } else if (item.type === "link") {
       out.push({
         type: "link",
         href: typeof item.href === "string" ? item.href : "",
-        content: sanitizeInlines(item.content, knownStyles),
+        content: sanitizeInlines(item.content, knownStyles, userItems),
       });
     } else if (item.type === "inlineMath") {
       // インライン数式 → Markdown の $ ... $ 表記に戻す
@@ -127,7 +135,7 @@ export function extractInlineText(content: unknown): string {
 }
 
 /** table content（{ type: "tableContent", rows: [...] }）のセルをサニタイズする */
-function sanitizeTableContent(raw: any, knownStyles: ReadonlySet<string>): any {
+function sanitizeTableContent(raw: any, knownStyles: ReadonlySet<string>, userItems?: WeakSet<object>): any {
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.rows)) return raw;
   // セルの結合数と見出しの行数・列数は、表の中に収まる値だけを渡す
   const content = boundTableNumbers(raw);
@@ -138,9 +146,9 @@ function sanitizeTableContent(raw: any, knownStyles: ReadonlySet<string>): any {
       cells: Array.isArray(row?.cells)
         ? row.cells.map((cell: any) => {
             // セルは inline 配列 or { type: "tableCell", content: [...] } の 2 形式
-            if (Array.isArray(cell)) return sanitizeInlines(cell, knownStyles);
+            if (Array.isArray(cell)) return sanitizeInlines(cell, knownStyles, userItems);
             if (cell && typeof cell === "object" && Array.isArray(cell.content)) {
-              return { ...cell, content: sanitizeInlines(cell.content, knownStyles) };
+              return { ...cell, content: sanitizeInlines(cell.content, knownStyles, userItems) };
             }
             return cell;
           })
@@ -162,6 +170,7 @@ export function sanitizeBlocksForMarkdown(
   hideMedia?: (fileId: string) => boolean,
   calcWritebacks?: Record<string, unknown[]>,
   forShare?: boolean,
+  userItems?: WeakSet<object>,
 ): AnyBlock[] {
   if (!Array.isArray(blocks)) return [];
   const { knownBlockTypes, knownStyles } = schemaInfo;
@@ -170,13 +179,13 @@ export function sanitizeBlocksForMarkdown(
   for (const block of blocks) {
     if (!block || typeof block !== "object") continue;
     const b = block as AnyBlock;
-    const children = sanitizeBlocksForMarkdown(b.children, schemaInfo, tableNames, hideMedia, calcWritebacks, forShare);
+    const children = sanitizeBlocksForMarkdown(b.children, schemaInfo, tableNames, hideMedia, calcWritebacks, forShare, userItems);
 
     // カスタムブロック: ブロック定義の隣に置いた落とし込みを使う
     const convert = typeof b.type === "string" ? blockMarkdownConverters[b.type] : undefined;
     if (convert) {
       out.push(
-        ...convert(b, { children, inlines: sanitizeInlines(b.content, knownStyles), tableNames, hideMedia, calcWritebacks, forShare }),
+        ...convert(b, { children, inlines: sanitizeInlines(b.content, knownStyles, userItems), tableNames, hideMedia, calcWritebacks, forShare }),
       );
       continue;
     }
@@ -202,13 +211,54 @@ export function sanitizeBlocksForMarkdown(
     // 既知の標準ブロック: inline / table content をサニタイズして維持
     const next: AnyBlock = { ...b, children };
     if (b.type === "table") {
-      next.content = sanitizeTableContent(b.content, knownStyles);
+      next.content = sanitizeTableContent(b.content, knownStyles, userItems);
     } else if (Array.isArray(b.content)) {
-      next.content = sanitizeInlines(b.content, knownStyles);
+      next.content = sanitizeInlines(b.content, knownStyles, userItems);
     }
     // id は変換に不要なので落とす（ヘッドレスエディタ側で採番される）
     delete next.id;
     out.push(next);
   }
   return out;
+}
+
+/** 表のセル内の改行を <br> にする。そのままだと行が割れて表が壊れる */
+function breakCellLines(inlines: InlineItem[]): void {
+  for (const item of inlines) {
+    if (item.type === "link") breakCellLines(item.content);
+    else if (item.type === "text") {
+      item.text = item.text.replace(/\r?\n/g, item.styles?.code ? " " : "<br>");
+    }
+  }
+}
+
+function escapeBlockInlines(inlines: InlineItem[], userItems: WeakSet<object>, atLineStart: boolean, lineStarts: boolean): void {
+  const isUserText = (item: InlineItem) => userItems.has(item);
+  // URL をそのまま表示しているリンクは、文字を変えると素の URL として書かれなくなる
+  const links = inlines.filter((item) => item.type === "link" && inlineContentToText(item.content) !== item.href);
+  escapeInlineTexts(inlines, isUserText, { atLineStart, lineStarts });
+  for (const link of links) escapeInlineTexts(link.content, isUserText, { atLineStart: false, lineStarts: false });
+}
+
+/**
+ * ファイルへの書き出しにだけ効く仕上げ（サニタイズ済みのブロックを直接書き換える）。
+ * userItems（sanitizeBlocksForMarkdown が控えた本文の文字）を、記法に化けないようエスケープする。
+ * AI に渡す本文には通さない。
+ */
+export function finishBlocksForExport(blocks: AnyBlock[], userItems: WeakSet<object>): void {
+  for (const block of blocks) {
+    if (block.type === "table") {
+      for (const row of block.content?.rows ?? []) {
+        for (const cell of row?.cells ?? []) {
+          const inlines = Array.isArray(cell) ? cell : cell?.content;
+          if (!Array.isArray(inlines)) continue;
+          escapeBlockInlines(inlines, userItems, false, false);
+          breakCellLines(inlines);
+        }
+      }
+    } else if (block.type !== "codeBlock" && Array.isArray(block.content)) {
+      escapeBlockInlines(block.content, userItems, block.type === "paragraph" || block.type === "quote", true);
+    }
+    if (Array.isArray(block.children)) finishBlocksForExport(block.children, userItems);
+  }
 }
