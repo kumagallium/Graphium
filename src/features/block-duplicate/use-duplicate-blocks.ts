@@ -10,6 +10,7 @@
 //   - 配置揃え（blockAlignmentStore。テーブル・音声など textAlignment を持たないブロック用）
 //   - テーブルの名前と、日時が自動で入る列（テンプレートとして複製する使い方が主なため）
 //   - 計算ブロックの書き戻し先。表も一緒に複製したときは複製した表へ付け替える
+//   - 本文の印。entityId は新しく振り、値の付き先は複製した側の物にする
 //
 // 引き継がないもの:
 //   - 行からノートを作る列（note-link）と行の紐付け。行がノートに紐づくため、複製すると
@@ -26,6 +27,7 @@ import { useBlockAlignmentStoreOptional } from "../block-alignment";
 import { useTableMetaStoreOptional } from "../table-meta/store";
 import { findColumnNameByType } from "../table-meta/types";
 import { stripBlockIds } from "./duplicate-blocks";
+import { regenInlineEntitiesInBlocks } from "../inline-label/regen-on-paste";
 import { remintPastedRowIdentities } from "../../lib/table-row-identity";
 import { remapCalcTargetsInEditor } from "../../blocks/calc/remap-targets";
 
@@ -49,21 +51,25 @@ export function useDuplicateBlocks(): DuplicateBlocks {
 
       // 複製は「直下」に置く。複数渡された場合は最後のブロックの後ろにまとめて入れる。
       const reference = source[source.length - 1];
-      const inserted = editor.insertBlocks(
-        source.map(stripBlockIds),
-        reference.id,
-        "after",
-      );
-      if (!inserted?.length) return [];
-
-      const idMap = computeIdMap(flattenBlockIds(source), flattenBlockIds(inserted));
-      // 複製した表の行は、ここで identity を振り直す（保存時に振り直されると、
-      // 行に入れた @リンクが古い identity を指したままになる）
-      const rowRemap = remintPastedRowIdentities(editor, idMap.values());
-      // ラベル / step 属性 / 内部リンク / @リンク / メディアラベル（entityId は再発番）
-      copyBlocksMetadata(idMap, rowRemap);
-      // 表と計算をまとめて複製したら、複製した計算は複製した表へ書き戻す
-      remapCalcTargetsInEditor(editor, idMap);
+      // 本文の書き換えをまとめて 1 手にする（取り消し 1 回で複製ごと戻り、
+      // 印が元と重なった途中の状態に止まらない）
+      let inserted: any[] = [];
+      let idMap = new Map<string, string>();
+      editor.transact(() => {
+        inserted = editor.insertBlocks(source.map(stripBlockIds), reference.id, "after") ?? [];
+        if (!inserted.length) return;
+        idMap = computeIdMap(flattenBlockIds(source), flattenBlockIds(inserted));
+        // 複製した表の行は、ここで identity を振り直す（保存時に振り直されると、
+        // 行に入れた @リンクが古い identity を指したままになる）
+        const rowRemap = remintPastedRowIdentities(editor, idMap.values());
+        // ラベル / step 属性 / 内部リンク / @リンク / メディアラベル（entityId は再発番）
+        const mediaEntities = copyBlocksMetadata(idMap, rowRemap);
+        // 本文の印も新しい ID にする。元と同じままだと、欄で直した値が元にも書かれる
+        regenInlineEntitiesInBlocks(editor, new Set(idMap.values()), mediaEntities);
+        // 表と計算をまとめて複製したら、複製した計算は複製した表へ書き戻す
+        remapCalcTargetsInEditor(editor, idMap);
+      });
+      if (!inserted.length) return [];
 
       for (const [oldId, newId] of idMap) {
         const alignment = alignStore?.getAlignment(oldId);

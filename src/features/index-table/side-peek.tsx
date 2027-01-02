@@ -51,7 +51,7 @@ import {
   AlignmentStyleLayer,
 } from "../block-alignment";
 import { MemoQuoteProvider, useMemoQuoteStore, insertMemoQuote, pruneMemoQuotes, registerMemoQuote } from "../memo-quote";
-import type { GraphiumDocument, GraphiumFile, GraphiumPage, NoteLink, WikiMeta } from "../../lib/document-types";
+import type { GraphiumDocument, GraphiumFile, GraphiumPage, MediaInlineLabel, NoteLink, WikiMeta } from "../../lib/document-types";
 import { detectActivityType, recordRevision } from "../document-provenance/tracker";
 import { loadAuthorIdentity } from "../identity";
 import type { BlockLink } from "../../lib/block-link-types";
@@ -135,6 +135,7 @@ import {
   readClipboardPayload,
 } from "@features/block-lifecycle/clipboard";
 import { regenInlineEntitiesInBlocks } from "@features/inline-label/regen-on-paste";
+import { applyCutMove } from "@features/block-lifecycle/cut-move";
 import { settlePastedValues, snapshotValues } from "@features/inline-label/value-owner-doc";
 import {
   normalizeTableRowIdentities,
@@ -670,6 +671,19 @@ function SidePeekInner({
   const [chartAssetRequest, setChartAssetRequest] = useState<{
     onDone: (result: ChartAssetSourceResult) => void;
   } | null>(null);
+  // 画像のラベルを、開いている文書の欄に足す（ピークには専用の置き場が無く、保存はこの欄を引き継ぐ）
+  const writePeekMediaLabel = (blockId: string, entry: MediaInlineLabel) => {
+    const current = docRef.current;
+    const page = current?.pages?.[0];
+    if (!current || !page) return;
+    docRef.current = {
+      ...current,
+      pages: [
+        { ...page, mediaInlineLabels: { ...page.mediaInlineLabels, [blockId]: entry } },
+        ...current.pages.slice(1),
+      ],
+    };
+  };
   // スラッシュメニューの「テンプレート」（メインと共通の useTemplatePicker）。
   // ラベル・前手順リンク・表の列のふるまいは、このピークのノートのストアへ書く。
   // ストアは毎レンダリング新しいオブジェクトになるので ref 経由で最新を引く
@@ -682,6 +696,10 @@ function SidePeekInner({
         tableMetaStoreRef.current.addColumnType(blockId, columnName, type),
       setColumnChoices: (blockId, columnName, choices) =>
         tableMetaStoreRef.current.setColumnChoices(blockId, columnName, choices),
+      setCaption: (blockId, caption) => tableMetaStoreRef.current.setCaption(blockId, caption),
+      setSource: (blockId, source) => tableMetaStoreRef.current.setSource(blockId, source),
+      // ピークには画像のラベルの置き場が無く、保存は開いている文書の欄を引き継ぐ。そこへ足す
+      setMediaLabel: (blockId, entry) => writePeekMediaLabel(blockId, entry),
     },
     uploadFile,
     sanitizeBlocks,
@@ -1247,7 +1265,7 @@ function SidePeekInner({
     //   1. 同タブ内で完結する場合に備えて application/x-graphium-clipboard にも setData
     //   2. OS clipboard 経由でも生存させるため text/html の先頭に base64 ペイロードを埋め込む
     // capture phase だけだと ProseMirror が後から text/html を上書きするため、bubble phase でも埋め込む。
-    // cut: 切り取りでは、回答の反映の印が付いた @リンクだけを運ぶ（メインと共通）
+    // cut: コピーと同じものに加えて、移した先で付け直すものを運ぶ（メインと共通。cut-move.ts）
     const selectionPayload = (cut: boolean) => {
         let blockIds: string[] = [];
         const selection = editor.getSelection?.();
@@ -1263,13 +1281,20 @@ function SidePeekInner({
         const allLinks = linkStoreRef.current.getAllLinks();
         return buildClipboardPayload({
           blockIds,
-          getLabel: (id) => (cut ? undefined : labelStoreRef.current.getLabel(id)),
-          getAttributes: (id) => (cut ? undefined : labelStoreRef.current.getAttributes(id)),
-          allLinks: cut ? allLinks.filter((l) => l.fromAnswer) : allLinks,
+          getLabel: (id) => labelStoreRef.current.getLabel(id),
+          getAttributes: (id) => labelStoreRef.current.getAttributes(id),
+          allLinks,
+          ...(cut && {
+            move: {
+              noteId: linkStoreRef.current.noteId,
+              getTableMeta: (id: string) => tableMetaStoreRef.current.metas.get(id),
+              getMediaLabel: (id: string) => docRef.current?.pages?.[0]?.mediaInlineLabels?.[id],
+            },
+          }),
           // @リンクは、コピーした中身に @ラベル があるものだけ（表の 1 行の中ならその行の分だけ）運ぶ（メインと共通）
           ...mentionCopyContext(editor, (target) => mentionLabelOfRef.current(target)),
           // 計算と書き戻し先の表を一緒にコピーしたら id を運ぶ（メインと共通）
-          carriesBlockIds: !cut && hasCalcTargetWithin(editor, blockIds),
+          carriesBlockIds: hasCalcTargetWithin(editor, blockIds),
           getType: (id) => editor.getBlock?.(id)?.type,
         });
     };
@@ -1324,6 +1349,8 @@ function SidePeekInner({
       // 新 ID に置き換える（旧 ID 同一なら新 ID も同一になる remap）。
       const beforeIdsForRegen = new Set(flattenBlockIds(editor.document));
       const valuesBeforePaste = snapshotValues(editor);
+      // 切り取って移した画像の物の ID（値の付き先を保つ）
+      let movedEntities = new Map<string, string>();
       const scheduleEntityRegen = () => {
         setTimeout(() => {
           settlePastedValues(editor, valuesBeforePaste);
@@ -1332,7 +1359,7 @@ function SidePeekInner({
           if (newIds.size === 0) return;
           // 表の行の identity も同じ理由で、元の表と重なる分だけ振り直す（元の表の行を守る）
           remintPastedRowIdentities(editor, newIds);
-          regenInlineEntitiesInBlocks(editor, newIds);
+          regenInlineEntitiesInBlocks(editor, newIds, movedEntities);
         }, 0);
       };
 
@@ -1360,6 +1387,13 @@ function SidePeekInner({
             });
             // 一緒に貼った表を指すよう、計算ブロックの書き戻し先を貼り替える（メインと共通）
             remapCalcTargetsInEditor(editor, idMap);
+            movedEntities = applyCutMove(editor, payload, idMap, {
+              noteId: linkStoreRef.current.noteId,
+              getAllLinks: () => linkStoreRef.current.getAllLinks(),
+              addLink: (link) => linkStoreRef.current.addLink(link),
+              setTableMeta: (blockId, meta) => tableMetaStoreRef.current.replaceMeta(blockId, meta),
+              setMediaLabel: writePeekMediaLabel,
+            });
           }
           // @リンク（ノート・素材行き）は、貼った先に入ったメンションの分だけ記録し直す
           // （メインと共通。mention-paste.ts）。記録先はこのピークのもの — 引用素材と

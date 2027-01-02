@@ -14,6 +14,8 @@
 //   呼び出し側（共有ダイアログ）がスナップショットを options.attributes で渡す。
 //   これを渡さないと `/template` 挿入経路で手順のチェック・実行者・状態が復元されない。
 
+import type { BlockLink } from "../block-link/link-types";
+import { clearReceivedRowColors } from "../derivation/received-row-color";
 import type { GraphiumDocument, GraphiumPage } from "../../lib/document-types";
 import type { AuthorIdentity } from "../document-provenance/types";
 import { stripMemoTraces } from "./strip-memo-traces";
@@ -150,6 +152,9 @@ export async function shareTemplate(
     blocks = stripMemoTraces({ ...doc, pages: [{ ...page, blocks }] }).pages[0].blocks;
 
     const title = options.title.trim() || doc.title || "Untitled";
+    // テンプレートは受け取りの線を持たないので、線が付けた色も持たない
+    blocks = clearReceivedRowColors(blocks, page.provLinks as BlockLink[] | undefined);
+
     const labels = Object.entries(page.labels ?? {});
     // 連動属性はラベルが付いたブロックにしか意味がない（復元側の setAttributes は
     // ラベル未設定のブロックでは何もしない）。他ページや削除済みブロックの属性が

@@ -172,3 +172,48 @@ describe("compareNotes", () => {
     expect(r.different[1].cells[0]?.value).toBe("3 : 4");
   });
 });
+
+describe("項目名の大文字と小文字", () => {
+  const note = (noteId: string, headers: string[], values: string[]): CompareNote => ({
+    noteId,
+    title: noteId,
+    page: {
+      blocks: [step(`${noteId}-s`, "焼結", [table(`${noteId}-c`, [headers, values])])],
+      labels: { [`${noteId}-c`]: "attribute" },
+    },
+  });
+  const columns = (...notes: CompareNote[]) => {
+    const r = compareNotes(notes);
+    return [...r.different, ...r.same]
+      .map((c) => [c.item, c.cells.map((cell) => cell?.value ?? null)] as const)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  };
+
+  it("記号は大文字と小文字で別の列にする（T と t を混ぜない）", () => {
+    expect(columns(note("a", ["T"], ["750 ℃"]), note("b", ["t"], ["2 h"]))).toEqual([
+      ["T", ["750 ℃", null]],
+      ["t", [null, "2 h"]],
+    ]);
+    expect(columns(note("a", ["T", "t"], ["750 ℃", "2 h"]), note("b", ["t"], ["2 h"]))).toEqual([
+      ["T", ["750 ℃", null]],
+      ["t", ["2 h", "2 h"]],
+    ]);
+  });
+
+  it("全角の記号は半角と同じ列", () => {
+    expect(columns(note("a", ["T"], ["750 ℃"]), note("b", ["Ｔ"], ["750 ℃"]))).toEqual([["T", ["750 ℃", "750 ℃"]]]);
+  });
+
+  it("語の書き方の揺れは同じ列のまま", () => {
+    expect(columns(note("a", ["Temperature"], ["750 ℃"]), note("b", ["temperature"], ["750 ℃"]))).toEqual([
+      ["Temperature", ["750 ℃", "750 ℃"]],
+    ]);
+  });
+
+  it("同じステップに両方書かれた語は、別の項目として扱う", () => {
+    expect(columns(note("a", ["Rate", "rate"], ["1", "2"]), note("b", ["rate"], ["2"]))).toEqual([
+      ["Rate", ["1", null]],
+      ["rate", ["2", "2"]],
+    ]);
+  });
+});

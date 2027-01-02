@@ -11,6 +11,7 @@ import type { BlockLink } from "../block-link/link-types";
 import type { GraphiumDocument } from "../../lib/document-types";
 import { migrateToLatest } from "../../lib/document-migration";
 import { buildIndexEntry } from "../navigation/index-file";
+import { compareNotes } from "../compare/compare-notes";
 
 function makeLink(
   id: string,
@@ -609,5 +610,77 @@ describe("buildDerivedDocument: @リンクとノートの欄を引き継ぐ", ()
     expect(entry.outgoingLinks).toContainEqual(
       expect.objectContaining({ targetNoteId: "note-2", layer: "knowledge" }),
     );
+  });
+});
+
+describe("ほかのノートから受け取った行を持つノートの複製", () => {
+  const t = (text: string, styles: Record<string, unknown> = {}) => ({ type: "text", text, styles });
+  const row = (id: string, name: string, styles: Record<string, unknown>, mass: string) => ({
+    cells: [[t(name, { tableRowIdentity: id, ...styles })], [t(mass)]],
+  });
+  const source: any = {
+    version: 7,
+    title: "元",
+    pages: [
+      {
+        id: "main",
+        title: "元",
+        blocks: [
+          {
+            id: "s1",
+            type: "step",
+            content: [t("焼成")],
+            children: [
+              {
+                id: "tb",
+                type: "table",
+                content: {
+                  type: "tableContent",
+                  rows: [
+                    { cells: [[t("名前")], [t("質量")]] },
+                    row("row_in", "前駆体", { textColor: "blue" }, "2 g"),
+                    row("row_broken", "消えた試料", { textColor: "red" }, "1 g"),
+                    row("row_own", "助剤", { textColor: "green" }, "3 g"),
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+        labels: { tb: "material" },
+        provLinks: ["row_in", "row_broken", "row_own"].map((id, i) => ({
+          id: `l${i}`,
+          sourceBlockId: "s1",
+          targetBlockId: "other-step",
+          targetNoteId: "other",
+          sourceEntityId: id,
+          type: "informed_by",
+          createdBy: "human",
+          layer: "prov",
+        })),
+        knowledgeLinks: [],
+      },
+    ],
+    createdAt: "2027-01-01T00:00:00.000Z",
+    modifiedAt: "2027-01-01T00:00:00.000Z",
+  };
+
+  it("線を落とした行の受け渡しの色だけを外す（自分で付けた色と元のノートは変えない）", () => {
+    const before = JSON.stringify(source);
+    const doc = buildDerivedDocument({ sourceDoc: source, sourceNoteId: "src", derivedTitle: "写し" });
+    const rows = (doc.pages[0].blocks[0] as any).children[0].content.rows;
+    expect(rows.map((r: any) => r.cells[0][0].styles.textColor)).toEqual([undefined, undefined, undefined, "green"]);
+    expect(rows[1].cells[0][0].styles.tableRowIdentity).toBe("row_in");
+    expect(JSON.stringify(source)).toBe(before);
+  });
+
+  it("並べて比べても、複製した直後は違いが出ない", () => {
+    const doc = buildDerivedDocument({ sourceDoc: source, sourceNoteId: "src", derivedTitle: "写し" });
+    const { different, same } = compareNotes([
+      { noteId: "src", title: "元", page: source.pages[0] },
+      { noteId: "copy", title: "写し", page: doc.pages[0] },
+    ]);
+    expect(different).toEqual([]);
+    expect(same.length).toBeGreaterThan(0);
   });
 });

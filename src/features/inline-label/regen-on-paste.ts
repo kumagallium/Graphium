@@ -41,10 +41,12 @@ function freshEntityId(role: "material" | "tool" | "attribute" | "output"): stri
  * - children も再帰的に走査
  * - link 配下の text にも適用
  * - 同 (style, oldEntityId) ペアは同じ新 ID に揃える（コピー範囲内の同一性を維持）
+ * - known: 写した画像などの物の旧 entityId → 新 entityId。本文の値がそれを指すときの付け替えに使う
  */
 export function regenInlineEntitiesInBlocks(
   editor: any,
   newBlockIds: ReadonlySet<string>,
+  known: ReadonlyMap<string, string> = new Map(),
 ): void {
   if (!editor || newBlockIds.size === 0) return;
 
@@ -83,6 +85,8 @@ export function regenInlineEntitiesInBlocks(
   /** 付き先の無い古い値はそのまま。写した範囲の外の物に付いていた値は、近い物に寄せず条件にする */
   const copiedParent = (parent: string | null): string | null => {
     if (!parent) return null;
+    const moved = known.get(parent);
+    if (moved) return moved;
     const styleKey = copiedThings.get(parent);
     return styleKey ? remapEntityId(styleKey, parent) : PARENT_ACTIVITY_MARKER;
   };

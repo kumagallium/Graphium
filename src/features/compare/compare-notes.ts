@@ -57,9 +57,24 @@ export type Comparison = {
   same: CompareColumn[];
 };
 
-type Found = Omit<CompareColumn, "cells"> & { value: string; stepId: string };
+/** name は書かれた項目名（単位で代える前） */
+type Found = Omit<CompareColumn, "cells"> & { value: string; stepId: string; name: string };
 
-const fold = (s: string) => normalizeNfkc(s).trim().replace(/\s+/g, " ").toLowerCase();
+/** 全角半角と空きをそろえた形（大文字と小文字は残す） */
+const tidy = (s: string) => normalizeNfkc(s).trim().replace(/\s+/g, " ");
+const fold = (s: string) => tidy(s).toLowerCase();
+
+/** 大文字と小文字で別の量になる項目名の印（ステップごと） */
+const caseMark = (step: string, item: string) => JSON.stringify([step, fold(item)]);
+
+/**
+ * 項目名の鍵。1〜2 文字の記号（T と t）と、同じノートの同じステップに大小違いで両方書かれた名前は
+ * 区別する。長い語は書き方の揺れが多いので区別しない
+ */
+function itemKey(step: string, item: string, caseSensitive: ReadonlySet<string>): string {
+  const name = tidy(item);
+  return [...name].length <= 2 || caseSensitive.has(caseMark(step, item)) ? name : name.toLowerCase();
+}
 
 /** 書き方だけの違い（全角半角・数と単位の間の空き・べき乗の書き方）を同じとみなすための形 */
 export function comparableValue(value: string): string {
@@ -109,7 +124,7 @@ function stepTitle(step: any): string {
 }
 
 /** 1 つのノートから、比べられる値を本文の順に集める */
-export function collectNoteValues(note: CompareNote): Found[] {
+export function collectNoteValues(note: CompareNote, caseSensitive: ReadonlySet<string> = new Set()): Found[] {
   const { page } = note;
   const doc = page.blocks ?? [];
   const labels = new Map(Object.entries(page.labels ?? {}));
@@ -139,7 +154,7 @@ export function collectNoteValues(note: CompareNote): Found[] {
       unnamedCondition = false,
     ) => {
       if (!value.trim()) return;
-      const base = JSON.stringify([stepKey, kind, fold(owner ?? ""), fold(item), fold(unit)]);
+      const base = JSON.stringify([stepKey, kind, fold(owner ?? ""), itemKey(stepLabel, item, caseSensitive), fold(unit)]);
       const count = (seenKeys.get(base) ?? 0) + 1;
       seenKeys.set(base, count);
       out.push({
@@ -148,6 +163,7 @@ export function collectNoteValues(note: CompareNote): Found[] {
         step: stepLabel,
         ...(owner ? { owner } : {}),
         item: item || unit,
+        name: item,
         ...(unnamedCondition ? { unnamedCondition: true as const } : {}),
         value: value.trim(),
         stepId: step.id,
@@ -182,6 +198,22 @@ export function collectNoteValues(note: CompareNote): Found[] {
   return out;
 }
 
+/** 大文字と小文字だけが違う項目名が、どれかのノートの同じステップに両方ある所 */
+function findCaseSensitiveNames(notes: readonly CompareNote[]): Set<string> {
+  const out = new Set<string>();
+  for (const note of notes) {
+    const seen = new Map<string, string>();
+    for (const { step, name } of collectNoteValues(note)) {
+      if (!name) continue;
+      const mark = caseMark(step, name);
+      const first = seen.get(mark);
+      if (first === undefined) seen.set(mark, tidy(name));
+      else if (first !== tidy(name)) out.add(mark);
+    }
+  }
+  return out;
+}
+
 /** 名前の一覧は、並び順だけの違いを違いとみなさない */
 function sameValue(kind: CompareColumnKind, a: string, b: string): boolean {
   if (kind === "value") return comparableValue(a) === comparableValue(b);
@@ -193,10 +225,11 @@ export function compareNotes(notes: readonly CompareNote[]): Comparison {
   const columns: CompareColumn[] = [];
   const byKey = new Map<string, CompareColumn>();
 
+  const caseSensitive = findCaseSensitiveNames(notes);
   notes.forEach((note, noteIndex) => {
     // 新しい列は、このノートで直前にあった列のすぐ後ろへ入れる（手順の順番を保つ）
     let after = -1;
-    for (const { value, stepId, ...head } of collectNoteValues(note)) {
+    for (const { value, stepId, name: _name, ...head } of collectNoteValues(note, caseSensitive)) {
       let column = byKey.get(head.key);
       if (!column) {
         column = { ...head, cells: notes.map(() => null) };

@@ -109,6 +109,9 @@ function TemplateDemoInner({
           setAttributes: () => {},
           addLink: () => {},
           setColumnChoices: () => {},
+          setCaption: () => {},
+          setSource: () => {},
+          setMediaLabel: () => {},
           // 比較用（applyColumnTypes=false）は列のふるまいを付けない
           addColumnType: (blockId, columnName, type) => {
             if (applyColumnTypes) storeRef.current.addColumnType(blockId, columnName, type);

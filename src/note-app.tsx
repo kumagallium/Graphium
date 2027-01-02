@@ -157,6 +157,7 @@ import {
 import { ImageAnnotationBlockLayer } from "./features/image-annotations/ImageAnnotationBlockLayer";
 import { sanitizeAnnotationMap } from "./features/image-annotations/geometry";
 import { regenInlineEntitiesInBlocks } from "./features/inline-label/regen-on-paste";
+import { applyCutMove } from "./features/block-lifecycle/cut-move";
 import { settlePastedValues, snapshotValues } from "./features/inline-label/value-owner-doc";
 import {
   ProvIndicatorLayer,
@@ -2282,6 +2283,9 @@ function NoteEditorInner({
   const tableMetaStoreRef = useRef(tableMetaStore);
   tableMetaStoreRef.current = tableMetaStore;
   const mediaInlineLabelStore = useMediaInlineLabelStore();
+  // 貼り付け・切り取りのリスナーは付けた時点の値を持ち続けるので、最新を ref で読む
+  const mediaInlineLabelStoreRef = useRef(mediaInlineLabelStore);
+  mediaInlineLabelStoreRef.current = mediaInlineLabelStore;
   const mediaOcrStore = useMediaOcrStore();
   const blockAlignmentStore = useBlockAlignmentStore();
   // 引用したメモ（quote ブロック）と元のメモの紐づけ（blockId → 値）。ページの memoQuotes に保存する
@@ -3066,6 +3070,9 @@ function NoteEditorInner({
       addLink: linkStore.addLink,
       addColumnType: tableMetaStore.addColumnType,
       setColumnChoices: tableMetaStore.setColumnChoices,
+      setCaption: tableMetaStore.setCaption,
+      setSource: tableMetaStore.setSource,
+      setMediaLabel: mediaInlineLabelStore.setLabel,
     },
     uploadFile,
     sanitizeBlocks,
@@ -4306,7 +4313,8 @@ function NoteEditorInner({
     //      HTML コメントとして base64 ペイロードを埋め込む
     // capture phase だけだと ProseMirror が後から text/html を上書きしてしまうので、
     // bubble phase の最後でもう一度 embed する（同リスナーを 2 回登録）。
-    // cut: 切り取りでは、回答の反映の印が付いた @リンクだけを運ぶ
+    // cut: コピーと同じものに加えて、移した先で付け直すもの（表の名前・列の設定、画像のラベル、
+    // 切り取りの外との線）を運ぶ（cut-move.ts）
     const selectionPayload = (cut: boolean) => {
         let blockIds: string[] = [];
         const selection = editor.getSelection?.();
@@ -4323,13 +4331,20 @@ function NoteEditorInner({
         const allLinks = linkStore.getAllLinks();
         return buildClipboardPayload({
           blockIds,
-          getLabel: (id) => (cut ? undefined : labelStore.getLabel(id)),
-          getAttributes: (id) => (cut ? undefined : labelStore.getAttributes(id)),
-          allLinks: cut ? allLinks.filter((l) => l.fromAnswer) : allLinks,
+          getLabel: (id) => labelStore.getLabel(id),
+          getAttributes: (id) => labelStore.getAttributes(id),
+          allLinks,
+          ...(cut && {
+            move: {
+              noteId: linkStore.noteId,
+              getTableMeta: (id: string) => tableMetaStoreRef.current.metas.get(id),
+              getMediaLabel: (id: string) => mediaInlineLabelStoreRef.current.getSnapshot()[id],
+            },
+          }),
           // @リンクは、コピーした中身に @ラベル があるものだけ（表の 1 行の中ならその行の分だけ）運ぶ（SidePeek と共通）
           ...mentionCopyContext(editor, (target) => mentionLabelOfRef.current(target)),
           // 計算と書き戻し先の表を一緒にコピーしたら、貼った先で書き戻し先を貼り替えるため id を運ぶ
-          carriesBlockIds: !cut && hasCalcTargetWithin(editor, blockIds),
+          carriesBlockIds: hasCalcTargetWithin(editor, blockIds),
           getType: (id) => editor.getBlock?.(id)?.type,
         });
     };
@@ -4454,6 +4469,8 @@ function NoteEditorInner({
       // 詳細: features/inline-label/regen-on-paste.ts
       const beforeIdsForRegen = new Set(flattenBlockIds(editor.document));
       const valuesBeforePaste = snapshotValues(editor);
+      // 切り取って移した画像の物の ID（値の付き先を保つ）
+      let movedEntities = new Map<string, string>();
       const scheduleEntityRegen = () => {
         setTimeout(() => {
           settlePastedValues(editor, valuesBeforePaste);
@@ -4462,7 +4479,7 @@ function NoteEditorInner({
           if (newIds.size === 0) return;
           // 表の行の identity も同じ理由で、元の表と重なる分だけ振り直す（元の表の行を守る）
           remintPastedRowIdentities(editor, newIds);
-          regenInlineEntitiesInBlocks(editor, newIds);
+          regenInlineEntitiesInBlocks(editor, newIds, movedEntities);
         }, 0);
       };
 
@@ -4490,6 +4507,13 @@ function NoteEditorInner({
             });
             // 一緒に貼った表を指すよう、計算ブロックの書き戻し先を貼り替える
             remapCalcTargetsInEditor(editor, idMap);
+            movedEntities = applyCutMove(editor, payload, idMap, {
+              noteId: linkStore.noteId,
+              getAllLinks: () => linkStore.getAllLinks(),
+              addLink: (link) => linkStore.addLink(link),
+              setTableMeta: (blockId, meta) => tableMetaStoreRef.current.replaceMeta(blockId, meta),
+              setMediaLabel: (blockId, entry) => mediaInlineLabelStoreRef.current.setLabel(blockId, entry),
+            });
           }
           // @リンク（ノート・素材行き）は、貼った先に入ったメンションの分だけ記録し直す。
           // 文中に貼った（ブロックが増えない）ときも運ぶ（SidePeek と共通。mention-paste.ts）
