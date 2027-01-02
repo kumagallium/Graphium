@@ -10,6 +10,8 @@
 // - 一覧の変化は小さな購読ストアで通知する。ピッカーを開き直さなくても、
 //   保存・改名・削除の直後に表へ反映されるようにするため。
 
+import type { BlockLink } from "../block-link/link-types";
+import { clearReceivedRowColors } from "../derivation/received-row-color";
 import { useCallback, useSyncExternalStore } from "react";
 import type { GraphiumPage } from "../../lib/document-types";
 import type { StorageProvider } from "../../lib/storage/types";
@@ -188,7 +190,8 @@ function pageToTemplate(
   return createTemplate({
     name: title,
     pageTitle: page.title,
-    blocks: page.blocks,
+    // テンプレートは受け取りの線を持たないので、線が付けた色も持たない
+    blocks: clearReceivedRowColors(page.blocks, page.provLinks as BlockLink[] | undefined),
     labels,
     attributes: attributes.filter(([blockId]) => labeledIds.has(blockId)),
     tableMeta: page.tableMeta,

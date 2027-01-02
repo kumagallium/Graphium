@@ -104,6 +104,9 @@ function recordingStores() {
     links: [] as { sourceBlockId: string; targetBlockId: string; type: string; createdBy: string }[],
     columnTypes: [] as [string, string, string][],
     choices: [] as [string, string, string[]][],
+    captions: [] as [string, string][],
+    sources: [] as [string, unknown][],
+    media: [] as [string, { label: string; entityId: string }][],
   };
   const stores: TemplateTargetStores = {
     setLabel: (blockId, label) => void calls.labels.push([blockId, label]),
@@ -111,6 +114,9 @@ function recordingStores() {
     addLink: (params) => void calls.links.push(params),
     addColumnType: (blockId, columnName, type) => void calls.columnTypes.push([blockId, columnName, type]),
     setColumnChoices: (blockId, columnName, choices) => void calls.choices.push([blockId, columnName, choices]),
+    setCaption: (blockId, caption) => void calls.captions.push([blockId, caption]),
+    setSource: (blockId, source) => void calls.sources.push([blockId, source]),
+    setMediaLabel: (blockId, entry) => void calls.media.push([blockId, entry]),
   };
   return { stores, calls };
 }
@@ -325,7 +331,9 @@ describe("insertPageTemplate（チームの共有テンプレート）", () => {
     vi.runAllTimers();
 
     expect(editor.document.map((b) => b.id)).toEqual(["slash"]);
-    expect(calls).toEqual({ labels: [], attributes: [], links: [], columnTypes: [], choices: [] });
+    expect(calls).toEqual({
+      labels: [], attributes: [], links: [], columnTypes: [], choices: [], captions: [], sources: [], media: [],
+    });
   });
 });
 
@@ -432,3 +440,37 @@ describe("loadSharedTemplate（共有ライブラリからの読み出し）", (
 });
 
 afterEach(() => __setConfirmResponderForTest(null));
+
+describe("差し込みで表の名前・取り込み元・画像のラベルを運ぶ", () => {
+  const table = (id: string) => ({
+    id,
+    type: "table",
+    content: { type: "tableContent", rows: [{ cells: [[{ type: "text", text: "試料", styles: {} }]] }] },
+    children: [],
+  });
+  const source = { type: "file", fileId: "f1", fileName: "data.csv", importedAt: "2027-01-01T00:00:00.000Z" };
+  const template: PageTemplate = {
+    name: "t",
+    savedAt: "",
+    pageTitle: "t",
+    blocks: [table("t1"), { id: "img", type: "image", props: {}, children: [] }],
+    labels: [],
+    attributes: [],
+    tableMeta: { t1: { caption: "配合表", source: source as any } },
+    mediaInlineLabels: { img: { label: "material", entityId: "ent_material_old" } },
+  };
+
+  it("挿したブロックの id に付け直す。画像の物の ID は新しく振る", () => {
+    const editor = makeEditor([paragraph("slash", "/")]);
+    const { stores, calls } = recordingStores();
+    insertPageTemplate(editor, editor.getBlock("slash"), template, stores);
+    vi.runAllTimers();
+    const [insertedTable, insertedImage] = editor.document;
+    expect(calls.captions).toEqual([[insertedTable.id, "配合表"]]);
+    expect(calls.sources).toEqual([[insertedTable.id, source]]);
+    expect(calls.media).toHaveLength(1);
+    expect(calls.media[0][0]).toBe(insertedImage.id);
+    expect(calls.media[0][1].label).toBe("material");
+    expect(calls.media[0][1].entityId).not.toBe("ent_material_old");
+  });
+});

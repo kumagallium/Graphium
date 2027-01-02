@@ -47,7 +47,7 @@ export type BlockLifecycle = {
   copyBlocksMetadata: (
     idMap: ReadonlyMap<string, string>,
     rowRemap?: ReadonlyMap<string, ReadonlyMap<string, string>>,
-  ) => void;
+  ) => Map<string, string>;
 };
 
 export function useBlockLifecycle(): BlockLifecycle {
@@ -82,8 +82,9 @@ export function useBlockLifecycle(): BlockLifecycle {
       copyLinksByIdMap(idMap, linkStore, rowRemap);
       // メディアインラインラベルの ID 移植（Phase E: コピペでは entityId を再発番）
       // 同 (oldEntityId) ペアは新 ID を共有させて、コピー範囲内の論理的同一性は維持する。
+      // 返り値: 画像などの物の旧 entityId → 新 entityId（本文の値の付け替えに使う）
+      const entityRemap = new Map<string, string>();
       if (mediaInlineLabelStore) {
-        const entityRemap = new Map<string, string>();
         for (const [oldId, newId] of idMap) {
           const entry = mediaInlineLabelStore.getLabel(oldId);
           if (!entry) continue;
@@ -109,6 +110,7 @@ export function useBlockLifecycle(): BlockLifecycle {
           if (items) imageAnnotationStore.setAnnotations(newId, items);
         }
       }
+      return entityRemap;
     },
     [labelStore, linkStore, mediaInlineLabelStore, memoQuoteStore, imageAnnotationStore],
   );

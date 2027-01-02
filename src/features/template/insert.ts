@@ -11,7 +11,7 @@ import { holdRemoteImages } from "../../blocks/remote-content/ai-insert";
 import { canRemoveEmptyLine, enclosingStepForStepBlocks } from "../../blocks/step/insert-step";
 import { t as tStatic } from "../../i18n";
 import { confirmAction } from "../../ui/confirm-dialog";
-import type { ColumnType, GraphiumDocument } from "../../lib/document-types";
+import type { ColumnType, GraphiumDocument, MediaInlineLabel, TableSource } from "../../lib/document-types";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import {
   getBlobRoot,
@@ -20,6 +20,10 @@ import {
   type SharedEntry,
 } from "../../lib/storage/shared";
 import { convertExtractedProcedureBlocksToSteps } from "../ai-assistant/label-markers";
+import { remintPastedRowIdentities } from "../../lib/table-row-identity";
+import { flattenBlockIds } from "../block-lifecycle/clipboard";
+import { makeMediaEntityId } from "../inline-label/media-store";
+import { regenInlineEntitiesInBlocks } from "../inline-label/regen-on-paste";
 import type { StepAttributes } from "../context-label/label-attributes";
 // 共有ライブラリはバレル（features/sharing）を経由しない。バレルは ShareTemplateDialog →
 // share-template → features/template を読むので循環参照になる（TemplatePickerModal と同じ）
@@ -51,6 +55,12 @@ export type TemplateTargetStores = {
   addColumnType: (blockId: string, columnName: string, type: ColumnType) => void;
   /** 選択肢の列（type "select"）の一覧を置く */
   setColumnChoices: (blockId: string, columnName: string, choices: string[]) => void;
+  /** 表の名前。同じ名前の表があってもそのまま付ける（複製と同じ。式は文書順で先の表を読む） */
+  setCaption: (blockId: string, caption: string) => void;
+  /** 表の取り込み元の記録 */
+  setSource: (blockId: string, source: TableSource) => void;
+  /** 画像などのラベル */
+  setMediaLabel: (blockId: string, entry: MediaInlineLabel) => void;
 };
 
 /** 挿す中身。公式テンプレートも共有テンプレートもこの形にそろえてから挿す */
@@ -64,6 +74,9 @@ type TemplateInsertion = {
   links: { sourceId: string; targetId: string; type: "informed_by" }[];
   /** 挿入前に id へ解決した「表の列に付けるふるまい」（columnName 省略時は先頭列） */
   columnTypes: { blockId: string; type: ColumnType; columnName?: string; choices?: string[] }[];
+  tableNames?: { blockId: string; caption?: string; source?: TableSource }[];
+  /** entityId はテンプレートのもの（挿すときに振り直す） */
+  mediaLabels?: { blockId: string; entry: MediaInlineLabel }[];
   /** 挿入後にカーソルを置くブロック。null なら挿入した先頭 */
   focusId: string | null;
 };
@@ -113,18 +126,40 @@ function applyInsertion(
   // ステップは 1 段に並べる。ステップを含むテンプレートをステップの中で挿すときは、
   // そのステップの直後（同じ階層）へ出す（「/」→「ステップ」と同じ入れ方）
   const enclosingStep = enclosingStepForStepBlocks(editor.document ?? [], triggerBlock.id, insertion.blocks);
-  const inserted: any[] = editor.insertBlocks(insertion.blocks, enclosingStep ?? triggerBlock, "after");
 
-  // スラッシュを打ったブロックが空なら削除。外へ出したときは、ステップの本文が空になるなら残す
-  if (
-    isSlashOnlyBlock(triggerBlock) &&
-    (!enclosingStep || canRemoveEmptyLine(editor.document ?? [], triggerBlock.id))
-  ) {
-    editor.removeBlocks([triggerBlock]);
-  }
+  // 画像などの物の ID は挿すたびに新しく振る（同じテンプレートを 2 回挿しても重ねない）
+  const mediaEntities = new Map<string, string>();
+  const mediaLabels = (insertion.mediaLabels ?? []).map(({ blockId, entry }) => {
+    let entityId = mediaEntities.get(entry.entityId);
+    if (!entityId) mediaEntities.set(entry.entityId, (entityId = makeMediaEntityId(entry.label)));
+    return { blockId, entry: { ...entry, entityId } };
+  });
+
+  let inserted: any[] = [];
+  const put = () => {
+    inserted = editor.insertBlocks(insertion.blocks, enclosingStep ?? triggerBlock, "after");
+    // スラッシュを打ったブロックが空なら削除。外へ出したときは、ステップの本文が空になるなら残す
+    if (
+      isSlashOnlyBlock(triggerBlock) &&
+      (!enclosingStep || canRemoveEmptyLine(editor.document ?? [], triggerBlock.id))
+    ) {
+      editor.removeBlocks([triggerBlock]);
+    }
+    // 表の行の identity と本文の印の ID が、すでにある分と重ならないようにする
+    const ids = new Set(flattenBlockIds(inserted));
+    remintPastedRowIdentities(editor, ids);
+    regenInlineEntitiesInBlocks(editor, ids, mediaEntities);
+  };
+  // 取り消し 1 回で差し込みごと戻す
+  if (editor.transact) editor.transact(put);
+  else put();
 
   const { labels, attributes, links, columnTypes } = insertion;
-  if (labels.length > 0 || attributes.length > 0 || links.length > 0 || columnTypes.length > 0) {
+  const tableNames = insertion.tableNames ?? [];
+  if (
+    labels.length > 0 || attributes.length > 0 || links.length > 0 || columnTypes.length > 0 ||
+    tableNames.length > 0 || mediaLabels.length > 0
+  ) {
     setTimeout(() => {
       for (const { path, label } of labels) {
         const block = blockAtPath(inserted, path);
@@ -152,6 +187,11 @@ function applyInsertion(
         if (type === "select") stores.setColumnChoices(blockId, name, choices ?? []);
         else stores.addColumnType(blockId, name, type);
       }
+      for (const { blockId, caption, source } of tableNames) {
+        if (caption) stores.setCaption(blockId, caption);
+        if (source) stores.setSource(blockId, source);
+      }
+      for (const { blockId, entry } of mediaLabels) stores.setMediaLabel(blockId, entry);
     }, 0);
   }
 
@@ -221,7 +261,13 @@ export function insertPageTemplate(
   template: PageTemplate,
   stores: TemplateTargetStores,
 ): void {
-  const { blocks, labels, attributes, columnTypes } = pageTemplateToBuildResult(template);
+  const { blocks, labels, attributes, columnTypes, tableNames, mediaLabels } = pageTemplateToBuildResult(template);
+  /** path を挿入前の id にする（id は挿入を跨いで保たれる） */
+  const byBlock = <T extends { path: number[] }>(list: T[] | undefined) =>
+    (list ?? []).flatMap(({ path, ...rest }) => {
+      const blockId: string | undefined = blockAtPath(blocks, path)?.id;
+      return blockId ? [{ blockId, ...rest }] : [];
+    });
   const columnTypeIds = (columnTypes ?? []).flatMap((c) => {
     const blockId: string | undefined = blockAtPath(blocks, c.path)?.id;
     return blockId ? [{ blockId, type: c.type, columnName: c.columnName, choices: c.choices }] : [];
@@ -236,6 +282,8 @@ export function insertPageTemplate(
       attributes: attributes ?? [],
       links: [],
       columnTypes: columnTypeIds,
+      tableNames: byBlock(tableNames),
+      mediaLabels: byBlock(mediaLabels),
       focusId: null,
     },
     stores,

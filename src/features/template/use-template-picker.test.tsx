@@ -70,6 +70,9 @@ function recordingStores() {
     addLink: () => void calls.push("link"),
     addColumnType: (_blockId, _columnName, type) => void calls.push(`column:${type}`),
     setColumnChoices: () => {},
+    setCaption: () => {},
+    setSource: () => {},
+    setMediaLabel: () => {},
   };
   return { stores, calls };
 }

@@ -19,6 +19,8 @@ import type { StepAttributes } from "../context-label/label-attributes";
 import { bytesToBase64 } from "@/lib/base64";
 import { ownGet, ownSet } from "../../lib/own-table";
 import { readTrustedClip } from "../../lib/clipboard-trust";
+import { repairDocumentShape } from "../../lib/document-shape";
+import type { MediaInlineLabel, TableMeta } from "../../lib/document-types";
 
 export const GRAPHIUM_CLIPBOARD_MIME = "application/x-graphium-clipboard";
 export const GRAPHIUM_CLIPBOARD_VERSION = 1;
@@ -116,6 +118,19 @@ export type GraphiumClipboardPayload = {
   carriesIds?: true;
   /** blockIds と同じ並びのブロックの種類。id の対応のずれを直すのに使う（旧いペイロードには無い） */
   blockTypes?: string[];
+  /** 切り取りだけが持つ、移した先で付け直すもの（cut-move.ts） */
+  move?: ClipboardMove;
+};
+
+export type ClipboardMove = {
+  /** 切り取り 1 回の印。2 回目の貼り付けをコピーと同じ扱いにするのに使う */
+  token: string;
+  /** 切り取ったノート（分からなければ null） */
+  noteId: string | null;
+  /** 片端が切り取りの外にある線（ほかのノートのステップへの線も含む） */
+  links: BlockLink[];
+  tableMeta?: Record<string, TableMeta>;
+  mediaLabels?: Record<string, MediaInlineLabel>;
 };
 
 // ── ペイロードの形を整える ──
@@ -218,7 +233,15 @@ export function flattenBlockIds(blocks: readonly any[]): string[] {
  * @リンクだけのもの（段落の文字のコピー）は、前と同じく文字として差し込む
  */
 export function carriesBlockStructure(payload: GraphiumClipboardPayload): boolean {
-  return Object.keys(payload.labels).length > 0 || payload.links.length > 0 || payload.carriesIds === true;
+  const move = payload.move;
+  return (
+    Object.keys(payload.labels).length > 0 ||
+    payload.links.length > 0 ||
+    payload.carriesIds === true ||
+    // 切り取りの分は、複数ブロックのときだけ数える。文の一部の切り取りでも 1 ブロック分の
+    // 注釈が付くので、数えると空のリスト項目への文字の貼り付けが崩れる
+    (payload.blockIds.length > 1 && !!move && (move.links.length > 0 || !!move.tableMeta || !!move.mediaLabels))
+  );
 }
 
 /**
@@ -283,6 +306,12 @@ export type SerializeInput = {
   carriesBlockIds?: boolean;
   /** blockId → ブロックの種類 */
   getType?: (blockId: string) => string | undefined;
+  /** 切り取りのときだけ渡す。移した先で付け直すものを payload.move に載せる */
+  move?: {
+    noteId: string | null;
+    getTableMeta: (blockId: string) => TableMeta | undefined;
+    getMediaLabel: (blockId: string) => MediaInlineLabel | undefined;
+  };
 };
 
 /**
@@ -334,11 +363,14 @@ export function buildClipboardPayload(input: SerializeInput): GraphiumClipboardP
     });
   }
 
+  const move = input.move && buildMove(input, input.move, blockIdSet);
+
   if (
     Object.keys(labels).length === 0 &&
     links.length === 0 &&
     mentionLinks.length === 0 &&
-    !input.carriesBlockIds
+    !input.carriesBlockIds &&
+    !move
   ) {
     return null;
   }
@@ -355,7 +387,67 @@ export function buildClipboardPayload(input: SerializeInput): GraphiumClipboardP
   if (mentionLinks.length > 0) payload.mentionLinks = mentionLinks;
   if (input.carriesBlockIds) payload.carriesIds = true;
   if (input.getType) payload.blockTypes = input.blockIds.map((id) => input.getType?.(id) ?? "");
+  if (move) payload.move = move;
   return payload;
+}
+
+/** 切り取りで運ぶもの。何も無ければ undefined */
+function buildMove(
+  input: SerializeInput,
+  from: NonNullable<SerializeInput["move"]>,
+  blockIdSet: ReadonlySet<string>,
+): ClipboardMove | undefined {
+  // 出る側・入る側の片方だけが切り取りの中にある線。ほかのノートを指す線は、出どころが中にあるもの
+  // （@リンクは mentionLinks が運ぶので含めない）
+  const links = input.allLinks.filter((l) => {
+    if (!l.targetBlockId) return false;
+    const source = blockIdSet.has(l.sourceBlockId);
+    return l.targetNoteId ? source : source !== blockIdSet.has(l.targetBlockId);
+  });
+  const tableMeta: Record<string, TableMeta> = {};
+  const mediaLabels: Record<string, MediaInlineLabel> = {};
+  for (const id of input.blockIds) {
+    const meta = from.getTableMeta(id);
+    if (meta) ownSet(tableMeta, id, meta);
+    const media = from.getMediaLabel(id);
+    if (media) ownSet(mediaLabels, id, media);
+  }
+  const hasMeta = Object.keys(tableMeta).length > 0;
+  const hasMedia = Object.keys(mediaLabels).length > 0;
+  if (links.length === 0 && !hasMeta && !hasMedia) return undefined;
+  return {
+    token: Math.random().toString(36).slice(2),
+    noteId: from.noteId,
+    links,
+    ...(hasMeta ? { tableMeta } : {}),
+    ...(hasMedia ? { mediaLabels } : {}),
+  };
+}
+
+/** 切り取りの欄を型どおりに整える。崩れていれば使わない */
+function shapeMove(raw: unknown): ClipboardMove | undefined {
+  if (!isRecord(raw) || typeof raw.token !== "string" || !Array.isArray(raw.links)) return undefined;
+  // 表の注釈は、ノートの読み込みと同じ整えを通す
+  const page: Record<string, unknown> = { blocks: [] };
+  if (isRecord(raw.tableMeta)) page.tableMeta = raw.tableMeta;
+  repairDocumentShape({ pages: [page] });
+  const mediaLabels: Record<string, MediaInlineLabel> = {};
+  for (const [id, entry] of Object.entries(isRecord(raw.mediaLabels) ? raw.mediaLabels : {})) {
+    if (
+      isRecord(entry) &&
+      typeof entry.entityId === "string" &&
+      ["material", "tool", "attribute", "output"].includes(entry.label as string)
+    ) {
+      ownSet(mediaLabels, id, entry as MediaInlineLabel);
+    }
+  }
+  return {
+    token: raw.token,
+    noteId: typeof raw.noteId === "string" ? raw.noteId : null,
+    links: shapeLinks(raw.links.slice(0, MAX_PAYLOAD_LINKS)),
+    ...(isRecord(page.tableMeta) ? { tableMeta: page.tableMeta as Record<string, TableMeta> } : {}),
+    ...(Object.keys(mediaLabels).length > 0 ? { mediaLabels } : {}),
+  };
 }
 
 /**
@@ -388,6 +480,7 @@ export function parseClipboardPayload(raw: string | null | undefined): GraphiumC
           (m.fromAnswer === undefined || m.fromAnswer === "knowledge" || m.fromAnswer === "record"),
       )
     : undefined;
+  const move = shapeMove(parsed.move);
   return {
     version: parsed.version,
     blockIds: parsed.blockIds.filter((id: unknown): id is string => typeof id === "string"),
@@ -396,6 +489,7 @@ export function parseClipboardPayload(raw: string | null | undefined): GraphiumC
     links: shapeLinks(parsed.links.slice(0, MAX_PAYLOAD_LINKS)),
     ...(mentionLinks && mentionLinks.length > 0 ? { mentionLinks } : {}),
     ...(parsed.carriesIds === true ? { carriesIds: true as const } : {}),
+    ...(move ? { move } : {}),
     ...(Array.isArray(parsed.blockTypes) && parsed.blockTypes.every((t: unknown) => typeof t === "string")
       ? { blockTypes: parsed.blockTypes as string[] }
       : {}),

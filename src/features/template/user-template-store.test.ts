@@ -237,3 +237,32 @@ describe("user-template-store", () => {
     expect(await revertUserTemplate(original, provider)).toBe(false);
   });
 });
+
+describe("受け取った行の色", () => {
+  it("テンプレートに保存するとき、線が付けた色は持たない", async () => {
+    const { provider } = fakeProvider();
+    const blocks = [
+      {
+        id: "tb",
+        type: "table",
+        content: {
+          type: "tableContent",
+          rows: [{ cells: [[{ type: "text", text: "前駆体", styles: { tableRowIdentity: "row_in", textColor: "blue" } }]] }],
+        },
+        children: [],
+      },
+    ];
+    const rec = await saveUserTemplate({
+      title: "T",
+      page: {
+        ...page(),
+        blocks,
+        provLinks: [
+          { id: "l", sourceBlockId: "s", targetBlockId: "o", targetNoteId: "n", sourceEntityId: "row_in", type: "informed_by", createdBy: "human" },
+        ] as any,
+      },
+      provider,
+    });
+    expect(rec.template.blocks[0].content.rows[0].cells[0][0].styles).toEqual({ tableRowIdentity: "row_in" });
+  });
+});

@@ -11,7 +11,7 @@
 import { formatAttributeBinding, PARENT_ACTIVITY_MARKER } from "../inline-label/attribute-binding";
 import type { CoreLabel } from "../context-label/labels";
 import type { StepAttributes } from "../context-label/label-attributes";
-import type { ColumnType } from "../../lib/document-types";
+import type { ColumnType, MediaInlineLabel, TableSource } from "../../lib/document-types";
 import type { NoteKind } from "../note-context/reserved-folders";
 
 export type TemplateSource = "official" | "user";
@@ -36,6 +36,10 @@ export type TemplateBuildResult = {
    * choices は type が "select" の列の選択肢。
    */
   columnTypes?: { path: number[]; type: ColumnType; columnName?: string; choices?: string[] }[];
+  /** 挿入後に付け直す表の名前と取り込み元（共有・自分のテンプレートだけが持つ） */
+  tableNames?: { path: number[]; caption?: string; source?: TableSource }[];
+  /** 挿入後に付け直す画像などのラベル（同上） */
+  mediaLabels?: { path: number[]; entry: MediaInlineLabel }[];
   /**
    * 挿入後にラベル連動属性（手順の実行者・状態）を復元するブロック。
    * 公式テンプレートは使わない。共有テンプレート（PageTemplate 由来）だけが載せる。

@@ -84,25 +84,25 @@ export function writeClipboardPayload(e: ClipboardEvent, payload: GraphiumClipbo
 }
 
 /**
- * 切り取りのリスナー。capture は本文が消える前にペイロードを組み立て、bubble は
- * ProseMirror がクリップボードを書いた後で載せる（先に書くと消される）
+ * 切り取りのリスナー（エディタの要素に capture で付ける）。本文が消える前にペイロードを組み立て、
+ * ProseMirror がクリップボードを書いた後で載せる（先に書くと消される）。
+ *
+ * 後の書き込みは、エディタの要素でなく document に 1 回だけ付ける。切り取りで本文が変わると、その場で
+ * 画面が描き直されてエディタの要素のリスナーが付け替わり、そこで待っていた分は呼ばれないことがある。
  */
-export function createCutListeners(build: () => GraphiumClipboardPayload | null) {
-  let pending: GraphiumClipboardPayload | null = null;
-  return {
-    capture: () => {
-      try {
-        pending = build();
-      } catch (err) {
-        pending = null;
-        // eslint-disable-next-line no-console
-        console.warn("[Graphium cut] error", err);
-      }
-    },
-    bubble: (e: ClipboardEvent) => {
-      if (pending) writeClipboardPayload(e, pending);
-      pending = null;
-    },
+export function createCutListener(build: () => GraphiumClipboardPayload | null) {
+  return (e: ClipboardEvent): void => {
+    try {
+      const payload = build();
+      if (!payload) return;
+      const write = (event: ClipboardEvent) => {
+        if (event === e) writeClipboardPayload(event, payload);
+      };
+      document.addEventListener("cut", write, { once: true });
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn("[Graphium cut] error", err);
+    }
   };
 }
 

@@ -25,6 +25,7 @@ import { bodyWidthToDocFields, resolveBodyWidth } from "../paper-mode/body-width
 import { migrateTableMeta } from "../table-meta/migration";
 import { remapCalcTargetsInBlocks } from "../../blocks/calc/remap-targets";
 import { ownSet } from "../../lib/own-table";
+import { clearReceivedRowColors } from "./received-row-color";
 
 /**
  * Deep-clone a BlockNote block tree, assigning a new ID to every block.
@@ -261,10 +262,15 @@ export function buildDerivedDocument(input: BuildDerivedDocumentInput): Graphium
     // Older notes still carry the legacy side stores; convert before remapping so a
     // note derived from one keeps its table annotations.
     const sourceTableMeta = migrateTableMeta(sourcePage);
+    // 端が写しに無い線は持っていかないので、その線が付けた受け取りの色も外す
+    const dropped = [
+      ...((sourcePage.provLinks ?? []) as BlockLink[]),
+      ...((sourcePage.links ?? []) as BlockLink[]),
+    ].filter((l) => !idMap.has(l.sourceBlockId) || !idMap.has(l.targetBlockId));
     return {
       id: pageIds[index],
       title: index === 0 ? derivedTitle : sourcePage.title ?? "",
-      blocks,
+      blocks: clearReceivedRowColors(blocks, dropped),
       labels: remapLabels(sourcePage.labels, idMap),
       provLinks: remapLinks(sourcePage.provLinks as BlockLink[] | undefined, idMap, pageIdMap),
       knowledgeLinks: remapKnowledgeLinks(sourcePage.knowledgeLinks, idMap, pageIdMap, sourceNoteId),

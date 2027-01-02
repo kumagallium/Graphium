@@ -130,11 +130,30 @@ export function pageTemplateToBuildResult(template: PageTemplate): TemplateBuild
     }
   }
 
+  // 表の名前・取り込み元と、画像のラベル。新規ノートの経路と同じものを、挿入でも付け直せる形にする
+  const tableNames: NonNullable<TemplateBuildResult["tableNames"]> = [];
+  for (const [blockId, meta] of Object.entries(template.tableMeta ?? {})) {
+    const path = pathMap.get(blockId);
+    if (!path || (!meta.caption && !meta.source)) continue;
+    tableNames.push({
+      path,
+      ...(meta.caption ? { caption: meta.caption } : {}),
+      ...(meta.source ? { source: meta.source } : {}),
+    });
+  }
+  const mediaLabels: NonNullable<TemplateBuildResult["mediaLabels"]> = [];
+  for (const [blockId, entry] of Object.entries(template.mediaInlineLabels ?? {})) {
+    const path = pathMap.get(blockId);
+    if (path) mediaLabels.push({ path, entry });
+  }
+
   return {
     blocks,
     labels,
     ...(attributes.length > 0 ? { attributes } : {}),
     ...(columnTypes.length > 0 ? { columnTypes } : {}),
+    ...(tableNames.length > 0 ? { tableNames } : {}),
+    ...(mediaLabels.length > 0 ? { mediaLabels } : {}),
   };
 }
 
