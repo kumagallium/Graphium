@@ -1,5 +1,21 @@
 # Changelog
 
+## [v0.234.44](https://github.com/kumagallium/Graphium/compare/v0.234.43...v0.234.44) - 2027-01-01
+
+- [fix] Import every dropped file and print embedded PDF pages by @kumagallium in https://github.com/kumagallium/Graphium/pull/2864
+- [fix] Never replace saved memos when they could not be read by @kumagallium in https://github.com/kumagallium/Graphium/pull/2865
+- [fix] Keep page content when AI rewrites or a version is restored by @kumagallium in https://github.com/kumagallium/Graphium/pull/2867
+- [fix] Let undo work in notes with calculations and step links by @kumagallium in https://github.com/kumagallium/Graphium/pull/2866
+
+## [v0.234.43](https://github.com/kumagallium/Graphium/compare/v0.234.42...v0.234.43) - 2027-01-01
+
+- [fix] Send earlier turns when asking AI about a material by @kumagallium in https://github.com/kumagallium/Graphium/pull/2859
+- [fix] Keep the chat draft and make Stop work while preparing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2860
+- [fix] Keep folders and derivation links when a note is open elsewhere by @kumagallium in https://github.com/kumagallium/Graphium/pull/2861
+- [fix] Larger touch areas on phones and clearer empty states by @kumagallium in https://github.com/kumagallium/Graphium/pull/2862
+- [fix] Drop restored notes from the trash selection by @kumagallium in https://github.com/kumagallium/Graphium/pull/2857
+- [fix] Keep the material selection in step with the list by @kumagallium in https://github.com/kumagallium/Graphium/pull/2858
+
 ## [v0.234.42](https://github.com/kumagallium/Graphium/compare/v0.234.41...v0.234.42) - 2027-01-01
 
 - [fix] Reopen a sample on the step its guide shows, and fit the banner on phones by @kumagallium in https://github.com/kumagallium/Graphium/pull/2849

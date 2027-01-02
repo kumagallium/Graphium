@@ -3896,6 +3896,7 @@ export const ko: Record<string, string> = {
   "memo.sheetDestination": "메모로 저장됩니다(본문에는 들어가지 않습니다)",
   "memo.hintDesktop": "{shortcut} 키로 저장",
   "memo.insert": "노트에 삽입",
+  "memo.readFailed": "메모를 불러오지 못했습니다. 저장된 메모는 바뀌지 않았습니다.",
   "memo.emptyDesktop": "아직 메모가 없습니다. '새 메모'를 누르거나 모바일 화면에서 만들어 주세요.",
   "memo.usedCount": "{count}곳에서 사용",
   "memo.insertConfirmTitle": "메모 삽입",
@@ -4328,6 +4329,7 @@ export const ko: Record<string, string> = {
   "docx.export": "Word(.docx)",
   "docx.exportHint": "본문, 표, 이미지, 차트를 Word 파일로 저장합니다. 수식은 Word 수식으로 들어갑니다(행렬 등 일부 수식은 LaTeX 텍스트).",
   "docx.exportFailed": "Word 파일을 만들지 못했습니다.",
+  "export.saveFailed": "파일을 내보내지 못했습니다",
   "docx.placeholder.image": "[이미지: {name}]",
   "docx.placeholder.video": "[동영상: {name}]",
   "docx.placeholder.audio": "[오디오: {name}]",
@@ -4721,6 +4723,7 @@ export const ko: Record<string, string> = {
   "nav.outgoingTooltip": "나가는 링크(이 노트가 참조하는 노트 수)",
   "nav.incomingTooltip": "들어오는 링크(본문에서 이 노트로 링크한 페이지 수). 이 노트로 만든 지견의 출처 인용은 세지 않습니다",
   "nav.removeContextValue": "'{value}' 폴더에서 빼기",
+  "nav.folderChangeIncomplete": "폴더 변경을 저장하지 못한 항목이 있습니다. 원래 폴더에 남아 있으니 다시 시도해 주세요.",
   "nav.contextSaveFailed": "폴더를 저장하지 못했습니다. 다시 시도해 주세요.",
 
   // Skill 一覧・ダイアログ
@@ -4861,6 +4864,7 @@ export const ko: Record<string, string> = {
   "ingest.topicsMigrated": "{count}개를 원본 자료 기반의 새 형식으로 옮겼습니다",
   "ingest.topicsMigratedSkipped": "옮긴 토픽의 원본 자료 {count}개를 읽지 못했습니다(휴지통에 있거나 찾을 수 없음)",
   "ingest.topicRebuildSourcesSkipped": "원본 자료 {count}개를 반영하지 못했습니다",
+  "ingest.topicRebuildSourcesUnreadable": "다시 읽을 수 없는 자료의 내용은 이 페이지에서 빠졌습니다",
   "ingest.sourceCheckPending": "토픽에 대조하지 않은 문장 {count}개",
   "ingest.droppedFrames": "원문에서 그대로 확인되지 않은 구조 항목 {n}개를 버렸습니다",
   "ingest.omittedExistingClaims": "AI가 한 번에 읽을 수 있는 양에 맞추기 위해, 관련성이 낮은 기존 지견 {n}개는 통합 후보에서 뺐습니다",

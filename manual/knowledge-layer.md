@@ -79,7 +79,7 @@ Ingestion is always something you trigger — Graphium never turns notes into kn
 
 Two built-in skills are the starting point for how AI writes (Japanese / English). In Japanese, chat replies use the polite form, while knowledge pages and drafts use the plain form. If you ask for a particular style, your request comes first. Rewrite them to match how you write. When an app update ships an improved default, skills you never edited pick it up automatically. If you have edited one, an **Update available** badge appears in the skill list instead, and **Reset to default** replaces your version with the new content. <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" />
 
-Prompts take trial and error, so skills support the same manual version snapshots as notes: while editing a skill, press `⌘⇧S` or click **Save version** in the **History** tab to pin the current prompt, and use **Restore this version** on any saved version to switch the skill back to it. The restore itself is recorded in the edit history. <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" />
+Prompts take trial and error, so skills support the same manual version snapshots as notes: while editing a skill, press `⌘⇧S` or click **Save version** in the **History** tab to pin the current prompt, and use **Restore this version** on any saved version to switch the skill back to it. The prompt you had before restoring is kept as a version too, and the restore itself is recorded in the edit history. <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" />
 :::
 
 ## Browsing knowledge {#browsing-knowledge}
@@ -129,7 +129,7 @@ Reactions are yours alone. They are not written into the note or the knowledge p
 
 A knowledge page opens like any other note, and you can edit it like one. What makes it special is the banner at the top, and the **Derived from** panel below the body:
 
-- **Regenerate** (banner) — rebuild the page from its current sources with your configured model
+- **Regenerate** (banner) — rebuild the page from its current sources with your configured model. What came from sources that cannot be read again (such as a chat in the app) leaves the page, and you are told how many
 - **Check world** (banner) — locate the statement against external knowledge (see [World grounding](/ai-grounding))
 - **Check sources** (banner) — check the page against its sources (see [World grounding](/ai-grounding#source-check-does-the-source-actually-say-it))
 - **Strength of evidence** (banner) — how firmly the statement is grounded, from speculation to established

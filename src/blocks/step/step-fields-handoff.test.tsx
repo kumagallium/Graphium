@@ -2,7 +2,7 @@
 // 欄の「使ったもの」に出る、続きのページの候補と、受け取った物
 
 import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { BlockNoteEditor, BlockNoteSchema, defaultBlockSpecs, defaultStyleSpecs } from "@blocknote/core";
 import type { BlockLink } from "../../features/block-link/link-types";
 import { LinkStoreProvider, useLinkStore } from "../../features/block-link/store";
@@ -128,6 +128,51 @@ describe("続きのページの候補", () => {
     expect(seen.links).toEqual([]);
     expect(tables()).toHaveLength(0);
     expect(candidates()).toEqual(["焼成粉末", "重量変化の記録"]);
+  });
+
+  it("受け取った物を外して ⌘Z で戻すと、元のノートとの線も戻る。やり直すとまた外れる", () => {
+    publishSource([["名前"], ["焼成粉末"]]);
+    setPageOrigin(HERE, { noteId: SOURCE, stepId: "fire" });
+    const { editor, within, received, seen } = setup();
+    fireEvent.click(within("first").querySelector('[data-step-candidate="焼成粉末"]')!);
+    const before = seen.links;
+    fireEvent.click(within("first").querySelector(".gph-step-remove")!);
+    expect(seen.links).toEqual([]);
+    act(() => void editor.undo());
+    expect(seen.links).toEqual(before);
+    expect(received().map((e) => e.textContent)).toEqual(["焼成粉末"]);
+    act(() => void editor.redo());
+    expect(seen.links).toEqual([]);
+  });
+
+  it("受け取ってすぐ ⌘Z で戻すと、線も残らない。やり直すと線も付く", () => {
+    publishSource([["名前"], ["焼成粉末"]]);
+    setPageOrigin(HERE, { noteId: SOURCE, stepId: "fire" });
+    const { editor, within, received, seen } = setup();
+    fireEvent.click(within("first").querySelector('[data-step-candidate="焼成粉末"]')!);
+    const links = seen.links;
+    expect(links).toHaveLength(1);
+    act(() => void editor.undo());
+    expect(received()).toEqual([]);
+    expect(seen.links).toEqual([]);
+    act(() => void editor.redo());
+    expect(received()).toHaveLength(1);
+    expect(seen.links).toEqual(links);
+  });
+
+  it("続けて 2 つ受け取っても、⌘Z 2 回で線が 2 本とも消える", async () => {
+    publishSource([["名前"], ["焼成粉末"], ["重量変化の記録"]]);
+    setPageOrigin(HERE, { noteId: SOURCE, stepId: "fire" });
+    const { editor, within, received, seen } = setup();
+    for (const name of ["焼成粉末", "重量変化の記録"]) {
+      fireEvent.click(within("first").querySelector(`[data-step-candidate="${name}"]`)!);
+      await act(() => new Promise((r) => setTimeout(r, 560)));
+    }
+    expect(seen.links).toHaveLength(2);
+    act(() => void editor.undo());
+    expect([received().length, seen.links.length]).toEqual([1, 1]);
+    act(() => void editor.undo());
+    expect([received().length, seen.links.length]).toEqual([0, 0]);
   });
 
   it("候補を出すのは、ステップから作ったページの最初のステップだけ", () => {

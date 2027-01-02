@@ -453,8 +453,8 @@ import { createAppUsageRecorder } from "./features/ai-usage/app-recorder";
 import { refsFromCitedTitles } from "./features/ai-usage/usage-log";
 import { contextTitles } from "./features/standalone-chat/used-pages";
 import { loadUsageActivity } from "./features/ai-usage/usage-activity";
-import { takeSnapshot, listSnapshots, deleteSnapshot, renameSnapshot, buildRestoredDocument } from "./features/version-snapshots/snapshot-store";
-import { restoreNoteToSnapshot, runNoteRestore } from "./features/version-snapshots/restore-note";
+import { takeSnapshot, listSnapshots, deleteSnapshot, renameSnapshot } from "./features/version-snapshots/snapshot-store";
+import { buildRestoredNote, restoreNoteToSnapshot, runNoteRestore } from "./features/version-snapshots/restore-note";
 import { restoreNoteToCheckpoint, scheduleCheckpointSweep, writeWithCheckpoint } from "./features/version-snapshots/checkpoint-capture";
 import { listCheckpoints, subscribeCheckpoints } from "./features/version-snapshots/checkpoint-store";
 import type { CheckpointMeta } from "./features/version-snapshots/checkpoint-rules";
@@ -656,6 +656,7 @@ import { defuseTrustedMark, markTrustedSection, trustedSuffix } from "./features
 import { hasTrustedMarks, isSourceRefTrusted, ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, isNoteOrDraftExcludedFromAi, isSourceExcludedNow, isTrashedNow, maskKnowledgeText, noteAiBlockReason, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
 import { FolderMenu } from "./features/note-context/FolderMenu";
 import { computeFolderDrop } from "./features/note-context/folder-drop";
+import { followFolderRename, isInFolder, renameFolderPath } from "./features/note-context/folder-rename";
 import { ContextBadge } from "./features/note-context/ContextBadge";
 import { ContextTagPicker } from "./features/note-context/ContextTagPicker";
 import { SourceDateLine } from "./features/source-date/SourceDateLine";
@@ -6111,6 +6112,7 @@ function NoteEditorInner({
       });
     } catch (e) {
       console.error("[markdown-export] export failed:", e);
+      showAiTitleToast({ kind: "error", message: t("export.saveFailed") });
     }
   }, [title]);
 
@@ -6159,7 +6161,10 @@ function NoteEditorInner({
     });
     const blob = new Blob([JSON.stringify(jsonLd, null, 2)], { type: "application/ld+json" });
     // タイトルが空なら noteId をファイル名・label に使う（'.jsonld' の隠しファイル化を避ける）
-    void downloadBlob(blob, `${(title || noteId).replace(/[/\\?%*:|"<>]/g, "_")}.jsonld`);
+    downloadBlob(blob, `${(title || noteId).replace(/[/\\?%*:|"<>]/g, "_")}.jsonld`).catch((e) => {
+      console.error("[prov-export] export failed:", e);
+      showAiTitleToast({ kind: "error", message: t("export.saveFailed") });
+    });
   }, [fileId, title, initialDoc, captureDocument, captureIndexProp, mediaIndex, provWikiEntities, linkStore.links, rawNoteIndex, noteIndex]);
 
   // ラベル・リンク・テーブル注釈・配置変更時に自動保存トリガー
@@ -15277,6 +15282,7 @@ export function NoteApp() {
         importMarkdownToGraphiumDoc,
         buildWikiLinkResolver,
         applyWikiLinkResolution,
+        resolveWikiLinks,
       } = await import("./features/markdown-import/import");
 
       // 画像参照を相対パスで解決するため、フォルダ内の全ファイルからルックアップを作る。
@@ -15380,7 +15386,11 @@ export function NoteApp() {
           // 取り込みの前にここで足す（handleCreateNoteFromImport 内の同じ処理は
           // 幅を持つ doc には何もしないので二重にならない）
           doc = applyNewNoteWidth(doc, isNewNotesOnA4());
-          const newId = await fm.handleCreateNoteFromImport(doc);
+          // いったん [[リンク]] の文字のまま保存する。目印（{{GWLINK_n}}）のまま書くと、2 パス目の前に
+          // アプリを閉じたときに残り、入れ直しても「取り込み済み」として直らない
+          const newId = await fm.handleCreateNoteFromImport(
+            wikilinks.length > 0 ? resolveWikiLinks(doc, wikilinks, () => null) : doc,
+          );
           baseNameToNoteId.set(baseName.toLowerCase(), newId);
           if (contentHash) hashToNoteIdInThisRun.set(contentHash, newId);
           docsByNoteId.set(newId, { doc, wikilinks });
@@ -15394,9 +15404,7 @@ export function NoteApp() {
 
       // pass 2: wikilinks を解決して保存。
       // 解決先は「今回のインポートで作成したノート」→「既存ノート（タイトル一致）」。
-      // 全件未解決のノートも必ず保存し直す: pass 1 で保存した本文には
-      // プレースホルダ（{{GWLINK_n}}）が残っており、[[リンク]] テキストへ
-      // 復元した姿で上書きする必要がある。
+      // pass 1 では [[リンク]] の文字のまま保存してある（docsByNoteId の doc は目印つき）。
       let unresolvedLinkCount = 0;
       let resolvedLinkCount = 0;
       if (docsByNoteId.size > 0) {
@@ -16034,15 +16042,15 @@ export function NoteApp() {
       renameFolderShareLinks(from, to);
       // 旧名に残ったものがあるときは、旧名の印も残す
       if (!leftBehind) await dropFolderTrustKeys(obsoleteTrustKeys).catch(reportTrustSaveFailure);
-      // 開いていたフォルダの名前が変わったら選択も新しい名前へ移す
-      if (selectedFolder === from) {
-        setSelectedFolder(to);
-        setFolderContextFilter([to]);
-      }
+      // 開いていたフォルダ（その子も）の名前が変わったら、選択と絞り込みも新しい名前へ移す。
+      // 旧名のまま残すと、一覧が空になり、そこで作ったノートが旧名のフォルダを作り直す
+      setSelectedFolder((prev) => (prev === null ? prev : renameFolderPath(prev, { from, to })));
+      setFolderContextFilter((prev) => followFolderRename(prev, { from, to }));
+      if (leftBehind) window.alert(tStatic("nav.folderChangeIncomplete"));
       // ギャラリーのフォルダ絞り込みにも追従させる（AssetGalleryView 側の effect が拾う）
       setRenamedFolderSignal((prev) => ({ from, to, seq: (prev?.seq ?? 0) + 1 }));
     },
-    [fm, capture, selectedFolder, reportTrustSaveFailure],
+    [fm, capture, reportTrustSaveFailure],
   );
 
   // フォルダの削除（タグ剥がし）。中のノートは消さない。
@@ -16060,20 +16068,21 @@ export function NoteApp() {
         window.alert(tStatic("trust.loadFailed"));
         return;
       }
-      await fm.deleteNoteContextEverywhere(path);
-      await capture.remapCaptureContextsEverywhere(path, null);
-      await fm.remapMediaContextsEverywhere(path, null);
+      let leftBehind = false;
+      const onFailure = () => { leftBehind = true; };
+      await fm.deleteNoteContextEverywhere(path, onFailure);
+      await capture.remapCaptureContextsEverywhere(path, null, onFailure);
+      await fm.remapMediaContextsEverywhere(path, null, onFailure);
       setEmptyFolders(await removeFolderDefinition(path));
       removeFolderShareLinksUnder(path);
       // フォルダが無くなるので、そのフォルダの印も除く（同じ名前で作り直したとき、古い印が効かないように）
       await removeFolderTrust(path).catch(reportTrustSaveFailure);
-      // 開いていたフォルダを消したら、全ノート表示に戻す
-      if (selectedFolder === path) {
-        setSelectedFolder(null);
-        setFolderContextFilter([]);
-      }
+      // 開いていたフォルダ（その子も）を消したら、全ノート表示に戻す
+      setSelectedFolder((prev) => (prev !== null && isInFolder(prev, path) ? null : prev));
+      setFolderContextFilter((prev) => (prev.some((v) => isInFolder(v, path)) ? prev.filter((v) => !isInFolder(v, path)) : prev));
+      if (leftBehind) window.alert(tStatic("nav.folderChangeIncomplete"));
     },
-    [fm, capture, selectedFolder, reportTrustSaveFailure],
+    [fm, capture, reportTrustSaveFailure],
   );
 
   // 全体グラフを表示する。サイドバーと、投入口の復元レポート（「グラフを見る」）の
@@ -20767,11 +20776,21 @@ export function NoteApp() {
         }));
         // 一部の資料の改訂が断られて飛ばしたときは、作り直せても理由を見せる
         // （成功の表示だけだと、断られた資料の分が黙ってページから抜ける）
-        if (rebuildResult.sourcesSkipped > 0 && rebuildResult.failureError !== undefined) {
-          pushTopicFailureReason(
-            tStatic("ingest.topicRebuildSourcesSkipped", { count: String(rebuildResult.sourcesSkipped) }),
-            rebuildResult.failureError,
-          );
+        if (rebuildResult.sourcesSkipped > 0) {
+          const skippedTitle = tStatic("ingest.topicRebuildSourcesSkipped", { count: String(rebuildResult.sourcesSkipped) });
+          if (rebuildResult.failureError !== undefined) {
+            pushTopicFailureReason(skippedTitle, rebuildResult.failureError);
+          } else {
+            // 読み直せない資料（アプリのチャット・開けない PDF など）の分も、ページから抜けている
+            const lost: IngestToastItem = {
+              id: `topic-skipped:${crypto.randomUUID()}`,
+              status: "error",
+              noteTitle: skippedTitle,
+              result: tStatic("ingest.topicRebuildSourcesUnreadable"),
+              ...(settled.undoAction ? { action: settled.undoAction } : {}),
+            };
+            setIngestToast((prev) => ({ items: [...(prev?.items ?? []), lost] }));
+          }
         }
         return { ok: true, sourcesSkipped: rebuildResult.sourcesSkipped };
       } else if (isSummary) {
@@ -23560,7 +23579,10 @@ export function NoteApp() {
             insertDisabled={!fm.activeFileId}
             sourceLookup={memoSourceLookup}
             onOpenSource={handleOpenMemoTarget}
-            onCreateMemo={capture.handleCreateCapture}
+            onCreateMemo={saveMemo}
+            readFailed={capture.captureIndexReadFailed}
+            onRetryRead={() => void capture.refreshCaptures()}
+            renamedFolder={renamedFolderSignal ?? undefined}
             creating={capture.capturing}
             onKnowledgeMemos={standardUiEnabled ? (captureIds) => {
               // AI 未設定なら発火させない（enqueueIngest にも同ガードあり）
@@ -24210,7 +24232,8 @@ export function NoteApp() {
             mediaIndex={fm.mediaIndex}
             vaultFolders={noteFolderNames}
             loading={capture.captureLoading}
-            onCreateCapture={capture.handleCreateCapture}
+            onCreateCapture={saveMemo}
+            readFailed={capture.captureIndexReadFailed}
             onDeleteCapture={capture.handleDeleteCaptureWithUndo}
             onEditCapture={editMemoOnMobile}
             onUploadMedia={fm.handleUploadMedia}
@@ -24468,8 +24491,11 @@ export function NoteApp() {
             }
             onRestoreSnapshot={fm.activeDoc?.source === "skill" ? async (snapshotId: string) => {
               const skillId = fm.activeFileId?.replace("skill:", "");
-              const current = fm.activeDoc;
-              if (!skillId || !current) return;
+              if (!skillId) return;
+              // activeDoc は開いた時点の内容。打ちかけを書き出してから、最後に保存した内容を「今」とする
+              await flushPeekSaves(`skill:${skillId}`);
+              const current = fm.getCachedDoc(`skill:${skillId}`) ?? fm.activeDoc;
+              if (!current) return;
               // 新しい版のアプリが保存したページは、版に戻さない（戻すと番号が版のものになり、関所をすり抜ける）
               if (isNewerDocumentVersion(current)) {
                 alert(tStatic("noteVersionGate.notChanged"));
@@ -24485,22 +24511,30 @@ export function NoteApp() {
                   alert(tStatic("noteVersionGate.notChanged"));
                   return;
                 }
-                let restored = buildRestoredDocument(current, snapDoc);
+                let restored = buildRestoredNote(current, snapDoc);
                 const email = await provider.getUserEmail() ?? undefined;
                 const author = loadAuthorIdentity() ?? undefined;
                 restored = await recordRevision(restored, current.pages[0] ?? null, "snapshot_restore", { force: true, email, author });
-                await fm.handleSaveSkillFile(skillId, restored, { skipKnowledgeSchemaRevision: true });
+                // 戻す前の内容を版に残す。残せなければ例外で抜け、スキルは書き換えない
+                await takeSnapshot(provider, skillId, current, t("version.beforeRestoreLabel"), undefined, true);
+                if (!(await fm.handleSaveSkillFile(skillId, restored, { skipKnowledgeSchemaRevision: true }))) {
+                  throw new Error("skill restore was not saved");
+                }
                 // cache は保存で更新済みなので、開き直しでエディタを新内容で再マウントする
                 fm.handleOpenSkillFile(skillId);
               } catch (e) {
                 console.error("版の復元に失敗:", e);
+                pushMaintenanceNotice("error", tStatic("maintenance.restoreFailed"));
               }
             } : fm.activeDoc?.source === "ai" ? async (snapshotId: string) => {
               // Wiki（ナレッジページ）の復元。AI 書き換え前の自動スナップショットを
               // ワンクリックで戻せるようにする経路（スキルと同じ形。§version-snapshots/ai-rewrite.ts）。
               const wikiId = fm.activeFileId?.replace("wiki:", "");
-              const current = fm.activeDoc;
-              if (!wikiId || !current) return;
+              if (!wikiId) return;
+              // activeDoc は開いた時点の内容。打ちかけを書き出してから、最後に保存した内容を「今」とする
+              await flushPeekSaves(`wiki:${wikiId}`);
+              const current = fm.getCachedDoc(`wiki:${wikiId}`) ?? fm.activeDoc;
+              if (!current) return;
               if (isNewerDocumentVersion(current)) {
                 pushMaintenanceNotice("error", tStatic("noteVersionGate.notChanged"));
                 return;
@@ -24521,7 +24555,7 @@ export function NoteApp() {
                   pushMaintenanceNotice("error", tStatic("noteVersionGate.notChanged"));
                   return;
                 }
-                let restored = buildRestoredDocument(current, snapDoc);
+                let restored = buildRestoredNote(current, snapDoc);
                 const email = await provider.getUserEmail() ?? undefined;
                 const author = loadAuthorIdentity() ?? undefined;
                 restored = await recordRevision(restored, current.pages[0] ?? null, "snapshot_restore", { force: true, email, author });

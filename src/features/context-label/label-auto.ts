@@ -8,7 +8,8 @@
 
 import type { LabelStore } from "./store";
 import type { StepAttributes } from "./label-attributes";
-import type { LinkStore } from "../block-link/store";
+import { wouldCreateCycle, type LinkStore } from "../block-link/store";
+import type { BlockLink } from "../block-link/link-types";
 
 // 継承対象のラベル（箇条書きで Enter → 空の次行にもコピーするラベル）
 const INHERITABLE_LABELS = new Set([
@@ -36,6 +37,8 @@ type RemovedLabel = { label: string; attributes?: StepAttributes };
 // 同じ id で戻ったときに付け直せるように覚えておく。setupLabelAutoAssign はストアが
 // 変わるたびに呼び直されるため、エディタごとに外で持つ
 const removedLabels = new WeakMap<object, Map<string, RemovedLabel>>();
+// 消えたブロックに付いていたつながり。ラベルと同じ理由で覚えておく
+const removedLinks = new WeakMap<object, Map<string, BlockLink[]>>();
 
 /**
  * エディタの変更を監視してラベルの自動設定を行う。
@@ -56,6 +59,32 @@ export function setupLabelAutoAssign(
   let prevContents = new Map<string, boolean>(); // blockId → hasContent
   const removed = removedLabels.get(editor) ?? new Map<string, RemovedLabel>();
   removedLabels.set(editor, removed);
+  const droppedLinks = removedLinks.get(editor) ?? new Map<string, BlockLink[]>();
+  removedLinks.set(editor, droppedLinks);
+
+  /** 戻ってきたブロックのつながりを付け直す。相手がまだ戻っていなければ、相手の側で待つ */
+  function restoreDroppedLinks(currentBlockIds: ReadonlySet<string>) {
+    if (!linkStore || droppedLinks.size === 0) return;
+    const add: BlockLink[] = [];
+    for (const blockId of currentBlockIds) {
+      const waiting = prevBlockIds.has(blockId) ? undefined : droppedLinks.get(blockId);
+      if (!waiting) continue;
+      droppedLinks.delete(blockId);
+      for (const link of waiting) {
+        const missing = [link.sourceBlockId, link.targetNoteId ? "" : link.targetBlockId].find((id) => id && !currentBlockIds.has(id));
+        if (missing) {
+          droppedLinks.set(missing, [...(droppedLinks.get(missing) ?? []), link]);
+          continue;
+        }
+        const now = [...linkStore.links, ...add];
+        if (now.some((l) => l.id === link.id)) continue;
+        // 消えている間に張り直されて、戻すと輪になるときは戻さない
+        if (link.layer === "prov" && !link.targetNoteId && wouldCreateCycle(now, link.sourceBlockId, link.targetBlockId)) continue;
+        add.push(link);
+      }
+    }
+    if (add.length > 0) linkStore.rewriteLinks([], add);
+  }
 
   function getBlockIndent(block: any): number {
     // BlockNote の nestingLevel を取得（親ブロックの深さ）
@@ -153,6 +182,8 @@ export function setupLabelAutoAssign(
       restored.add(block.id);
     }
 
+    restoreDroppedLinks(currentBlockIds);
+
     // 1. 新規ブロックの検出 → ラベル継承
     for (let i = 0; i < allBlocks.length; i++) {
       const { block, depth } = allBlocks[i];
@@ -199,6 +230,7 @@ export function setupLabelAutoAssign(
     }
 
     // 3. 削除されたブロックのラベル・リンクをクリーンアップ
+    const claimed = new Set<string>();
     for (const blockId of prevBlockIds) {
       if (!currentBlockIds.has(blockId)) {
         const label = labelStore.labels.get(blockId);
@@ -206,7 +238,15 @@ export function setupLabelAutoAssign(
           removed.set(blockId, { label, attributes: labelStore.attributes.get(blockId) });
           labelStore.setLabel(blockId, null);
         }
-        // 削除ブロックに関連するリンクも除去（孤立リンク防止）
+        // 削除ブロックに関連するリンクも除去（孤立リンク防止）。戻ってきたときのために控える。
+        // 一緒に消えた相手の側にも控えると 2 重に戻すので、1 本は 1 か所だけ
+        const own = (linkStore?.links ?? []).filter(
+          (l) => (l.sourceBlockId === blockId || l.targetBlockId === blockId) && !claimed.has(l.id),
+        );
+        if (own.length > 0) {
+          own.forEach((l) => claimed.add(l.id));
+          droppedLinks.set(blockId, own);
+        }
         linkStore?.removeLinksForBlock(blockId);
       }
     }

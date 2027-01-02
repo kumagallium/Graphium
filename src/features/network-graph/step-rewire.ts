@@ -338,27 +338,50 @@ export function removeStepInput(
 
 // ── 取り消しとの同期 ──
 
-const activeSync = new WeakMap<object, () => void>();
+/** 本文の形から、操作の前と後のどちらかを読む（どちらでもなければ null） */
+export type LinkSyncWhere = (doc: Node) => "before" | "after" | null;
+type LinkSync = { where: LinkSyncWhere; apply: (state: "before" | "after") => void };
+
+/** 覚えておく操作の数。本文の取り消しの履歴（100 手）より前へは戻れない */
+const MAX_SYNCS = 100;
+const syncs = new WeakMap<object, LinkSync[]>();
 
 /**
  * 本文の取り消し・やり直しに合わせて、つながりを戻す・やり直す。
- * 見るのは直前の 1 回の操作だけ（次の操作で入れ替わる）。
- * where は、いまの本文が操作の前と後のどちらの形かを返す（どちらでもなければ null）
+ * 動くのは、その取り消しで where の答えが切り替わったときだけ。関係のない取り消しでは、
+ * あとから手で直したつながりに触らない
  */
-export function syncLinksWithHistory(
-  editor: any,
-  where: () => "before" | "after" | null,
-  apply: (state: "before" | "after") => void,
-): void {
-  activeSync.get(editor)?.();
+export function syncLinksWithHistory(editor: any, where: LinkSyncWhere, apply: LinkSync["apply"]): void {
   const tiptap = editor._tiptapEditor;
   if (!tiptap?.on) return;
-  const onTransaction = ({ transaction }: { transaction: Transaction }) => {
+  const known = syncs.get(editor);
+  if (known) {
+    known.push({ where, apply });
+    if (known.length > MAX_SYNCS) known.shift();
+    return;
+  }
+  const list: LinkSync[] = [{ where, apply }];
+  syncs.set(editor, list);
+  tiptap.on("transaction", ({ transaction }: { transaction: Transaction }) => {
     if (!transaction.docChanged || !transaction.getMeta("history$")) return;
-    // apply は何度呼んでも同じ結果になる（「元に戻す」のあとの ⌘Z でも、本文に合わせ直せる）
-    const state = where();
-    if (state) apply(state);
-  };
-  tiptap.on("transaction", onTransaction);
-  activeSync.set(editor, () => tiptap.off("transaction", onTransaction));
+    const flipped = list.flatMap((sync) => {
+      const state = sync.where(transaction.doc);
+      return state && state !== sync.where(transaction.before) ? [{ sync, state }] : [];
+    });
+    // いくつかの操作がまとめて戻るときは、新しい操作から順に戻す
+    for (const { sync, state } of [...flipped].reverse()) if (state === "before") sync.apply(state);
+    for (const { sync, state } of flipped) if (state === "after") sync.apply(state);
+  });
+}
+
+/** 本文の中のブロック（無ければ null）。previousId は同じ並びのすぐ前のブロック */
+export function blockInDoc(doc: Node, id: string): { node: Node; previousId: string | null } | null {
+  let found: { node: Node; previousId: string | null } | null = null;
+  doc.descendants((node, _pos, parent, index) => {
+    if (found) return false;
+    if (node.attrs.id !== id) return true;
+    found = { node, previousId: (index > 0 && parent?.child(index - 1).attrs.id) || null };
+    return false;
+  });
+  return found;
 }

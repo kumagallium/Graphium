@@ -14,6 +14,8 @@
 import { describe, it, expect } from "vitest";
 import { setupLabelAutoAssign } from "./label-auto";
 import type { LabelStore } from "./store";
+import type { LinkStore } from "../block-link/store";
+import type { BlockLink } from "../block-link/link-types";
 
 /** setLabel を即時にマップへ反映する同期フェイクストア（React state を介さず検証する） */
 function makeLabelStore(): LabelStore {
@@ -70,6 +72,34 @@ describe("setupLabelAutoAssign", () => {
     editor.document = [block];
     second();
     expect(store.labels.get("t")).toBe("tool");
+  });
+
+  it("消したステップが戻ると、前後とのつながりも戻る。相手がまだ無ければ、相手が戻ってから", () => {
+    const store = makeLabelStore();
+    const link = (id: string, sourceBlockId: string, targetBlockId: string) =>
+      ({ id, sourceBlockId, targetBlockId, type: "informed_by", layer: "prov", createdBy: "human" }) as BlockLink;
+    const all = [link("ab", "b", "a"), link("bc", "c", "b")];
+    let links = all;
+    const linkStore = {
+      get links() { return links; },
+      removeLinksForBlock: (id: string) => { links = links.filter((l) => l.sourceBlockId !== id && l.targetBlockId !== id); },
+      rewriteLinks: (_: readonly string[], add: readonly BlockLink[]) => { links = [...links, ...add]; },
+    } as unknown as LinkStore;
+    const [a, b, c] = ["a", "b", "c"].map((id) => ({ id, type: "step", children: [] as any[] }));
+    const editor = makeEditor([a, b, c]);
+    const onChange = setupLabelAutoAssign(editor, store, linkStore);
+    const show = (doc: any[]) => { editor.document = doc; onChange(); return links.map((l) => l.id).sort(); };
+
+    expect(show([a, c])).toEqual([]);
+    expect(show([a, b, c])).toEqual(["ab", "bc"]);
+    // 2 つを別々に消して、片方だけ戻したとき
+    show([a, c]);
+    show([a]);
+    expect(show([a, b])).toEqual(["ab"]);
+    expect(show([a, b, c])).toEqual(["ab", "bc"]);
+    // もう一度消しても、やり直しでも二重にならない
+    show([c]);
+    expect(show([a, b, c])).toEqual(["ab", "bc"]);
   });
 
   it("継承対象ラベル(material)が付いた箇条書きで Enter すると次の空行に継承される", () => {

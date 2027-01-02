@@ -3804,6 +3804,7 @@ export const en: Record<string, string> = ownTable({
   "memo.sheetDestination": "Saved as a memo (not added to the note)",
   "memo.hintDesktop": "Press {shortcut} to save",
   "memo.insert": "Insert into note",
+  "memo.readFailed": "Could not load your memos. The saved memos have not been changed.",
   "memo.emptyDesktop": "No memos yet. Click \"New Memo\" or create one from the mobile view.",
   "memo.usedCount": "Used in {count}",
   "memo.insertConfirmTitle": "Insert memo",
@@ -4237,6 +4238,7 @@ export const en: Record<string, string> = ownTable({
   "docx.export": "Word (.docx)",
   "docx.exportHint": "Save the text, tables, images and charts as a Word file. Formulas become Word equations (a few, such as matrices, stay as LaTeX text).",
   "docx.exportFailed": "Could not create the Word file.",
+  "export.saveFailed": "Could not save the file",
   "docx.placeholder.image": "[Image: {name}]",
   "docx.placeholder.video": "[Video: {name}]",
   "docx.placeholder.audio": "[Audio: {name}]",
@@ -4630,6 +4632,7 @@ export const en: Record<string, string> = ownTable({
   "nav.outgoingTooltip": "Outgoing links (pages this note links to in its body)",
   "nav.incomingTooltip": "Referenced by (pages that link to this note in their body), not counting citations from claims made from it",
   "nav.removeContextValue": "Remove from \"{value}\"",
+  "nav.folderChangeIncomplete": "Some items could not be updated and are still in the original folder. Please try again.",
   "nav.contextSaveFailed": "Failed to save folders. Please try again.",
 
   // Skill 一覧・ダイアログ
@@ -4770,6 +4773,7 @@ export const en: Record<string, string> = ownTable({
   "ingest.topicsMigrated": "{count} moved to the new source-based format",
   "ingest.topicsMigratedSkipped": "{count} source(s) for migrated topics could not be read (trashed or missing)",
   "ingest.topicRebuildSourcesSkipped": "{count} source(s) could not be included",
+  "ingest.topicRebuildSourcesUnreadable": "What came from them is no longer on this page because they could not be read again",
   "ingest.sourceCheckPending": "{count} unchecked statement(s) in topics",
   "ingest.droppedFrames": "{n} frame item(s) dropped: not found verbatim in the source",
   "ingest.omittedExistingClaims": "To fit what the AI can read at once, {n} less-related existing claim(s) were not offered as merge targets",

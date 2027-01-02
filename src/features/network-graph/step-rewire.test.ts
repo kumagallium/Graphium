@@ -14,8 +14,10 @@ import {
   previousSiblingId,
   removeStepInput,
   stepsMovableBetween,
+  blockInDoc,
   syncLinksWithHistory,
 } from "./step-rewire";
+import type { Node } from "prosemirror-model";
 
 /** "焼く<混ぜる" = 焼くの前のステップは混ぜる */
 const link = (spec: string, extra = {}) => {
@@ -193,22 +195,36 @@ describe("材料を外す", () => {
 });
 
 describe("syncLinksWithHistory", () => {
-  it("⌘Z とやり直しに合わせて切り替わり、ふつうの編集では動かない。次の操作で入れ替わる", () => {
+  it("⌘Z とやり直しに合わせて切り替わる。ふつうの編集と、関係のない取り消しでは動かない", () => {
     const editor = setup([step("A"), step("B"), step("X")]);
     const seen: string[] = [];
-    const where = () => (previousSiblingId(editor.document, "X") === "A" ? "after" : "before");
+    const where = (doc: Node) => (blockInDoc(doc, "X")?.previousId === "A" ? "after" : "before");
     moveBlockNextTo(editor, "X", "A", "after");
     syncLinksWithHistory(editor, where, (s) => seen.push(s));
     editor.updateBlock("B-1", { content: "編集" });
     expect(seen).toEqual([]);
     editor.undo();
+    expect(seen).toEqual([]);
     editor.undo();
-    expect(seen[seen.length - 1]).toBe("before");
+    expect(seen).toEqual(["before"]);
     editor.redo();
-    expect(seen[seen.length - 1]).toBe("after");
-    const count = seen.length;
-    syncLinksWithHistory(editor, where, () => {});
+    expect(seen).toEqual(["before", "after"]);
+  });
+
+  it("2 つの操作を続けたあとの取り消しでも、1 つずつ、新しい操作から戻る", () => {
+    const editor = setup([step("A"), step("B"), step("X"), step("Y")]);
+    const seen: string[] = [];
+    for (const id of ["X", "Y"]) {
+      moveBlockNextTo(editor, id, "A", "after");
+      const at = (doc: Node) => blockInDoc(doc, id)!.previousId;
+      const moved = at(editor._tiptapEditor.state.doc);
+      syncLinksWithHistory(editor, (doc) => (id === "X" ? ["A", "Y"].includes(at(doc)!) : at(doc) === moved) ? "after" : "before", (s) => seen.push(`${id} ${s}`));
+    }
     editor.undo();
-    expect(seen).toHaveLength(count);
+    editor.undo();
+    expect(seen).toEqual(["Y before", "X before"]);
+    editor.redo();
+    editor.redo();
+    expect(seen.slice(2)).toEqual(["X after", "Y after"]);
   });
 });
