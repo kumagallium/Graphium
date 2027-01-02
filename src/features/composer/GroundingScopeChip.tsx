@@ -77,6 +77,7 @@ export function GroundingScopeChip({ value, onChange, scopes, notesHintKey }: Pr
     >
       {segments.map(({ scope, Icon, labelKey, hintKey }) => {
         const active = value === scope;
+        const label = t(labelKey);
         return (
           <button
             key={scope}
@@ -90,8 +91,8 @@ export function GroundingScopeChip({ value, onChange, scopes, notesHintKey }: Pr
               gap: 4,
               padding: "2px 9px",
               minWidth: 0,
-              // 選んでいる範囲の名前は省かない
-              flexShrink: active ? 0 : 1,
+              // 狭いときに縮めるのは、選んでいない長い名前だけ。短い名前まで縮めると「Exte…」になって読めない
+              flexShrink: active || label.length <= 12 ? 0 : 1,
               border: "none",
               borderRadius: 999,
               cursor: "pointer",
@@ -107,7 +108,7 @@ export function GroundingScopeChip({ value, onChange, scopes, notesHintKey }: Pr
             }}
           >
             <Icon size={12} aria-hidden style={{ flexShrink: 0 }} />
-            <span className="truncate">{t(labelKey)}</span>
+            <span className="truncate">{label}</span>
           </button>
         );
       })}
