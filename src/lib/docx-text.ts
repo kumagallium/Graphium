@@ -14,7 +14,8 @@
 // mammoth はブラウザでは import("mammoth")、MCP サーバー（Node）では bundle の外から動的 import で
 // 読むので、モジュールは呼び出し側から渡す。
 
-import { repackOfficeWithinLimits } from "./office-unzip";
+import { OFFICE_UNZIP_LIMITS, repackOfficeWithinLimits } from "./office-unzip";
+import { inlineOmmlInPart } from "./docx-math";
 import { scriptStyleTag, type ScriptStyle } from "./script-styles";
 
 /** mammoth モジュール（ESM の名前空間でも CJS の default 越しでもよい） */
@@ -30,6 +31,7 @@ export type DocxInput = { arrayBuffer: ArrayBuffer } | { buffer: Uint8Array };
 
 type DocxElement = {
   type?: string;
+  breakType?: string;
   value?: string;
   verticalAlignment?: string;
   children?: DocxElement[];
@@ -37,6 +39,9 @@ type DocxElement = {
 
 /** HTML 変換に進ませないための目印（transformDocument から投げて、ここで受け止める） */
 const STOP = Symbol("docx-text-stop");
+
+/** 段落内の区切り（改行・改ページ・段区切り）の仮の印。本文に現れない文字（NUL）を使う */
+const BREAK = "\u0000";
 
 /**
  * .docx の本文を文字列にする。戻り値の形は mammoth.extractRawText に合わせる（{ value }）。
@@ -47,9 +52,11 @@ export async function extractDocxText(mammothModule: MammothModule, input: DocxI
   // 展開すると巨大な .docx は mammoth に渡さない（OfficeTooLargeError）。渡すのは詰め直した zip
   let safeInput: DocxInput;
   if ("arrayBuffer" in input) {
-    safeInput = { arrayBuffer: repackOfficeWithinLimits(new Uint8Array(input.arrayBuffer)).buffer };
+    safeInput = {
+      arrayBuffer: repackOfficeWithinLimits(new Uint8Array(input.arrayBuffer), OFFICE_UNZIP_LIMITS, inlineOmmlInPart).buffer,
+    };
   } else {
-    safeInput = { buffer: repackOfficeWithinLimits(input.buffer) };
+    safeInput = { buffer: repackOfficeWithinLimits(input.buffer, OFFICE_UNZIP_LIMITS, inlineOmmlInPart) };
   }
   let tree: DocxElement | undefined;
   try {
@@ -80,6 +87,7 @@ export function joinAdjacentScriptTags(text: string): string {
 export function docxElementToText(element: DocxElement): string {
   if (element.type === "text") return element.value ?? "";
   if (element.type === "tab") return "\t";
+  if (element.type === "break") return BREAK;
   const inner = (element.children ?? []).map(docxElementToText).join("");
   if (element.type === "run") {
     const style = scriptStyleOf(element.verticalAlignment);
@@ -90,7 +98,16 @@ export function docxElementToText(element: DocxElement): string {
     }
     return inner;
   }
-  return element.type === "paragraph" ? `${inner}\n\n` : inner;
+  return element.type === "paragraph" ? `${settleBreaks(inner)}\n\n` : inner;
+}
+
+/**
+ * 段落内の区切りを改行にする。段落の端のものは段落の区切りがあるので捨て、続くものは 1 つにまとめる
+ * （空行ができると、段落が増えたように数えられる。source-check の段落番号）
+ */
+function settleBreaks(text: string): string {
+  if (!text.includes(BREAK)) return text;
+  return text.split(BREAK).filter((part) => part !== "").join("\n");
 }
 
 function scriptStyleOf(verticalAlignment: string | undefined): ScriptStyle | null {

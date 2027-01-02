@@ -213,9 +213,13 @@ export function unzipOffice(
 export function repackOfficeWithinLimits(
   bytes: Uint8Array,
   limits: OfficeUnzipLimits = OFFICE_UNZIP_LIMITS,
+  // 上限を確かめて展開した中身を、詰め直す前に書き換える（docx-math.ts）
+  transform?: (name: string, data: Uint8Array) => Uint8Array,
 ): Uint8Array<ArrayBuffer> {
   const files = unzipOffice(bytes, () => true, limits);
-  const entries = Object.entries(files).map(([name, data]) => [utf8Name(name), data] as const);
+  const entries = Object.entries(files).map(
+    ([name, data]) => [utf8Name(name), transform ? transform(utf8Name(name), data) : data] as const,
+  );
   return zipSync(Object.fromEntries(entries), { level: 0 }) as Uint8Array<ArrayBuffer>;
 }
 

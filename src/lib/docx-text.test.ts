@@ -1,5 +1,6 @@
+import { inlineOmmlInPart } from "./docx-math";
 import { describe, expect, it } from "vitest";
-import { strToU8, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import * as mammoth from "mammoth";
 import { docxElementToText, extractDocxText, joinAdjacentScriptTags } from "./docx-text";
 
@@ -80,5 +81,65 @@ describe("docxElementToText", () => {
 describe("joinAdjacentScriptTags", () => {
   it("違う種類のタグはまとめない", () => {
     expect(joinAdjacentScriptTags("a<sup>1</sup><sub>2</sub>")).toBe("a<sup>1</sup><sub>2</sub>");
+  });
+});
+
+describe("段落内の改行と数式", () => {
+  const br = (type?: string) => `<w:r><w:br${type ? ` w:type="${type}"` : ""}/></w:r>`;
+  const read = async (body: string) => (await extractDocxText(mammoth, toInput(buildDocx(body)))).value;
+
+  it("段落内の改行は \\n になる（前後の語がつながらない）", async () => {
+    expect(await read(para(run("line one"), br(), run("line two")))).toBe("line one\nline two\n\n");
+  });
+
+  it("改ページ・段区切りでも語はつながらない", async () => {
+    expect(await read(para(run("a"), br("page"), run("b"), br("column"), run("c")))).toBe("a\nb\nc\n\n");
+  });
+
+  it("段落の端の区切りと続く区切りは、段落の区切りを増やさない", async () => {
+    expect(await read(para(br("page")) + para(br(), run("a"), br(), br(), run("b"), br()))).toBe("\n\na\nb\n\n");
+  });
+
+  const M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+  const mathDocx = (body: string) => {
+    const files = unzipSync(buildDocx(body));
+    files["word/document.xml"] = strToU8(strFromU8(files["word/document.xml"]).replace("<w:document ", `<w:document xmlns:m="${M}" `));
+    return zipSync(files);
+  };
+  const mr = (t: string) => `<m:r><m:t>${t}</m:t></m:r>`;
+  const e = (t: string) => `<m:e>${mr(t)}</m:e>`;
+  const readMath = async (omml: string) =>
+    (await extractDocxText(mammoth, toInput(mathDocx(para(run("式は"), omml, run("です")))))).value;
+  const oMath = (inner: string) => `<m:oMath>${inner}</m:oMath>`;
+
+  it("上付き・下付き・分数・根号・括弧を読める 1 行の形で、本文の位置に残す", async () => {
+    expect(await readMath(oMath(`<m:sSup>${e("x")}<m:sup>${mr("2")}</m:sup></m:sSup>`))).toBe("式はx^2です\n\n");
+    expect(await readMath(oMath(`<m:sSup>${e("10")}<m:sup>${mr("-5")}</m:sup></m:sSup>`))).toBe("式は10^(-5)です\n\n");
+    expect(await readMath(oMath(`<m:sSubSup>${e("x")}<m:sub>${mr("i")}</m:sub><m:sup>${mr("2")}</m:sup></m:sSubSup>`))).toBe("式はx_i^2です\n\n");
+    expect(await readMath(oMath(`<m:f><m:num>${mr("a")}</m:num><m:den>${mr("b")}</m:den></m:f>`))).toBe("式は(a)/(b)です\n\n");
+    expect(await readMath(oMath(`<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/>${e("y")}</m:rad>`))).toBe("式は√(y)です\n\n");
+    expect(await readMath(oMath(`<m:d><m:dPr><m:begChr m:val="["/><m:endChr m:val="]"/></m:dPr>${e("z")}</m:d>`))).toBe("式は[z]です\n\n");
+  });
+
+  it("独立した行の数式（oMathPara）も残し、実体参照は戻る", async () => {
+    const value = await readMath(`<m:oMathPara><m:oMathParaPr/>${oMath(mr("a&lt;b"))}</m:oMathPara>`);
+    expect(value).toBe("式はa<bです\n\n");
+  });
+
+  it("閉じないタグや引用符が並んでいても、すぐ返る", () => {
+    const head = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">';
+    const started = performance.now();
+    for (const junk of ["<", '<a "', "<m:oMath "]) {
+      for (const xml of [`${head}<m:oMath>${junk.repeat(60_000)}</m:oMath>`, head + junk.repeat(60_000)]) {
+        inlineOmmlInPart("word/document.xml", new TextEncoder().encode(xml));
+      }
+    }
+    expect(performance.now() - started).toBeLessThan(3000);
+  });
+
+  it("空の数式・とても深い入れ子でも止まらない", async () => {
+    expect(await readMath("<m:oMath/>")).toBe("式はです\n\n");
+    const deep = "<m:box><m:e>".repeat(5000) + mr("q") + "</m:e></m:box>".repeat(5000);
+    expect(await readMath(oMath(deep))).toBe("式はqです\n\n");
   });
 });

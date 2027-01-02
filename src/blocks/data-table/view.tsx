@@ -280,6 +280,7 @@ function CaptionRow({
         <button
           type="button"
           onClick={onExpand}
+          data-data-table-ui
           data-tooltip={t("tableMeta.expand")}
           aria-label={t("tableMeta.expand")}
           style={{ ...styles.badge, ...styles.iconBadge }}
@@ -291,6 +292,7 @@ function CaptionRow({
         <button
           type="button"
           onClick={onExport}
+          data-data-table-ui
           data-tooltip={t("dataTable.exportAsset")}
           aria-label={t("dataTable.exportAsset")}
           style={{ ...styles.badge, ...styles.iconBadge }}

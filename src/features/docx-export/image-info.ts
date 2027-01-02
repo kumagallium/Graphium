@@ -7,6 +7,8 @@ export type RasterImageInfo = {
   type: "png" | "jpg" | "gif" | "bmp";
   width: number;
   height: number;
+  /** JPEG の EXIF の向き（2〜8）。1 と指定なしでは持たない。width・height は画素の並びのまま */
+  orientation?: number;
 };
 
 const u16be = (b: Uint8Array, i: number) => (b[i] << 8) | b[i + 1];
@@ -54,9 +56,27 @@ function readBmp(b: Uint8Array): RasterImageInfo | null {
   return valid(width, height) ? { type: "bmp", width, height } : null;
 }
 
+/** APP1（EXIF）の IFD0 から向き（タグ 0x0112）を読む。start は "Exif" の位置 */
+function exifOrientation(b: Uint8Array, start: number, end: number): number | null {
+  if ([0x45, 0x78, 0x69, 0x66, 0, 0].some((v, i) => b[start + i] !== v)) return null;
+  const tiff = start + 6;
+  const little = b[tiff] === 0x49;
+  if (!little && b[tiff] !== 0x4d) return null;
+  const u16 = (i: number) => (little ? u16le(b, i) : u16be(b, i));
+  const u32 = (i: number) => (little ? (u16le(b, i) | (u16le(b, i + 2) << 16)) >>> 0 : u32be(b, i));
+  const ifd = tiff + u32(tiff + 4);
+  if (ifd + 2 > end) return null;
+  const count = u16(ifd);
+  for (let e = ifd + 2, n = 0; n < count && e + 12 <= end; e += 12, n++) {
+    if (u16(e) === 0x0112) return u16(e + 8);
+  }
+  return null;
+}
+
 function readJpeg(b: Uint8Array): RasterImageInfo | null {
   if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null;
   let i = 2;
+  let orientation: number | null = null;
   while (i + 3 < b.length) {
     if (b[i] !== 0xff) {
       i++;
@@ -78,9 +98,14 @@ function readJpeg(b: Uint8Array): RasterImageInfo | null {
       if (i + 8 >= b.length) return null;
       const height = u16be(b, i + 5);
       const width = u16be(b, i + 7);
-      return valid(width, height) ? { type: "jpg", width, height } : null;
+      if (!valid(width, height)) return null;
+      const turned = orientation !== null && orientation >= 2 && orientation <= 8;
+      return { type: "jpg", width, height, ...(turned ? { orientation: orientation! } : {}) };
     }
     if (len < 2) return null;
+    if (marker === 0xe1 && orientation === null) {
+      orientation = exifOrientation(b, i + 4, Math.min(i + 2 + len, b.length));
+    }
     i += 2 + len;
   }
   return null;

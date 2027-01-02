@@ -264,3 +264,10 @@ describe("AI との会話の本文に対する照合", () => {
     expect(locateQuoteRanges(body, "こね時間を 2 分延ばす")).toEqual([]);
   });
 });
+
+describe("Word の段落内の改行を残す前に保存した抜粋", () => {
+  it("和文は、改行の場所で語がつながった抜粋でも原文に見つかる", () => {
+    const text = "焼成の温度は前の行に書き\n次の行に時間を書いた。\n\n";
+    expect(locateQuoteRanges(text, "前の行に書き次の行に時間を書いた")).toHaveLength(1);
+  });
+});

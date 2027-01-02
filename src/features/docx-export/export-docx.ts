@@ -18,7 +18,7 @@ import {
   textRuns,
   type DocxImage,
 } from "./blocks-to-docx";
-import { annotationsForBlock, composeAnnotatedImage } from "./annotate-image";
+import { annotationsForBlock, composeAnnotatedImage, isSafeToDecode } from "./annotate-image";
 import { readImageInfo } from "./image-info";
 import { normalizeBlocksForDocx } from "./normalize-blocks";
 
@@ -84,11 +84,54 @@ async function rasterizeToPng(bytes: Uint8Array, mime: string): Promise<DocxImag
   }
 }
 
+/**
+ * 向き（EXIF）つきの JPEG を、画面と同じ向きの画素に焼き直す。Word は向きの指定を見ないので、
+ * そのまま埋め込むと縦横が逆の枠になる。焼けないときは、枠の縦横だけを向きに合わせる
+ */
+async function bakeOrientation(bytes: Uint8Array, width: number, height: number, orientation: number): Promise<DocxImage> {
+  // 5〜8 は 90 度回る
+  const size = orientation >= 5 ? { width: height, height: width } : { width, height };
+  const fallback: DocxImage = { data: bytes, type: "jpg", ...size };
+  if (typeof document === "undefined" || typeof URL === "undefined" || typeof Image === "undefined") return fallback;
+  if (!isSafeToDecode(width, height)) return fallback;
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/jpeg" }));
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("image decode failed"));
+      el.src = url;
+    });
+    // 描く側が向きを反映しない環境では、寸法が入れ替わらない
+    if (img.naturalWidth !== size.width || img.naturalHeight !== size.height) return fallback;
+    // 大きすぎる写真は、canvas の上限に収まるまで縮める
+    const scale = Math.min(
+      1,
+      MAX_CANVAS_SIDE / Math.max(width, height),
+      Math.sqrt(MAX_CANVAS_PIXELS / (width * height)),
+    );
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.floor(size.width * scale));
+    canvas.height = Math.max(1, Math.floor(size.height * scale));
+    const g = canvas.getContext("2d");
+    if (!g) return fallback;
+    g.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+    if (!blob) return fallback;
+    return { data: new Uint8Array(await blob.arrayBuffer()), type: "jpg", width: canvas.width, height: canvas.height };
+  } catch {
+    return fallback;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** バイト列 → DocxImage。PNG / JPEG / GIF / BMP は縦横を読み、それ以外は PNG に直す。失敗は null */
 export async function bytesToDocxImage(bytes: Uint8Array | undefined | null): Promise<DocxImage | null> {
   try {
     if (!bytes || bytes.length === 0) return null;
     const info = readImageInfo(bytes);
+    if (info?.orientation) return await bakeOrientation(bytes, info.width, info.height, info.orientation);
     if (info) return { data: bytes, ...info };
     let mime = sniffMimeType(bytes);
     if (mime === "application/octet-stream") {

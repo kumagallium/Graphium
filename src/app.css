@@ -2919,6 +2919,51 @@ body.gph-col-resizing * {
   page-break-after: avoid;
 }
 
+/* データ表の印刷用の表（blocks/data-table/print.ts）。画面の表本体と差し替わる。
+   文字の列は折り返し、数値は途中で折らない。それでも幅を超える分は JS が縮める */
+.graphium-print-data-table {
+  width: 100%;
+  min-width: 0;
+}
+.graphium-print-data-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.graphium-print-data-table :is(th, td) {
+  padding: 2px 6px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.graphium-print-data-table :is(th, td)[data-numeric] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.graphium-print-data-table td[data-numeric] {
+  white-space: nowrap;
+}
+/* 列が多いとき（print-note.ts の fitDataTables） */
+.graphium-print-data-table[data-tight] :is(th, td) {
+  padding: 1px 2px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+/* 表と同じく行の間で分ける（flex の中身は WebKit が丸ごと次のページへ送る）。1 つの行は分けない */
+:is(#graphium-print-root, .graphium-print-measure)
+  :is(.bn-block, .bn-block-content):has([data-data-table-print]) {
+  display: block;
+}
+/* 外枠はインラインの style で flex なので !important が要る */
+:is(#graphium-print-root, .graphium-print-measure) [data-data-table-block]:has([data-data-table-print]) {
+  display: block !important;
+}
+:is(#graphium-print-root, .graphium-print-measure) .graphium-print-data-table tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
 /* 畳んだ長い表の、印刷で省いた行数の注記（表のすぐ下） */
 .graphium-print-folded-rows {
   margin: 4px 0 0;
