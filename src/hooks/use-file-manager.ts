@@ -2243,7 +2243,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
         const now = new Date().toISOString();
 
         let newDoc: GraphiumDocument = buildDerivedDocument({
-          sourceDoc: snapDoc,
+          // フォルダと種類は本文の版とは別に変わるので、版の控えではなく、いまのノートのものを使う
+          sourceDoc: { ...snapDoc, noteContexts: sourceDoc.noteContexts, kind: sourceDoc.kind },
           sourceNoteId,
           derivedTitle: title,
           now,

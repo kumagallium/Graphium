@@ -549,7 +549,7 @@ Arithmetic on columns works row by row: `*`, `/` and `^` combine the values that
 
 **Duplicate** in the drag-handle (⠿) menu, or `⌘D` (`Ctrl+D` on Windows/Linux) with the cursor in the block, copies a block directly below itself. It is the fastest way to repeat a filled-in table, a step, or a calculation you want to vary.
 
-The copy is a real copy, not a link: editing one leaves the other alone. It carries over the block's content, its [labels and step attributes](/labels-and-provenance), its alignment, and — for a table with a date/time column — the table's registration and name, since duplicating a set-up table as a template is the common reason to do this.
+The copy is a real copy, not a link: editing one leaves the other alone. It carries over the block's content, its [labels and step attributes](/labels-and-provenance), its @ links, its alignment, and — for a table with a date/time column — the table's registration and name, since duplicating a set-up table as a template is the common reason to do this.
 
 Two things deliberately do not come along:
 

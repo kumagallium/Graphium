@@ -2900,13 +2900,13 @@ describe("useFileManager: 「参照しない」のノートの写しにも印を
     const first = await openAndDuplicate("src");
     expect(own.marksNow()).toEqual({ src: "excluded", [first.copyId!]: "excluded" });
 
-    // 写しはフォルダに入らないので、フォルダの印も写し自身の印として付ける
+    // 写しは同じフォルダに入るが、フォルダを移しても外れたままになるよう、写し自身にも印を付ける
     const inFolder = setupMarked(
       { src: mockDoc("フォルダの中のノート", { noteContexts: [EXCLUDED_FOLDER] }) },
       { folders: { [EXCLUDED_FOLDER]: "excluded" } },
     );
     const second = await openAndDuplicate("src");
-    expect(inFolder.mock.files.get(second.copyId!)?.doc.noteContexts).toBeUndefined();
+    expect(inFolder.mock.files.get(second.copyId!)?.doc.noteContexts).toEqual([EXCLUDED_FOLDER]);
     expect(inFolder.marksNow()).toEqual({ [second.copyId!]: "excluded" });
   });
 
@@ -3031,6 +3031,20 @@ describe("useFileManager: 「参照しない」のノートの写しにも印を
     });
     expect([...mock.files.keys()].sort()).toEqual(["src", made].sort());
     expect(mock.files.get("src")?.doc.noteLinks).toHaveLength(1);
+  });
+
+  it("前の版からの複製は、版の控えではなく、いまのノートのフォルダに置く", async () => {
+    const { mock } = setupMarked({ src: { ...mockDoc("いまの内容"), noteContexts: ["いまのフォルダ"] } }, {});
+    mock.appData.set("snapshot:v1", { ...mockDoc("前の内容"), noteContexts: ["前のフォルダ"] });
+    const { result } = await renderFileManager();
+    await act(async () => {
+      await result.current.handleOpenFile("src");
+    });
+    await act(async () => {
+      await result.current.handleDeriveFromSnapshot("v1");
+    });
+    const copyId = [...mock.files.keys()].find((id) => id !== "src")!;
+    expect(mock.files.get(copyId)?.doc.noteContexts).toEqual(["いまのフォルダ"]);
   });
 
   it("前の版からの複製も、同じように付ける・残さない", async () => {

@@ -44,7 +44,10 @@ export type BlockLifecycle = {
    * 旧 ID → 新 ID のマップに従って labels / provLinks を複製する。
    * コピペ（Phase 3）・派生継承（Phase 4）で使う。
    */
-  copyBlocksMetadata: (idMap: ReadonlyMap<string, string>) => void;
+  copyBlocksMetadata: (
+    idMap: ReadonlyMap<string, string>,
+    rowRemap?: ReadonlyMap<string, ReadonlyMap<string, string>>,
+  ) => void;
 };
 
 export function useBlockLifecycle(): BlockLifecycle {
@@ -74,9 +77,9 @@ export function useBlockLifecycle(): BlockLifecycle {
   );
 
   const copyBlocksMetadata = useCallback(
-    (idMap: ReadonlyMap<string, string>) => {
+    (idMap: ReadonlyMap<string, string>, rowRemap?: ReadonlyMap<string, ReadonlyMap<string, string>>) => {
       copyLabelsByIdMap(idMap, labelStore);
-      copyLinksByIdMap(idMap, linkStore);
+      copyLinksByIdMap(idMap, linkStore, rowRemap);
       // メディアインラインラベルの ID 移植（Phase E: コピペでは entityId を再発番）
       // 同 (oldEntityId) ペアは新 ID を共有させて、コピー範囲内の論理的同一性は維持する。
       if (mediaInlineLabelStore) {

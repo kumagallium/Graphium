@@ -22,7 +22,7 @@ import { ensureTrustFile, setMediaTrust } from "./trust-store";
 
 /**
  * 写す元のノートに「参照しない」が効いているか（自分の印でも、フォルダの印でも）。
- * 写した先は元のフォルダに入らないので、フォルダの印も写した先の印として付ける必要がある。
+ * 写した先が元のフォルダに入らない経路もあり、入っても後で移せるので、フォルダの印も写した先の印として付ける。
  * 印を読めなければ例外。呼び出し側は写しを作らない（印なしとして進めない）
  */
 export async function isCopySourceExcluded(source: TrustNoteEntry): Promise<boolean> {

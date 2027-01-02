@@ -12,7 +12,7 @@
 // copy/paste; Phase 4 covers whole-note copy via a single header action.
 // ──────────────────────────────────────────────
 
-import type { BlockLink } from "../block-link/link-types";
+import { isProvLink, type BlockLink } from "../block-link/link-types";
 import type {
   GraphiumDocument,
   GraphiumPage,
@@ -115,6 +115,46 @@ export function remapLinks(
   return out;
 }
 
+/**
+ * 知識層のリンク（@リンク・引用）を写しに移す。
+ *
+ * provLinks と違い、行き先が写しの外にあるのがふつう。@リンクは targetBlockId が "" で
+ * targetNoteId だけを持つので、両端の対応を求めると全部消える。出どころのブロックが
+ * 写しにあれば残し、ほかのノートを指す行き先は元のまま運ぶ。
+ * 元のノート自身を指すリンクは、ブロックを指すものは写しの中のブロックに付け替え、
+ * ノート全体を指すものは元を指したままにする（本文の `@題` が元の題のため）。
+ */
+export function remapKnowledgeLinks(
+  links: readonly BlockLink[] | undefined,
+  idMap: ReadonlyMap<string, string>,
+  pageIdMap: ReadonlyMap<string, string>,
+  sourceNoteId: string,
+): BlockLink[] {
+  if (!links) return [];
+  const out: BlockLink[] = [];
+  for (const link of links) {
+    const newSource = idMap.get(link.sourceBlockId);
+    if (!newSource) continue;
+    const otherNote = !!link.targetNoteId && link.targetNoteId !== sourceNoteId;
+    const newTarget = otherNote ? undefined : idMap.get(link.targetBlockId);
+    // 行き先のノートが無く、ブロックも写しに無いリンクは、どこも指せないので落とす
+    if (!newTarget && !link.targetNoteId) continue;
+    const next: BlockLink = {
+      ...link,
+      id: newId(),
+      sourceBlockId: newSource,
+      targetBlockId: newTarget ?? link.targetBlockId,
+    };
+    if (newTarget) {
+      delete next.targetNoteId;
+      const page = link.targetPageId ? pageIdMap.get(link.targetPageId) : undefined;
+      if (page) next.targetPageId = page;
+    }
+    out.push(next);
+  }
+  return out;
+}
+
 function remapHighlights(
   highlights: readonly InlineHighlight[] | undefined,
   idMap: ReadonlyMap<string, string>,
@@ -153,6 +193,37 @@ export type BuildDerivedDocumentInput = {
   /** Override timestamp (defaults to now). Mainly for tests. */
   now?: string;
 };
+
+/**
+ * ノートそのものの内容で、写しにも引き継ぐ欄。来歴・共有の控え・取り込みの重複判定
+ * （importSource）などの「元のノートだけの記録」は入れない。
+ */
+const CARRIED_NOTE_FIELDS = [
+  // 置き場と種類
+  "noteContexts",
+  "kind",
+  // 資料の日付と、本文の出どころ（AI の参照可否もここで判定する）
+  "sourceDate",
+  "sourceDateKind",
+  "sourceUrl",
+  "sourceFetchedAt",
+  "sourceTitle",
+  "sourceTextFileId",
+  "sourcePdfFileId",
+  "sourcePdfName",
+  "sourceDocumentFileId",
+  "sourceDocumentName",
+  // 本文の @ で引いた素材
+  "citedAssetFileIds",
+] as const satisfies readonly (keyof GraphiumDocument)[];
+
+function carriedNoteFields(doc: GraphiumDocument): Partial<GraphiumDocument> {
+  return Object.fromEntries(
+    CARRIED_NOTE_FIELDS.flatMap((key) =>
+      doc[key] === undefined ? [] : [[key, structuredClone(doc[key])]],
+    ),
+  );
+}
 
 /**
  * Build a fresh GraphiumDocument that mirrors `sourceDoc` with new IDs and
@@ -196,7 +267,7 @@ export function buildDerivedDocument(input: BuildDerivedDocumentInput): Graphium
       blocks,
       labels: remapLabels(sourcePage.labels, idMap),
       provLinks: remapLinks(sourcePage.provLinks as BlockLink[] | undefined, idMap, pageIdMap),
-      knowledgeLinks: remapLinks(sourcePage.knowledgeLinks as BlockLink[] | undefined, idMap, pageIdMap),
+      knowledgeLinks: remapKnowledgeLinks(sourcePage.knowledgeLinks, idMap, pageIdMap, sourceNoteId),
       tableMeta: remapTableMeta(sourceTableMeta, idMap),
       highlights: remapHighlights(sourcePage.highlights, idMap),
       mediaInlineLabels: remapByBlockId(sourcePage.mediaInlineLabels, idMap),
@@ -224,7 +295,14 @@ export function buildDerivedDocument(input: BuildDerivedDocumentInput): Graphium
           }
         : {}),
       ...(sourcePage.links
-        ? { links: remapLinks(sourcePage.links as BlockLink[], idMap, pageIdMap) }
+        ? {
+            // v1 の links は両方の層が混ざっているので、種類で分けて同じ規則にかける
+            links: (sourcePage.links as BlockLink[]).flatMap((link) =>
+              isProvLink(link.type)
+                ? remapLinks([link], idMap, pageIdMap)
+                : remapKnowledgeLinks([link], idMap, pageIdMap, sourceNoteId),
+            ),
+          }
         : {}),
     };
   });
@@ -242,6 +320,7 @@ export function buildDerivedDocument(input: BuildDerivedDocumentInput): Graphium
     // 本文の幅（A4・幅いっぱい）は元のノートから引き継ぐ。resolveBodyWidth を通すので、
     // 両方立った古いデータも正規化される（標準なら両方 undefined）
     ...bodyWidthToDocFields(resolveBodyWidth(sourceDoc)),
+    ...carriedNoteFields(sourceDoc),
   };
 }
 

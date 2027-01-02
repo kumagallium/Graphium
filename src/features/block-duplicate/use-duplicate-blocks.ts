@@ -26,6 +26,7 @@ import { useBlockAlignmentStoreOptional } from "../block-alignment";
 import { useTableMetaStoreOptional } from "../table-meta/store";
 import { findColumnNameByType } from "../table-meta/types";
 import { stripBlockIds } from "./duplicate-blocks";
+import { remintPastedRowIdentities } from "../../lib/table-row-identity";
 import { remapCalcTargetsInEditor } from "../../blocks/calc/remap-targets";
 
 export type DuplicateBlocks = (blockIds: readonly string[]) => string[];
@@ -56,8 +57,11 @@ export function useDuplicateBlocks(): DuplicateBlocks {
       if (!inserted?.length) return [];
 
       const idMap = computeIdMap(flattenBlockIds(source), flattenBlockIds(inserted));
-      // ラベル / step 属性 / 内部リンク / メディアラベル（entityId は再発番）
-      copyBlocksMetadata(idMap);
+      // 複製した表の行は、ここで identity を振り直す（保存時に振り直されると、
+      // 行に入れた @リンクが古い identity を指したままになる）
+      const rowRemap = remintPastedRowIdentities(editor, idMap.values());
+      // ラベル / step 属性 / 内部リンク / @リンク / メディアラベル（entityId は再発番）
+      copyBlocksMetadata(idMap, rowRemap);
       // 表と計算をまとめて複製したら、複製した計算は複製した表へ書き戻す
       remapCalcTargetsInEditor(editor, idMap);
 
