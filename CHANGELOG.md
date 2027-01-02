@@ -1,5 +1,9 @@
 # Changelog
 
+## [v0.234.45](https://github.com/kumagallium/Graphium/compare/v0.234.44...v0.234.45) - 2027-01-02
+
+- [fix] Clear the first-time stumbling blocks, mostly on iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2870
+
 ## [v0.234.44](https://github.com/kumagallium/Graphium/compare/v0.234.43...v0.234.44) - 2027-01-01
 
 - [fix] Import every dropped file and print embedded PDF pages by @kumagallium in https://github.com/kumagallium/Graphium/pull/2864
