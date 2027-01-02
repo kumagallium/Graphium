@@ -186,6 +186,10 @@ describe("extractSkillPrompt の子ブロックと表", () => {
       "- 表\n  | 項目 | 単位 |\n  | --- | --- |",
     );
     expect(extractSkillPrompt(withBlocks(table([])))).toBe("");
+    // 区切り文字の直前の \ は重ね、ほかの \ は変えない
+    expect(extractSkillPrompt(withBlocks(table([{ cells: [cell(text("\\alpha と a\\|b"))] }])))).toBe(
+      "| \\alpha と a\\\\\\|b |\n| --- |",
+    );
   });
 
   it("区切りの見出しの子も本文", () => {

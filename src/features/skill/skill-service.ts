@@ -230,7 +230,8 @@ function tableToMarkdown(block: any): string | null {
   const rows: string[][] = (block.content?.rows ?? []).map((row: any) =>
     (row?.cells ?? []).map((cell: any) =>
       inlineContentToMarkdown(Array.isArray(cell) ? cell : cell?.content)
-        .replace(/\|/g, "\\|")
+        // 区切りの | だけを逃がす。直前の \ も重ねないと、\| が列の区切りに戻る（ほかの \ は数式などなので触らない）
+        .replace(/(\\*)(\|?)/g, (_all: string, back: string, bar: string) => (bar ? `${back}${back}\\|` : back))
         .replace(/\r?\n/g, "<br>"),
     ),
   );
