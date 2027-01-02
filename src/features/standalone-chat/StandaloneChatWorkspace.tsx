@@ -68,6 +68,7 @@ export function StandaloneChatWorkspace({
   onFolderChange,
   onBack,
   aiConfigured = true,
+  needsAiSetup,
   attachedNotes,
   onRemoveAttachedNote,
   attachedAssets,
@@ -117,6 +118,7 @@ export function StandaloneChatWorkspace({
   /** 見出しの「← 戻る」（直前のノートの画面に戻る） */
   onBack?: () => void;
   aiConfigured?: boolean;
+  needsAiSetup?: boolean;
   /** empty は本文が空のノート（「このノート」の中身に数えない） */
   attachedNotes?: { id: string; title: string; isWiki?: boolean; empty?: boolean }[];
   onRemoveAttachedNote?: (id: string) => void;
@@ -279,6 +281,7 @@ export function StandaloneChatWorkspace({
               // 狭い画面だけ戻るを出し、子ナビへ戻す。デスクトップは子ナビが隣にあるので不要
               onBack={isDesktop ? undefined : () => setMobilePane("nav")}
               aiConfigured={aiConfigured}
+              needsAiSetup={needsAiSetup}
               onSaveAsAnswer={onSaveAsAnswer}
               onInsertToNote={onInsertToNote}
               onCreatePlanNote={onCreatePlanNote}

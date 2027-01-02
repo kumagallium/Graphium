@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
 import { composeIntoInput } from "../mcp-apps/panel-message";
-import { Square, Send } from "lucide-react";
+import { Square } from "lucide-react";
 import { Button } from "@ui/button";
 import { Textarea } from "@ui/form-field";
 import { GroundingScopeChip } from "../composer/GroundingScopeChip";
@@ -29,6 +29,8 @@ import {
   useChatModelAcceptsImages,
   type ChatAttachedAsset,
 } from "../chat-images";
+import { ChatInputBox, CHAT_INPUT_TEXTAREA_CLASS } from "../ai-assistant/ChatInputBox";
+import { ChatSendButton, ChatSendHint, useChatModelName } from "../ai-assistant/ChatSendButton";
 import { ChatMentionMenu, useChatMention } from "../ai-assistant/chat-mention";
 import { hiddenKnowledgeKinds } from "../settings/store";
 import type { MediaIndex, MediaIndexEntry } from "../asset-browser/media-index";
@@ -167,6 +169,7 @@ export function StandaloneChatComposer({
     },
   });
   const mentionOn = attachOn && !!attach?.noteIndex;
+  const chatModel = useChatModelName();
   const detectedAccepts = useChatModelAcceptsImages(imagesAccepted === undefined && imageInput.images.length > 0);
   const textOnlyModel = imageInput.images.length > 0 && (imagesAccepted ?? detectedAccepts) === false;
   // 外部参照なのに Web 検索手段が無い構成への警告（ai-assistant/panel.tsx と同じ付属品）
@@ -233,7 +236,8 @@ export function StandaloneChatComposer({
       {/* 素材に入れている途中のファイル（入れ終えると上の引用チップに並ぶ） */}
       <UploadingChatFileChips files={imageInput.uploading} />
       <PendingChatImageStrip images={imageInput.images} onRemove={imageInput.remove} />
-      <div className="flex gap-2">
+      <ChatInputBox
+        textarea={
         <Textarea
           ref={textareaRef}
           value={input}
@@ -245,41 +249,17 @@ export function StandaloneChatComposer({
           disabled={loading}
           rows={2}
           autoFocus={autoFocus}
-          className="flex-1 text-xs resize-none"
+          className={CHAT_INPUT_TEXTAREA_CLASS}
         />
-        {loading && onStop ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={onStop}
-            data-tooltip={t("standaloneChat.stop")}
-            aria-label={t("standaloneChat.stop")}
-            className="self-end"
-          >
-            <Square size={12} className="fill-current" />
-          </Button>
-        ) : (
-          <Button
-            size="sm"
-            onClick={() => void handleSend()}
-            disabled={loading || imageInput.busy || !input.trim()}
-            data-tooltip={t("aiChat.send")}
-            aria-label={t("aiChat.send")}
-            className="self-end"
-          >
-            <Send size={12} />
-          </Button>
-        )}
-      </div>
-      {/* 画像・声のボタンの右に渡す範囲チップ（ノート内チャットの右パネルと同じ置き場）。
-          ピーク（320px 級）ではチップが縮まないので 2 行目に折り返す */}
-      <div className="text-xs text-muted-foreground mt-2 flex flex-wrap items-center justify-between gap-3">
-        <span className="flex items-center gap-1.5">
-          <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} withFiles={!!documents} />
-          <VoiceInputButton onText={handleVoiceText} disabled={loading} className="-ml-1" />
-        </span>
-        {(onScopeChange || folderScope) && (
-          <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
+        }
+        tools={
+          <>
+            <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} withFiles={!!documents} />
+            <VoiceInputButton onText={handleVoiceText} disabled={loading} className="-ml-1" />
+          </>
+        }
+        scope={
+          <>
             {/* どのフォルダから探すか → どこまで探すか、の順に読めるよう、フォルダを左に置く */}
             {folderScope && (
               <FolderScopeChip value={folderScope.value} onChange={folderScope.onChange} folders={folderScope.folders} />
@@ -292,9 +272,28 @@ export function StandaloneChatComposer({
                 notesHintKey="composer.scope.attachedHint"
               />
             )}
-          </span>
+          </>
+        }
+        send={loading && onStop ? (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={onStop}
+            data-tooltip={t("standaloneChat.stop")}
+            aria-label={t("standaloneChat.stop")}
+            className="shrink-0"
+          >
+            <Square size={12} className="fill-current" />
+          </Button>
+        ) : (
+          <ChatSendButton
+            model={chatModel}
+            onClick={() => void handleSend()}
+            disabled={loading || imageInput.busy || !input.trim()}
+          />
         )}
-      </div>
+        hint={<ChatSendHint model={chatModel} />}
+      />
     </div>
   );
 }

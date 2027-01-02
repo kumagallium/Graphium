@@ -122,7 +122,7 @@ describe("StandaloneChatComposer のファイル", () => {
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(["x"], "a.pdf", { type: "application/pdf" })] } });
     await waitFor(() => expect(screen.getByTestId("uploading-chat-files").textContent).toContain("入れています"));
-    const send = container.querySelector("button.self-end") as HTMLButtonElement;
+    const send = container.querySelector('[data-test="chatSend"]') as HTMLButtonElement;
     expect(send.disabled).toBe(true);
 
     fail(new Error("boom"));

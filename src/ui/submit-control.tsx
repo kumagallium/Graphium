@@ -3,7 +3,7 @@
 // 複数行の欄は、どこでも Enter が改行、⌘+Enter（Windows / Linux は Ctrl+Enter）が保存・投稿。
 // ⌘ の無いスマホや iPad でも送れるように、欄の右下にはいつも同じボタンを置く。
 
-import { Send } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import { formatShortcut } from "../lib/shortcut-label";
 import { cn } from "../lib/utils";
 import { Button } from "./button";
@@ -18,7 +18,7 @@ export function submitShortcut(): string {
   return formatShortcut(["mod", "Enter"], { macSeparator: "+" });
 }
 
-/** 欄の右下に置く送るボタン */
+/** 欄の右下に置くボタン。メモの保存にも使うので、外へ送るように見える紙飛行機は使わない */
 export function SubmitIconButton({
   label,
   disabled,
@@ -38,7 +38,7 @@ export function SubmitIconButton({
       aria-label={label}
       data-tooltip={label}
     >
-      <Send size={12} aria-hidden />
+      <ArrowUp size={14} aria-hidden />
     </Button>
   );
 }

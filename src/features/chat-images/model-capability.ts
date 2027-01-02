@@ -23,6 +23,20 @@ export async function resolveChatModelAcceptsImages(): Promise<boolean> {
   }
 }
 
+/** チャットで答えるモデルの名前（利用者が設定で見る名前）。分からなければ null */
+export async function resolveChatModelName(): Promise<string | null> {
+  const local = getChatSynthesisLLMModel();
+  if (local) return local.name || null;
+  try {
+    const { models, default: defaultName } = await fetchModels();
+    const name = getChatSynthesisModelName() || defaultName;
+    // 選んだモデルが消えているときは、実際に答える既定のモデルの名前を出す
+    return (models.find((x) => x.name === name) ?? models.find((x) => x.name === defaultName))?.name || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 画像を貼ったときだけ判定する（入力欄を開くたびに /models を叩かない）。
  * 判定中・未判定は null。

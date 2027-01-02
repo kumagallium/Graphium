@@ -4,7 +4,8 @@
 import { useDockAvoid } from "../note-tools/NoteToolsDock";
 import { hiddenKnowledgeKinds } from "../settings/store";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bot, Paperclip, BookPlus, BookMarked, Send, Square, Trash2, FileDown, FilePlus, List, Replace, AlertCircle, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
+import { Bot, Paperclip, BookPlus, BookMarked, ArrowUp, Square, Trash2, FileDown, FilePlus, List, Replace, X, AtSign, Info, Lightbulb, Sparkles, Loader2, Check, Pencil, RotateCcw, GitFork, FileText, ClipboardList, Link as LinkIcon } from "lucide-react";
+import { AiSetupCard } from "./AiSetupCard";
 import { GatedMarkdownImage } from "./gated-markdown-image";
 import { CitationMark, CitationReferences, type CitationTarget } from "./citation-marks";
 import { requestPeekPassage, type PassageTarget } from "../index-table/peek-passage-focus";
@@ -47,8 +48,8 @@ import { formatDateTime } from "../../lib/format-datetime";
 import { linearRegExp, taggedSpanStarts } from "../../lib/linear-scan";
 import { t as tStatic, useT } from "../../i18n";
 import { VerbButtons } from "./VerbButtons";
-import { formatShortcut } from "../../lib/shortcut-label";
-import { isTouchDevice } from "../../lib/touch-device";
+import { ChatInputBox, CHAT_INPUT_TEXTAREA_CLASS } from "./ChatInputBox";
+import { ChatSendButton, ChatSendHint, useChatModelName } from "./ChatSendButton";
 import { VoiceInputButton } from "../voice-input/VoiceInputButton";
 import { appendVoiceText } from "../voice-input/clean-text";
 import { GroundingScopeChip } from "../composer/GroundingScopeChip";
@@ -268,7 +269,7 @@ export function AiAssistantPanel({
   showScope = true,
 }: AiAssistantPanelProps) {
   const {
-    messages, loading, error, errorInfo, parkChat,
+    aiAvailable: modelsRegistered, messages, loading, error, errorInfo, parkChat,
     chats, selectChat, sourceBlockIds, quotedMarkdown, activeChatId, panelDraftRef,
   } = useAiAssistant();
   // 前に開いていたときの書きかけ（右側のタブを替えるとこのパネルは外れる）
@@ -318,6 +319,7 @@ export function AiAssistantPanel({
     [onUploadAsset],
   );
   const imageInput = useChatImageInput({ disabled: loading, documents, initialImages: savedDraft?.images });
+  const chatModel = useChatModelName();
   const imagesAccepted = useChatModelAcceptsImages(imageInput.images.length > 0);
   // grounding スコープ（外部参照/内部参照/ノート内参照）。Composer と共通のチップで切り替える。
   const [scope, setScope] = useState<GroundingScope>(savedDraft?.scope ?? DEFAULT_GROUNDING_SCOPE);
@@ -412,7 +414,8 @@ export function AiAssistantPanel({
       cancelled = true;
       unsubscribe();
     };
-  }, []);
+    // 設定でモデルを登録して戻ると、プロバイダ側の値が変わる。読み直さずに切り替えるため見直す
+  }, [modelsRegistered]);
 
   // 新しいメッセージが追加されたら自動スクロール
   useEffect(() => {
@@ -635,21 +638,8 @@ export function AiAssistantPanel({
           extraContext={buildDiagContext}
         />
       )}
-      {aiStatus === "no-models" && (
-        <div className="px-3 py-2.5 border-b border-amber-200 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-800">
-          <div className="flex items-start gap-2 text-xs text-amber-700 dark:text-amber-400">
-            <AlertCircle size={14} className="mt-0.5 shrink-0" />
-            <span>{t("settings.aiNotConfigured")}</span>
-          </div>
-          <button
-            onClick={openAiSettings}
-            className="mt-2 ml-6 text-xs font-medium text-amber-800 underline underline-offset-2 hover:no-underline dark:text-amber-300"
-          >
-            {t("settings.aiSetupCta")}
-          </button>
-        </div>
-      )}
-
+      {/* モデル未登録: 引用・会話・入力欄の代わりに、つなぐ案内だけを出す */}
+      {aiStatus === "no-models" ? <AiSetupCard /> : (<>
       {/* 引用表示（会話開始後も「何を引用したか」が分かるように残す） */}
       {quotedMarkdown && !showChatList && (
         <div className="px-3 py-2 border-b border-border">
@@ -672,7 +662,7 @@ export function AiAssistantPanel({
           {/* メッセージ一覧 */}
           <div className={`flex-1 overflow-y-auto px-3 py-2 space-y-3${messages.length === 0 ? " min-h-[72px]" : ""}`}>
             {messages.length === 0 && !loading && (
-              // 高さが低い画面（560px 以下）では上下の余白を詰める。送信キーの案内は入力欄の下（aiChat.sendHint）にある
+              // 高さが低い画面（560px 以下）では上下の余白を詰める。送信キーの案内は入力欄の下（ChatSendHint）にある
               <div className="text-xs text-muted-foreground text-center py-8 [@media(max-height:560px)]:py-2">
                 {t("aiChat.helpText")}
               </div>
@@ -834,7 +824,8 @@ export function AiAssistantPanel({
             />
             <UploadingChatFileChips files={imageInput.uploading} />
             <PendingChatImageStrip images={imageInput.images} onRemove={imageInput.remove} />
-            <div className="flex gap-2">
+            <ChatInputBox
+              textarea={
               <Textarea
                 ref={textareaRef}
                 value={input}
@@ -845,48 +836,42 @@ export function AiAssistantPanel({
                 placeholder={pythonAsk ? t(pythonAsk.hasCode ? "python.askAi.placeholder.fix" : "python.askAi.placeholder.write") : noteIndex ? `${t("aiChat.placeholder")}  ${t(mediaIndex ? "aiChat.mentionHintAssets" : "aiChat.mentionHint")}` : t("aiChat.placeholder")}
                 disabled={loading}
                 rows={2}
-                className="flex-1 text-xs resize-none"
+                className={CHAT_INPUT_TEXTAREA_CLASS}
               />
-              {loading && onStop ? (
+              }
+              tools={
+                <>
+                  {acceptsImages && (
+                    <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} withFiles={!!documents} />
+                  )}
+                  <VoiceInputButton onText={handleVoiceText} disabled={loading} className="-ml-1" />
+                </>
+              }
+              scope={showScope && <GroundingScopeChip value={scope} onChange={setScope} />}
+              send={loading && onStop ? (
                 <Button
                   size="sm"
                   variant="outline"
                   onClick={onStop}
                   data-tooltip={t("aiChat.stop")}
                   aria-label={t("aiChat.stop")}
-                  className="self-end"
+                  className="shrink-0"
                 >
                   <Square size={12} className="fill-current" />
                 </Button>
               ) : (
-                <Button
-                  size="sm"
+                <ChatSendButton
+                  model={chatModel}
                   onClick={() => void handleSubmit()}
                   disabled={loading || imageInput.busy || !input.trim()}
-                  className="self-end"
-                >
-                  <Send size={12} />
-                </Button>
+                />
               )}
-            </div>
-            {/* 3 セグメントのチップは縮まないため、320px 級の狭幅では 2 行目に折り返す */}
-            <div className="text-xs text-muted-foreground mt-2 flex flex-wrap items-center justify-between gap-3">
-              <span className="flex items-center gap-1.5">
-                {acceptsImages && (
-                  <ChatImageAttachButton onFiles={(files) => void imageInput.addFiles(files)} disabled={loading} withFiles={!!documents} />
-                )}
-                <VoiceInputButton onText={handleVoiceText} disabled={loading} className="-ml-1" />
-                {!isTouchDevice() && t("aiChat.sendHint", { shortcut: formatShortcut(["mod", "Enter"], { macSeparator: "+" }) })}
-              </span>
-              {showScope && (
-                <span className="ml-auto">
-                  <GroundingScopeChip value={scope} onChange={setScope} />
-                </span>
-              )}
-            </div>
+              hint={<ChatSendHint model={chatModel} />}
+            />
           </div>
         </>
       )}
+      </>)}
     </div>
   );
 }
@@ -1237,7 +1222,7 @@ export function ChatBubble({
               disabled={!draft.trim() || busy}
               className="flex items-center gap-1 px-1.5 py-0.5 text-xs text-violet-600 hover:text-violet-700 rounded hover:bg-violet-50 transition-colors font-medium disabled:opacity-50"
             >
-              <Send size={10} />
+              <ArrowUp size={10} />
               {t("aiChat.editAndResend")}
             </button>
           </div>
