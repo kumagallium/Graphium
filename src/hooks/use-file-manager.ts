@@ -370,6 +370,8 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   };
   // エディタを強制的にリマウントするためのキー
   const [editorKey, setEditorKey] = useState(0);
+  // AI がページを書き換えて、開き直さずに作り直したときの回。別のノートを開いた回と見分ける
+  const rewrittenEditorKeyRef = useRef<number | null>(null);
   // ノートキャッシュ（Drive API 呼び出しを削減）
   const docCacheRef = useRef<Map<string, GraphiumDocument>>(new Map());
   // ネットワークグラフデータ
@@ -4164,7 +4166,10 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
           applyLiveExternalDocDetailed(key, doc);
           if (activeFileIdRef.current === key && !hasPendingPeekEdits(key)) {
             setActiveDoc(doc);
-            setEditorKey((k) => k + 1);
+            setEditorKey((k) => {
+              rewrittenEditorKeyRef.current = k + 1;
+              return k + 1;
+            });
           }
         }
         // 開いているページのメタデータをエディタの外で書き換えた（種類の付け直し・一括付与など）
@@ -5224,6 +5229,7 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
     saving,
     deriving,
     editorKey,
+    rewrittenEditorKeyRef,
     noteGraphData,
     lineageTree,
     lineageSources,

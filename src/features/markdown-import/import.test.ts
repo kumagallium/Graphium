@@ -118,6 +118,15 @@ describe("表とコードの中の [[ ]]", () => {
     expect(resolved.pages[0].knowledgeLinks).toMatchObject([{ targetNoteId: "n1" }]);
   });
 
+  it("画像の説明にコードや [[ ]] があっても、内部の目印が名前に残らない", async () => {
+    const url = "https://example.com/b.png";
+    const { doc, wikilinks } = await load(`本文 ![装置 \`A-1\`](${url}) の写真\n\n| 像 |\n| --- |\n| ![\`x\` の像](${url}) |\n\n![[[Alpha]] の像](${url})\n\n![ふつう](${url})\n`);
+    const names: string[] = [];
+    const visit = (b: any) => { if (b.type === "image") names.push(b.props.name); b.children?.forEach(visit); };
+    resolveWikiLinks(doc, wikilinks, () => "n1").pages[0].blocks.forEach(visit);
+    expect(names).toEqual(["装置 `A-1`", "`x` の像", "[[Alpha]] の像", "ふつう"]);
+  });
+
   it("コードの中の [[ ]] は 1 文字も変えない", async () => {
     const code = 'if [[ -f "$f" ]]; then\n  if [[ ${#a} -gt 0 ]]; then echo "![[x]] ![a](b.png)"; fi\nfi';
     const { doc, wikilinks } = await load(`本文 [[Alpha]] と \`[[ -z $x ]]\`\n\n\`\`\`bash\n${code}\n\`\`\`\n`);

@@ -64,7 +64,7 @@ function setupProvider(seed: Record<string, GraphiumDocument>) {
   } as unknown as StorageProvider;
   registerProvider(provider);
   setActiveProvider("test-ai-rewrite-open");
-  return { wikiFiles, loadWikiFile };
+  return { wikiFiles, loadWikiFile, appData };
 }
 
 beforeEach(() => {
@@ -82,11 +82,11 @@ const shown = (doc: GraphiumDocument | null) => JSON.stringify(doc?.pages[0].blo
 
 describe("開いているページを AI が書き換えたとき", () => {
   async function opened() {
-    setupProvider({ t1: withText("話題 1", "前の本文"), t2: withText("話題 2", "別のページ") });
+    const { appData } = setupProvider({ t1: withText("話題 1", "前の本文"), t2: withText("話題 2", "別のページ") });
     const hook = renderHook(() => useFileManager(true));
     await waitFor(() => expect(hook.result.current.wikiMetas.size).toBe(2));
     await act(async () => { await hook.result.current.handleOpenWikiFile("t1"); });
-    return hook;
+    return { ...hook, appData };
   }
   const merged = withText("話題 1", "統合した本文");
 
@@ -96,6 +96,10 @@ describe("開いているページを AI が書き換えたとき", () => {
     await act(async () => { await result.current.handleSaveWikiFile("t1", merged, { activityType: "wiki_cross_update" }); });
     expect(shown(result.current.activeDoc)).toContain("統合した本文");
     expect(result.current.editorKey).not.toBe(key);
+    // 利用者が別のノートを開いた回とは見分けられる（テンプレートの編集画面を閉じないため）
+    expect(result.current.rewrittenEditorKeyRef.current).toBe(result.current.editorKey);
+    await act(async () => { await result.current.handleOpenWikiFile("t2"); });
+    expect(result.current.rewrittenEditorKeyRef.current).not.toBe(result.current.editorKey);
   });
 
   it("ほかのページ・本文を変えない保存・人の編集の保存では、作り直さない", async () => {
@@ -112,7 +116,7 @@ describe("開いているページを AI が書き換えたとき", () => {
   });
 
   it("AI を待つあいだに人が直して保存していたら、画面の文を残す。その編集を元にした結果なら差し替える", async () => {
-    const { result } = await opened();
+    const { result, appData } = await opened();
     const save = (doc: GraphiumDocument, activityType: "human_edit" | "wiki_merge") =>
       act(async () => { await result.current.handleSaveWikiFile("t1", doc, { activityType }); });
     const base = result.current.getCachedDoc("wiki:t1")!;
@@ -120,6 +124,8 @@ describe("開いているページを AI が書き換えたとき", () => {
     const key = result.current.editorKey;
     await save({ ...base, pages: merged.pages }, "wiki_merge");
     expect(result.current.editorKey).toBe(key);
+    // 保存先は統合した本文になるが、打った文は書き換え直前の版から戻せる
+    expect(JSON.stringify([...appData])).toContain("待つあいだに打った文");
 
     await save({ ...result.current.getCachedDoc("wiki:t1")!, pages: withText("話題 1", "人がもう一度打った文").pages }, "human_edit");
     await save({ ...result.current.getCachedDoc("wiki:t1")!, pages: withText("話題 1", "それを元に書き直した本文").pages }, "wiki_merge");
