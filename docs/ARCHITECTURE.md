@@ -7101,7 +7101,7 @@ its `llvm-objcopy` to export the plugins' Swift entry points
 (`init_plugin_dialog` and others). Without it, only debug builds link.
 
 **TestFlight.** `.github/workflows/ios-testflight.yml` sends releases to
-TestFlight for internal testers (it can also be run by hand for a tag). When
+TestFlight for internal testers (it can also be run by hand on a release tag). When
 runs pile up, only the last one queued is sent. It does nothing until the App
 Store Connect API key is set as a secret. It is separate from the desktop build,
 so a failure there does not hold the desktop release back. In CI only, the

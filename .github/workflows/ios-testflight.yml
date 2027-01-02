@@ -5,7 +5,8 @@ name: iOS TestFlight
 # デスクトップ版（tauri-build.yml）とは別のワークフローなので、ここが失敗してもデスクトップ版の配布は進む。
 #
 # 起動は tauri-build.yml と同じ release: created（tagpr が PAT でリリースを作るので発火する）と、
-# タグを指定する手動実行。pull_request では動かさない（署名の鍵を扱うため）。
+# 手動実行（Actions の画面か `gh workflow run ios-testflight.yml --ref v1.2.3` で、送る版のタグを選ぶ）。
+# タグの名前を入力で受け取らないのは、main の権限のまま別の版のコードを動かさないため。pull_request では動かさない（署名の鍵を扱うため）。
 #
 # job は 3 つに分ける:
 #   1. preflight — タグの形と、鍵が設定されているかを見る（未設定なら注意書きを出して終わる）
@@ -20,10 +21,6 @@ on:
   release:
     types: [created]
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Release tag to send to TestFlight (e.g. v0.3.1)"
-        required: true
 
 permissions:
   contents: read
@@ -44,7 +41,8 @@ jobs:
       - name: Check the tag and the secrets
         id: check
         env:
-          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
+          TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
           # 値は渡さず、有る無しだけを受け取る
           HAS_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 != '' }}
           HAS_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID != '' }}
@@ -52,8 +50,8 @@ jobs:
           HAS_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
         run: |
           set -euo pipefail
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::release tag must look like v1.2.3"
+          if [ "$REF_TYPE" != "tag" ] || [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::run this on a release tag such as v1.2.3"
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
@@ -78,9 +76,9 @@ jobs:
       # 送る job だけをやり直すと番号は変わらない。届いた後に送り直すときは、全部の job をやり直す
       BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
     steps:
+      # キャッシュは使わない（配る版は、ほかの実行が置いた物を混ぜずに作る）
       - uses: actions/checkout@v4
         with:
-          ref: refs/tags/${{ needs.preflight.outputs.tag }}
           persist-credentials: false
 
       - name: Check the version and the SDK
@@ -118,16 +116,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-
-      - name: Cache Japanese webfonts
-        uses: actions/cache@v4
-        with:
-          path: public/fonts/jp
-          key: jp-fonts-${{ runner.os }}-${{ hashFiles('scripts/fetch-fonts.mjs') }}
 
       # リポジトリのひな形は iPad だけ（"2"）のままにし、TestFlight へ送る版だけ iPhone にも入れる。
       # ここで送る版は社内テスト専用（下の testFlightInternalTestingOnly）なので、審査には出せない
