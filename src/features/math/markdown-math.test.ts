@@ -117,6 +117,26 @@ describe("stashMath", () => {
 
 // <sup> / <sub> の中の \ は書き出し側（lib/script-styles.ts の escapeForScriptTag）が付けた
 // エスケープで、数式の区切りではない
+describe("stashMath - URL のすぐ隣の数式（取り込み）", () => {
+  const stash = (md: string) => stashMath(md, [], { skipUrls: true });
+
+  it.each([
+    ["詰めて書いた表の隣のセル", "|https://a.example/f|$x^2$|", "|https://a.example/f|{{GWMATH_0}}|"],
+    ["括弧のある URL の隣のセル", "|https://a.example/a_(b)|$x^2$|", "|https://a.example/a_(b)|{{GWMATH_0}}|"],
+    ["空白なしで続く数式", "https://a.example/f$x^2$ です", "https://a.example/f{{GWMATH_0}} です"],
+  ])("%s を数式として読む", (_, md, expected) => {
+    const { text, math } = stash(md);
+    expect(math).toEqual([{ latex: "x^2", display: false }]);
+    expect(text).toBe(expected);
+  });
+
+  it("URL の中の \\( \\) は数式にしない", () => {
+    const { text, math } = stash("https://a.example/f\\(x\\)?q=1&r=~z#top を見る");
+    expect(math).toEqual([]);
+    expect(text).toBe("https://a.example/f\\(x\\)?q=1&r=~z#top を見る");
+  });
+});
+
 describe("stashMath - 上付き・下付きの中のエスケープ", () => {
   it("上付きの「[1]」の書き出し（<sup>\\[1\\]</sup>）を数式にしない（タグの対を割らない）", () => {
     const src = "文献<sup>\\[1\\]</sup>。";
