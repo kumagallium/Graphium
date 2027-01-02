@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.234.46](https://github.com/kumagallium/Graphium/compare/v0.234.45...v0.234.46) - 2027-01-02
+
+- [infra] Send releases to TestFlight for iPad and iPhone by @kumagallium in https://github.com/kumagallium/Graphium/pull/2869
+- [fix] Keep table values intact on import, conversion and calculation by @kumagallium in https://github.com/kumagallium/Graphium/pull/2872
+- [fix] Keep @ links and note fields when duplicating a note or block by @kumagallium in https://github.com/kumagallium/Graphium/pull/2874
+- [fix] Keep annotations, captions and limits in voice, image and ink editing by @kumagallium in https://github.com/kumagallium/Graphium/pull/2875
+- [fix] Do not lose edits, versions, trash flags or search hits on slow or failing storage by @kumagallium in https://github.com/kumagallium/Graphium/pull/2876
+- [fix] Keep images, line breaks and plain characters through Markdown import and export by @kumagallium in https://github.com/kumagallium/Graphium/pull/2873
+
 ## [v0.234.45](https://github.com/kumagallium/Graphium/compare/v0.234.44...v0.234.45) - 2027-01-02
 
 - [fix] Clear the first-time stumbling blocks, mostly on iPad by @kumagallium in https://github.com/kumagallium/Graphium/pull/2870
