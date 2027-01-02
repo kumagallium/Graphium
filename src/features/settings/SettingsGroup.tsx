@@ -108,6 +108,8 @@ export type SettingsGroupProps = {
   summary?: string;
   /** 既定で開くか（上級者向けの束は false のまま） */
   defaultOpen?: boolean;
+  /** この束を目当てに開かれた: 畳んでいても開いて見せる */
+  forceOpen?: boolean;
   children: ReactNode;
 };
 
@@ -116,9 +118,15 @@ export function SettingsGroup({
   title,
   summary,
   defaultOpen = false,
+  forceOpen = false,
   children,
 }: SettingsGroupProps) {
   const [open, toggle] = usePersistentOpen(storageKey, defaultOpen);
+  useEffect(() => {
+    if (forceOpen && !open) toggle();
+    // 開かれた時点で 1 回だけ（そのあと利用者が畳めるように）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forceOpen]);
   const bodyId = useId();
 
   return (

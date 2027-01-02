@@ -4,7 +4,7 @@ import { FolderPathText } from "./FolderPathText";
 import { OutboxRootRow } from "./OutboxRootRow";
 import { isIphoneApp } from "../../lib/storage/shared/picker";
 import { safeExternalHref } from "../../lib/safe-href";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChevronLeft,
   Settings as SettingsIcon,
   ChevronDown,
@@ -274,9 +274,13 @@ type SettingsModalProps = {
   onReembedAllWikis?: (onProgress: (done: number, total: number) => void) => Promise<void>;
   /** 「これまでのノートも A4 にする / A4 のノートをすべて標準に戻す」。未指定なら 2 つのボタンは出さない */
   bulkBodyWidth?: BulkBodyWidthSectionProps;
+  /** 「AI のルール（スキル）」の件数 */
+  skillCount?: number;
+  /** 「AI のルール（スキル）」の一覧を開く（設定を閉じたあとに呼ぶ）。未指定なら行を出さない */
+  onShowSkillList?: () => void;
 };
 
-export function SettingsModal({ isOpen, onClose, initialTab, initialSection, knowledgePageCount = 0, onReembedAllWikis, bulkBodyWidth }: SettingsModalProps) {
+export function SettingsModal({ isOpen, onClose, initialTab, initialSection, knowledgePageCount = 0, onReembedAllWikis, bulkBodyWidth, skillCount = 0, onShowSkillList }: SettingsModalProps) {
   const { locale, setLocale, t } = useLocale();
   const [tab, setTab] = useState<Tab>("display");
   // 設定は変えた時点で保存・適用する（下の「保存」は持たない）。触った項目だけを書き、
@@ -344,9 +348,10 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     if (unseen.length > 0) {
       for (const f of unseen) f.warned = true;
       setSaveError(t("settings.saveFailedCloseAgain", { reason: unseen[0].reason }));
-      return;
+      return false;
     }
     onClose();
+    return true;
   }, [flushPending, onClose, t]);
   // タブを替えると欄が消えるので、先に保存する
   useEffect(() => {
@@ -820,8 +825,9 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
     />
   ) : null;
   const meetingSection = isTauri() ? (
-    <div>
+    <div id="settings-section-meeting">
       <MeetingSettingsSection
+        forceOpen={initialSection === "meeting"}
         aiModelNames={models.length > 0 ? models.map((m) => m.name) : null}
         aiFallbackName={model || defaultModel || models[0]?.name || ""}
         aiConnected={models.length > 0}
@@ -3919,6 +3925,26 @@ export function SettingsModal({ isOpen, onClose, initialTab, initialSection, kno
             </SettingsGroup>
             )}
 
+            {/* AI のルール（スキル）の入口。一覧はモーダルの外の画面なので、閉じてから開く。
+                モデルが 1 つも無ければ出さない（AI に渡すものなので） */}
+            {models.length > 0 && onShowSkillList && (
+              <div className={`${SETTINGS_CARD_CLASS} px-3 py-2 flex items-center gap-3`}>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium text-foreground">{t("sidebar.skill")}</div>
+                  <div className="text-xs text-muted-foreground">{t("settings.aiRules.desc")}</div>
+                </div>
+                {skillCount > 0 && <span className="text-xs text-muted-foreground tabular-nums">{skillCount}</span>}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={t("settings.aiRules.openAria")}
+                  onClick={() => { if (handleClose()) onShowSkillList(); }}
+                >
+                  {t("settings.aiRules.open")}
+                </Button>
+              </div>
+            )}
+
             {/* 音声ノート（録音と文字起こし・清書と要約のモデル）。ローカル処理なのでモデル登録の有無に依らず出す（デスクトップのみ）。
                 試作ではない機能なので、モデルの割り当てとチャットのすぐ下に置く */}
             {meetingSection}
@@ -5575,7 +5601,10 @@ function UpdaterErrorNotice({ error }: { error: UpdaterErrorInfo }) {
   );
 }
 
+const ReleaseNotesPanel = lazy(() => import("../release-notes").then((m) => ({ default: m.ReleaseNotesPanel })));
+
 function AboutTab({ persist }: { persist: (patch: Partial<Settings>) => void }) {
+  const [showReleaseNotes, setShowReleaseNotes] = useState(false);
   const { t, locale } = useLocale();
   const [version, setVersion] = useState<string>("");
   const [checkState, setCheckState] = useState<
@@ -5686,11 +5715,24 @@ function AboutTab({ persist }: { persist: (patch: Partial<Settings>) => void }) 
           </div>
           <div className="flex items-center justify-between">
             <span className="text-muted-foreground">{t("settings.about.version")}</span>
-            <span className="font-mono text-xs text-foreground">
-              {version || "—"}
+            <span className="flex items-baseline gap-3">
+              {/* リリースノート。見る人が少ないので、左ナビには置かず版の番号の隣に置く */}
+              <button
+                type="button"
+                onClick={() => setShowReleaseNotes(true)}
+                className="text-xs text-foreground underline underline-offset-2"
+              >
+                {t("sidebar.releaseNotes")}
+              </button>
+              <span className="font-mono text-xs text-foreground">{version || "—"}</span>
             </span>
           </div>
         </div>
+        {showReleaseNotes && (
+          <Suspense fallback={null}>
+            <ReleaseNotesPanel onClose={() => setShowReleaseNotes(false)} />
+          </Suspense>
+        )}
       </div>
 
       {/* 更新確認パネル */}

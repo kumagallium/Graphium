@@ -10,7 +10,7 @@
 // 呼び出し側で `visible={false}` を渡す。
 
 import type { ReactNode } from "react";
-import { Bot, FolderInput, Workflow } from "lucide-react";
+import { Bot, Import, Workflow } from "lucide-react";
 import { useT } from "@/i18n";
 import { formatShortcut } from "@/lib/shortcut-label";
 
@@ -47,7 +47,7 @@ export function EmptyNoteGuide({ visible, onAskAi, onOpenSearch, aiEnabled = tru
   const chips: Chip[] = [
     {
       key: "intake",
-      display: <FolderInput size={14} />,
+      display: <Import size={14} />,
       labelI18nKey: "onboarding.chip.intake.label",
       descI18nKey: "onboarding.chip.intake.desc",
       onClick: onOpenIntake,
