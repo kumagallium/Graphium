@@ -171,7 +171,8 @@ export function InkBlockView({ block, editor }: ViewProps) {
     }
     try {
       const current = editor.getBlock?.(blockId);
-      if (!current || editor.isEditable === false) return;
+      // 取り消しで画像に戻ったブロック（id は同じ）へは書かない
+      if (!current || current.type !== "ink" || editor.isEditable === false) return;
       writtenRef.current = text;
       writtenZoomRef.current = zoomRef.current;
       writtenHeightRef.current = heightRef.current;
@@ -591,6 +592,9 @@ export const InkBlock = createReactBlockSpec(
       height: { default: INK_MIN_HEIGHT },
       // 紙の縮尺（1 が等倍。0.4 まで縮められ、そのぶん広い紙が欄に収まる）
       zoom: { default: 1 },
+      // 画像を「書き直す」間だけ持つ、元の画像ブロックの設定（説明文・表示幅など。JSON）。
+      // 書き終えると画像へ付け直す。新しく開いた欄には無い
+      fromImage: { default: undefined, type: "string" as const },
     },
     content: "none" as const,
   },

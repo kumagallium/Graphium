@@ -10,6 +10,7 @@ import { Loader2, ScanText, FileText, Copy, Check, RefreshCw } from "lucide-reac
 import { useT } from "../../i18n";
 import { useMediaOcrStore } from "./store";
 import { runOcrForImage } from "./run-ocr";
+import { notifyManualOcr } from "./ManualOcrToast";
 import { mirrorOcrToMediaIndex } from "./mirror-to-media-index";
 import { safeOcrNumber, sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
 import { type Rect, useFloatingPlacement } from "../../ui/floating-position";
@@ -60,9 +61,12 @@ export function ImageOcrToolbarButton({ blockId, imageUrl }: Props) {
       if (got) {
         setAnchor(rectOf(btnRef.current));
         setOpen(true);
+      } else {
+        notifyManualOcr({ empty: 1, failed: 0 });
       }
     } catch (e) {
       console.warn("OCR に失敗:", e);
+      notifyManualOcr({ empty: 0, failed: 1 });
     } finally {
       setRunning(false);
     }

@@ -220,7 +220,7 @@ export function VoiceWritingButton({
         useAi: now.aiEnabled && isVoiceWritingAiEnabled(),
         // 呼びかけての頼みごとは、本人がはっきり頼んだものなので「AI で整える」の設定とは別に受ける。
         // 渡し先は始めたあとも最新のものを読む（チャットの送信関数は描画のたびに作り直される）
-        ...(now.aiEnabled && now.onAsk ? { ask: (text: string) => latest.current.onAsk?.(text) ?? Promise.resolve(null) } : {}),
+        ...(now.aiEnabled && now.onAsk ? { ask: ((text, opts) => latest.current.onAsk?.(text, opts) ?? Promise.resolve(null)) satisfies VoiceAsk } : {}),
       });
     };
     if (cur.noteId) {

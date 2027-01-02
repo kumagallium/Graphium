@@ -127,6 +127,7 @@ import {
   useQueuedBulkOcr,
   useAutoAiRead,
   OcrToast,
+  ManualOcrToast,
 } from "./features/media-ocr";
 import {
   BlockAlignmentProvider,
@@ -25331,6 +25332,8 @@ export function NoteApp() {
           ノート内自動 OCR のトースト（autoOcr.toast）と同時に出ることがあるため、
           重ならないよう一段上にずらす */}
       <OcrToast state={intakeOcr.toast} stacked />
+      {/* 画像のボタンで読み取ったとき、失敗・文字なしを知らせる */}
+      <ManualOcrToast />
       <InboxTranscribeToast state={inboxTranscribeToast} onDismiss={() => setInboxTranscribeToast(null)} />
       {/* 会議の録音: 開始確認・完了トースト。録音中の表示は左ナビ（デスクトップのみ） */}
       <MeetingRecorderMount

@@ -385,6 +385,7 @@ load time.
 | **12** | Same shape as 11; no migration. Written only for a note that has a handwriting space still being written (an `ink` block). Builds up to v0.224.1 do not know the block, so they open a version 12 note read-only. See §8, "Version 12". |
 | **13** | Same shape as 12; no migration. Written only for a note that has a `calc` block using the units in table headers (`units: "header"`). Builds up to v0.232.1 do not know this, so they open a version 13 note read-only. See §8, "Version 13". |
 | **14** | Same shape as 13; no migration. Written only for a note that has a `python` block with a caption (`caption`). Builds up to v0.234.10 do not know this, so they open a version 14 note read-only. See §8, "Version 14". |
+| **15** | Same shape as 14; no migration. Written only for a note where a hand-drawn image is being rewritten (an `ink` block with `fromImage`). Builds up to v0.234.44 do not know this prop, so they open a version 15 note read-only. See §8, "Version 15". |
 
 A note created by deriving a whole note (or a saved version) copies the
 source's content as it is, so it also inherits the source's `version` (1 if the
@@ -7442,7 +7443,7 @@ Turning the setting off in every block takes the note back to a lower version on
 ### Version 14
 
 Builds up to v0.234.10 do not know the `caption` prop of a `python` block (§2.11). Such a build would drop it on save. A
-note that contains the following is therefore written as 14 (`level: 14`; `MAX_DOCUMENT_VERSION` is 14) and those builds
+note that contains the following is therefore written as 14 (`level: 14`) and those builds
 open it read-only:
 
 | Added in | What makes a note version 14 | What an older build would lose |
@@ -7450,6 +7451,20 @@ open it read-only:
 | v0.234.11 | a `python` block with a non-empty `caption` | the caption |
 
 Clearing the caption in every block takes the note back to a lower version on the next save.
+
+### Version 15
+
+`MAX_DOCUMENT_VERSION` is 15. Rewriting a hand-drawn image turns the `image` block back into an `ink` block **with the same block id**, so what is
+attached to the id (annotations, media labels, links) stays. The image settings that the `ink` block has no place for
+(`caption`, `previewWidth`, `textAlignment`, `backgroundColor`, `showPreview`) are kept in the optional `ink` prop
+`fromImage` (a JSON object as a string) and put back when the writing is finished. While `fromImage` is set, the block's
+entry in `page.imageAnnotations` is saved too. Builds up to v0.234.44 do not know the prop and would drop it on save:
+
+| Added in | What makes a note version 15 | What an older build would lose |
+|---|---|---|
+| the release after v0.234.44 | an `ink` block with a non-empty `fromImage` | the caption and display width of the image being rewritten |
+
+Finishing the writing takes the note back to a lower version on the next save.
 
 ### Blocks a build does not know
 

@@ -162,6 +162,11 @@
   "ink": {
    "content": "none",
    "props": {
+    "fromImage": {
+     "default": null,
+     "values": null,
+     "type": "string"
+    },
     "height": {
      "default": 280,
      "values": null,

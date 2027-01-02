@@ -91,7 +91,9 @@ export type VoiceAskAnswer = { proposal: VoiceAskProposal | null; sent?: boolean
  * judged が true なら、呼びかけ（「AI に、…」）ではなく AI が頼みごとと見分けた発話。
  * 本人が AI に向けて言ったとは限らない（周りの声・再生中の音でも起きうる）ので、渡す側は外へ出られる道具を付けない
  */
-export type VoiceAsk = (text: string, opts?: { judged?: boolean }) => Promise<VoiceAskAnswer | null>;
+// opts は省ける引数にしない。間に包みを挟んだとき、渡し忘れを型で落とすため
+// （落とすと、呼びかけなしの言葉にもつないだ道具が渡る）
+export type VoiceAsk = (text: string, opts: { judged?: boolean } | undefined) => Promise<VoiceAskAnswer | null>;
 
 /** AI の結果待ちの発話 1 つ（書いた段落と、結果が来たときの扱いに要るもの） */
 type Turn = {

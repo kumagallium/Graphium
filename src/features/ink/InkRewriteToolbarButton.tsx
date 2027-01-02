@@ -8,6 +8,7 @@ import { Signature } from "lucide-react";
 import { useT } from "../../i18n";
 import { serializeStrokes } from "./ink-model";
 import { readInkFromPng, type InkPayload } from "./png-ink";
+import { keptImageProps } from "./insert-ink-image";
 import { getActiveProvider } from "../../lib/storage/registry";
 import { isLocalMediaRef } from "../asset-browser/local-media-ref";
 
@@ -60,10 +61,17 @@ async function loadInk(editor: any, url: string): Promise<InkPayload | null> {
 export function replaceImageWithInk(editor: any, blockId: string, ink: InkPayload): boolean {
   const block = editor?.getBlock?.(blockId);
   if (!block || block.type !== "image") return false;
-  editor.replaceBlocks(
-    [block],
-    [{ type: "ink", props: { strokes: serializeStrokes(ink.strokes), height: ink.height, zoom: ink.zoom } }],
-  );
+  // 作り直さずに種類だけ変える（id が同じなら、注釈・ラベル・リンクが付いたまま残る）。
+  // 画像の説明文や表示幅は欄の props に持ち回る
+  editor.updateBlock(block, {
+    type: "ink",
+    props: {
+      strokes: serializeStrokes(ink.strokes),
+      height: ink.height,
+      zoom: ink.zoom,
+      fromImage: keptImageProps(block.props),
+    },
+  });
   return true;
 }
 

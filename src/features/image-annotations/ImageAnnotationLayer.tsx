@@ -358,7 +358,7 @@ export function ImageAnnotationLayer({
     return fieldWidth !== null && value !== null && value <= fieldWidth ? { fieldWidth, value } : null;
   };
   /** 確定する。値が使えなければ何もせず false（入力欄は開いたまま） */
-  const commitScalebar = (): boolean => {
+  const commitScalebar = (refocus = true): boolean => {
     const se = scalebarEditRef.current;
     if (!se) return true;
     const ok = readScalebar(se);
@@ -391,18 +391,36 @@ export function ImageAnnotationLayer({
       setSelectedId(id);
     }
     setTool("select");
-    rootRef.current?.focus({ preventScroll: true });
+    if (refocus) rootRef.current?.focus({ preventScroll: true });
     return true;
   };
-  const cancelScalebar = () => {
+  const cancelScalebar = (refocus = true) => {
     setScalebarEdit(null);
     setTool("select");
-    rootRef.current?.focus({ preventScroll: true });
+    if (refocus) rootRef.current?.focus({ preventScroll: true });
   };
   /** 外を押したとき: 使える値なら確定、そうでなければ取り消す */
-  const settleScalebar = () => {
-    if (!commitScalebar()) cancelScalebar();
+  const settleScalebar = (refocus = true) => {
+    if (!commitScalebar(refocus)) cancelScalebar(refocus);
   };
+
+  // 部品の外を押すと、置き場の側が編集を終えて入力欄ごと捨てる。その前に確定する。
+  // window の capture は document の capture より先に走るので、順番が登録順に左右されない。
+  // 外を押した先からフォーカスは奪わない
+  const settleOutsideRef = useRef<() => void>(() => {});
+  settleOutsideRef.current = () => {
+    if (textEditRef.current) commitText();
+    if (scalebarEditRef.current) settleScalebar(false);
+  };
+  useEffect(() => {
+    if (!editing) return;
+    const onDown = (e: PointerEvent) => {
+      if (e.target instanceof Node && rootRef.current?.contains(e.target)) return;
+      settleOutsideRef.current();
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    return () => window.removeEventListener("pointerdown", onDown, true);
+  }, [editing]);
   const openScalebar = (x: number, y: number, existing: ScalebarAnnotation | null, calibratedRatio?: number) => {
     if (existing) {
       setScalebarEdit({
@@ -1051,6 +1069,11 @@ export function ImageAnnotationLayer({
             placeholder={t("imageAnnotations.textPlaceholder")}
             onChange={(value) => setTextEdit({ ...textEdit, value })}
             onCommit={commitText}
+            onEnter={() => {
+              commitText();
+              // Delete・⌘Z が効くように、部品へ戻す
+              rootRef.current?.focus({ preventScroll: true });
+            }}
             onCancel={cancelText}
           />
         )}
@@ -1347,13 +1370,17 @@ function TextInput({
   placeholder,
   onChange,
   onCommit,
+  onEnter,
   onCancel,
 }: {
   edit: TextEdit;
   w: number;
   placeholder: string;
   onChange: (v: string) => void;
+  /** フォーカスが外れたときの確定 */
   onCommit: () => void;
+  /** Enter での確定 */
+  onEnter: () => void;
   onCancel: () => void;
 }) {
   const ime = useImeEnterGuard();
@@ -1386,7 +1413,7 @@ function TextInput({
         if (ime.isImeKey(e)) return;
         if (e.key === "Enter") {
           e.preventDefault();
-          onCommit();
+          onEnter();
         } else if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();

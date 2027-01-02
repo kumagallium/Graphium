@@ -1,7 +1,7 @@
 // 要る段の計算（試作）。D-12 の案 a の下ごしらえ
 import { describe, expect, it } from "vitest";
 import { buildCorpus, docsOf } from "../test-support/relation-corpus/corpus";
-import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, LEVEL_8, LEVEL_9, LEVEL_10, LEVEL_11, LEVEL_12, LEVEL_13, LEVEL_14, LEVEL_7_FEATURES, level7FeaturesOf, level7FeaturesOfBlock, requiredDocumentLevel } from "./document-required-level";
+import { BASE_DOCUMENT_LEVEL, LEVEL_AFTER_GATE, LEVEL_8, LEVEL_9, LEVEL_10, LEVEL_11, LEVEL_12, LEVEL_13, LEVEL_14, LEVEL_15, LEVEL_7_FEATURES, level7FeaturesOf, level7FeaturesOfBlock, requiredDocumentLevel } from "./document-required-level";
 
 const para = (id: string) => ({ id, type: "paragraph", props: {}, content: [], children: [] });
 const docOf = (...blocks: unknown[]) => ({ version: 6, title: "t", pages: [{ id: "main", title: "t", blocks, labels: {}, provLinks: [], knowledgeLinks: [] }] });
@@ -42,16 +42,17 @@ describe("requiredDocumentLevel: v0.195.0 より後に足した形を含むノ�
       ["calc.units", { id: "c", type: "calc", props: { source: "x = 1", units: "header" }, children: [] }],
       ["block.pageBreak", { id: "pb", type: "pageBreak", props: {}, children: [] }],
       ["block.ink", { id: "ink", type: "ink", props: { strokes: "", height: 280 }, children: [] }],
+      ["ink.fromImage", { id: "ink2", type: "ink", props: { strokes: "", height: 280, fromImage: "{}" }, children: [] }],
       ["chart.chartType=box", chart({ chartType: "box", series: [] })],
       ["chart.series.groupColumn", chart({ chartType: "line", series: [{ sourceBlockId: "t1", yColumn: "y", groupColumn: "g" }] })],
     ];
     expect(cases.map(([id]) => id)).toEqual(LEVEL_7_FEATURES.map((f) => f.id));
     for (const [id, block] of cases) {
       // python.output は python ブロックの中の形なので、ブロックの種類（block.python）も数える
-      expect(level7FeaturesOfBlock(block), id).toEqual(id.startsWith("python.") ? ["block.python", id] : [id]);
+      expect(level7FeaturesOfBlock(block), id).toEqual(id.startsWith("python.") ? ["block.python", id] : id === "ink.fromImage" ? ["block.ink", id] : [id]);
       // python.output だけが段 8（v0.214.0〜v0.218.x は output を知らないので、段 7 のままにしない）
       // mcpApp.openGate は段 9（v0.219.0〜v0.220.x は段 8 を知っているが openGate を知らず、保存で印を消す）
-      const expected = id === "python.output" ? LEVEL_8 : id === "python.caption" ? LEVEL_14 : id === "mcpApp.openGate" ? LEVEL_9 : id === "calc.scope" ? LEVEL_10 : id === "calc.units" ? LEVEL_13 : id === "mcpApp.inputSources" || id === "mcpApp.serverReport" ? LEVEL_11 : id === "block.ink" ? LEVEL_12 : LEVEL_AFTER_GATE;
+      const expected = id === "python.output" ? LEVEL_8 : id === "python.caption" ? LEVEL_14 : id === "mcpApp.openGate" ? LEVEL_9 : id === "calc.scope" ? LEVEL_10 : id === "calc.units" ? LEVEL_13 : id === "mcpApp.inputSources" || id === "mcpApp.serverReport" ? LEVEL_11 : id === "block.ink" ? LEVEL_12 : id === "ink.fromImage" ? LEVEL_15 : LEVEL_AFTER_GATE;
       expect(requiredDocumentLevel(docOf(para("a"), block)), id).toBe(expected);
     }
   });

@@ -6,6 +6,9 @@
 // 2 回目以降の取り込みは、一覧の表に行を足し、末尾に結果を足す（別ノートを増やさない）。
 // 設計: docs/internal/instrument-write-design-2026-12.md
 
+import { en } from "../../i18n/en";
+import { ja } from "../../i18n/ja";
+import { ko } from "../../i18n/ko";
 import type { GraphiumDocument, GraphiumPage, TableMeta, TableSource } from "../../lib/document-types";
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { joinLines } from "../../lib/linear-scan";
@@ -212,41 +215,97 @@ function runTitle(run: InstrumentRun, n: number, labels: SeriesLabels): string {
   return run.title || labels.untitledRun.replace("{n}", String(n));
 }
 
-/** 一覧の表の列（固定の 4 列 → パラメーター → メモ） */
+const FIXED_COLUMNS = ["run", "status", "startedAt", "endedAt", "note"] as const;
+type FixedColumn = (typeof FIXED_COLUMNS)[number];
+/** 一覧の表の列の中身（左から順） */
+type Column = { fixed: FixedColumn } | { param: string };
+
 // 列の名前は表に出る形（safeCell をかけたもの）で持つ。読み戻した見出しとそのまま比べられるように
-function columnsFor(existingParamKeys: string[], runs: InstrumentRun[]): string[] {
-  const keys = [...existingParamKeys];
+function newParamKeys(existing: string[], runs: InstrumentRun[]): string[] {
+  const keys = [...existing];
   for (const run of runs) {
     for (const k of Object.keys(run.parameters)) {
       const shown = safeCell(k);
       if (!keys.includes(shown) && keys.length < SUMMARY_MAX_PARAM_COLUMNS) keys.push(shown);
     }
   }
-  return keys;
+  return keys.slice(existing.length);
 }
 
-function summaryHeader(paramKeys: string[], labels: SeriesLabels): string[] {
-  return [labels.run, labels.status, labels.startedAt, labels.endedAt, ...paramKeys, labels.note];
+/** 新しい表の列（固定の 4 列 → パラメーター → メモ） */
+function newColumns(runs: InstrumentRun[]): Column[] {
+  return [
+    { fixed: "run" },
+    { fixed: "status" },
+    { fixed: "startedAt" },
+    { fixed: "endedAt" },
+    ...newParamKeys([], runs).map((param) => ({ param })),
+    { fixed: "note" },
+  ];
 }
 
-function summaryRow(run: InstrumentRun, n: number, paramKeys: string[], labels: SeriesLabels): string[] {
+function headerText(column: Column, labels: SeriesLabels): string {
+  return "fixed" in column ? labels[column.fixed] : column.param;
+}
+
+/**
+ * 今ある表の見出しを読んで、列の中身を決める。位置ではなく名前で対応づける（人が列を足す・
+ * 消す・入れ替えるため）。固定の列は、今の表示言語のほか、ほかの言語の既定の見出しでも引き当てる
+ * （言語を切り替えた人の表）。引き当てられない列は、見出しと同じ名前のパラメーターの列として扱う
+ */
+function columnsOfHeader(header: string[], labels: SeriesLabels, runs: InstrumentRun[]): Column[] {
+  const sets = [labels, ...[ja, en, ko].map((d) => {
+    const of = (k: FixedColumn) => (d as Record<string, string>)[`instrument.note.${k}`];
+    return { run: of("run"), status: of("status"), startedAt: of("startedAt"), endedAt: of("endedAt"), note: of("note") };
+  })];
+  const cells = header.map((c) => c.trim());
+  const hits = (set: Record<FixedColumn, string>) => FIXED_COLUMNS.filter((k) => cells.includes(safeCell(set[k]))).length;
+  // まず、いちばん多く当たる言語（表を作ったときの言語）で引く
+  const main = sets.reduce((best, set) => (hits(set) > hits(best) ? set : best));
+  const claimed = new Map<number, FixedColumn>();
+  const claim = (column: FixedColumn, name: string) => {
+    const free = cells.map((c, i) => (c === safeCell(name) && !claimed.has(i) ? i : -1)).filter((i) => i >= 0);
+    if (free.length === 0) return false;
+    // 同じ名前のパラメーターがあるとき、メモは右端・ほかは左端が固定の列
+    claimed.set(column === "note" ? free[free.length - 1] : free[0], column);
+    return true;
+  };
+  const found = new Set<FixedColumn>(FIXED_COLUMNS.filter((k) => claim(k, main[k])));
+  const paramNames = new Set(runs.flatMap((r) => Object.keys(r.parameters).map(safeCell)));
+  for (const k of FIXED_COLUMNS) {
+    if (found.has(k)) continue;
+    // ほかの言語の見出し。パラメーターと同じ名前の列は、固定の列とみなさない
+    for (const set of sets) if (!paramNames.has(safeCell(set[k])) && claim(k, set[k])) break;
+  }
+  return header.map((text, i) => {
+    const fixed = claimed.get(i);
+    return fixed ? { fixed } : { param: text };
+  });
+}
+
+function summaryRow(run: InstrumentRun, n: number, columns: Column[], labels: SeriesLabels): string[] {
   // 自分の持つパラメーターだけ見る（in はプロトタイプの toString なども拾ってしまう）
   const own = Object.keys(run.parameters);
   const byShown = new Map(own.map((k) => [safeCell(k), k]));
+  const shownColumns = new Set(columns.flatMap((c) => ("param" in c ? [c.param] : [])));
   // 列に入りきらなかったパラメーターは、メモの欄に「名前=値」で残す（黙って落とさない）
-  const overflow = own.filter((k) => !paramKeys.includes(safeCell(k))).map((k) => `${k}=${paramText(ownGet(run.parameters, k)!)}`);
-  const note = [joinLines(run.note ?? ""), overflow.join("; ")].filter(Boolean).join(" | ");
-  return [
-    runTitle(run, n, labels),
-    ownGet(labels.statuses, run.status)!,
-    run.startedAt ?? "",
-    run.endedAt ?? "",
-    ...paramKeys.map((k) => {
-      const key = byShown.get(k);
-      return key !== undefined ? paramText(ownGet(run.parameters, key)!) : "";
-    }),
-    note,
-  ];
+  const overflow = own.filter((k) => !shownColumns.has(safeCell(k))).map((k) => `${k}=${paramText(ownGet(run.parameters, k)!)}`);
+  const fixed: Record<FixedColumn, () => string> = {
+    run: () => runTitle(run, n, labels),
+    status: () => ownGet(labels.statuses, run.status)!,
+    startedAt: () => run.startedAt ?? "",
+    endedAt: () => run.endedAt ?? "",
+    note: () => [joinLines(run.note ?? ""), overflow.join("; ")].filter(Boolean).join(" | "),
+  };
+  return columns.map((column) => {
+    if ("fixed" in column) return fixed[column.fixed]();
+    const key = byShown.get(column.param);
+    return key !== undefined ? paramText(ownGet(run.parameters, key)!) : "";
+  });
+}
+
+function summaryRows(columns: Column[], runs: InstrumentRun[], labels: SeriesLabels): string[][] {
+  return [columns.map((c) => headerText(c, labels)), ...runs.map((r, i) => summaryRow(r, i + 1, columns, labels))];
 }
 
 /** 結果の表の素材（呼び出し側が CSV を素材に登録して渡す） */
@@ -314,12 +373,6 @@ function resultBlocks(
   return { blocks, tableMeta };
 }
 
-/** 一覧の表から、パラメーターの列の名前を読み戻す（固定の 4 列と最後のメモの列を除く） */
-function paramKeysOf(table: TableBlock): string[] {
-  const header = table.content.rows[0]?.cells ?? [];
-  return header.slice(4, -1).map((c) => cellText(c));
-}
-
 export type BuildArgs = {
   group: Pick<RunGroup, "deviceName" | "series">;
   runs: InstrumentRun[];
@@ -334,11 +387,7 @@ export function buildSeriesNote(args: BuildArgs): { doc: GraphiumDocument; table
   const now = args.now ?? new Date().toISOString();
   const budget = { cells: IMPORT_MAX_TABLE_CELLS };
   const { group, runs, labels } = args;
-  const paramKeys = columnsFor([], runs);
-  const summary = tableBlock([
-    summaryHeader(paramKeys, labels),
-    ...runs.map((r, i) => summaryRow(r, i + 1, paramKeys, labels)),
-  ]);
+  const summary = tableBlock(summaryRows(newColumns(runs), runs, labels));
   const blocks: Block[] = [paragraph(labels.intro.replace("{device}", () => group.deviceName)), summary];
   const tableMeta: Record<string, TableMeta> = { [summary.id]: { caption: group.series } };
   runs.forEach((run, i) => {
@@ -370,7 +419,7 @@ export function buildSeriesNote(args: BuildArgs): { doc: GraphiumDocument; table
 /**
  * 既存のシリーズのノートに実行を足した文書を返す（元の文書は変えない）。
  * 一覧の表（tableBlockId）が残っていれば行を足し、新しいパラメーターがあれば列を足す。
- * 一覧の表が消されていれば、末尾に新しい一覧の表を作る。ページが無ければ null。
+ * 一覧の表が消されている・見出しが 1 つも読めなければ、末尾に新しい一覧の表を作る。ページが無ければ null。
  */
 export function appendRunsToSeriesNote(
   doc: GraphiumDocument,
@@ -388,39 +437,50 @@ export function appendRunsToSeriesNote(
   let summaryId = tableBlockId;
   // 通し番号は一覧の表の行数から続ける
   let startN = 1;
-  if (idx >= 0) {
-    const table = blocks[idx] as TableBlock;
-    const oldKeys = paramKeysOf(table);
-    const keys = columnsFor(oldKeys, runs);
-    const added = keys.length - oldKeys.length;
+  const table = idx >= 0 ? (blocks[idx] as TableBlock) : null;
+  const header = (table?.content.rows[0]?.cells ?? []).map((c) => cellText(c));
+  const current = columnsOfHeader(header, labels, runs);
+  // 見出しとして 1 つも読めない（見出しの行を消した等）表は、触らずに残す
+  const paramNames = new Set(runs.flatMap((r) => Object.keys(r.parameters).map(safeCell)));
+  if (table && current.some((c) => "fixed" in c || paramNames.has(c.param))) {
+    const noteAt = current.findIndex((c) => "fixed" in c && c.fixed === "note");
+    const params = current.flatMap((c) => ("param" in c ? [c.param] : []));
+    // 新しいパラメーターの列は、メモの列の手前（無ければ末尾）に足す。
+    // メモの列は、無ければ末尾に作る（入りきらないパラメーターや装置のメモを落とさない）
+    const added: Column[] = newParamKeys(params, runs).map((param) => ({ param }));
+    const insertColumnAt = noteAt >= 0 ? noteAt : current.length;
+    const columns = [...current];
+    columns.splice(insertColumnAt, 0, ...added);
+    if (noteAt < 0) {
+      added.push({ fixed: "note" });
+      columns.push({ fixed: "note" });
+    }
     const oldRows = table.content.rows;
     startN = oldRows.length;
-    // 新しいパラメーターの列は、メモの列の手前に足す（既存の行は空で埋める）
     // 新しいセルは、既存の表の見本のセルと同じ形で作る（保存後は tableCell の形）
     const sample = oldRows[1]?.cells[0] ?? oldRows[0]?.cells[0];
     const widened = oldRows.map((row, r) => {
-      if (added === 0) return row;
+      if (added.length === 0) return row;
       const cells = [...row.cells];
-      const fill = keys.slice(oldKeys.length).map((k) => cellLike(row.cells[0] ?? sample, r === 0 ? k : ""));
-      cells.splice(cells.length - 1, 0, ...fill);
+      const fill = added.map((c) => cellLike(row.cells[0] ?? sample, r === 0 ? headerText(c, labels) : ""));
+      cells.splice(insertColumnAt, 0, ...fill);
       return { ...row, cells };
     });
     const newRows = runs.map((run, i) => ({
-      cells: summaryRow(run, startN + i, keys, labels).map((c) => cellLike(sample, c)),
+      cells: summaryRow(run, startN + i, columns, labels).map((c) => cellLike(sample, c)),
     }));
     // 列の幅の配列も列の数にそろえる（ずれると表が描けない）
     let columnWidths = table.content.columnWidths;
-    if (Array.isArray(columnWidths) && added > 0) {
+    if (Array.isArray(columnWidths) && added.length > 0) {
       columnWidths = [...columnWidths];
-      columnWidths.splice(Math.max(columnWidths.length - 1, 0), 0, ...Array.from({ length: added }, () => null));
+      columnWidths.splice(insertColumnAt, 0, ...Array.from({ length: added.length }, () => null));
     }
     blocks[idx] = {
       ...table,
       content: { ...table.content, ...(columnWidths ? { columnWidths } : {}), rows: [...widened, ...newRows] },
     };
   } else {
-    const keys = columnsFor([], runs);
-    const summary = tableBlock([summaryHeader(keys, labels), ...runs.map((r, i) => summaryRow(r, i + 1, keys, labels))]);
+    const summary = tableBlock(summaryRows(newColumns(runs), runs, labels));
     summaryId = summary.id;
     blocks.push(summary);
     tableMeta[summary.id] = { caption: args.group.series };

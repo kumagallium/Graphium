@@ -21,6 +21,7 @@ export { registerPendingOcrFile } from "./pending-files";
 export { collectOcrText, collectOcrAltText, OCR_CAPABLE_BLOCK_TYPES } from "./collect";
 export { ImageOcrToolbarButton } from "./ImageOcrToolbarButton";
 export { OcrToast, type OcrToastState } from "./OcrToast";
+export { ManualOcrToast } from "./ManualOcrToast";
 export { useAutoImageOcr } from "./use-auto-ocr";
 export { useQueuedBulkOcr } from "./use-queued-bulk-ocr";
 export { useAutoAiRead } from "./use-auto-ai-read";

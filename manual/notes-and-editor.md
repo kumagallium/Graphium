@@ -1014,7 +1014,7 @@ Open a handwriting space inside the note and write with a pen, a finger or the m
 
 **Write on it again**
 
-Select a handwriting image and **Write on it again** appears in the toolbar. Press it to return to a space with the strokes. The stroke data is kept inside the image, and the image file stays in your materials. **Write on it again** may not appear on images made before this feature, or images re-saved by another tool.
+Select a handwriting image and **Write on it again** appears in the toolbar. Press it to return to a space with the strokes. The stroke data is kept inside the image, and the image file stays in your materials. **Write on it again** may not appear on images made before this feature, or images re-saved by another tool. When you finish, the caption, display width and annotations of the image are still on it. If your additions make the drawing cover a larger area, annotations may shift.
 
 **Turning it into text**
 

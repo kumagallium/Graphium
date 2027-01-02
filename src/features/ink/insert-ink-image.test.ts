@@ -117,12 +117,13 @@ describe("手書きの欄を入れる", () => {
 describe("書き終えた欄を画像に替える", () => {
   it("欄を画像ブロックに置き換える", () => {
     const ink = { id: "ink1", type: "ink", props: {} };
-    const editor = fakeEditor([para("a", "x"), ink]);
+    const editor = Object.assign(fakeEditor([para("a", "x"), ink]), { updateBlock: vi.fn() });
     expect(replaceInkWithImage(editor, "ink1", { url: "local-media://f1", name: "手書き.png", cssWidth: 400 })).toBe(true);
-    expect(editor.replaceBlocks).toHaveBeenCalledWith(
-      [ink],
-      [{ type: "image", props: { url: "local-media://f1", name: "手書き.png", previewWidth: 400 } }],
-    );
+    // 作り直さず種類だけ変える（id に結び付くものを残すため）
+    expect(editor.updateBlock).toHaveBeenCalledWith(ink, {
+      type: "image",
+      props: { url: "local-media://f1", name: "手書き.png", previewWidth: 400 },
+    });
   });
 
   it("欄がもう無ければ何もしない", () => {

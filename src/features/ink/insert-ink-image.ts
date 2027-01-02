@@ -116,6 +116,36 @@ export function insertBlockAtPlace(editor: any, block: { type: string; props?: R
   return typeof id === "string" ? id : null;
 }
 
+/**
+ * 書き直す画像の設定を、欄に持ち回る文字列にする。url と name は書き終えたときの新しい画像のものになる
+ */
+export function keptImageProps(imageProps: Record<string, unknown> | undefined): string {
+  const { url: _url, name: _name, ...kept } = imageProps ?? {};
+  return JSON.stringify(kept);
+}
+
+/** 持ち回った文字列を画像の props に戻す。共有の写しから来る値なので、型の合うものだけ使う */
+function restoredImageProps(raw: unknown): Record<string, unknown> {
+  if (typeof raw !== "string" || raw === "") return {};
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (!value || typeof value !== "object") return {};
+  const v = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of ["caption", "textAlignment", "backgroundColor"]) {
+    if (typeof v[key] === "string") out[key] = v[key];
+  }
+  if (typeof v.previewWidth === "number" && Number.isFinite(v.previewWidth) && v.previewWidth > 0) {
+    out.previewWidth = v.previewWidth;
+  }
+  if (typeof v.showPreview === "boolean") out.showPreview = v.showPreview;
+  return out;
+}
+
 /** 書き終えた欄を画像ブロックに替える。欄がもう無ければ false */
 export function replaceInkWithImage(
   editor: any,
@@ -123,11 +153,18 @@ export function replaceInkWithImage(
   image: { url: string; name: string; cssWidth: number },
 ): boolean {
   const block = editor?.getBlock?.(blockId);
-  if (!block) return false;
-  editor.replaceBlocks(
-    [block],
-    [{ type: "image", props: { url: image.url, name: image.name, previewWidth: inkPreviewWidth(image.cssWidth) } }],
-  );
+  // 待つあいだに取り消されて画像に戻っていたら、上から入れない
+  if (!block || block.type !== "ink") return false;
+  // 作り直さずに種類だけ変える。id が同じなら、注釈・ラベル・リンクが付いたまま残る
+  editor.updateBlock(block, {
+    type: "image",
+    props: {
+      url: image.url,
+      name: image.name,
+      previewWidth: inkPreviewWidth(image.cssWidth),
+      ...restoredImageProps(block.props?.fromImage),
+    },
+  });
   return true;
 }
 

@@ -89,6 +89,7 @@ describe("個人テンプレートの記録の版", () => {
       "mcpApp.serverReport": { type: "mcpApp", props: { serverReport: '{"name":"x","version":"1"}' } },
       "block.pageBreak": { type: "pageBreak", props: {} },
       "block.ink": { type: "ink", props: { strokes: "", height: 280 } },
+      "ink.fromImage": { type: "ink", props: { fromImage: "{}" } },
       "chart.chartType=box": boxChart,
       "chart.series.groupColumn": {
         type: "chart",
