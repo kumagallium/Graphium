@@ -47,7 +47,8 @@ import { approxTextWidth } from "./chart-layout";
  * 軸上の位置。数値・対数・時間の軸は数値（時間は ms）。項目の軸は項目名と、
  * 項目の帯の中での位置 off（-0.5〜0.5。0 が帯の中央）
  */
-export type ChartCoord = number | { cat: string; off: number };
+/** 項目の軸の位置。nth は同じ名前の項目が並ぶときの何回目か（2 以上のときだけ持つ） */
+export type ChartCoord = number | { cat: string; off: number; nth?: number };
 
 export type ChartPoint = { x: ChartCoord; y: number };
 
@@ -117,7 +118,15 @@ function parsePoint(raw: unknown): ChartPoint | null {
     const cat = own(c, "cat");
     const off = finite(own(c, "off"));
     if (typeof cat !== "string" || cat === "" || off === null) return null;
-    return { x: { cat: cat.slice(0, CHART_ANNOTATION_CAT_MAX), off: Math.min(0.5, Math.max(-0.5, off)) }, y };
+    const nth = finite(own(c, "nth"));
+    return {
+      x: {
+        cat: cat.slice(0, CHART_ANNOTATION_CAT_MAX),
+        off: Math.min(0.5, Math.max(-0.5, off)),
+        ...(nth !== null && Number.isInteger(nth) && nth >= 2 ? { nth } : {}),
+      },
+      y,
+    };
   }
   return null;
 }
@@ -285,13 +294,25 @@ export function sanitizeOfferedAnnotations(
 
 // ── 軸上の位置 ───────────────────────────────────────────────────
 
-/** 項目名の並びから index を引く。無ければ -1 */
-export function categoryIndexOf(categories: readonly string[], name: string): number {
+/** 項目名の並びから nth 回目（既定は 1 回目）の index を引く。無ければ -1 */
+export function categoryIndexOf(categories: readonly string[], name: string, nth = 1): number {
   // 保存では項目名をそのまま書き、読み込みの関所で CHART_ANNOTATION_CAT_MAX 字に切る。
   // 長い項目名も、切った形どうしで比べて見つける（切っていない名前との照合で外れないように）
-  const i = categories.indexOf(name);
-  if (i >= 0 || name.length < CHART_ANNOTATION_CAT_MAX) return i;
-  return categories.findIndex((c) => c.length > CHART_ANNOTATION_CAT_MAX && c.slice(0, CHART_ANNOTATION_CAT_MAX) === name);
+  let same = (c: string) => c === name;
+  if (!categories.includes(name)) {
+    if (name.length < CHART_ANNOTATION_CAT_MAX) return -1;
+    same = (c) => c.length > CHART_ANNOTATION_CAT_MAX && c.slice(0, CHART_ANNOTATION_CAT_MAX) === name;
+  }
+  let i = categories.findIndex(same);
+  for (let n = 1; n < nth && i >= 0; n++) i = categories.findIndex((c, j) => j > i && same(c));
+  return i;
+}
+
+/** index の項目が、同じ名前の何回目か（1 起点） */
+export function categoryNthAt(categories: readonly string[], index: number): number {
+  let n = 0;
+  for (let i = 0; i <= index; i++) if (categories[i] === categories[index]) n++;
+  return n;
 }
 
 /**
@@ -313,7 +334,7 @@ export function clampToPanel(v: number, start: number, size: number): number {
 export function coordToAxisValue(coord: ChartCoord, categories: readonly string[] | null): number | null {
   if (categories) {
     if (typeof coord === "number") return null;
-    const i = categoryIndexOf(categories, coord.cat);
+    const i = categoryIndexOf(categories, coord.cat, coord.nth);
     return i < 0 ? null : i + coord.off;
   }
   return typeof coord === "number" && Number.isFinite(coord) ? coord : null;
@@ -326,11 +347,12 @@ export function coordToAxisValue(coord: ChartCoord, categories: readonly string[
 export function axisValueToCategoryCoord(
   value: number,
   categories: readonly string[],
-): { cat: string; off: number } | null {
+): { cat: string; off: number; nth?: number } | null {
   if (categories.length === 0 || !Number.isFinite(value)) return null;
   const i = Math.min(categories.length - 1, Math.max(0, Math.round(value)));
   const off = Math.min(0.5, Math.max(-0.5, value - i));
-  return { cat: categories[i], off };
+  const nth = categoryNthAt(categories, i);
+  return { cat: categories[i], off, ...(nth > 1 ? { nth } : {}) };
 }
 
 /**
@@ -644,7 +666,7 @@ export function nearestCandidate(
 const sameCoord = (a: ChartCoord, b: ChartCoord): boolean =>
   typeof a === "number" || typeof b === "number"
     ? a === b
-    : a.cat === b.cat && a.off === b.off;
+    : a.cat === b.cat && a.off === b.off && a.nth === b.nth;
 const samePoint = (a: ChartPoint, b: ChartPoint): boolean => a.y === b.y && sameCoord(a.x, b.x);
 
 /**
@@ -701,7 +723,7 @@ export function collectSnapCandidates(
       if (cats) {
         const idx = typeof xv === "number" ? xv : cats.indexOf(String(xv));
         if (!Number.isFinite(idx) || idx < 0 || idx >= cats.length) continue;
-        x = { cat: cats[Math.round(idx)], off: 0 };
+        x = axisValueToCategoryCoord(Math.round(idx), cats)!;
       } else {
         if (typeof xv !== "number" || !Number.isFinite(xv)) continue;
         x = xv;

@@ -156,10 +156,22 @@ export function MarksFields({
     const next = marks.map((m, i) => {
       if (i !== index) return m;
       const merged: ChartMark = { ...m, ...patch };
+      // 項目名を打ち直したら、何回目の指定は引き継がない
+      if (patch.value !== undefined && patch.value !== m.value) delete merged.nth;
+      if (patch.to !== undefined && patch.to !== m.to) delete merged.toNth;
+      if (patch.kind !== undefined && patch.kind.startsWith("y-")) {
+        delete merged.nth;
+        delete merged.toNth;
+      }
       const band = merged.kind.endsWith("-band");
       // 線にしたら帯の終わりは要らない。帯にしたら終わりの初期値を始まりと同じにする
-      if (!band) delete merged.to;
-      else if (merged.to === undefined) merged.to = merged.value;
+      if (!band) {
+        delete merged.to;
+        delete merged.toNth;
+      } else if (merged.to === undefined) {
+        merged.to = merged.value;
+        if (merged.nth) merged.toNth = merged.nth;
+      }
       if (!merged.kind.startsWith("y-")) delete merged.axis;
       if (merged.label === "") delete merged.label;
       // 省略（既定の見た目）に戻すときはキーごと消す

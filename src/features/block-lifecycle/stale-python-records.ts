@@ -8,7 +8,7 @@
 //   出方は変わらない（名前の消えた表とは、中身のハッシュがもう合わない。結果を書いた列は、ハッシュに入っていない）
 
 import { collectTableTexts, type TableText } from "../../blocks/calc/table-scope";
-import { pythonRowsSignature, tableWriteAsColumnWrites } from "../../blocks/python/tables";
+import { pythonRowsCurrent, tableWriteAsColumnWrites } from "../../blocks/python/tables";
 import { SUPPORTED_LOCALES } from "../../i18n";
 import type { TableMeta } from "../../lib/document-types";
 import { parsePythonOutput, stringifyPythonOutput, type PythonOutputInputs, type PythonOutputWrite } from "../python-block/python";
@@ -42,7 +42,7 @@ function readTables(blocks: any[], live: LiveBlocks, tableMeta: Readonly<Record<
 
   return {
     fits: ({ tableBlockId: id, column, rows }) =>
-      isData(id) || (live.get(id)?.type === "table" && hasColumn(id, column) && pythonRowsSignature(textOf(id)!, column) === rows),
+      isData(id) || (live.get(id)?.type === "table" && hasColumn(id, column) && pythonRowsCurrent(textOf(id)!, column, rows) === rows),
     namesIn: (inputs) => {
       const tables = inputs.tables.filter((name) => named.has(name));
       const skip = inputs.skip.filter(([name, column]) => named.get(name)?.some((id) => hasColumn(id, column.trim())));

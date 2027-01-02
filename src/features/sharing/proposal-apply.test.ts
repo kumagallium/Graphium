@@ -13,6 +13,7 @@ import {
   pythonInputsDigest,
   pythonOutputColumnWrites,
   pythonOutputWriteTableIds,
+  pythonRowsCurrent,
   pythonRowsSignature,
   pythonWritebackRequests,
   pythonWriteKey,
@@ -1321,11 +1322,12 @@ describe("案から受け取らない欄", () => {
     const settle = (doc: GraphiumDocument) => {
       const [py, t] = doc.pages[0].blocks as any[];
       const [text] = collectTableTexts([t], new Map([["t1", "t"]]));
+      const writes = pythonOutputColumnWrites(parsePythonOutput(py.props.output));
       const declared = pythonWritebackRequests(
         "py",
-        pythonOutputColumnWrites(parsePythonOutput(py.props.output)),
+        writes,
         null,
-        new Map(HEAD.map((column) => [pythonWriteKey({ tableBlockId: "t1", column }), pythonRowsSignature(text, column)])),
+        new Map(writes.map((w) => [pythonWriteKey(w), pythonRowsCurrent(text, w.column, w.rows) ?? ""])),
       );
       let current = t;
       const editor = { getBlock: () => current, updateBlock: (_: string, next: any) => (current = { ...current, ...next }) };

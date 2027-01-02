@@ -41,6 +41,14 @@ describe("parsePythonOutput", () => {
     expect(parsePythonOutput(stringifyPythonOutput(good()))).toEqual(good());
   });
 
+  it("行の印に使った列名は rowKeys に分けて残す（前の版でも結果を読めるように）", () => {
+    const write = { tableBlockId: "t1", column: "結果", texts: ["1"], rows: '1:0a1b2c3d:["試料","T:[K]"]' };
+    const saved = stringifyPythonOutput({ ...good(), writes: [write] });
+    expect(JSON.parse(saved).writes).toEqual([{ ...write, rows: "1:0a1b2c3d", rowKeys: ["試料", "T:[K]"] }]);
+    expect(parsePythonOutput(saved)?.writes).toEqual([write]);
+    expect(parsePythonOutput(saved.replace('"rowKeys":["試料"', '"rowKeys":[1'))).toBeNull();
+  });
+
   it("空・文字列でない・JSON でない・配列・知らない v は読まない", () => {
     for (const raw of [undefined, null, 5, "", "{", "[]", "null", "5"]) expect(parsePythonOutput(raw as never)).toBeNull();
     expect(parse({ ...good(), v: 2 })).toBeNull();

@@ -29,7 +29,7 @@ import {
 import { OFFERED_ANNOTATIONS_MAX, sanitizeOfferedAnnotations } from "../blocks/chart/chart-annotations";
 import { DEFAULT_CHART_CONFIG, parseChartBlockConfig, serializeChartBlockConfig } from "../blocks/chart/chart-config";
 import type { ChartSeriesConfig } from "../blocks/chart/chart-config";
-import { readTableData, type ChartType, type TableData } from "../blocks/chart/chart-data";
+import { readTableData, withUniqueHeaders, type ChartType, type TableData } from "../blocks/chart/chart-data";
 import {
   CHART_OFFER_MAX_CONFIG_CHARS,
   CHART_OFFER_MAX_PENDING,
@@ -82,7 +82,7 @@ export function noteTables(blocks: unknown[]): NoteTable[] {
         const data = readTableData(block);
         if (data && data.headers.some((h) => h.trim() !== "")) {
           const number = out.length + 1;
-          out.push({ blockId: block.id, number, name: `Table ${number}`, data });
+          out.push({ blockId: block.id, number, name: `Table ${number}`, data: withUniqueHeaders(data) });
         }
       }
       if (Array.isArray(block?.children)) walk(block.children);

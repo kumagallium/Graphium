@@ -130,17 +130,89 @@ const fnv1a = (s: string): string => {
   return (h >>> 0).toString(16).padStart(8, "0");
 };
 
+type RowsTable = Pick<TableText, "headers" | "rows">;
+
+const hashColumns = (rows: string[][], indexes: number[]): string =>
+  fnv1a(JSON.stringify(indexes.length === 1 ? rows.map((r) => r[indexes[0]] ?? "") : rows.map((r) => indexes.map((i) => r[i] ?? ""))));
+
+/** 行のまとまりを、列の値でさらに分ける。groups[i] は行 i の組の番号 */
+function splitRows(rows: string[][], groups: number[], column: number): { groups: number[]; count: number } {
+  const ids = new Map<string, number>();
+  const next = rows.map((r, i) => {
+    const key = `${groups[i]}:${r[column] ?? ""}`;
+    let id = ids.get(key);
+    if (id === undefined) ids.set(key, (id = ids.size));
+    return id;
+  });
+  return { groups: next, count: ids.size };
+}
+
 /**
- * 表の行の構成の印: 「行数:行の名前（1 列目）のハッシュ」。
+ * 表の行の構成の印。「行数:行を区別する値のハッシュ」で、区別に 1 列目より多くの列が要るとき・
+ * 1 列目が使えないときは「行数:ハッシュ:[使った列名]」。
  * 書き込みの値は実行したときの行の順に並んでいるので、行が増減・並べ替えされたら、その値はもう当てられない
  * （当て続けると、値がほかの列とずれ、新しい行に手で入れた値も消える）。印が変わったら書き込みを止める。
- * 1 列目そのものへ書くときは行数だけを見る（書いた値で印が変わらないように）。守りではなく、ずれの検知用
+ * column（書き込み先）と skip（値が書き換わる列）は使わない。書いた値で印が変わらないように。
+ * 表ごとの書き込みは column を null にする（全列が同じ実行の値なので、どの列も使える）。守りではなく、ずれの検知用
  */
-export function pythonRowsSignature(table: Pick<TableText, "headers" | "rows">, column: string): string {
-  const count = table.rows.length;
-  if ((table.headers[0] ?? "").trim() === column) return `${count}:`;
-  return `${count}:${fnv1a(JSON.stringify(table.rows.map((r) => r[0] ?? "")))}`;
+export function pythonRowsSignature(table: RowsTable, column: string | null, skip: ReadonlySet<string> = new Set()): string {
+  const { rows } = table;
+  const names = table.headers.map((h) => h.trim());
+  // 名前で引き直すので、同じ見出しは最初の列だけを候補にする
+  const usable = names
+    .map((_, i) => i)
+    .filter((i) => names.indexOf(names[i]) === i && names[i] !== column && !skip.has(names[i]));
+  const first = usable[0] === 0;
+  const used = first ? [0] : [];
+  const start = rows.map(() => 0);
+  const full = usable.reduce((s, i) => splitRows(rows, s.groups, i), { groups: start, count: rows.length > 0 ? 1 : 0 });
+  let now = used.reduce((s, i) => splitRows(rows, s.groups, i), { groups: start, count: rows.length > 0 ? 1 : 0 });
+  for (const i of usable) {
+    if (now.count >= full.count) break;
+    if (used.includes(i)) continue;
+    const next = splitRows(rows, now.groups, i);
+    if (next.count > now.count) {
+      used.push(i);
+      now = next;
+    }
+  }
+  if (first && used.length === 1) return `${rows.length}:${hashColumns(rows, used)}`;
+  if (used.length === 0 && names[0] === column) return `${rows.length}:`;
+  const hash = used.length > 0 ? hashColumns(rows, used) : "";
+  return `${rows.length}:${hash}:${JSON.stringify(used.map((i) => names[i]))}`;
 }
+
+/**
+ * いまの表の印を、残した印 stored と同じ数え方で出す（stored と同じなら、行の構成は実行したときのまま）。
+ * stored の列が今の表に無ければ null
+ */
+export function pythonRowsCurrent(table: RowsTable, column: string, stored: string): string | null {
+  const count = table.rows.length;
+  const headers = table.headers.map((h) => h.trim());
+  const m = /^\d+:([0-9a-f]*)(?::(\[[\s\S]*\]))?$/.exec(stored);
+  if (!m) return null;
+  const [, hash, list] = m;
+  if (list === undefined) {
+    // 名前の無い形は 1 列目（ハッシュが空なら、1 列目そのものへの書き込みで行数だけ）
+    if (hash === "") return (headers[0] ?? "") === column ? `${count}:` : null;
+    return `${count}:${hashColumns(table.rows, [0])}`;
+  }
+  let names: unknown;
+  try {
+    names = JSON.parse(list);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(names)) return null;
+  const indexes = names.map((n) => headers.indexOf(n as string));
+  if (indexes.includes(-1)) return null;
+  const next = indexes.length > 0 ? hashColumns(table.rows, indexes) : "";
+  return `${count}:${next}:${JSON.stringify(names)}`;
+}
+
+/** 残した印の行の構成が、いまの表のままか */
+const rowsMatch = (table: RowsTable, column: string, stored: string): boolean =>
+  pythonRowsCurrent(table, column, stored) === stored;
 
 // ── 書き込みの振り分け ──
 
@@ -168,11 +240,31 @@ export function planPythonWrites(params: {
   writes: PythonResultWrite[];
   tables: TableText[];
   approved: PythonOutputWrite[];
+  /** いまの書き戻しの宣言（計算ブロックなどが書く列は、行の区別に使わない） */
+  declarations?: Record<string, unknown[]> | null;
 }): { approved: PythonOutputWrite[]; pending: PendingPythonWrite[]; problems: PythonWriteProblem[] } {
   const byName = new Map(params.tables.map((t) => [t.name, t]));
   const approved = params.approved.map((w) => ({ ...w }));
   const pending: PendingPythonWrite[] = [];
   const problems: PythonWriteProblem[] = [];
+  /** この表で値が書き換わる列（今回の実行が書く列・許した列・ほかの宣言の列）。行の区別に使わない */
+  const volatileOf = (t: TableText): Set<string> => {
+    const out = new Set<string>();
+    for (const w of params.writes) if (w.table === t.name) out.add(w.column);
+    for (const a of params.approved) if (a.tableBlockId === t.blockId) out.add(a.column);
+    for (const list of Object.values(params.declarations ?? {})) {
+      for (const raw of list ?? []) {
+        const r = raw as { tableBlockId?: unknown; column?: unknown } | null;
+        if (r?.tableBlockId === t.blockId && typeof r.column === "string") out.add(r.column.trim());
+      }
+    }
+    return out;
+  };
+  // 今回書かれなかった許した列も、止まっていないうちに印を数え直す（今回書く列を区別に使っていると、書いた値で止まる）
+  for (const a of approved) {
+    const t = params.tables.find((x) => x.blockId === a.tableBlockId);
+    if (t && rowsMatch(t, a.column, a.rows)) a.rows = pythonRowsSignature(t, a.column, volatileOf(t));
+  }
   for (const w of params.writes) {
     const t = byName.get(w.table);
     if (!t) {
@@ -189,7 +281,7 @@ export function planPythonWrites(params: {
       continue;
     }
     const target = { tableBlockId: t.blockId, column: w.column };
-    const rows = pythonRowsSignature(t, w.column);
+    const rows = pythonRowsSignature(t, w.column, volatileOf(t));
     const hit = approved.find((a) => sameTarget(a, target));
     if (hit) {
       hit.texts = w.texts;
@@ -265,11 +357,13 @@ export function planPythonTableWrites(params: {
  * 行の構成の印は、置き換えたあとの表のもの（表が結果と合わなくなったら paused になる）
  */
 export function tableWriteAsColumnWrites(w: PythonOutputTableWrite): PythonOutputWrite[] {
+  // 全列が同じ実行の値なので、印は全列で同じ（1 列目も並べ替えで止まる）
+  const rows = pythonRowsSignature({ headers: w.headers, rows: w.rows }, null);
   return w.headers.map((column, col) => ({
     tableBlockId: w.tableBlockId,
     column,
     texts: w.rows.map((r) => r[col] ?? ""),
-    rows: pythonRowsSignature({ headers: w.headers, rows: w.rows }, column),
+    rows,
   }));
 }
 
@@ -388,11 +482,13 @@ export function syncPythonOutputWrites(raw: unknown, tables: readonly TableText[
   const { writes = [], tableWrites = [], ...rest } = o;
   const byId = new Map(tables.map((t) => [t.blockId, t]));
   const ranRows = new Map(pythonOutputColumnWrites(parsePythonOutput(ran)).map((w) => [pythonWriteKey(w), w.rows]));
+  /** いまの表に当たる印（残した印、無ければ ran の実行のときの印） */
+  const matchedRows = (t: TableText, w: PythonOutputWrite): string | undefined =>
+    [w.rows, ranRows.get(pythonWriteKey(w))].find((rows) => rows !== undefined && rowsMatch(t, w.column, rows));
   /** この書き込みが止まらずに当たる表 */
   const liveTable = (w: PythonOutputWrite): TableText | undefined => {
     const t = byId.get(w.tableBlockId);
-    const rows = t && pythonRowsSignature(t, w.column);
-    return rows !== undefined && (rows === w.rows || rows === ranRows.get(pythonWriteKey(w))) ? t : undefined;
+    return t && matchedRows(t, w) !== undefined ? t : undefined;
   };
   const columnOf = (t: TableText, name: string) => t.headers.findIndex((h) => h.trim() === name);
   const build = (w: PythonOutputWrite[], tw: PythonOutputTableWrite[]) =>
@@ -406,10 +502,13 @@ export function syncPythonOutputWrites(raw: unknown, tables: readonly TableText[
   const synced = writes.map((w) => {
     const t = liveTable(w);
     const col = t ? columnOf(t, w.column) : -1;
-    return t && col >= 0 ? { ...w, texts: t.rows.map((r) => r[col] ?? ""), rows: pythonRowsSignature(t, w.column) } : w;
+    return t && col >= 0 ? { ...w, texts: t.rows.map((r) => r[col] ?? ""), rows: matchedRows(t, w)! } : w;
   });
   const syncedTables = tableWrites.map((w) => {
-    const t = tableWriteAsColumnWrites(w).map(liveTable).find(Boolean);
+    // 行の数と 1 列目の見出しが同じなら、1 列目の値が変わっていても、表のいまの中身に合わせる
+    const live = byId.get(w.tableBlockId);
+    const sameShape = live && live.rows.length === w.rows.length && live.headers[0]?.trim() === w.headers[0];
+    const t = sameShape ? live : tableWriteAsColumnWrites(w).map(liveTable).find(Boolean);
     if (!t) return w;
     const cols = w.headers.map((h) => columnOf(t, h));
     return { ...w, rows: t.rows.map((r, i) => cols.map((col, c) => (col >= 0 ? r[col] : w.rows[i]?.[c]) ?? "")) };

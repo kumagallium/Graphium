@@ -36,6 +36,7 @@ import {
   type ChartDataResult,
   type ChartSeriesData,
   type TableData,
+  withUniqueHeaders,
   type XAxisKind,
   MAX_UNTHINNED_VALUES,
 } from "./chart-data";
@@ -154,6 +155,7 @@ import { CHART_MAX_WIDTH, chartExportWidth, registerChartExport } from "./chart-
 import { boxPlotSeries, boxTooltipFormatter, buildBoxData } from "./box-plot";
 import { equalAspectRanges } from "./equal-aspect";
 import {
+  categoryIndexOf,
   ANNOTATION_SERIES_ID_PREFIX,
   annotationSeries,
   type AnnotationPanel,
@@ -549,7 +551,8 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const resolveTable = useMemo(() => {
     const cache = new Map<string, TableData | null>();
-    return (key: string): TableData | null => {
+    // 同じ見出しの列は、番号つきの名前にして読む（どの参照先でも同じ）
+    const read = (key: string): TableData | null => {
       if (isAssetSourceKey(key)) return assetTables.resolve(key);
       const calc = ownGet(calcCharts, key);
       if (calc) return calc.read();
@@ -563,6 +566,10 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
         cache.set(key, readTableData(block) ?? dataTable?.data ?? null);
       }
       return cache.get(key) ?? null;
+    };
+    return (key: string): TableData | null => {
+      const table = read(key);
+      return table ? withUniqueHeaders(table) : null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, docVersion, assetTables.resolve, tableMetaStore?.calcWritebacks, calcCharts]);
@@ -667,11 +674,12 @@ function ChartBlockView({ block, editor }: { block: any; editor: any }) {
     if (!shouldApplyAssetPick({ blockExists: !!latest })) return;
     // 読めなかったときも、列名は取り込みダイアログの結果（parsed.headers）から分かる。
     // 系列は作って素材を設定に残す（描くときに読めず、参照切れの表示になる）
-    const seriesTable: TableData | null =
+    const picked: TableData | null =
       table ??
       (result.parsed.headers.length > 0
         ? { headers: result.parsed.headers, rows: result.parsed.rows }
         : null);
+    const seriesTable = picked && withUniqueHeaders(picked);
     if (!seriesTable) {
       console.warn("[chart] the data asset could not be read and has no columns; nothing was written");
       return;
@@ -2467,10 +2475,17 @@ export function buildChart(
     // 目印（基準線・帯・注記）: この枠に当たるものを、軸ごとに見えない系列へ載せて描く。
     // 値は軸の範囲の入力欄と同じ読み方。読めない値・対数の軸で 0 以下は描かない
     if (panelMarks.length > 0) {
-      const readX = (raw: string): number | string | null => {
+      const readX = (raw: string, nth?: number): number | string | null => {
         // 項目の軸: 目印の値は読み込みで制御文字・前後の空白を落とし、40 字（CHART_MARK_VALUE_MAX）で切られる。
         // 同じ形に整えた項目名と照らし、実際の項目名で ECharts に渡す（長い項目名・空白付きでも目印が出るように）
-        if (result.xAxis === "category") return categoryForMarkValue(raw, result.categories ?? []) ?? raw;
+        if (result.xAxis === "category") {
+          const categories = result.categories ?? [];
+          const name = categoryForMarkValue(raw, categories) ?? raw;
+          // 同じ名前が並ぶときは、名前では後ろの項目に当たるので index で渡す
+          if (nth === undefined && categories.indexOf(name) === categories.lastIndexOf(name)) return name;
+          const at = categoryIndexOf(categories, name, nth);
+          return at < 0 ? null : at;
+        }
         const v = parseX(raw);
         return v === null || (xLog && v <= 0) ? null : v;
       };
@@ -2493,7 +2508,7 @@ export function buildChart(
         for (const m of panelMarks.filter(onThisSide)) {
           const isX = m.kind.startsWith("x-");
           const read = isX ? readX : readY;
-          const a = read(m.value);
+          const a = read(m.value, isX ? m.nth : undefined);
           if (a === null) continue;
           const key = isX ? "xAxis" : "yAxis";
           const label = m.label
@@ -2526,7 +2541,7 @@ export function buildChart(
             });
             if (typeof a === "number") (isX ? extentX : extentY).push(a);
           } else {
-            const b = read(m.to ?? "");
+            const b = read(m.to ?? "", isX ? m.toNth : undefined);
             if (b === null) continue;
             areas.push([
               {

@@ -27,7 +27,7 @@ import {
   type ChartSeriesConfig,
 } from "../../../blocks/chart/chart-config";
 import { sanitizeOfferedAnnotations, type ChartAnnotation, type ChartCoord } from "../../../blocks/chart/chart-annotations";
-import { readTableData } from "../../../blocks/chart/chart-data";
+import { readTableData, withUniqueHeaders } from "../../../blocks/chart/chart-data";
 import {
   CHART_TYPE_FORMAT,
   CHART_TYPE_FORMAT_VERSION,
@@ -136,7 +136,9 @@ function tableInfoOf(block: any, names: Map<string, string>): TableInfo | null {
   if (!block || typeof block.id !== "string" || block.type === CHART_BLOCK_TYPE) return null;
   let headers: string[] | undefined;
   try {
-    headers = readTableData(block)?.headers ?? peekDataTableFromBlock(block)?.headers;
+    const table = readTableData(block) ?? peekDataTableFromBlock(block);
+    // 列の名前は、グラフが読むときと同じ形（同じ見出しは番号つき）
+    headers = table ? withUniqueHeaders(table).headers : undefined;
   } catch {
     headers = undefined;
   }
@@ -1027,7 +1029,8 @@ export function chartCardTables(blocks: any[], configRaws: string[]): ChartCardT
     if (!block) continue;
     let data: { headers: string[]; rows: string[][] } | null = null;
     try {
-      data = readTableData(block) ?? peekDataTableFromBlock(block);
+      const table = readTableData(block) ?? peekDataTableFromBlock(block);
+      data = table ? withUniqueHeaders(table) : null;
     } catch {
       data = null;
     }
