@@ -43,7 +43,9 @@ import {
 } from "../features/network-graph/process-index";
 import { queuePeekSave, registerLivePeek } from "../lib/peek-save-queue";
 import { TRUST_APP_DATA_KEY, type TrustFile } from "../features/source-trust/trust-file-format";
-import { __setTrustFileForTest } from "../features/source-trust/trust-store";
+import { __setTrustFileForTest, copyFolderTrust, dropFolderTrustKeys, getTrustFileSnapshot } from "../features/source-trust/trust-store";
+import { resolveFolderTrust } from "../features/source-trust/trust";
+import { folderMarksOf } from "../features/source-trust/trust-resolve";
 import { __resetAiGateForTest, setAiGateIndexes } from "../features/source-trust/ai-gate";
 import type { StorageProvider } from "../lib/storage/types";
 import type { GraphiumDocument, GraphiumFile } from "../lib/document-types";
@@ -3240,5 +3242,155 @@ describe("useFileManager: フォルダの操作は更新日時を変えない", 
     expect(saved().noteContexts ?? []).toEqual([]);
     expect(saved().modifiedAt).toBe(stamp);
     expect(indexed()?.modifiedAt).toBe(stamp);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// フォルダの改名・削除はノートを 1 件ずつ保存する。その間の操作を、始めに取った索引で巻き戻さない
+// ---------------------------------------------------------------------------
+
+describe("useFileManager: フォルダの改名・削除の途中の操作を巻き戻さない", () => {
+  /** id の保存を 1 回だけ止める。entered = 保存に入った / release = 通す */
+  function holdSave(mock: ReturnType<typeof setupProvider>, id: string) {
+    const original = mock.provider.saveFile.bind(mock.provider);
+    let release!: () => void;
+    let enter!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const entered = new Promise<void>((r) => (enter = r));
+    let held = false;
+    mock.provider.saveFile = async (fileId: string, doc: GraphiumDocument) => {
+      if (fileId === id && !held) {
+        held = true;
+        enter();
+        await gate;
+      }
+      await original(fileId, doc);
+    };
+    return { entered, release };
+  }
+  const storedIndex = (mock: ReturnType<typeof setupProvider>) =>
+    [...mock.appData.values()].find(
+      (v): v is { notes: { noteId: string; title: string; deletedAt?: string; noteContexts?: string[] }[] } =>
+        Array.isArray((v as { notes?: unknown[] })?.notes),
+    )!;
+
+  it.each([
+    ["改名", ["実験"]],
+    ["削除", undefined],
+  ] as const)("%s の保存を待つ間のゴミ箱入り・題の変更が残る", async (op, expected) => {
+    const mock = setupProvider({
+      a: mockDoc("a", { noteContexts: ["研究"] }),
+      b: mockDoc("b"),
+      c: mockDoc("c"),
+    });
+    const { result } = await renderFileManager();
+    await waitFor(() => expect(result.current.noteIndex?.notes.length).toBe(3));
+    const hold = holdSave(mock, "a");
+    let running!: Promise<number>;
+    await act(async () => {
+      running =
+        op === "改名"
+          ? result.current.renameNoteContextEverywhere("研究", "実験")
+          : result.current.deleteNoteContextEverywhere("研究");
+      await hold.entered;
+      await result.current.handleDelete("b");
+      await result.current.patchNoteDocument("c", (d) => ({ ...d, title: "新しい題" }));
+    });
+    await act(async () => {
+      hold.release();
+      await running;
+    });
+
+    const entry = (id: string) => result.current.rawNoteIndex!.notes.find((n) => n.noteId === id)!;
+    expect(entry("a").noteContexts).toEqual(expected);
+    expect(entry("b").deletedAt).toBeTruthy();
+    expect(entry("c").title).toBe("新しい題");
+    await waitFor(() => {
+      const notes = storedIndex(mock).notes;
+      expect(notes.find((n) => n.noteId === "a")?.noteContexts).toEqual(expected);
+      expect(notes.find((n) => n.noteId === "b")?.deletedAt).toBeTruthy();
+      expect(notes.find((n) => n.noteId === "c")?.title).toBe("新しい題");
+    });
+  });
+
+  it("対象のノート自身が途中でゴミ箱へ入っても、印とフォルダの変更の両方が残る", async () => {
+    const mock = setupProvider({ a: mockDoc("a", { noteContexts: ["研究"] }) });
+    const { result } = await renderFileManager();
+    await waitFor(() => expect(result.current.noteIndex?.notes.length).toBe(1));
+    const hold = holdSave(mock, "a");
+    let running!: Promise<number>;
+    await act(async () => {
+      running = result.current.renameNoteContextEverywhere("研究", "実験");
+      await hold.entered;
+      await result.current.handleDelete("a");
+    });
+    await act(async () => {
+      hold.release();
+      await running;
+    });
+    const entry = result.current.rawNoteIndex!.notes.find((n) => n.noteId === "a")!;
+    expect(entry.deletedAt).toBeTruthy();
+    expect(entry.noteContexts).toEqual(["実験"]);
+  });
+
+  it("まだ順番の来ていないノートの編集は、改名で古い中身に戻らない", async () => {
+    const mock = setupProvider({
+      a: mockDoc("a", { noteContexts: ["研究"] }),
+      b: mockDoc("b", { noteContexts: ["研究"] }),
+    });
+    const { result } = await renderFileManager();
+    await waitFor(() => expect(result.current.noteIndex?.notes.length).toBe(2));
+    // 索引の並びで先に来る方を止める
+    const [first, second] = result.current.rawNoteIndex!.notes.map((n) => n.noteId);
+    const hold = holdSave(mock, first);
+    let running!: Promise<number>;
+    await act(async () => {
+      running = result.current.renameNoteContextEverywhere("研究", "実験");
+      await hold.entered;
+      await result.current.patchNoteDocument(second, (d) => ({ ...d, title: "直した題" }));
+    });
+    await act(async () => {
+      hold.release();
+      expect(await running).toBe(2);
+    });
+    expect(mock.files.get(second)!.doc.title).toBe("直した題");
+    expect(mock.files.get(second)!.doc.noteContexts).toEqual(["実験"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// "/" の前後に空白のあるフォルダは、改名・削除でもツリーと同じフォルダ
+// ---------------------------------------------------------------------------
+
+describe("useFileManager: 区切りの空白の違うフォルダも改名・削除の対象", () => {
+  it("親を改名すると子も移り、子の「参照しない」が残る", async () => {
+    const mock = setupProvider({
+      a: mockDoc("a", { noteContexts: ["研究 / XRD"] }),
+      other: mockDoc("other", { noteContexts: ["研究室"] }),
+    });
+    const { result } = await renderFileManager();
+    await waitFor(() => expect(result.current.noteIndex?.notes.length).toBe(2));
+    // 改名の画面は、印を新しい名前へ移してからノートを書き直す
+    await act(async () => {
+      mock.appData.set(TRUST_APP_DATA_KEY, { version: 1, folders: { "研究/xrd": "excluded" }, notes: {} });
+      __setTrustFileForTest(null);
+      await dropFolderTrustKeys(await copyFolderTrust("研究", "実験", mock.provider), mock.provider);
+      expect(await result.current.renameNoteContextEverywhere("研究", "実験")).toBe(1);
+    });
+    const contexts = mock.files.get("a")!.doc.noteContexts!;
+    expect(contexts).toEqual(["実験/XRD"]);
+    const marks = folderMarksOf(getTrustFileSnapshot());
+    expect(resolveFolderTrust(contexts[0], marks)?.trust).toBe("excluded");
+    expect(mock.files.get("other")!.doc.noteContexts).toEqual(["研究室"]);
+  });
+
+  it("削除でも子が残らない", async () => {
+    const mock = setupProvider({ a: mockDoc("a", { noteContexts: ["研究 / XRD", "別"] }) });
+    const { result } = await renderFileManager();
+    await waitFor(() => expect(result.current.noteIndex?.notes.length).toBe(1));
+    await act(async () => {
+      expect(await result.current.deleteNoteContextEverywhere("研究")).toBe(1);
+    });
+    expect(mock.files.get("a")!.doc.noteContexts).toEqual(["別"]);
   });
 });

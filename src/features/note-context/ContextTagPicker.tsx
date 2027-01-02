@@ -14,6 +14,7 @@
 // まだ操作中の対象にしか付いていないので、打ち間違いを直す（onReplace）・チェックを外して
 // 作らなかったことにする、はどちらも対象への付け外しで済み、ほかに波及しない。
 
+import { folderKey } from "../../lib/folder-path";
 import { useMemo, useRef, useState } from "react";
 import { Search, Plus, Pencil } from "lucide-react";
 import { Dropdown } from "@/ui/dropdown";
@@ -55,7 +56,7 @@ type ContextTagPickerProps = {
   minWidth?: number;
 };
 
-const keyOf = (value: string) => value.trim().toLowerCase();
+const keyOf = folderKey;
 
 export function ContextTagPicker({
   position,
@@ -135,8 +136,8 @@ export function ContextTagPicker({
   const q = query.trim();
   const qLower = q.toLowerCase();
   const filtered = q ? visible.filter((o) => o.value.toLowerCase().includes(qLower)) : visible;
-  const exactExists = visible.some((o) => o.value.toLowerCase() === qLower);
-  const canCreate = q.length > 0 && !exactExists;
+  const exactExists = visible.some((o) => folderKey(o.value) === folderKey(q));
+  const canCreate = folderKey(q) !== "" && !exactExists;
 
   // ── 作ったばかりのフォルダの名前を直す ──
   const [fixing, setFixing] = useState<{ from: string; value: string } | null>(null);

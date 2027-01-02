@@ -12,6 +12,7 @@
 // 導出なので、ノートからフォルダが外れれば素材からも自然に消える。自分で付けた分は
 // ノートに関係なく常に残る。
 
+import { folderKey } from "../../lib/folder-path";
 import type { MediaIndexEntry } from "./media-index";
 import { normalizeNoteContexts } from "../note-context/context-tags";
 
@@ -46,12 +47,12 @@ export function resolveAssetFolders(
   lookup: NoteFolderLookup,
 ): AssetFolder[] {
   const own = normalizeNoteContexts(entry.noteContexts) ?? [];
-  const seen = new Set(own.map((c) => c.trim().toLowerCase()));
+  const seen = new Set(own.map(folderKey));
   const out: AssetFolder[] = own.map((value) => ({ value, derived: false }));
 
   for (const usage of entry.usedIn ?? []) {
     for (const folder of lookup.get(usage.noteId) ?? []) {
-      const key = folder.trim().toLowerCase();
+      const key = folderKey(folder);
       if (seen.has(key)) continue;
       seen.add(key);
       out.push({ value: folder, derived: true });
@@ -80,9 +81,9 @@ export function commonOwnFolders(
   if (entries.length === 0) return [];
   const [first, ...rest] = entries;
   const restKeys = rest.map(
-    (e) => new Set((normalizeNoteContexts(e.noteContexts) ?? []).map((c) => c.toLowerCase())),
+    (e) => new Set((normalizeNoteContexts(e.noteContexts) ?? []).map(folderKey)),
   );
   return (normalizeNoteContexts(first.noteContexts) ?? []).filter((c) =>
-    restKeys.every((keys) => keys.has(c.toLowerCase())),
+    restKeys.every((keys) => keys.has(folderKey(c))),
   );
 }

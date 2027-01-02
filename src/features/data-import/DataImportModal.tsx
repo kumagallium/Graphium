@@ -19,6 +19,7 @@ import {
   SYNC_PARSE_MAX_ROWS,
 } from "./large-file";
 import {
+  contentLength,
   countDataRows,
   parseDelimitedLines,
   parseDelimitedLinesAsync,
@@ -92,6 +93,8 @@ export function DataImportModal({
   confirmLabel,
   headerMetaLabel,
   showTargetChoice = true,
+  createsDocTable = showTargetChoice,
+  sourceMayGrow = false,
   initialTarget,
   initialExtract: initialExtractProp,
   showExtract = true,
@@ -127,6 +130,16 @@ export function DataImportModal({
    * 直接読む）では意味が無いので隠す。隠したときの result.target は "table"
    */
   showTargetChoice?: boolean;
+  /**
+   * 確定で本文の表を作るか（行数の上限はこれで決まる）。未指定は挿入形式を選べる画面かどうか。
+   * 挿入形式は選べないが本文の表を作る入口（リンクしたファイル）では true を渡す
+   */
+  createsDocTable?: boolean;
+  /**
+   * 元の中身があとから増える（リンクしたファイル）。終了行が末尾なら options.toEnd を付け、
+   * 印の無い前回の範囲の後ろに行があれば知らせる
+   */
+  sourceMayGrow?: boolean;
   /** 挿入形式の初期値。未指定なら行数から決める（多ければデータ表） */
   initialTarget?: ImportTarget;
   /**
@@ -149,17 +162,25 @@ export function DataImportModal({
   useLocaleSubscription();
   const initialExtract = showExtract ? initialExtractProp : undefined;
   // 行番号の数え方。セル内改行があればレコードで数える（前回の物理行の指定は直して開く）
-  const restored = useMemo(
+  const previous = useMemo(
     () => (initialOptions ? toRecordOptions(text, initialOptions) : undefined),
     [text, initialOptions]
   );
   const lineUnit = useMemo(
-    () => (restored ? restored.lineUnit : lineUnitFor(text)),
-    [text, restored]
+    () => (previous ? previous.lineUnit : lineUnitFor(text)),
+    [text, previous]
   );
   const lines = useMemo(
     () => (lineUnit ? splitRecords(text) : splitLines(text)),
     [text, lineUnit]
+  );
+  // 末尾の空行を除いたデータの末尾の行番号
+  const dataEnd = useMemo(() => contentLength(lines), [lines]);
+  // 「末尾まで」だった前回の範囲は、いまの末尾まで伸ばして開く
+  const restored = useMemo(
+    () =>
+      previous?.toEnd ? { ...previous, endRow: Math.max(previous.headerRow, dataEnd) } : previous,
+    [previous, dataEnd]
   );
   // 推定 → 上限で丸める、を初期値だけに適用する。再取り込み（initialOptions あり）は
   // 前回の設定が正なので触らない
@@ -191,6 +212,12 @@ export function DataImportModal({
     const total = detected.endRow - detected.headerRow;
     return total > rowLimit ? total : null;
   });
+
+  // 印の無い前回の範囲は変えず、後ろの行数を知らせる
+  const rowsAfter = useMemo(() => {
+    if (!sourceMayGrow || !previous || previous.toEnd) return 0;
+    return lines.slice(previous.endRow).filter((line) => line.trim() !== "").length;
+  }, [sourceMayGrow, previous, lines]);
 
   // Esc で閉じる（他のモーダルと同じ作法）
   useEffect(() => {
@@ -366,10 +393,9 @@ export function DataImportModal({
   // データ表は本文に表を作らないので行数の上限は要らない
   const effectiveRowLimit = target === "dataTable" ? null : rowLimit;
   // 文書の表にすると固まる量は入口で止める（データ表なら制限なし）。
-  // 挿入形式を選べない画面（チャートが素材から直接読む）は内部の target が "table" だが
-  // 表を作らないので、上限は掛けない
+  // チャートが素材から直接読む画面は内部の target が "table" だが表を作らないので、上限は掛けない
   const overHardLimit =
-    showTargetChoice && target === "table" && effectiveRowCount > DOC_TABLE_HARD_MAX_ROWS;
+    createsDocTable && target === "table" && effectiveRowCount > DOC_TABLE_HARD_MAX_ROWS;
   const switchTarget = (next: ImportTarget) => {
     setTarget(next);
     // 文書の表向けに丸めていた終了行は、データ表なら全部読める
@@ -493,9 +519,9 @@ export function DataImportModal({
           </div>
         )}
         {overHardLimit && (
-          <div className="px-4 py-2 border-b border-border bg-destructive/10">
+          <div className="px-4 py-2 border-b border-border bg-destructive/10" data-testid="data-import-too-large">
             <p className="text-[11px] text-foreground">
-              {t("dataImport.target.tableTooLarge", {
+              {t(showTargetChoice ? "dataImport.target.tableTooLarge" : "dataImport.tableTooLargeNoChoice", {
                 limit: String(DOC_TABLE_HARD_MAX_ROWS),
                 count: String(effectiveRowCount),
               })}
@@ -520,7 +546,8 @@ export function DataImportModal({
 
         {/* 行数が多いときの注意。丸めた場合はその旨、伸ばした場合は重さの警告。
             上限を外した行き先（チャート）ではどちらも出ない */}
-        {effectiveRowLimit !== null &&
+        {!(overHardLimit && !showTargetChoice) &&
+          effectiveRowLimit !== null &&
           (truncatedTotal !== null || effectiveRowCount > effectiveRowLimit) && (
             <div className="px-4 py-2 border-b border-border bg-amber-500/10">
               <p className="text-[11px] text-foreground">
@@ -533,6 +560,24 @@ export function DataImportModal({
               </p>
             </div>
           )}
+
+        {rowsAfter > 0 && options.endRow < dataEnd && (
+          <div
+            className="px-4 py-2 border-b border-border bg-amber-500/10 flex flex-wrap items-center gap-3"
+            data-testid="data-import-rows-after"
+          >
+            <p className="text-[11px] text-foreground">
+              {t("dataImport.rowsAfterRange", { count: String(rowsAfter) })}
+            </p>
+            <button
+              type="button"
+              onClick={() => patch({ endRow: dataEnd })}
+              className="px-2.5 py-1 text-[11px] rounded border border-border text-foreground hover:bg-muted transition-colors"
+            >
+              {t("dataImport.extendToEnd")}
+            </button>
+          </div>
+        )}
 
         {/* 設定。畳んでも高さが 1 行分しか変わらないうえ、開くボタンに気づかれない
             ほうが痛いので、常に出しておく（推定が当たっていれば触らずに済む） */}
@@ -756,9 +801,14 @@ export function DataImportModal({
           <button
             type="button"
             disabled={!canImport || overHardLimit || extractBlocked}
-            onClick={() =>
+            onClick={() => {
+              let confirmed = options;
+              if (sourceMayGrow) {
+                const { toEnd: _previous, ...rest } = options;
+                confirmed = rest.endRow >= dataEnd ? { ...rest, toEnd: true } : rest;
+              }
               onConfirm({
-                options,
+                options: confirmed,
                 parsed,
                 rowCount,
                 rowsComplete: !isLarge,
@@ -777,8 +827,8 @@ export function DataImportModal({
                       },
                     }
                   : {}),
-              })
-            }
+              });
+            }}
             className="text-xs px-3 py-1.5 rounded bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {confirmLabel ?? t("dataImport.confirm")}

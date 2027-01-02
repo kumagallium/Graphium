@@ -173,14 +173,12 @@ export function buildSkillDocument(
  *
  * BlockNote のブロック構造をマークダウンとして再シリアライズする。
  * "Prompt Template" 見出しブロック（buildSkillDocument が冒頭に挿入する区切り）は
- * 含めず、それ以降の本文ブロックだけを返す。
+ * 含めず、それ以降の本文ブロックだけを返す。区切りが消されていれば全文を返す。
+ * 子ブロックは字下げして出す。
  */
 export function extractSkillPrompt(doc: GraphiumDocument): string {
   const page = doc.pages[0];
   if (!page) return "";
-
-  const lines: string[] = [];
-  let afterDivider = false;
 
   // マルチカラム（columnList / column）はレイアウト用ラッパーなので透過して
   // 文書順の flat 列として走査する（カラム化した Skill 文書の本文が
@@ -192,19 +190,56 @@ export function extractSkillPrompt(doc: GraphiumDocument): string {
         : [block],
     );
 
-  for (const block of flattenColumns(page.blocks)) {
-    // 1 つめの見出しブロック（"Prompt Template" の区切り）はスキップ
+  const lines: string[] = [];
+  const emit = (block: any, depth: number) => {
+    const md = block?.type === "table" ? tableToMarkdown(block) : blockToMarkdown(block);
+    if (md !== null) {
+      // 字下げは子だけ。平らな本文の出力は変えない（inlineContentToMarkdown の注を参照）
+      const indent = "  ".repeat(depth);
+      lines.push(depth === 0 ? md : md.split("\n").map((l) => (l ? indent + l : l)).join("\n"));
+    }
+    for (const child of flattenColumns(block?.children)) emit(child, depth + 1);
+  };
+
+  const blocks = flattenColumns(page.blocks);
+  // 区切りは最初の見出し。ただし "Prompt Template" の見出しが無く、本文の先頭も見出しでなければ
+  // 区切りは消されているとみなす（読み飛ばすと、指示の前半や全部が黙って AI に渡らない）
+  const first = blocks.find((b: any) => b?.type !== "paragraph" || blockToMarkdown(b)?.trim());
+  const hasDivider =
+    first?.type === "heading" ||
+    blocks.some(
+      (b: any) => b?.type === "heading" && inlineContentToMarkdown(b.content).trim() === "Prompt Template",
+    );
+  let afterDivider = !hasDivider;
+
+  for (const block of blocks) {
+    // 区切りの見出しは読み飛ばす（子は本文）
     if (!afterDivider && block.type === "heading") {
       afterDivider = true;
+      for (const child of flattenColumns(block.children)) emit(child, 0);
       continue;
     }
-    if (!afterDivider) continue;
-
-    const md = blockToMarkdown(block);
-    if (md !== null) lines.push(md);
+    if (afterDivider) emit(block, 0);
   }
 
   return lines.join("\n");
+}
+
+/** 本文の表を Markdown の表にする（1 行目が見出し）。中身の無い表は null */
+function tableToMarkdown(block: any): string | null {
+  const rows: string[][] = (block.content?.rows ?? []).map((row: any) =>
+    (row?.cells ?? []).map((cell: any) =>
+      inlineContentToMarkdown(Array.isArray(cell) ? cell : cell?.content)
+        // 区切りの | だけを逃がす。直前の \ も重ねないと、\| が列の区切りに戻る（ほかの \ は数式などなので触らない）
+        .replace(/(\\*)(\|?)/g, (_all: string, back: string, bar: string) => (bar ? `${back}${back}\\|` : back))
+        .replace(/\r?\n/g, "<br>"),
+    ),
+  );
+  const width = Math.max(0, ...rows.map((r) => r.length));
+  if (width === 0) return null;
+  const line = (cells: string[]) =>
+    `| ${Array.from({ length: width }, (_, i) => cells[i] ?? "").join(" | ")} |`;
+  return [line(rows[0]), line(Array(width).fill("---")), ...rows.slice(1).map(line)].join("\n");
 }
 
 /**

@@ -18,6 +18,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { readAppDataFile, writeAppDataFile } from "../../lib/storage/app-data-file";
 import { getActiveProvider } from "../../lib/storage/registry";
+import { cleanFolderPath, folderKey, isFolderOrChild, rebaseFolderPath } from "../../lib/folder-path";
 import type { StorageProvider } from "../../lib/storage/types";
 import { FOLDER_DEFS_VERSION, type FolderDefinitionsFile } from "./folder-defs-format";
 
@@ -113,10 +114,10 @@ export async function addFolderDefinition(
 ): Promise<string[]> {
   await ensureFolderDefinitions(provider);
   const file = cache ?? emptyFile();
-  const value = path.trim();
-  const key = value.toLowerCase();
+  const value = cleanFolderPath(path);
+  const key = folderKey(value);
   if (!key) return file.folders;
-  if (!file.folders.some((f) => f.trim().toLowerCase() === key)) {
+  if (!file.folders.some((f) => folderKey(f) === key)) {
     file.folders = [...file.folders, value];
     cache = file;
     notify();
@@ -131,9 +132,7 @@ export async function addFolderDefinition(
 
 /** そのフォルダ自身か、その子（"親/子"）にあたるか */
 function isSelfOrChild(candidate: string, path: string): boolean {
-  const key = candidate.trim().toLowerCase();
-  const target = path.trim().toLowerCase();
-  return key === target || key.startsWith(`${target}/`);
+  return isFolderOrChild(candidate, path);
 }
 
 /**
@@ -173,8 +172,8 @@ export async function renameFolderDefinition(
 ): Promise<string[]> {
   await ensureFolderDefinitions(provider);
   const file = cache ?? emptyFile();
-  const fromTrimmed = from.trim();
-  const toTrimmed = to.trim();
+  const fromTrimmed = cleanFolderPath(from);
+  const toTrimmed = cleanFolderPath(to);
   if (!fromTrimmed || !toTrimmed) return file.folders;
 
   let changed = false;
@@ -182,7 +181,7 @@ export async function renameFolderDefinition(
     if (!isSelfOrChild(f, fromTrimmed)) return f;
     changed = true;
     // 子は親部分だけ差し替え、子側の表記はそのまま残す
-    return `${toTrimmed}${f.trim().slice(fromTrimmed.length)}`;
+    return rebaseFolderPath(f, fromTrimmed, toTrimmed);
   });
   if (!changed) return file.folders;
 
@@ -190,7 +189,7 @@ export async function renameFolderDefinition(
   const seen = new Set<string>();
   const next: string[] = [];
   for (const f of renamed) {
-    const key = f.trim().toLowerCase();
+    const key = folderKey(f);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     next.push(f);

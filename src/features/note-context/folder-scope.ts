@@ -13,6 +13,8 @@
 // 範囲に入らないもの: フォルダ外のノート、素材（URL・PDF などはフォルダを持たない）、
 // ゴミ箱・アーカイブ。ナレッジ自身の noteContexts は見ない（フォルダツリーも数えないため）。
 
+import { cleanFolderPath, isFolderOrChild } from "../../lib/folder-path";
+
 /** 集合計算に要る索引エントリの最小の形（NoteIndexEntry の部分集合） */
 export type FolderScopeEntry = {
   noteId: string;
@@ -31,18 +33,12 @@ export type FolderScopeEntry = {
  */
 export function normalizeFolderScope(folder: string | undefined | null): string | undefined {
   if (typeof folder !== "string") return undefined;
-  const segments = folder
-    .split("/")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return segments.length > 0 ? segments.join("/") : undefined;
+  return cleanFolderPath(folder) || undefined;
 }
 
 /** noteContexts の値 candidate が、フォルダ folder 自身かその子にあたるか（小文字比較） */
 export function isInFolder(candidate: string, folder: string): boolean {
-  const key = candidate.trim().toLowerCase();
-  const target = folder.trim().toLowerCase();
-  return key === target || key.startsWith(`${target}/`);
+  return isFolderOrChild(candidate, folder);
 }
 
 /**

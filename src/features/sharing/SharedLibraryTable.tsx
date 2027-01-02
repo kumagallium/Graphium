@@ -5,6 +5,7 @@
 // 呼び出し側（SharedLibraryView）が type タブ（note / knowledge / asset）に
 // 応じて entries を絞ってから渡す。ここでは検索・並び替え・絞り込みのみを担う。
 
+import { folderKey } from "../../lib/folder-path";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Check, Download, FileText, Filter, GitFork, Link2, Paperclip, Trash2 } from "lucide-react";
@@ -406,12 +407,12 @@ export function SharedLibraryTable({
     if (folderFilter.length > 0) {
       const hasUnfiled = folderFilter.includes(UNFILED_PATH);
       const set = new Set(
-        folderFilter.filter((c) => c !== UNFILED_PATH).map((c) => c.toLowerCase()),
+        folderFilter.filter((c) => c !== UNFILED_PATH).map(folderKey),
       );
       result = result.filter((item) => {
         const contexts = contextsOf(itemSourceEntry(item));
         return (
-          (hasUnfiled && contexts.length === 0) || contexts.some((c) => set.has(c.toLowerCase()))
+          (hasUnfiled && contexts.length === 0) || contexts.some((c) => set.has(folderKey(c)))
         );
       });
     }

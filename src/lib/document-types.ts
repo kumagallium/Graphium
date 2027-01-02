@@ -1712,6 +1712,8 @@ export type TableSource = {
     collapseConsecutive: boolean;
     /** "record" なら headerRow / endRow はセル内改行をまたいで数える。無ければ物理行 */
     lineUnit?: "record";
+    /** 終了行がデータの末尾だった（リンクしたファイルの取り込み直しは、いまの末尾まで伸ばす） */
+    toEnd?: boolean;
   };
   meta?: { key: string; value: string }[];
   /**

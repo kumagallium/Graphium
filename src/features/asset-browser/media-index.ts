@@ -1,6 +1,7 @@
 // .graphium-media-index.json の型定義と Drive 読み書き
 // 全メディアファイルのメタデータを1ファイルに集約し、ギャラリー表示を高速化する
 
+import { folderKey, isFolderOrChild, rebaseFolderPath } from "../../lib/folder-path";
 import { foldTitleSpaces } from "../../lib/blank-text";
 import { parseExternalSource } from "../network-graph/external-source";
 import { isLegacyOfficeMime } from "../../lib/legacy-office";
@@ -713,6 +714,7 @@ export function clearMediaIndexCache(): void {
   cachedFolderId = null;
   cachedIndexFileId = null;
   latestIndex = null;
+  writeBlocked = false;
   // まとめ書きの状態も初期化する（その後に来た end は深さ 0 で何もしない）
   resetBatchState();
 }
@@ -741,10 +743,12 @@ async function findIndexFileId(): Promise<string | null> {
  * ホスト名が送られ続ける。ディスクの中身がプロセスに入る経路はここだけなので、
  * 読み込み側の正規化もここ 1 箇所でよい。
  */
-async function readStoredMediaIndex(requireRows = false): Promise<MediaIndex | null> {
+async function readStoredMediaIndex(requireRows = false, strict = false): Promise<MediaIndex | null> {
   const provider = getActiveProvider();
   let raw: unknown;
-  if (provider.readAppData) {
+  if (strict && provider.readAppDataStrict) {
+    raw = await provider.readAppDataStrict("media-index");
+  } else if (provider.readAppData) {
     raw = await provider.readAppData("media-index");
   } else {
     const fileId = await findIndexFileId();
@@ -759,6 +763,41 @@ async function readStoredMediaIndex(requireRows = false): Promise<MediaIndex | n
   const index = normalizeMediaIndex(data);
   rememberDiskRows(index);
   return index;
+}
+
+// 読めなかった索引を、空の索引に足したもので上書きしないための止め
+let writeBlocked = false;
+
+/** 素材の索引を書いてよいか（読めるまで止める・読めたら再開する） */
+export function setMediaIndexWriteBlocked(blocked: boolean): void {
+  writeBlocked = blocked;
+}
+
+/** 起動時に読み直す間隔（ミリ秒） */
+const STARTUP_READ_RETRY_MS = [300, 1000, 2000];
+
+/**
+ * 起動時の読み込み。「無い」は index が null、「あるはずだが読めない」は unreadable が true
+ *（ノート索引の readIndexFileOrUnreadable と同じ扱い。壊れた中身は作り直させる）
+ */
+export async function readMediaIndexOrUnreadable(
+  retryMs: readonly number[] = STARTUP_READ_RETRY_MS,
+): Promise<{ index: MediaIndex | null; unreadable: boolean }> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const index = await readStoredMediaIndex(false, true);
+      latestIndex ??= index;
+      return { index, unreadable: false };
+    } catch (err) {
+      const wait = retryMs[attempt];
+      if (wait === undefined) {
+        if (err instanceof SyntaxError) return { index: null, unreadable: false };
+        console.warn("素材の索引を読めません:", err);
+        return { index: null, unreadable: true };
+      }
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }
 
 /**
@@ -1171,6 +1210,8 @@ export async function trashMediaAndSave(
 }
 
 async function writeMediaIndexNow(normalized: MediaIndex): Promise<void> {
+  // 起動時に索引を読めなかった間は書かない（足した分は、読めてから合わせて書く）
+  if (writeBlocked) return;
   const provider = getActiveProvider();
   if (provider.writeAppData) {
     await provider.writeAppData("media-index", normalized);
@@ -2102,7 +2143,7 @@ export function editMediaEntriesContexts(
   edit: MediaContextsEdit,
 ): { index: MediaIndex; changed: number } {
   const targets = new Set(fileIds);
-  const keyOf = (folder: string) => folder.trim().toLowerCase();
+  const keyOf = folderKey;
   let changed = 0;
   const withContexts = (m: MediaIndexEntry, next: string[] | undefined): MediaIndexEntry => {
     const prev = m.noteContexts ?? [];
@@ -2147,13 +2188,8 @@ export function remapMediaContexts(
   from: string,
   to: string | null,
 ): { index: MediaIndex; changed: number } {
-  const fromValue = from.trim();
-  const fromKey = fromValue.toLowerCase();
-  if (!fromKey) return { index, changed: 0 };
-  const matches = (c: string): boolean => {
-    const k = c.trim().toLowerCase();
-    return k === fromKey || k.startsWith(`${fromKey}/`);
-  };
+  if (!folderKey(from)) return { index, changed: 0 };
+  const matches = (c: string): boolean => isFolderOrChild(c, from);
   const nextValue = to?.trim();
   let changed = 0;
   const media = index.media.map((m) => {
@@ -2163,7 +2199,7 @@ export function remapMediaContexts(
       if (!matches(value)) return [value];
       if (!nextValue) return [];
       // "親" → "新しい親" のとき、"親/子" は "新しい親/子" になる
-      return [nextValue + value.slice(fromValue.length)];
+      return [rebaseFolderPath(value, from, nextValue)];
     });
     changed += 1;
     return { ...m, noteContexts: normalizeNoteContexts(remapped) };

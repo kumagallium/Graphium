@@ -48,6 +48,7 @@ function cloneOptions(o: TableSource["options"]): TableSource["options"] {
   };
   if (o.customDelimiter) out.customDelimiter = o.customDelimiter;
   if (o.lineUnit) out.lineUnit = o.lineUnit;
+  if (o.toEnd) out.toEnd = true;
   return out;
 }
 

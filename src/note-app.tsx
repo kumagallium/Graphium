@@ -657,6 +657,7 @@ import {
 import { folderDeleteBlocked } from "./features/source-trust/folder-delete-guard";
 import { isMaterialCopySourceExcluded, isSharedCopySourceExcluded } from "./features/source-trust/copy-mark";
 import { trustKey } from "./features/source-trust/trust";
+import { folderKey } from "./lib/folder-path";
 import { tableColumnNamesForAi } from "./features/source-trust/excluded-tables";
 import { defuseTrustedMark, markTrustedSection, trustedSuffix } from "./features/source-trust/trusted-mark";
 import { hasTrustedMarks, isSourceRefTrusted, ensureAiGate, isAiGateReady, isExcludedFromAi, isMediaExcludedFromAi, isNoteExcludedFromAi, isNoteOrDraftExcludedFromAi, isSourceExcludedNow, isTrashedNow, maskKnowledgeText, noteAiBlockReason, setAiGateIndexes, useAiExcluded, useAiGateReady, withoutAiExcluded } from "./features/source-trust/ai-gate";
@@ -3372,7 +3373,15 @@ function NoteEditorInner({
       const editor = liveEditor(pickerEditorRef.current) ?? editorRef.current;
       if (!editor) return;
       // 文書の表は DOC_TABLE_HARD_MAX_ROWS で止まるので通常は常に全行。標本だけの結果で表を作らない（防御）
-      if (!derived && !result.rowsComplete) return;
+      if (!derived && !result.rowsComplete) {
+        alert(
+          tStatic("dataImport.tableTooLargeNoChoice", {
+            limit: String(DOC_TABLE_HARD_MAX_ROWS),
+            count: String(result.rowCount),
+          })
+        );
+        return;
+      }
       const block = toTableBlock(
         // 絞り込みの結果は絞った後の全行（大きなファイルでも標本ではない）
         derived && result.extract
@@ -10195,6 +10204,9 @@ function NoteEditorInner({
           readFromNote={dataImportFile.readFromNote}
           // リンクした素材は、元のファイルを素材にしないので、素材を読むデータ表にはしない（表に取り込む）
           showTargetChoice={!dataImportFile.linked}
+          createsDocTable
+          // リンクしたファイルは中身が増える（素材の実体は fileId に対して変わらない）
+          sourceMayGrow={Boolean(dataImportFile.linked)}
           onCancel={() => setDataImportFile(null)}
           onConfirm={(result) => {
             const { xlsx } = dataImportFile;
@@ -19884,8 +19896,8 @@ export function NoteApp() {
               },
               capture: meta,
               // 送信時に指定されたフォルダをそのまま素材に付ける（メディアと同じ扱い）
-              ...(payload.folder?.trim()
-                ? { noteContexts: [payload.folder.trim()] }
+              ...(normalizeNoteContexts([payload.folder])
+                ? { noteContexts: normalizeNoteContexts([payload.folder]) }
                 : {}),
             });
             return { fileId };
@@ -23078,7 +23090,7 @@ export function NoteApp() {
               const node = folderTreeForNav
                 .flatMap((n) => [n, ...n.children])
                 // 素材側の代表表記と大文字小文字がずれることがあるので、小文字で突き合わせる
-                .find((n) => n.path.toLowerCase() === path.toLowerCase());
+                .find((n) => folderKey(n.path) === folderKey(path));
               setFolderMenu({
                 path,
                 name: leaf,

@@ -13,6 +13,7 @@
 //   このコンポーネントはツリーの見た目とナビゲーションだけを担い、
 //   フォルダ削除＝タグ剥がし等のデータ操作は呼び出し側の責務にする
 
+import { cleanFolderPath } from "../../lib/folder-path";
 import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, Pencil, Plus, Share2 } from "lucide-react";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { useT } from "../../i18n";
@@ -220,7 +221,7 @@ export function FolderTree({
     // 最上位に作ったフォルダが上限の外に落ちて「消えた」ように見えないよう、全部出す状態にする
     // （上限を超えるときだけ。足りているなら隠れないので何も書かない）
     revealAllIfLimited();
-    onCreateFolder?.(path);
+    onCreateFolder?.(cleanFolderPath(path));
     closeDraft();
   };
 

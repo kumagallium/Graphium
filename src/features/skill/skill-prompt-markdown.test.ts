@@ -119,3 +119,99 @@ describe("extractSkillPrompt の平文・太字・コード（従来どおり）
     expect(extractSkillPrompt(buildSkillDocument("Test", "", prompt))).toBe(prompt);
   });
 });
+
+describe("extractSkillPrompt の子ブロックと表", () => {
+  const block = (type: string, content: string, children: any[] = [], props: any = {}) => ({
+    id: content || type,
+    type,
+    props,
+    content: content ? [text(content)] : [],
+    children,
+  });
+  const withBlocks = (...blocks: any[]) => {
+    const doc = skillWith();
+    doc.pages[0].blocks.push(...(blocks as any));
+    return doc;
+  };
+
+  it("平らな本文の出力は変わらない（未編集の判定がこの文字列のハッシュを使う）", () => {
+    const doc = withBlocks(
+      block("heading", "見出し１", [], { level: 1 }),
+      block("heading", "小見出し", [], { level: 3 }),
+      block("paragraph", "段落　全角"),
+      block("paragraph", ""),
+      block("bulletListItem", "箇条"),
+      block("numberedListItem", "番号"),
+      block("numberedListItem", "番号"),
+      block("quote", "引用"),
+      block("checkListItem", "確認"),
+      block("toggleListItem", "折りたたみ"),
+      block("codeBlock", "a = 1\n  b = 2"),
+    );
+    expect(extractSkillPrompt(doc)).toBe(
+      "## 見出し１\n### 小見出し\n段落　全角\n\n- 箇条\n1. 番号\n1. 番号\n> 引用\n確認\n折りたたみ\na = 1\n  b = 2",
+    );
+  });
+
+  it("子ブロックは字下げして出す（折りたたみ・引用・コード・番号・チェック・段組みも）", () => {
+    const doc = withBlocks(
+      block("bulletListItem", "親", [
+        block("bulletListItem", "子", [block("numberedListItem", "孫")]),
+        block("checkListItem", "確認"),
+        block("quote", "引用"),
+        block("codeBlock", "x\ny"),
+      ]),
+      block("toggleListItem", "開く", [block("paragraph", "中身"), block("paragraph", "")]),
+      block("paragraph", "地の文", [
+        { type: "columnList", children: [{ type: "column", children: [block("paragraph", "段組み")] }] },
+      ]),
+    );
+    expect(extractSkillPrompt(doc)).toBe(
+      "- 親\n  - 子\n    1. 孫\n  確認\n  > 引用\n  x\n  y\n開く\n  中身\n\n地の文\n  段組み",
+    );
+  });
+
+  it("表は Markdown の表にする（区切り文字と改行は壊さない）", () => {
+    const cell = (...items: any[]) => ({ type: "tableCell", content: items });
+    const table = (rows: any[]) => ({ id: "t", type: "table", props: {}, content: { type: "tableContent", rows }, children: [] });
+    const rows = [
+      { cells: [cell(text("項目")), cell(text("単位"))] },
+      { cells: [cell(text("a|b")), cell(text("1\n2"))] },
+      { cells: [[text("旧形式")], cell()] },
+    ];
+    expect(extractSkillPrompt(withBlocks(table(rows)))).toBe(
+      "| 項目 | 単位 |\n| --- | --- |\n| a\\|b | 1<br>2 |\n| 旧形式 |  |",
+    );
+    expect(extractSkillPrompt(withBlocks(block("bulletListItem", "表", [table(rows.slice(0, 1))])))).toBe(
+      "- 表\n  | 項目 | 単位 |\n  | --- | --- |",
+    );
+    expect(extractSkillPrompt(withBlocks(table([])))).toBe("");
+    // 区切り文字の直前の \ は重ね、ほかの \ は変えない
+    expect(extractSkillPrompt(withBlocks(table([{ cells: [cell(text("\\alpha と a\\|b"))] }])))).toBe(
+      "| \\alpha と a\\\\\\|b |\n| --- |",
+    );
+  });
+
+  it("区切りの見出しの子も本文", () => {
+    const doc = skillWith();
+    doc.pages[0].blocks[0].children = [block("paragraph", "折りたたんだ指示") as any];
+    expect(extractSkillPrompt(doc)).toBe("折りたたんだ指示");
+  });
+
+  it("区切りの見出しを消したスキルは全文を使う", () => {
+    const doc = skillWith();
+    doc.pages[0].blocks = [
+      block("paragraph", "単位は SI"),
+      block("heading", "例", [], { level: 2 }),
+      block("paragraph", "1 mm"),
+    ] as any;
+    expect(extractSkillPrompt(doc)).toBe("単位は SI\n## 例\n1 mm");
+  });
+
+  it("区切りより前の書き置きは、これまでどおり入れない", () => {
+    const doc = skillWith();
+    doc.pages[0].blocks.unshift(block("paragraph", "メモ") as any);
+    doc.pages[0].blocks.push(block("paragraph", "指示") as any);
+    expect(extractSkillPrompt(doc)).toBe("指示");
+  });
+});

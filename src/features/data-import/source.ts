@@ -29,6 +29,7 @@ export function buildTableSource(params: {
     },
   };
   if (options.lineUnit) source.options.lineUnit = options.lineUnit;
+  if (options.toEnd) source.options.toEnd = true;
   if (fileId) source.fileId = fileId;
   if (options.customDelimiter) source.options.customDelimiter = options.customDelimiter;
   if (meta.length > 0) source.meta = meta;

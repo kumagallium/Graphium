@@ -428,3 +428,100 @@ describe("DataImportModal / 読んだファイルの表示", () => {
     expect(screen.queryByTestId("data-import-read-from")).toBeNull();
   });
 });
+
+describe("DataImportModal / リンクしたファイルの取り込み直し", () => {
+  const base = { headerRow: 1, delimiter: "comma" as const, collapseConsecutive: false };
+  const open = (props: Partial<Parameters<typeof DataImportModal>[0]>) => {
+    const results: DataImportResult[] = [];
+    render(
+      <DataImportModal
+        fileName="log.csv"
+        text={csv(10)}
+        showTargetChoice={false}
+        createsDocTable
+        sourceMayGrow
+        confirmLabel="確定する"
+        onCancel={() => {}}
+        onConfirm={(r) => results.push(r)}
+        {...props}
+      />
+    );
+    return {
+      confirm: () => fireEvent.click(screen.getByRole("button", { name: "確定する" })),
+      results,
+    };
+  };
+
+  it("終了行がデータの末尾なら「末尾まで」を残し、次はいまの末尾まで伸ばす", () => {
+    const first = open({ text: `${csv(5)}\n\n` });
+    first.confirm();
+    expect(first.results[0].options).toMatchObject({ endRow: 6, toEnd: true });
+    cleanup();
+    const again = open({ initialOptions: first.results[0].options });
+    again.confirm();
+    expect(again.results[0].options).toMatchObject({ endRow: 11, toEnd: true });
+    expect(again.results[0].rowCount).toBe(10);
+    expect(screen.queryByTestId("data-import-rows-after")).toBeNull();
+  });
+
+  it("終了行を手前にしたものは守り、後ろの行数を知らせて 1 回で伸ばせる", () => {
+    const d = open({ initialOptions: { ...base, endRow: 6 } });
+    d.confirm();
+    expect(d.results[0].options.endRow).toBe(6);
+    expect(d.results[0].options.toEnd).toBeUndefined();
+    const notice = screen.getByTestId("data-import-rows-after");
+    expect(notice.textContent).toContain("5");
+    fireEvent.click(notice.querySelector("button")!);
+    expect(screen.queryByTestId("data-import-rows-after")).toBeNull();
+    d.confirm();
+    expect(d.results[1].options).toMatchObject({ endRow: 11, toEnd: true });
+  });
+
+  it("後ろが空行だけなら知らせない", () => {
+    open({ text: `${csv(5)}\n\n\n`, initialOptions: { ...base, endRow: 6 } });
+    expect(screen.queryByTestId("data-import-rows-after")).toBeNull();
+  });
+
+  it("素材が増えない取り込みには印を足さない", () => {
+    const d = open({ sourceMayGrow: false });
+    d.confirm();
+    expect("toEnd" in d.results[0].options).toBe(false);
+  });
+});
+
+describe("DataImportModal / 本文の表を作るなら上限を掛ける", () => {
+  it.each([DOC_TABLE_HARD_MAX_ROWS + 1, SYNC_PARSE_MAX_ROWS + 1])(
+    "挿入形式を選べなくても %i 行は確定できず、理由が出る",
+    (rows) => {
+      render(
+        <DataImportModal
+          fileName="log.csv"
+          text={csv(rows)}
+          rowLimit={null}
+          showTargetChoice={false}
+          createsDocTable
+          confirmLabel="確定する"
+          onCancel={() => {}}
+          onConfirm={() => {}}
+        />
+      );
+      expect((screen.getByRole("button", { name: "確定する" }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByTestId("data-import-too-large")).toBeTruthy();
+    }
+  );
+
+  it("ちょうど上限なら確定できる", () => {
+    render(
+      <DataImportModal
+        fileName="log.csv"
+        text={csv(DOC_TABLE_HARD_MAX_ROWS)}
+        showTargetChoice={false}
+        createsDocTable
+        confirmLabel="確定する"
+        onCancel={() => {}}
+        onConfirm={() => {}}
+      />
+    );
+    expect((screen.getByRole("button", { name: "確定する" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+});

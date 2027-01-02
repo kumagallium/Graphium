@@ -12,15 +12,14 @@
 // 黙って剥がしてしまうため。出るのは「今開いていたフォルダ」だけに限る。
 
 import { normalizeNoteContexts } from "./context-tags";
+import { folderKey, isFolderOrChild } from "../../lib/folder-path";
 import { UNFILED_PATH } from "./folder-tree-model";
 
 export type FolderDropMode = "move" | "copy";
 
 /** そのフォルダ自身か、その子（"親/子"）にあたるか。前方一致は "/" 境界で判定する */
 function isSelfOrChild(candidate: string, path: string): boolean {
-  const key = candidate.trim().toLowerCase();
-  const target = path.trim().toLowerCase();
-  return key === target || key.startsWith(`${target}/`);
+  return isFolderOrChild(candidate, path);
 }
 
 /**
@@ -44,7 +43,7 @@ export function computeFolderDrop(
   for (const c of current ?? []) {
     if (typeof c !== "string") continue;
     // 落とし先に既に入っているなら、そこは入れ直さず 1 つに畳む（後で足す）
-    if (c.trim().toLowerCase() === targetPath.toLowerCase()) continue;
+    if (folderKey(c) === folderKey(targetPath)) continue;
     // 移動のときだけ、開いていたフォルダ（とその子）から出る
     if (
       mode === "move" &&
@@ -63,7 +62,7 @@ export function computeFolderDrop(
   // 走るのを防ぐ（ユーザーから見れば「何も起きないはず」の操作）。
   const membership = (list: readonly string[] | undefined): string =>
     (list ?? [])
-      .map((c) => c.trim().toLowerCase())
+      .map(folderKey)
       .sort()
       .join(" ");
   if (membership(current) === membership(next)) return null;
