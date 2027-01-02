@@ -38,11 +38,11 @@ vi.mock("./features/document-provenance", async (importOriginal) => ({
   },
 }));
 
-// スキルの一覧は AI を設定したときだけ出る。入口のハンドラ（本物）を取り出して使う
+// スキルの一覧の入口は設定画面にある。入口のハンドラ（本物）を取り出して使う
 const skills = vi.hoisted(() => ({ show: null as null | (() => void), open: null as null | ((id: string) => void) }));
-vi.mock("./components/FileSidebar", async (importOriginal) => ({
+vi.mock("./features/settings", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  FileSidebar: (props: { onShowSkillList?: () => void }) => {
+  SettingsModal: (props: { onShowSkillList?: () => void }) => {
     skills.show = props.onShowSkillList ?? null;
     return null;
   },
