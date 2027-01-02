@@ -22,13 +22,13 @@ const noop = () => {};
 const NOTES = ["バゲットの焼成", "加水率の比較", "発酵の温度", "こね時間の記録", "週次の打ち合わせ", "カンパーニュ"];
 const SIDEBAR = {
   activeFileId: null,
-  onSelect: noop, onNewNote: noop, onRefresh: noop, onShowReleaseNotes: noop, onShowSettings: noop,
+  onSelect: noop, onNewNote: noop, onRefresh: noop, onShowSettings: noop,
   agentConfigured: true, aiAvailable: true,
   recentNotes: NOTES.map((title, i) => ({ noteId: `n${i}`, title, lastAccessedAt: "2026-11-30T09:00:00Z" })),
   onShowNoteList: noop, mediaIndex: null, onShowAssetGallery: noop, noteIndex: null, onShowLabelGallery: noop,
   activeAssetType: null, activeLabel: null, onShowRecords: noop, onOpenSearch: noop, onOpenIntake: noop,
   onShowMobile: noop, mobileCount: 2, onBack: noop, canGoBack: true, onCollapse: noop,
-  onShowSkillList: noop, skillCount: 2, onShowGlobalGraph: noop, onShowTrash: noop, onAskHowTo: noop,
+  onShowGlobalGraph: noop, onShowTrash: noop, onAskHowTo: noop,
 };
 
 /** 右側は下端に入力欄のある画面の代わり */

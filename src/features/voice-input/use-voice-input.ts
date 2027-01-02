@@ -15,6 +15,8 @@ import {
 import { initialAutoStopState, stepAutoStop, type AutoStopState } from "./auto-stop";
 import { cleanVoiceText } from "./clean-text";
 import { micErrorKind } from "./error-kind";
+import { isVoiceModelKnownReady, isVoiceModelReady, forgetVoiceModelReady } from "./model-ready";
+import { isStickyVoiceError } from "./VoiceErrorCard";
 import { buildVoiceHint, currentVoiceHintTerms } from "./hint-terms";
 import { voiceLanguage } from "./language";
 
@@ -38,6 +40,8 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }) {
   onTextRef.current = onText;
   const autoStopRef = useRef<AutoStopState>(initialAutoStopState);
   const mountedRef = useRef(true);
+  // モデルの有無を確かめて待っている開始（止められた・替わったら別の値になる）
+  const pendingStartRef = useRef<object | null>(null);
 
   const setStatusBoth = useCallback((s: VoiceInputStatus) => {
     statusRef.current = s;
@@ -45,6 +49,7 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }) {
   }, []);
 
   const cancel = useCallback(() => {
+    pendingStartRef.current = null;
     if (statusRef.current !== "recording") return;
     setStatusBoth("idle");
     if (mountedRef.current) setLevel(0);
@@ -71,13 +76,28 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }) {
     } catch (e) {
       if (!mountedRef.current) return;
       setStatusBoth("idle");
-      setError(errText(e).includes("model-missing") ? "model-missing" : "failed");
+      const missing = errText(e).includes("model-missing");
+      if (missing) forgetVoiceModelReady(s.meetingModelSize);
+      setError(missing ? "model-missing" : "failed");
     }
   }, [setStatusBoth]);
 
   const start = useCallback(async () => {
-    if (!available || statusRef.current !== "idle") return;
+    if (!available || statusRef.current !== "idle" || pendingStartRef.current) return;
     setError(null);
+    // モデルが無ければ、マイクを開かずに知らせる（取得済みと分かっている大きさは待たない）
+    const size = loadSettings().meetingModelSize;
+    if (!isVoiceModelKnownReady(size)) {
+      const pending = {};
+      pendingStartRef.current = pending;
+      const ready = await isVoiceModelReady(size);
+      if (pendingStartRef.current !== pending) return;
+      pendingStartRef.current = null;
+      if (!ready) {
+        setError("model-missing");
+        return;
+      }
+    }
     autoStopRef.current = initialAutoStopState;
     setStatusBoth("recording");
     setLevel(0);
@@ -93,7 +113,9 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }) {
   }, [available, setStatusBoth]);
 
   const toggle = useCallback(() => {
-    if (statusRef.current === "recording") void stop();
+    // 確かめている最中にもう一度押したら、始めるのをやめる
+    if (pendingStartRef.current) pendingStartRef.current = null;
+    else if (statusRef.current === "recording") void stop();
     else void start();
   }, [start, stop]);
 
@@ -150,9 +172,9 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [status, cancel]);
 
-  // エラー表示は数秒で消す
+  // エラー表示は数秒で消す（取得・許可の案内は閉じるまで残す）
   useEffect(() => {
-    if (!error) return;
+    if (!error || isStickyVoiceError(error)) return;
     const id = setTimeout(() => setError(null), ERROR_CLEAR_MS);
     return () => clearTimeout(id);
   }, [error]);
@@ -162,6 +184,7 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }) {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      pendingStartRef.current = null;
       if (statusRef.current === "recording") {
         statusRef.current = "idle";
         void cancelVoiceInput().catch(() => {});
@@ -169,7 +192,9 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }) {
     };
   }, []);
 
-  return { available, status, level, error, start, stop, cancel, toggle };
+  const clearError = useCallback(() => setError(null), []);
+
+  return { available, status, level, error, start, stop, cancel, toggle, clearError };
 }
 
 export type VoiceInput = ReturnType<typeof useVoiceInput>;

@@ -189,7 +189,7 @@ describe("syncLocale() / getLocale()", () => {
     syncLocale("ja");
     expect(t("linkBadge.linkCount", { count: "3" })).toBe("3 リンク");
     expect(t("provPanel.graphStats", { nodes: "5", relations: "2" })).toBe(
-      "5 ノード · 2 リレーション",
+      "項目 5 · つながり 2",
     );
   });
 });

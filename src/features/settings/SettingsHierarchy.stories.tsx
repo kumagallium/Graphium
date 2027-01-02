@@ -23,7 +23,7 @@ function Items() {
   return (
     <>
       <SettingSection title="デフォルトモデル" summary="ほかを空欄にしておけば、AI の機能はすべてこのモデルを使います" details={<p>使い道: …</p>}>
-        <Select value="サーバーデフォルト (Claude Sonnet 5)" />
+        <Select value="既定（Claude Sonnet 5）" />
       </SettingSection>
       <SettingSection title="チャットモデル" summary="AI チャット・点検・トピックの統合に使うモデル" details={<p>使い道: …</p>}>
         <Select value="デフォルトモデルと同じ" />

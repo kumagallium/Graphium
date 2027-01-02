@@ -39,10 +39,18 @@ const tiptapExt = TiptapExtension.create({
             // （selectionchange 経由・非同期）が済んでおらず state.selection が
             // 1 手古いことがある（inline-label/shortcuts.ts と同じ罠）。
             // 保留分を flush してから最新 state で判定する。
-            try {
-              (view as any).domObserver?.flush?.();
-            } catch {
-              /* PM 内部 API のため念のため握りつぶす */
+            //
+            // ただし ProseMirror が作った Enter（isTrusted が false）では flush しない。
+            // iOS では OS が先に DOM を割り、PM がその差分を読んでいる途中でこの関数を呼ぶ。
+            // そこで flush すると割れた途中の DOM を読んで選択が行頭へ飛び、
+            // 行末で押した Enter の空行が「上」にできる（iPad の不具合）。
+            // このとき state.selection は PM が合わせたあとなので、そのまま使ってよい。
+            if (event.isTrusted) {
+              try {
+                (view as any).domObserver?.flush?.();
+              } catch {
+                /* PM 内部 API のため念のため握りつぶす */
+              }
             }
 
             const { state } = view;

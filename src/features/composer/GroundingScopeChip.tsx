@@ -71,10 +71,13 @@ export function GroundingScopeChip({ value, onChange, scopes, notesHintKey }: Pr
         border: "1px solid var(--rule)",
         borderRadius: 999,
         background: "var(--paper)",
+        // 共有ノートの横の欄のように狭い所では、はみ出さずに名前の端を省く
+        maxWidth: "100%",
       }}
     >
       {segments.map(({ scope, Icon, labelKey, hintKey }) => {
         const active = value === scope;
+        const label = t(labelKey);
         return (
           <button
             key={scope}
@@ -87,6 +90,9 @@ export function GroundingScopeChip({ value, onChange, scopes, notesHintKey }: Pr
               alignItems: "center",
               gap: 4,
               padding: "2px 9px",
+              minWidth: 0,
+              // 狭いときに縮めるのは、選んでいない長い名前だけ。短い名前まで縮めると「Exte…」になって読めない
+              flexShrink: active || label.length <= 12 ? 0 : 1,
               border: "none",
               borderRadius: 999,
               cursor: "pointer",
@@ -94,14 +100,15 @@ export function GroundingScopeChip({ value, onChange, scopes, notesHintKey }: Pr
               fontFamily: "inherit",
               lineHeight: 1.6,
               whiteSpace: "nowrap",
-              background: active ? "var(--forest)" : "transparent",
-              color: active ? "var(--paper)" : "var(--ink-4)",
+              // 塗りつぶすと隣の送るボタンより目立ち、「Graphium に送る」ボタンに見えていた
+              background: active ? "color-mix(in srgb, var(--forest) 13%, transparent)" : "transparent",
+              color: active ? "var(--forest)" : "var(--ink-4)",
               fontWeight: active ? 600 : 400,
               transition: "background 120ms ease, color 120ms ease",
             }}
           >
-            <Icon size={12} aria-hidden />
-            <span>{t(labelKey)}</span>
+            <Icon size={12} aria-hidden style={{ flexShrink: 0 }} />
+            <span className="truncate">{label}</span>
           </button>
         );
       })}

@@ -13,6 +13,8 @@ import { confirmAction } from "../../ui/confirm-dialog";
 import { listSearchInputProps } from "@/hooks/use-list-search-hotkey";
 import type { GenerationLanguage } from "../../lib/language";
 import { ownTable } from "../../lib/own-table";
+import type { SkillFormValues } from "./SkillDialog";
+import { SKILL_EXAMPLE_IDS, skillExampleValues } from "./skill-examples";
 
 /** スキルの適用言語の表示名（i18n キー） */
 // 同梱の文体スキルは、保存してある値は変えずに表示だけ訳す。
@@ -31,7 +33,11 @@ function systemSkillDisplay(
   if (!keys || !def) return { title: meta.title, description: meta.description };
   return {
     title: meta.title === def.title ? t(keys.title) : meta.title,
-    description: meta.description === def.description ? t(keys.description) : meta.description,
+    // 起動時の自動更新は本文だけを差し替えるので、前の版の既定の説明が残っていることがある
+    description:
+      meta.description === def.description || def.formerDescriptions?.includes(meta.description)
+        ? t(keys.description)
+        : meta.description,
   };
 }
 
@@ -69,7 +75,8 @@ type Props = {
   onOpenSkillFull?: (skillId: string) => void;
   onBack: () => void;
   onDeleteSkill: (skillId: string) => Promise<void>;
-  onNewSkill: () => void;
+  /** 新規作成。例を渡すと、その内容を入れた状態で作成ダイアログを開く */
+  onNewSkill: (example?: SkillFormValues) => void;
   /** 編集ダイアログを開く（説明・使う場面・言語・タイトルの修正） */
   onEditSkill: (skillId: string) => void;
   /** システムスキルをデフォルト内容に戻す */
@@ -90,6 +97,12 @@ export function SkillListView({
   const t = useT();
   const [searchQuery, setSearchQuery] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [examplesOpen, setExamplesOpen] = useState(false);
+  // 自分で作ったスキルがあれば、例のボタンは「例から作る」1 つに畳む
+  const hasOwnSkill = skillFiles.some((f) => {
+    const meta = skillMetas.get(f.id);
+    return !!meta && !meta.systemSkillId;
+  });
 
   const skillEntries = useMemo<SkillEntry[]>(() => {
     return skillFiles
@@ -157,7 +170,7 @@ export function SkillListView({
         </div>
         <div className="flex-1" />
         <button
-          onClick={onNewSkill}
+          onClick={() => onNewSkill()}
           className="flex items-center gap-1 px-2.5 py-1 text-xs rounded border border-border bg-background hover:bg-muted transition-colors"
         >
           <Plus size={12} />
@@ -173,6 +186,36 @@ export function SkillListView({
             placeholder={t("common.search")}
             className="pl-7 pr-3 py-1 text-xs rounded border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary w-48"
           />
+        </div>
+      </div>
+
+      {/* 使い方の案内と、例から作る入口 */}
+      <div className="px-4 py-2 border-b border-border space-y-1.5">
+        <p className="text-xs text-muted-foreground leading-relaxed">{t("skill.guide")}</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {hasOwnSkill ? (
+            <button
+              type="button"
+              aria-expanded={examplesOpen}
+              onClick={() => setExamplesOpen((v) => !v)}
+              className="px-2 py-0.5 text-xs rounded border border-border bg-background hover:bg-muted transition-colors"
+            >
+              {t("skill.examples")}
+            </button>
+          ) : (
+            <span className="text-xs text-muted-foreground">{t("skill.examples")}</span>
+          )}
+          {(!hasOwnSkill || examplesOpen) &&
+            SKILL_EXAMPLE_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onNewSkill(skillExampleValues(id, t))}
+                className="px-2 py-0.5 text-xs rounded border border-border bg-background hover:bg-muted transition-colors"
+              >
+                {t(`skill.example.${id}.title`)}
+              </button>
+            ))}
         </div>
       </div>
 

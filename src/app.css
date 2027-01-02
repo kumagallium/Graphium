@@ -890,6 +890,15 @@ body:has(> .bn-root .bn-formatting-toolbar):not(:has(> .bn-root .bn-mobile-forma
 .bn-mobile-formatting-toolbar > * {
   pointer-events: auto;
 }
+/* 右下の丸（features/note-tools）が同じ段に並ぶので、そのぶんの場所を右に空ける。
+   入り切らないバーは、空けた幅の中で横に送れる */
+body[data-note-tools-dock] .bn-mobile-formatting-toolbar {
+  padding-inline: 12px 78px;
+}
+body[data-note-tools-dock] .bn-mobile-formatting-toolbar > * {
+  min-width: 0;
+  max-width: 100%;
+}
 
 /* キーボードの上の書式バーは、幅に入り切らないとき 1 列のまま横に送れる。続きがあることは、
    バーの下に出る送りの線（スクロールバー）ではなく、続きがある側の端を薄くして伝える。
@@ -3542,11 +3551,53 @@ body.gph-col-resizing * {
    道具のすぐ上に出す（押した場所の近く）。置き場は NoteToolsDock が body の変数に入れる。
    一覧を包む要素は floating-ui が left/top/transform を直接書くので、!important で上書きする */
 body[data-note-tools-menu] *:has(> .bn-suggestion-menu) {
+  /* BlockNote はこの外側の箱にも、カーソルの行から測った高さの上限を付ける。外さないと 2〜3 件で切れる */
+  max-height: none !important;
   left: var(--note-tools-menu-left) !important;
   top: calc(var(--note-tools-menu-top) - var(--note-tools-lift, 0px)) !important;
   transform: translate(-100%, -100%) !important;
 }
 body[data-note-tools-menu] .bn-suggestion-menu {
+  max-height: calc(var(--note-tools-menu-max-height) - var(--note-tools-lift, 0px)) !important;
+}
+
+/* 画面のキーボードが出ている間の「/」の一覧（印は NoteToolsDock が body に付ける）。
+   1 件 2 行の一覧では、横向きの iPad で 2〜3 件しか見えず選べなかった。
+   説明とショートカットを外して 1 件 1 行にし、幅のあるぶん列を増やして一目で選べるようにする。
+   @ の一覧（.gph-mention-menu）は題名が長いので対象にしない */
+body[data-touch-keyboard] .bn-suggestion-menu:not(.gph-mention-menu) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  align-content: start;
+  gap: 2px;
+  width: min(44rem, calc(100vw - 16px));
+  max-width: none;
+}
+body[data-touch-keyboard] .bn-suggestion-menu:not(.gph-mention-menu) > :not(.bn-suggestion-menu-item) {
+  grid-column: 1 / -1;
+}
+body[data-touch-keyboard] .bn-suggestion-menu:not(.gph-mention-menu) .bn-suggestion-menu-label {
+  margin-top: 0;
+  padding: 6px 8px 2px;
+  border-top: 0;
+}
+body[data-touch-keyboard] .bn-suggestion-menu:not(.gph-mention-menu) > .bn-suggestion-menu-item {
+  min-height: 44px;
+  align-items: center;
+}
+body[data-touch-keyboard] .bn-suggestion-menu:not(.gph-mention-menu) .bn-suggestion-menu-item > [data-position="right"],
+body[data-touch-keyboard] .bn-suggestion-menu:not(.gph-mention-menu) .bn-suggestion-menu-item > div:not([data-position]) > div + div {
+  display: none;
+}
+/* 残りが低いとき（横向きの iPad）は、カーソルの行の下ではなく、道具の上いっぱいに出す。
+   一覧は右に寄るので、打っている行の頭は左に見えたままになる */
+body[data-touch-keyboard="raised"] *:has(> .bn-suggestion-menu:not(.gph-mention-menu)) {
+  max-height: none !important;
+  left: var(--note-tools-menu-left) !important;
+  top: calc(var(--note-tools-menu-top) - var(--note-tools-lift, 0px)) !important;
+  transform: translate(-100%, -100%) !important;
+}
+body[data-touch-keyboard="raised"] .bn-suggestion-menu:not(.gph-mention-menu) {
   max-height: calc(var(--note-tools-menu-max-height) - var(--note-tools-lift, 0px)) !important;
 }
 

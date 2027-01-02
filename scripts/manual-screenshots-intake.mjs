@@ -33,7 +33,7 @@ const SB = `http://localhost:${port}/iframe.html`;
 
 const SHOTS = [
   // タブ（Files / AI conversations）が付いたファイル側
-  { name: "intake-receptacle", id: "features-intake-intakemodal--files-with-tabs", wait: "Drop a folder or files here" },
+  { name: "intake-receptacle", id: "features-intake-intakemodal--files-with-tabs", wait: "Drag and drop files or folders here" },
   // 作業フォルダを 2 つ選んだ状態
   { name: "intake-conversations", id: "features-intake-intakemodal--conversation-ready-selected", wait: "bakery-notes" },
   // 取り込んだあとの数（新しく 21・続き 3・変わらず 8・失敗 0）

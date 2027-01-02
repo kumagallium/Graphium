@@ -7,7 +7,7 @@ import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 // 一覧は数だけ使う。画面の部品（エディタ一式）は読み込まない
 import { MAX_COMPARE_NOTES } from "../compare/compare-notes";
-import { BookOpen, Filter, Archive, Image as ImageIcon, FileText, Share2, Plus, FolderInput, Download, Folder, Bot, Table2, Sparkles } from "lucide-react";
+import { BookOpen, Filter, Archive, Image as ImageIcon, FileText, Share2, Plus, FolderInput, Import, Download, Folder, Bot, Table2, Sparkles, Trash2 } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { FilterPopup, type FilterOption } from "@/ui/filter-popup";
 import {
@@ -42,10 +42,14 @@ import { ContextBadge } from "../note-context/ContextBadge";
 import { ContextTagPicker } from "../note-context/ContextTagPicker";
 import { UNFILED_PATH, splitFolderPath } from "../note-context/folder-tree-model";
 import { FOLDER_DRAG_MIME } from "../note-context/folder-drop";
+import { useTouchFolderDrag } from "../note-context/touch-folder-drag";
+import { useFolderDefinitions } from "../note-context/folder-store";
+import { REMOVAL_DELAY_MS } from "../mobile-capture/inbox/delayed-removal";
 import { PlanNoteMark } from "../../components/plan-note-mark";
 import { sanitizeAltText, sanitizeOcrText } from "../../lib/ocr-text";
 import {
   aggregateNoteContexts,
+  folderSuggestions,
   addNoteContext,
   removeNoteContext,
   replaceNoteContext,
@@ -143,6 +147,7 @@ export function NoteListView({
   onDeleteNotes,
   onArchiveNotes,
   onNoteArchived,
+  onUnarchiveNote,
   onExportNotes,
   onGenerateTitles,
   onOpenWikiPeek,
@@ -183,6 +188,11 @@ export function NoteListView({
   onArchiveNotes?: (noteIds: string[]) => Promise<void>;
   /** 行のボタンで 1 件だけアーカイブした。「元に戻す」を出すのに使う */
   onNoteArchived?: (noteId: string) => void;
+  /**
+   * 行のボタンでのアーカイブを戻す。渡すと、行がその場で「アーカイブしました　元に戻す」に
+   * 数秒置き換わる（右下の知らせは出さない）
+   */
+  onUnarchiveNote?: (noteId: string) => Promise<unknown>;
   /**
    * 選んだノートの書き出しを始める（中身を選ぶ画面を開く。Markdown・来歴・素材を 1 つの ZIP に）。
    * 書き出してもノートは変わらないので、選択は残す（書き出してからアーカイブする、のように続けられる）
@@ -261,6 +271,70 @@ export function NoteListView({
     (count: number) => onDraggingNotesChange?.(count),
     [onDraggingNotesChange],
   );
+  // 行のボタンでアーカイブした直後の行。索引からはもう消えているので、押した時点の
+  // 写しを元の場所に差し戻して「アーカイブしました　元に戻す」を出す
+  type ArchivedRow = {
+    entry: NoteListEntry;
+    /** 押した時点で前にあったノート（差し戻す場所） */
+    before: string[];
+    /** 押した時点の検索語。アーカイブすると本文の索引から落ちても行が消えないように */
+    query: string;
+    /** アーカイブの保存。戻すのはこれが済んでから */
+    saved: Promise<unknown>;
+    /** 元に戻した（行は通常の表示。索引に戻ったら写しを捨てる） */
+    undone: boolean;
+    restored: boolean;
+  };
+  const [archivedRows, setArchivedRows] = useState<ReadonlyMap<string, ArchivedRow>>(new Map());
+  const archiveTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const dropArchivedRow = useCallback((noteId: string) => {
+    clearTimeout(archiveTimersRef.current.get(noteId));
+    archiveTimersRef.current.delete(noteId);
+    setArchivedRows((prev) => {
+      if (!prev.has(noteId)) return prev;
+      const next = new Map(prev);
+      next.delete(noteId);
+      return next;
+    });
+  }, []);
+  // 画面を離れたら待つのをやめる（アーカイブは押した時点で保存済み）
+  useEffect(() => {
+    const timers = archiveTimersRef.current;
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
+  // 一覧に出すもの。アーカイブ直後の行は、写しを元の場所に差し込む
+  const listEntries = useMemo(() => {
+    if (archivedRows.size === 0) return entries;
+    const result = entries.filter((e) => !archivedRows.has(e.noteId));
+    for (const [noteId, row] of archivedRows) {
+      const current = row.undone ? entries.find((e) => e.noteId === noteId) : undefined;
+      let at = 0;
+      for (let i = row.before.length - 1; i >= 0; i--) {
+        const found = result.findIndex((e) => e.noteId === row.before[i]);
+        if (found >= 0) {
+          at = found + 1;
+          break;
+        }
+      }
+      result.splice(at, 0, current ?? row.entry);
+    }
+    return result;
+  }, [entries, archivedRows]);
+  // 戻したノートが索引に戻ってきたら写しは要らない
+  useEffect(() => {
+    for (const [noteId, row] of archivedRows) {
+      if (row.restored && entries.some((e) => e.noteId === noteId)) dropArchivedRow(noteId);
+    }
+  }, [entries, archivedRows, dropArchivedRow]);
+  /** 「アーカイブしました　元に戻す」の行か */
+  const isArchivedRow = useCallback(
+    (noteId: string) => archivedRows.get(noteId)?.undone === false,
+    [archivedRows],
+  );
+
   // 既定は作成日の新しい順（ツールバーで並べ替え可能）
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [sortDir, setSortDir] = useState<SortDirection>("desc");
@@ -355,7 +429,7 @@ export function NoteListView({
 
   // フィルタ + ソート適用
   const filtered = useMemo(() => {
-    let result = entries;
+    let result = listEntries;
 
     // テキスト検索（タイトル + OCR 画像テキスト + 本文（語彙インデックス））
     if (searchQuery.trim()) {
@@ -368,7 +442,8 @@ export function NoteListView({
           (sanitizeAltText(e.ocrAltText)?.toLowerCase().includes(q) ?? false) ||
           // 画像・チャートの注釈の文字（検索用だけ。表示はしない）
           (sanitizeOcrText(e.annotationText)?.toLowerCase().includes(q) ?? false) ||
-          bodyHits.has(e.noteId)
+          bodyHits.has(e.noteId) ||
+          archivedRows.get(e.noteId)?.query === searchQuery
       );
     }
 
@@ -442,7 +517,7 @@ export function NoteListView({
     });
 
     return sorted;
-  }, [entries, searchQuery, bodyHits, labelFilter, authorFilter, contextFilter, sortKey, sortDir, collation]);
+  }, [listEntries, archivedRows, searchQuery, bodyHits, labelFilter, authorFilter, contextFilter, sortKey, sortDir, collation]);
 
   // 列ヘッダ filter の選択肢を entries から動的に集計
   const labelFilterOptions = useMemo<FilterOption[]>(() => {
@@ -492,6 +567,8 @@ export function NoteListView({
 
   // 文脈ラベルの集計（サジェスト候補 + 列ヘッダフィルタの選択肢の共通ソース）
   const contextAggregate = useMemo(() => aggregateNoteContexts(entries), [entries]);
+  // 付けるときの候補には、中身がまだ無いフォルダも出す（列の絞り込みには出さない）
+  const folderDefinitions = useFolderDefinitions();
   const contextFilterOptions = useMemo<FilterOption[]>(
     () =>
       contextAggregate.map(({ value, count }) => ({
@@ -523,7 +600,7 @@ export function NoteListView({
   }, [authorFilter, labelFilter, contextFilter, selectedFolder, sortKey]);
   const hasLabelColumn = labelFilterOptions.length > 0;
   // 資料の日付の列も、どのノートにも付いていないときは列ごと出さない（資料の日付を使わない人の表を広げない）
-  const hasSourceDateColumn = entries.some((e) => !!e.sourceDate);
+  const hasSourceDateColumn = listEntries.some((e) => !!e.sourceDate);
   // 参照先・被参照も、どのノートにも値が無いときは列ごと出さない（ナレッジ一覧と同じ規則）。
   // 絞り込む前の全件で決め、読み込み前（0 件）は出しておく（読み込み後に表が動くのを避ける）
   // スマホ幅では列をやめ、1 件を「題」と「並べ替えに使っている値・フォルダ」の 2 行で見せる
@@ -533,10 +610,10 @@ export function NoteListView({
   const isDesktop = useIsDesktop();
   const twoLineRows = !isDesktop && pinnedColumns.size === 0;
   const showOutgoing =
-    (entries.length === 0 || entries.some((e) => e.outgoingLinkCount > 0)) &&
+    (listEntries.length === 0 || listEntries.some((e) => e.outgoingLinkCount > 0)) &&
     (isDesktop || sortKey === "outgoingLinkCount");
   const showIncoming =
-    (entries.length === 0 || entries.some((e) => e.incomingLinkCount > 0)) &&
+    (listEntries.length === 0 || listEntries.some((e) => e.incomingLinkCount > 0)) &&
     (isDesktop || sortKey === "incomingLinkCount");
   // チェック列が無いときは一括の操作も使えないので、行のボタンは残す
   const showRowActions = !!(onDeleteNotes || onArchiveNotes) && (isDesktop || !onDeleteNotes);
@@ -647,7 +724,11 @@ export function NoteListView({
     return matched;
   }, [entries, searchQuery, bodyHits]);
 
-  const orderedIds = useMemo(() => filtered.map((e) => e.noteId), [filtered]);
+  const orderedIds = useMemo(
+    () => filtered.filter((e) => !isArchivedRow(e.noteId)).map((e) => e.noteId),
+    [filtered, isArchivedRow],
+  );
+  const orderIndex = useMemo(() => new Map(orderedIds.map((id, i) => [id, i])), [orderedIds]);
   const range = useRangeSelect(orderedIds, selectedIds, setSelectedIds);
   // ↑↓ でピークを送る。一覧の上にダイアログやポップアップが出ている間は拾わない
   const peekKeys = useListPeekKeys({
@@ -674,16 +755,15 @@ export function NoteListView({
 
   // 全選択 / 全解除（フィルタ後のリストに対して）
   const toggleSelectAll = useCallback(() => {
-    const filteredIds = filtered.map((e) => e.noteId);
-    const allSelected = filteredIds.every((id) => selectedIds.has(id));
+    const allSelected = orderedIds.every((id) => selectedIds.has(id));
     if (allSelected) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(filteredIds));
+      setSelectedIds(new Set(orderedIds));
     }
-  }, [filtered, selectedIds]);
+  }, [orderedIds, selectedIds]);
 
-  const allSelected = filtered.length > 0 && filtered.every((e) => selectedIds.has(e.noteId));
+  const allSelected = orderedIds.length > 0 && orderedIds.every((id) => selectedIds.has(id));
   const selectAllCheckbox = (
     <input
       type="checkbox"
@@ -719,6 +799,81 @@ export function NoteListView({
 
 
 
+  // 行のボタンのアーカイブ。保存は押した時点で行い、行は数秒だけ「元に戻す」にする
+  const archiveRow = useCallback((noteId: string) => {
+    if (!onArchiveNotes) return;
+    if (!onUnarchiveNote) {
+      void onArchiveNotes([noteId]).then(() => onNoteArchived?.(noteId));
+      return;
+    }
+    const at = listEntries.findIndex((e) => e.noteId === noteId);
+    const entry = listEntries[at];
+    if (!entry) return;
+    const saved = onArchiveNotes([noteId]);
+    const row: ArchivedRow = {
+      entry,
+      before: listEntries.slice(0, at).map((e) => e.noteId),
+      query: searchQuery,
+      saved,
+      undone: false,
+      restored: false,
+    };
+    setArchivedRows((prev) => new Map(prev).set(noteId, row));
+    setSelectedIds((prev) => {
+      if (!prev.has(noteId)) return prev;
+      const next = new Set(prev);
+      next.delete(noteId);
+      return next;
+    });
+    clearTimeout(archiveTimersRef.current.get(noteId));
+    archiveTimersRef.current.set(noteId, setTimeout(() => dropArchivedRow(noteId), REMOVAL_DELAY_MS));
+    saved.catch(() => dropArchivedRow(noteId));
+  }, [onArchiveNotes, onUnarchiveNote, onNoteArchived, listEntries, searchQuery, dropArchivedRow]);
+
+  const undoArchiveRow = useCallback((noteId: string) => {
+    const row = archivedRows.get(noteId);
+    if (!row || !onUnarchiveNote) return;
+    clearTimeout(archiveTimersRef.current.get(noteId));
+    const patch = (change: Partial<ArchivedRow>) =>
+      setArchivedRows((prev) => {
+        const current = prev.get(noteId);
+        return current ? new Map(prev).set(noteId, { ...current, ...change }) : prev;
+      });
+    patch({ undone: true });
+    void row.saved.then(() => onUnarchiveNote(noteId)).then(
+      () => patch({ restored: true }),
+      () => dropArchivedRow(noteId),
+    );
+  }, [archivedRows, onUnarchiveNote, dropArchivedRow]);
+
+  // 指・ペンの長押しで行を掴み、左のフォルダへ落とす（マウスは下の題の draggable のまま）
+  const touchDrag = useTouchFolderDrag({
+    enabled: !!onDragNotesToFolder,
+    getIds: (noteId) => (selectedIds.has(noteId) ? [...selectedIds] : [noteId]),
+    label: (count) =>
+      t(count === 1 ? "customBlockShelf.versionUsed.one" : "customBlockShelf.versionUsed", { n: String(count) }),
+    onDraggingChange: setDraggingNoteCount,
+  });
+
+  // 見えている列の数（「元に戻す」の行を 1 マスにまとめる）
+  const columnCount =
+    (onDeleteNotes ? 1 : 0) +
+    1 +
+    (twoLineRows
+      ? 0
+      : [
+          showOutgoing && !hide.has("outgoing"),
+          showIncoming && !hide.has("incoming"),
+          hasLabelColumn && !hide.has("labels"),
+          !hide.has("folder"),
+          !hide.has("knowledge"),
+          !hide.has("author"),
+          hasSourceDateColumn && !hide.has("sourceDate"),
+          !hide.has("createdAt"),
+          true,
+        ].filter(Boolean).length) +
+    (showRowActions ? 1 : 0);
+
   // 「並べて比べる」は、2 件以上選んだときに表に出す（ステップが無くても本文を並べられる）。
   // 表に並べるのは 3 つまでなので、そのあいだ「ナレッジ化」は「その他」へ回す
   const canCompare = !!onCompareNotes && selectedIds.size >= 2;
@@ -751,7 +906,7 @@ export function NoteListView({
           <ListBackTitle onBack={onBack} title={t("nav.noteList")} />
         )}
         <span className="text-xs text-muted-foreground max-sm:whitespace-nowrap">
-          {loading ? t("nav.loadingNotes") : t("nav.noteCount", { filtered: String(filtered.length), total: String(entries.length) })}
+          {loading ? t("nav.loadingNotes") : t("nav.noteCount", { filtered: String(orderedIds.length), total: String(entries.length) })}
         </span>
         {/* このフォルダに新規ノート — エクスプローラーの「フォルダの中で新規作成」に当たる操作。
             未分類は「フォルダ」ではないので出さない（付けるタグが無く、作った直後に
@@ -777,7 +932,7 @@ export function NoteListView({
             data-tooltip={t("sidebar.intake")}
             aria-label={t("sidebar.intake")}
           >
-            <FolderInput size={14} />
+            <Import size={14} />
           </button>
         )}
       </div>
@@ -1107,10 +1262,31 @@ export function NoteListView({
               </tr>
             </thead>)}
             <tbody>
-              {filtered.map((entry, index) => (
+              {filtered.map((entry) => {
+                if (isArchivedRow(entry.noteId)) {
+                  return (
+                    <tr key={entry.noteId} className="border-b border-border/50 bg-muted/30" data-testid="note-list-archived-row">
+                      <td colSpan={columnCount} className="py-2 px-3">
+                        <div role="status" className="flex items-center gap-3">
+                          <span className="text-xs text-muted-foreground">{t("common.archived")}</span>
+                          <button
+                            type="button"
+                            onClick={() => undoArchiveRow(entry.noteId)}
+                            className="-my-1 shrink-0 rounded px-3 py-1 text-xs font-medium text-primary hover:bg-muted active:bg-muted"
+                          >
+                            {t("common.undo")}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                }
+                const index = orderIndex.get(entry.noteId) ?? 0;
+                return (
                 <tr
                   key={entry.noteId}
                   data-list-row-id={entry.noteId}
+                  onPointerDown={(e) => touchDrag.onPointerDown(e, entry.noteId)}
                   aria-current={peekKeys.cursorId === entry.noteId ? "true" : undefined}
                   aria-selected={selectedIds.has(entry.noteId)}
                   // Tab で入るのは 1 行だけ。行の中の移動は ↑↓
@@ -1391,7 +1567,7 @@ export function NoteListView({
                       <div className="gph-touch-actions flex items-center justify-end gap-1">
                         {onArchiveNotes && (
                           <button
-                            onClick={() => { void onArchiveNotes([entry.noteId]).then(() => onNoteArchived?.(entry.noteId)); }}
+                            onClick={() => archiveRow(entry.noteId)}
                             className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-primary transition-all p-1"
                             data-tooltip={t("nav.archive")}
                             aria-label={t("nav.archive")}
@@ -1402,18 +1578,19 @@ export function NoteListView({
                         {onDeleteNotes && (
                           <button
                             onClick={() => void handleDelete([entry.noteId])}
-                            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
+                            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
                             data-tooltip={t("nav.delete")}
                             aria-label={t("nav.delete")}
                           >
-                            ✕
+                            <Trash2 size={13} />
                           </button>
                         )}
                       </div>
                     </td>
                   )}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -1479,7 +1656,7 @@ export function NoteListView({
                 : t("nav.noteContexts")
             }
             selected={selected}
-            suggestions={contextAggregate}
+            suggestions={folderSuggestions(entries, folderDefinitions)}
             placeholder={t("nav.contextPlaceholder")}
             createLabel={(v) => t("nav.createContext", { value: v })}
             clearLabel={t("nav.clearContexts")}

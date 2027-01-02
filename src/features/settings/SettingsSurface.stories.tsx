@@ -49,7 +49,7 @@ function Sample({ look }: { look: Look }) {
         <h3 className={look.title} style={look.titleStyle}>モデルの割り当て</h3>
         <div className={look.body}>
           <Item title="デフォルトモデル" summary="ほかを空欄にしておけば、AI の機能はすべてこのモデルを使います">
-            <Select value="サーバーデフォルト (Claude Sonnet 5)" />
+            <Select value="既定（Claude Sonnet 5）" />
           </Item>
           <Item title="チャットモデル" summary="AI チャット・点検・トピックの統合に使うモデル">
             <Select value="デフォルトモデルと同じ" />

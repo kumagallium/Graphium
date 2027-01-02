@@ -62,7 +62,6 @@ async function crashOf(index: GraphiumIndex, view: "list" | "sidebar"): Promise<
     onSelect: () => {},
     onNewNote: () => {},
     onRefresh: () => {},
-    onShowReleaseNotes: () => {},
     onShowSettings: () => {},
     agentConfigured: true,
     recentNotes: [],

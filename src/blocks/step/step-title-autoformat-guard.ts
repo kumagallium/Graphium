@@ -29,7 +29,7 @@ const CONVERSION_TRIGGERS: RegExp[] = [
   /^\s?[-+*]\s$/, // bulletListItem
   /^\s?\[\s*\]\s$/, // checkListItem（未チェック）
   /^\s?\[[Xx]\]\s$/, // checkListItem（チェック済み）
-  /^#{1,6}\s$/, // heading
+  /^[#＃]{1,6}\s$/, // heading（全角は base/full-width-heading.ts の規則）
   /^>\s$/, // quote
   /^```(.*?)\s$/, // codeBlock
   /^---$/, // divider

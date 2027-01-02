@@ -2,7 +2,7 @@
 // 書いた文は、保存できたと返るまで消さない。
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Send } from "lucide-react";
+import { Check } from "lucide-react";
 import { useT } from "../../i18n";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { loadDraft, newDraft, saveDraft } from "./draft";
@@ -110,7 +110,7 @@ export function QuickMemoWindow({ submit, hide }: QuickMemoWindowProps) {
           disabled={!draft.text.trim() || locked}
           className="flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Send size={12} />
+          <Check size={12} />
           {t("quickMemo.save")}
         </button>
       </div>

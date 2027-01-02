@@ -73,3 +73,11 @@ export const NewerDefaultAvailable: Story = {
     ),
   },
 };
+
+// 自分で作ったスキルがまだ無い状態。例の 3 つがそのまま並ぶ
+export const ExamplesOpen: Story = {
+  args: {
+    ...Default.args,
+    skillFiles: files.filter((f) => f.id !== "user-1"),
+  },
+};

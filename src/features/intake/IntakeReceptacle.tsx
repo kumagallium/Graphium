@@ -6,7 +6,7 @@
 // でも同じものを使い回せるようにする。
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { FolderInput, Loader2 } from "lucide-react";
+import { Import, Loader2 } from "lucide-react";
 import { useT } from "@/i18n";
 import { Button } from "@/ui/button";
 import { collectDroppedFiles } from "./collect-dropped-files";
@@ -37,6 +37,9 @@ type IntakeReceptacleProps = {
   onFilesSelected: (files: IntakeFile[], source: IntakeSource, extra?: IntakeSelectionExtra) => void;
 };
 
+/** 選ぶ窓が閉じてから「確認しています」を出すまでの間（ms）。すぐ終わるときに一瞬だけ光らせない */
+const CHECKING_DELAY_MS = 400;
+
 export function IntakeReceptacle({
   lead,
   emphasized = false,
@@ -53,11 +56,12 @@ export function IntakeReceptacle({
   // 受け皿の中に入っているかどうか（外側の emphasized とは独立に、
   // 部品内のドラッグ判定でも強調できるようにする）
   const [internalOver, setInternalOver] = useState(false);
-  // 選択画面を開いてから change が来るまで。フォルダを選ぶと、ブラウザが中身を全部
+  // OS の選ぶ窓が閉じてから change が来るまで。フォルダを選ぶと、ブラウザが中身を全部
   // たどってから change を起こすので、NAS のような遅い場所では選んだ後に数十秒〜
   // 数分の空白ができる。その間「動いていない」と見えないよう表示を切り替える。
-  // ユーザーがキャンセルすると input の cancel イベントで戻す
+  // 窓を開いている間は出さない（まだ何も選んでいないのに「確認しています」と出て驚かせる）
   const [picking, setPicking] = useState(false);
+  const stopWaitingRef = useRef<(() => void) | null>(null);
   // フォルダを選び終えて Rust 側の走査が動いている間だけ true。
   // ダイアログを開いている間（picking は true だがこれはまだ false）は
   // 件数も停止ボタンも出さない
@@ -81,13 +85,42 @@ export function IntakeReceptacle({
   // アンマウント後に setState しないためのガード
   const mountedRef = useRef(true);
 
+  /** 選ぶ窓を開き、閉じた（画面にフォーカスが戻った）のに change が来ないときだけ「確認しています」を出す */
+  const openPicker = (input: HTMLInputElement | null) => {
+    stopWaitingRef.current?.();
+    let timer: number | undefined;
+    const onFocus = () => {
+      window.clearTimeout(timer);
+      // 取り消しや少数のファイルなら、この間に cancel / change が来て何も出ない
+      timer = window.setTimeout(() => setPicking(true), CHECKING_DELAY_MS);
+    };
+    window.addEventListener("focus", onFocus, { once: true });
+    // iPad では、窓が閉じても focus が来ないことがある。画面に触れたら閉じている
+    window.addEventListener("pointerdown", onFocus, { once: true });
+    stopWaitingRef.current = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pointerdown", onFocus);
+      stopWaitingRef.current = null;
+    };
+    input?.click();
+  };
+  const closePicker = () => {
+    stopWaitingRef.current?.();
+    setPicking(false);
+  };
+
   // input の cancel イベントは React 18 の型に無いので、直接購読する
   useEffect(() => {
     const inputs = [folderInputRef.current, filesInputRef.current];
-    const onCancel = () => setPicking(false);
+    const onCancel = () => {
+      stopWaitingRef.current?.();
+      setPicking(false);
+    };
     for (const el of inputs) el?.addEventListener("cancel", onCancel);
     return () => {
       for (const el of inputs) el?.removeEventListener("cancel", onCancel);
+      stopWaitingRef.current?.();
     };
   }, []);
 
@@ -123,13 +156,9 @@ export function IntakeReceptacle({
   // webkitdirectory は全ファイルに OS 問い合わせを行うため、NAS 越しだと
   // ファイル数に比例して待たされる（native-scan.ts の冒頭に経緯）
   const handleNativeFolderPick = async () => {
-    setPicking(true);
     try {
       const root = await pickFolderNative();
-      if (!root) {
-        setPicking(false);
-        return;
-      }
+      if (!root) return;
       // ここから先が実際の走査区間。件数表示と停止ボタンはこの間だけ出す
       const scanId = createFolderScanId();
       scanIdRef.current = scanId;
@@ -152,7 +181,6 @@ export function IntakeReceptacle({
       scanIdRef.current = null;
       if (!mountedRef.current) return;
       setIsNativeScanning(false);
-      setPicking(false);
       // 中止された場合は files が空で返ってくる。受け皿は既に最初の表示に戻っている
       if (cancelled) return;
       // 取り込める形式が 1 件も無くても、対象外の内訳があれば結果として見せる
@@ -167,11 +195,10 @@ export function IntakeReceptacle({
     } catch (err) {
       if (scanIdRef.current) scanIdRef.current = null;
       if (!mountedRef.current) return;
-      // ネイティブ側で失敗しても取り込みを諦めず、ブラウザ標準の経路に戻す。
-      // picking は立てたままにして、input の change / cancel で下ろす
+      // ネイティブ側で失敗しても取り込みを諦めず、ブラウザ標準の経路に戻す
       console.warn("[intake] ネイティブのフォルダ走査に失敗。input に切り替えます:", err);
       setIsNativeScanning(false);
-      folderInputRef.current?.click();
+      openPicker(folderInputRef.current);
     }
   };
 
@@ -207,7 +234,7 @@ export function IntakeReceptacle({
       {shownTruncatedCount != null ? (
         <>
           <div className="h-12 w-12 rounded-full bg-secondary text-primary flex items-center justify-center">
-            <FolderInput size={24} />
+            <Import size={24} />
           </div>
           <p className="text-sm font-medium text-foreground">
             {t("intake.scanLimit", { count: String(shownTruncatedCount) })}
@@ -263,33 +290,32 @@ export function IntakeReceptacle({
       ) : (
         <>
           <div className="h-12 w-12 rounded-full bg-secondary text-primary flex items-center justify-center">
-            <FolderInput size={24} />
+            <Import size={24} />
           </div>
           <p className="text-sm font-medium text-foreground">{lead ?? t("intake.dropHere")}</p>
           <p className="text-xs text-muted-foreground">{t("intake.rule")}</p>
-          <div className="flex gap-3 mt-1">
+          {/* OS の選ぶ窓は、ファイル用とフォルダ用のどちらかでしか開けない（両方選べる窓は作れない）。
+              同じ強さのボタンを 2 つ並べると迷うので、主役はファイルの 1 つにし、フォルダは文字のリンクにする */}
+          <div className="mt-1 flex flex-col items-center gap-2">
             <Button
               variant="primary"
+              onClick={() => openPicker(filesInputRef.current)}
+            >
+              {t("intake.chooseFiles")}
+            </Button>
+            <button
+              type="button"
+              className="px-2 py-1 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
               onClick={() => {
                 if (isNativeScanAvailable()) {
                   void handleNativeFolderPick();
                   return;
                 }
-                setPicking(true);
-                folderInputRef.current?.click();
+                openPicker(folderInputRef.current);
               }}
             >
               {t("intake.chooseFolder")}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setPicking(true);
-                filesInputRef.current?.click();
-              }}
-            >
-              {t("intake.chooseFiles")}
-            </Button>
+            </button>
           </div>
         </>
       )}
@@ -305,7 +331,7 @@ export function IntakeReceptacle({
         onChange={(e) => {
           const files = toIntakeFiles(e.target.files ?? []);
           e.target.value = "";
-          setPicking(false);
+          closePicker();
           if (files.length > 0) onFilesSelected(files, "folder");
         }}
       />
@@ -319,7 +345,7 @@ export function IntakeReceptacle({
         onChange={(e) => {
           const files = toIntakeFiles(e.target.files ?? []);
           e.target.value = "";
-          setPicking(false);
+          closePicker();
           if (files.length > 0) onFilesSelected(files, "files");
         }}
       />

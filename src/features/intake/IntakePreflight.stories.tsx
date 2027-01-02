@@ -37,7 +37,7 @@ const meta: Meta<typeof IntakePreflight> = {
   render: (args) => (
     <Modal open onClose={() => {}}>
       <div className="w-[560px] max-w-[calc(100vw-2rem)]">
-        <ModalHeader onClose={() => {}}>手元にあるものを取り込む</ModalHeader>
+        <ModalHeader onClose={() => {}}>取り込み</ModalHeader>
         <ModalBody>
           <IntakePreflight {...args} />
         </ModalBody>

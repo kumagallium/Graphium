@@ -21,7 +21,7 @@ import {
   StickyNote,
   Link as LinkIcon,
   ExternalLink,
-  FolderInput,
+  Import,
   FolderCog,
   RefreshCw,
   Loader2,
@@ -595,7 +595,7 @@ export function InboxView({
         disabled={importing}
         className="flex items-center gap-1 px-3 py-1.5 text-xs rounded border border-border text-foreground hover:bg-muted transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
       >
-        {importing ? <Loader2 size={12} className="animate-spin" /> : <FolderInput size={12} />}
+        {importing ? <Loader2 size={12} className="animate-spin" /> : <Import size={12} />}
         {t("mobile.importThis")}
       </button>
     </div>
@@ -685,7 +685,7 @@ export function InboxView({
               disabled={importing || selectedRefs.length === 0}
               className="flex items-center gap-1 px-3 py-1.5 text-xs rounded border border-border text-foreground hover:bg-muted transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
             >
-              <FolderInput size={12} />
+              <Import size={12} />
               {t("mobile.importSelected", { count: String(selectedRefs.length) })}
             </button>
             {onDiscard && (
@@ -708,7 +708,7 @@ export function InboxView({
               disabled={importing || items.length === 0}
               className="flex items-center gap-1 px-3 py-1.5 text-xs rounded bg-primary text-primary-foreground hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 disabled:opacity-50"
             >
-              {importing ? <Loader2 size={12} className="animate-spin" /> : <FolderInput size={12} />}
+              {importing ? <Loader2 size={12} className="animate-spin" /> : <Import size={12} />}
               {importing ? t("mobile.importing") : t("mobile.importAll")}
             </button>
           </div>

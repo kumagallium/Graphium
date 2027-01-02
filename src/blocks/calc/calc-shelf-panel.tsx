@@ -5,7 +5,7 @@
 // 写すだけで、つながりは持たない（shelf.ts の決まり）。ここは描画だけを持つ
 
 import { useMemo, useState, type CSSProperties } from "react";
-import { Check, X } from "lucide-react";
+import { Check, Trash2 } from "lucide-react";
 import { t } from "../../i18n";
 import { renderMath } from "../../features/math/render-katex";
 import { CALC_DEFINITION_LINE_MAX, definitionLabel, filterDefinitions, formulaCount, type CalcDefinition, type CalcDefinitionDraft, type Placeable } from "./shelf";
@@ -137,7 +137,7 @@ export function CalcShelfPanel({ definitions, block, placeable, texOf, onCopy, o
                   onClick={() => setArmed(def.name)}
                   style={styles.iconBtn}
                 >
-                  <X size={12} strokeWidth={2} />
+                  <Trash2 size={12} strokeWidth={2} />
                 </button>
               )}
             </div>

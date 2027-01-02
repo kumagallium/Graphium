@@ -353,7 +353,6 @@ import {
   parseExternalSource,
 } from "./features/network-graph";
 import { GraphLineageSidePanel } from "./features/network-graph/graph-lineage-side-panel";
-import { ReleaseNotesPanel } from "./features/release-notes";
 import {
   AiAssistantProvider,
   AiAssistantPanel,
@@ -639,7 +638,7 @@ import { buildGeneratedNoteFolders, GENERATED_NOTE_FOLDER_KEYS, type GeneratedNo
 import type { EditMediaContexts } from "./features/asset-browser/media-index";
 import { isTrashedMedia, isTrashedSource } from "./features/asset-browser/media-index";
 import { resolveAssetBackAction, stepsBackToNote } from "./features/asset-browser/asset-back";
-import { addFolderDefinition, ensureFolderDefinitions, removeFolderDefinition, renameFolderDefinition } from "./features/note-context/folder-store";
+import { addFolderDefinition, ensureFolderDefinitions, removeFolderDefinition, renameFolderDefinition, useFolderDefinitions } from "./features/note-context/folder-store";
 import {
   loadTrustFileForDisplay,
   removeFolderTrust,
@@ -661,8 +660,9 @@ import { followFolderRename, isInFolder, renameFolderPath } from "./features/not
 import { ContextBadge } from "./features/note-context/ContextBadge";
 import { ContextTagPicker } from "./features/note-context/ContextTagPicker";
 import { SourceDateLine } from "./features/source-date/SourceDateLine";
+import { AiSetupCard } from "./features/ai-assistant/AiSetupCard";
 import { isFromSource, normalizeStoredSourceDate } from "./lib/source-date";
-import { aggregateNoteContexts, addNoteContext, removeNoteContext, replaceNoteContext } from "./features/note-context/context-tags";
+import { folderSuggestions, addNoteContext, removeNoteContext, replaceNoteContext } from "./features/note-context/context-tags";
 import { OpenedCopyNotice } from "./features/asset-browser/OpenedCopyNotice";
 import {
   useMaterialOffers,
@@ -781,7 +781,7 @@ import { appendPlanCheckSection, buildPlanDocument, buildRunBlocks, linkRunsInPl
 import { checkPlan } from "./features/url-to-prov/plan-check-api";
 import { noteToMarkdown } from "./mcp/note-text";
 import { translatePdfToNote, translateUrlToNote, fetchReaderArticle, isSameLanguage } from "./features/pdf-translate/translate-service";
-import { SkillListView, SkillBanner, SkillDialog, buildSkillDocument, extractSkillPrompt, buildSkillPromptSection, pickSkillsFor, summarizeSkillPurposes } from "./features/skill";
+import { SkillListView, SkillBanner, SkillDialog, buildSkillDocument, extractSkillPrompt, buildSkillPromptSection, pickSkillsFor, summarizeSkillPurposes, type SkillFormValues } from "./features/skill";
 import type { AppliedSkill, SkillPurpose } from "./features/skill/skill-purpose";
 import { StandaloneChatWorkspace } from "./features/standalone-chat/StandaloneChatWorkspace";
 import type { ChatAttachControl } from "./features/standalone-chat/StandaloneChatComposer";
@@ -928,6 +928,7 @@ import { getOpenNoteEditor } from "./lib/open-note-editors";
 import { newId } from "./lib/id";
 import { MeetingRecorderSidebar } from "./features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "./features/voice-writing/VoiceWritingSidebar";
+import { VoiceWritingStatus } from "./features/voice-writing/VoiceWritingStatus";
 import { VoiceWritingButton, VoiceWritingToolIcon, requestVoiceWritingToggle, canUseVoiceWriting, useVoiceWritingToolState } from "./features/voice-writing/VoiceWritingButton";
 import { buildVoiceAskProposal } from "./features/voice-writing/ask-bridge";
 import type { VoiceAsk } from "./features/voice-writing/controller";
@@ -2507,6 +2508,8 @@ function NoteEditorInner({
   // 本文と同じ buildDocument → autosave 経路で保存するため ref も併置（stale closure 回避）。
   const [noteContexts, setNoteContexts] = useState<string[]>(initialDoc?.noteContexts ?? []);
   const noteContextsRef = useRef<string[]>(initialDoc?.noteContexts ?? []);
+  // 「＋ フォルダ」の候補に、中身がまだ無いフォルダも出すための定義一覧
+  const folderDefinitions = useFolderDefinitions();
   // ノートの種類（計画か）。置き場（noteContexts）とは別軸で、ヘッダーの「…」から切り替える。
   // buildDocument がスクラッチで組むので ref も併置する（noteContexts と同じ流儀）。
   // ナレッジ・スキルのページは種類を持たない（buildDocument で書かない）
@@ -10787,7 +10790,7 @@ function NoteEditorInner({
                     onClose={() => setHeaderContextPickerPos(null)}
                     title={t("nav.noteContexts")}
                     selected={noteContexts}
-                    suggestions={aggregateNoteContexts(noteIndex?.notes ?? [])}
+                    suggestions={folderSuggestions(noteIndex?.notes ?? [], folderDefinitions)}
                     placeholder={t("nav.contextPlaceholder")}
                     createLabel={(v) => t("nav.createContext", { value: v })}
                     clearLabel={t("nav.clearContexts")}
@@ -11091,7 +11094,7 @@ function NoteEditorInner({
         {/* 手書きを書く画面（スラッシュメニューの「手書き」から開く）。読むだけのページでは開かない */}
         <InkHost editor={mainEditor} upload={readOnlyPage ? undefined : inkUpload} />
         {/* 書くための道具を右下にまとめる（触る端末ではキーボードが出ても押せる場所。PC も同じ場所） */}
-        {toolsInDock && <NoteToolsDock tools={noteTools} force />}
+        {toolsInDock && <NoteToolsDock tools={noteTools} force status={<VoiceWritingStatus />} />}
         {paperNotesOpen && (
           <PaperNotesDialog
             open
@@ -11707,13 +11710,13 @@ function NoteEditorInner({
             : "fixed bottom-0 left-0 right-0 z-[100] h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] pb-[env(safe-area-inset-bottom,0px)] border-t justify-center px-2 bg-background/95 backdrop-blur-sm"
         )}>
           {([
-            // バックエンド到達（aiAvailable）時はモデル登録済み（agentConfigured）の
-            // ときだけ表示する。未到達（aiAvailable===false）でも Tauri ではタブを残す:
+            // チャットのタブは AI への入口なので、モデル未登録でも例外として出す（中は接続の案内。
+            // 自動では開かない）。未到達（aiAvailable===false）でも Tauri ではタブを残す:
             // sidecar が起動できなかった場合の診断 UI (AiBackendDiagnostic) を
-            // 見せられるようにするため。Web 版では従来通り非表示。
+            // 見せられるようにするため。バックエンドの無い Web 版では非表示。
             // テンプレートの編集画面はノートではないので、チャットと履歴を出さない
             // （会話の保存先も、残す版も無い）。グラフはつながるノートが無いので自然に出ない
-            { tab: "chat" as const, icon: <Bot size={18} />, label: t("panel.chat"), show: !templateEditing && (aiAvailable ? agentConfigured : isTauri()) },
+            { tab: "chat" as const, icon: <Bot size={18} />, label: t("panel.chat"), show: !templateEditing && (!!aiAvailable || isTauri()) },
             { tab: "graph" as const, icon: <Network size={18} />, label: t("panel.graph"), show: noteGraphData.nodes.length > 1 || (lineageTree?.parents.length ?? 0) > 0 || !!forkedFrom?.sharedId || proposalCount > 0 },
             // 旧: labels.size でゲートしていたが、v6 以降の工程は step ブロックで
             // block ラベルを持たないため、グラフに中身がある限り出す（auto-open と同じシグナル）
@@ -12039,7 +12042,6 @@ export function NoteApp() {
   useToastAvoidance();
   // ノート一覧で選んだノートの書き出し（中身を選ぶ画面を開いている対象）
   const [exportTarget, setExportTarget] = useState<string[] | null>(null);
-  const [showReleaseNotes, setShowReleaseNotes] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [agentConfigured, setAgentConfigured] = useState(() => isAgentConfigured());
   const [experimentalFlags, setExperimentalFlags] = useState<ExperimentalSettings>(() => loadSettings().experimental);
@@ -12122,7 +12124,8 @@ export function NoteApp() {
   }, [checkAiReadiness]);
   // AI UI の表示可否。到達性（aiAvailable）に加えて「モデルが 1 件以上登録済み」
   // （agentConfigured）まで要求する。モデル未登録のユーザーには AI 関連 UI
-  // （ナレッジ生成・チャット・Composer・素材の AI アクション等）を出さない。
+  // （ナレッジ生成・Composer・素材の AI アクション等）を出さない。
+  // 例外は入口の 2 か所だけ（右のチャットのタブと左ナビのチャット。needsAiSetup を参照）。
   // チェック中（aiAvailable === null）は false に倒し、未登録ユーザーに一瞬
   // AI UI が見えるちらつきを防ぐ。設定でモデルを追加/削除するとモーダル閉時の
   // checkAiReadiness 再実行で反映される。
@@ -12146,7 +12149,10 @@ export function NoteApp() {
   // の "graphium-update-available" と同じパターン）。detail.tab があればそのタブを開く。
   useEffect(() => {
     const handler = (e: Event) => {
-      setSettingsInitialTab((e as CustomEvent<{ tab?: string }>).detail?.tab);
+      const detail = (e as CustomEvent<{ tab?: string; section?: string }>).detail;
+      setSettingsInitialTab(detail?.tab);
+      // section が無いときは undefined に戻し、前の行き先を引きずらない
+      setSettingsInitialSection(detail?.section);
       setShowSettings(true);
       setSidebarOpen(false);
     };
@@ -12299,6 +12305,12 @@ export function NoteApp() {
   // Ask のみ UI 公開。他モードの実装は NoteEditorInner 内のハンドラに保持（将来用）。
   // useComposer の組み込みショートカットは無効化して、開く条件はここで制御する。
   const composer = useComposer({ disableShortcut: true });
+  // 設定を開くときは ⌘K の窓を閉じる（窓のほうが手前にあり、設定が隠れるため）
+  const closeComposer = composer.closeComposer;
+  useEffect(() => {
+    window.addEventListener("graphium-open-settings", closeComposer);
+    return () => window.removeEventListener("graphium-open-settings", closeComposer);
+  }, [closeComposer]);
   const [composerPrompt, setComposerPrompt] = useState("");
   // AI が使える設定か（aiUiEnabled）。Ask は常にグローバル（ノートに紐づかないチャットへ流す）
   // なので、ノートの編集面が出ているかどうかは問わない。未設定時のみ検索専用として開く。
@@ -12776,6 +12788,8 @@ export function NoteApp() {
   }, []);
 
   const [showNewSkillDialog, setShowNewSkillDialog] = useState(false);
+  // 一覧の「例から作る」で作成ダイアログに入れる内容（白紙から作るときは undefined）
+  const [newSkillExample, setNewSkillExample] = useState<SkillFormValues>();
   // 編集ダイアログを開いている Skill の id（null なら閉じている）
   const [editingSkillId, setEditingSkillId] = useState<string | null>(null);
   const [lintReport, setLintReport] = useState<import("./server/services/wiki-linter").LintReport | null>(null);
@@ -22428,14 +22442,18 @@ export function NoteApp() {
     return <StartupInitFailureScreen failure={initFailure} />;
   }
 
-  // 左ナビのチャット（タブ・行）を出すか。AI 未登録の最初の状態では出さない（送っても答えられない）。
+  // AI は使える（バックエンドに届く）がモデルが未登録。AI の部品は出さないが、入口だけは例外で、
+  // 右のチャットと左ナビのチャットに「つなぐ」案内を出す
+  const needsAiSetup = !isDemoMode() && aiAvailable === true && !agentConfigured;
+  // 左ナビのチャット（タブ・行）を出すか。未登録でも入口として出す（中は接続の案内）。
+  // バックエンドの無いブラウザ版では出さない。
   // ナレッジのタブと同じ考え方で、デスクトップ版の起動確認中（null）は場所を確保して出しておき、
   // 既存の会話が残っている人（モデルを消しただけ）には読み返せるよう出し続ける。
   // 見本モード（?demo=）はナレッジと同じく出したままにする
   const chatEntryAvailable =
     isDemoMode() ||
     (aiAvailable === null && isTauri()) ||
-    aiUiEnabled ||
+    aiAvailable === true ||
     standaloneChatSummaries.length > 0;
 
   const sidebarProps = {
@@ -22468,7 +22486,6 @@ export function NoteApp() {
         getSharedLibraryRoot() ? refreshSharedLibrary() : undefined,
       ]);
     },
-    onShowReleaseNotes: () => setShowReleaseNotes(true),
     onShowSettings: () => { setShowSettings(true); setSidebarOpen(false); },
     onAskHowTo: () => { handleAskHowTo(); setSidebarOpen(false); },
     agentConfigured,
@@ -22591,9 +22608,6 @@ export function NoteApp() {
       shouldShowLintBadge(lintBadgeState.summary, lintBadgeState.lastOpenedAt) ? autoLintReportRef.current : null,
     ),
     activeWikiView,
-    skillCount: fm.skillMetas.size,
-    onShowSkillList: () => { closeAllViews(); setShowSkillList(true); setSidebarOpen(false); },
-    skillActive: showSkillList,
     onShowTemplateList: () => { closeAllViews(); setShowTemplateList(true); setSidebarOpen(false); },
     templateActive: showTemplateList,
     // 保存できない保存先では行ごと出さない（計算ブロックの保存ボタンと同じ条件）
@@ -22613,14 +22627,20 @@ export function NoteApp() {
     // チャット画面のあいだ、タブの中身の代わりに会話一覧を出す（会話の欄とグラフの幅を空ける）。
     // モバイルの Sheet では出さない（狭い画面は会話画面の中の一覧を使う）
     chatNav: isDesktop && chatEntryAvailable ? (
-      <StandaloneChatNav
-        chats={standaloneChatSummaries}
-        activeChatId={activeStandaloneChatId}
-        onSelect={handleOpenStandaloneChatFromNav}
-        onNew={handleNewStandaloneChatFromNav}
-        onDelete={handleDeleteStandaloneChat}
-        onRename={(id, title) => void handleRenameStandaloneChat(id, title)}
-      />
+      <>
+        {needsAiSetup && <AiSetupCard compact />}
+        {/* 未登録で会話も無いときは案内だけ。残っている会話は読み返せる */}
+        {(!needsAiSetup || standaloneChatSummaries.length > 0) && (
+          <StandaloneChatNav
+            chats={standaloneChatSummaries}
+            activeChatId={activeStandaloneChatId}
+            onSelect={handleOpenStandaloneChatFromNav}
+            onNew={handleNewStandaloneChatFromNav}
+            onDelete={handleDeleteStandaloneChat}
+            onRename={(id, title) => void handleRenameStandaloneChat(id, title)}
+          />
+        )}
+      </>
     ) : undefined,
     chatCount: standaloneChatSummaries.length,
     onShowTrash: () => {
@@ -23497,6 +23517,7 @@ export function NoteApp() {
                 onUndo: () => void fm.handleRestoreFromArchive(id),
               })
             }
+            onUnarchiveNote={(id) => fm.handleRestoreFromArchive(id)}
             onExportNotes={(ids) => setExportTarget(ids)}
             onGenerateTitles={
               aiUiEnabled
@@ -23997,7 +24018,7 @@ export function NoteApp() {
               }
               await fm.handleDeleteSkillFile(skillId);
             }}
-            onNewSkill={() => setShowNewSkillDialog(true)}
+            onNewSkill={(example) => { setNewSkillExample(example); setShowNewSkillDialog(true); }}
             onEditSkill={(skillId) => setEditingSkillId(skillId)}
             onResetSystemSkill={fm.handleResetSystemSkill}
           />
@@ -24054,6 +24075,7 @@ export function NoteApp() {
             onFolderChange={handleStandaloneChatFolderChange}
             onBack={() => { setShowChatList(false); router.navigate({ view: "home" }); }}
             aiConfigured={agentConfigured}
+            needsAiSetup={needsAiSetup}
             attachedNotes={standaloneChatAttachedNotesView}
             onRemoveAttachedNote={handleRemoveStandaloneChatAttachedNote}
             attachedAssets={standaloneChatAttachedAssetsView}
@@ -25067,9 +25089,6 @@ export function NoteApp() {
           }}
         />
       )}
-      {showReleaseNotes && (
-        <ReleaseNotesPanel onClose={() => setShowReleaseNotes(false)} />
-      )}
       {/* ブラウザ拡張機能からの接続の申し込み（Web クリップの承認するペアリング） */}
       {webClipReady && <WebClipPairingPrompt />}
       {folderSharePath && canShareToTeam() && fm.noteIndex && (
@@ -25152,6 +25171,9 @@ export function NoteApp() {
           setTierFlags({ standard: isStandardTierEnabled(), precise: isPreciseTierEnabled() });
         }}
         knowledgePageCount={fm.wikiFiles.length}
+        skillCount={fm.skillMetas.size}
+        // 設定を閉じてから呼ばれる。一覧の「戻る」は開いていたノートに戻る
+        onShowSkillList={() => { closeAllViews(); setShowSkillList(true); setSidebarOpen(false); }}
         bulkBodyWidth={{ countTargets: fm.countBulkBodyWidthTargets, run: fm.bulkChangeBodyWidth }}
         onReembedAllWikis={async (onProgress) => {
           // 全 Wiki を順次 embed し直す。キャッシュにない wiki は storage から読み出す。
@@ -25326,9 +25348,10 @@ export function NoteApp() {
       {showNewSkillDialog && (
         <SkillDialog
           mode="create"
+          initial={newSkillExample}
           onClose={() => setShowNewSkillDialog(false)}
-          onSubmit={async ({ title, description, availableForIngest, purposes, language }) => {
-            const doc = buildSkillDocument(title, description, "", availableForIngest, {
+          onSubmit={async ({ title, description, availableForIngest, purposes, language, prompt }) => {
+            const doc = buildSkillDocument(title, description, prompt ?? "", availableForIngest, {
               ...(language ? { language } : {}),
               ...(purposes ? { purposes } : {}),
             });

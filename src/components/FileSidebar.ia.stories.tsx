@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "r
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import {
   Image, FileText as FileTextIcon, FileText, Video, Volume2, Link, StickyNote, Bot, History,
-  PanelLeftClose, Trash2, Settings as SettingsIcon, Wrench, Scissors, ArrowRight,
+  PanelLeftClose, Trash2, Settings as SettingsIcon, Scissors, ArrowRight,
   ChevronDown, ChevronRight, Table, Folder,
 } from "lucide-react";
 import { FileSidebar } from "./FileSidebar";
@@ -98,7 +98,6 @@ const COMMON_PROPS = {
   onSelect: () => {},
   onNewNote: () => {},
   onRefresh: () => {},
-  onShowReleaseNotes: () => {},
   onShowSettings: () => {},
   agentConfigured: true,
   recentNotes: MOCK_RECENT,
@@ -118,9 +117,6 @@ const COMMON_PROPS = {
   onShowWikiList: (_kind: import("../lib/document-types").WikiKind) => {},
   activeWikiKind: null,
   aiAvailable: true,
-  skillCount: 2,
-  onShowSkillList: () => {},
-  skillActive: false,
   onShowTrash: () => {},
   onShowGlobalGraph: () => {},
   onAskHowTo: () => {},
@@ -134,7 +130,7 @@ const COMMON_PROPS = {
 //   1) 並び: 最近のノート → メモ → ナレッジ → ─── → 素材 → ラベル
 //   2) 改名: "データ" → "素材"
 //   3) 視覚区切り: ドキュメント本体（脳の中身）と入口（網を辿る）の間に divider
-//   4) Skill: ナレッジセクションから外し、フッター（メタ）に移動
+//   4) Skill: ナレッジセクションから外し、フッター（メタ）に移動（その後、設定 → AI へ移して行は撤去）
 //   5) ヘッダー: Quick Memo（プライマリ）+ New Note（セカンダリ）を 2 段で配置
 //   6) メモ: 素材から独立させ、ノートと同列の第一級セクションに昇格
 
@@ -162,8 +158,7 @@ function ProposedFileSidebar(props: typeof COMMON_PROPS) {
     memoCount, onShowMemos, memosActive,
     noteIndex, onShowLabelGallery, activeLabel,
     wikiCounts, onShowWikiList, activeWikiKind,
-    skillCount, onShowSkillList, skillActive,
-    onNewNote, onShowSettings, onShowReleaseNotes,
+    onNewNote, onShowSettings,
     onShowTrash, trashActive, trashCount,
     agentConfigured, aiAvailable,
   } = props;
@@ -360,19 +355,6 @@ function ProposedFileSidebar(props: typeof COMMON_PROPS) {
 
       {/* ── フッター（メタ群） ── */}
       <div className="p-2 border-t border-sidebar-border space-y-0.5">
-        {/* Skill はナレッジから移動 */}
-        <button
-          onClick={onShowSkillList}
-          className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs transition-colors ${
-            skillActive
-              ? "text-primary font-semibold bg-sidebar-accent/40"
-              : "text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/50"
-          }`}
-        >
-          <Wrench size={12} className="shrink-0" />
-          <span className="flex-1 text-left">Skill</span>
-          {skillCount > 0 && <span className="text-xs">{skillCount}</span>}
-        </button>
         <button
           onClick={onShowSettings}
           className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/50 transition-colors"
@@ -399,13 +381,6 @@ function ProposedFileSidebar(props: typeof COMMON_PROPS) {
             {trashCount > 0 && <span className="text-xs">{trashCount}</span>}
           </button>
         )}
-        <button
-          onClick={onShowReleaseNotes}
-          className="w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/50 transition-colors"
-        >
-          <History size={12} className="shrink-0" />
-          <span className="flex-1 text-left">{t("sidebar.releaseNotes")}</span>
-        </button>
       </div>
     </aside>
   );
@@ -498,7 +473,6 @@ export const NoAiConfigured: Story = {
         {...COMMON_PROPS}
         agentConfigured={false}
         wikiCounts={{ summary: 0, claim: 0, atom: 0, synthesis: 0 }}
-        skillCount={0}
       />
       <div className="flex-1 p-8 text-sm text-muted-foreground">
         <h2 className="text-base font-semibold mb-2">AI モデル未登録時</h2>
@@ -788,10 +762,8 @@ function MockCurrentWithFolders({ folderOpen, folderSelected = null }: { folderO
       </div>
 
       <div className="p-2 border-t border-sidebar-border space-y-0.5">
-        <FooterRow icon={<Wrench size={12} />} label={t("sidebar.skill")} count={2} />
         <FooterRow icon={<SettingsIcon size={12} />} label={t("common.settings")} dot />
         <FooterRow icon={<Trash2 size={12} />} label={t("nav.trashAndArchive")} />
-        <FooterRow icon={<History size={12} />} label={t("sidebar.releaseNotes")} />
       </div>
     </aside>
   );
@@ -865,7 +837,6 @@ function MockShell({ children }: { children: ReactNode }) {
       </div>
       <div className="flex-1 overflow-y-auto pb-2">{children}</div>
       <div className="p-2 border-t border-sidebar-border space-y-0.5">
-        <FooterRow icon={<Wrench size={12} />} label={t("sidebar.skill")} count={2} />
         <FooterRow icon={<SettingsIcon size={12} />} label={t("common.settings")} dot />
         <FooterRow icon={<Trash2 size={12} />} label={t("nav.trashAndArchive")} />
       </div>
@@ -1555,7 +1526,6 @@ const NOTES_FIRST_PROPS = {
   ...TABS_COMPARISON_PROPS,
   memoCount: 122,
   processCount: 15,
-  skillCount: 5,
   onNewNoteFromTemplate: () => {},
   onCollapse: () => {},
   layout: "tabs" as const,

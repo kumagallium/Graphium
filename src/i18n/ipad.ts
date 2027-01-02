@@ -44,7 +44,7 @@ export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
     // App Store は「試作」「ベータ」の表示を受け付けない（審査ガイドライン 2.2）。印そのものは ui/experimental-mark.tsx が出さない
     "settings.group.experimental.title": "追加の機能",
     // iPad では Google Drive などのフォルダを保存先に選べない
-    "welcome.saveLocationHint": "保存先は設定からいつでも変更できます。iCloud Drive のフォルダを選ぶと、ほかの端末の Graphium と同じノートを開けます。",
+    "welcome.saveLocationHint": "iCloud Drive のフォルダにすると、ほかの端末でも同じノートを開けます。あとから設定でも変えられます。",
     // 既定のフォルダは「ファイル」アプリと Mac の Finder に見える（Info.ios.plist の UIFileSharingEnabled）。Google Drive などは選べない
     "settings.saveDir.help": "ノート・メディア・ナレッジ・アプリデータを保存するフォルダです。既定のフォルダは「ファイル」アプリの「このiPad内」→「Graphium」の中の「Graphium」で、Mac の Finder からも見えます。フォルダごと Mac や外付けの装置へコピーすれば、ほかの端末へ移せます。iCloud Drive のフォルダを選ぶと、ほかの端末の Graphium と同じノートを開けます。",
     // iPad には OS のゴミ箱が無く、その場で消える（src-tauri/src/lib.rs の mobile 用の trash）
@@ -63,7 +63,7 @@ export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
     "settings.group.sendIn.title": "スマホから送る",
     "settings.group.sendIn.summary": "スマホで撮った写真や記録",
     "settings.mobilePush.summary": "スマホで撮った写真を、この iPad に送れるようにします。",
-    "settings.mobilePush.help": "スマホで撮ったものを、クラウドストレージ経由でこの iPad に送ります。この iPad は同期フォルダから取り込む側です。",
+    "settings.mobilePush.help": "スマホで撮ったものを、クラウドの同期フォルダ経由でこの iPad に取り込みます。",
     "settings.export.help": "全ノートを書き出す… は、ノートをほかの場所で読んだり、ほかの AI や道具に渡したりするための形です。Markdown・来歴データ（PROV-JSON-LD）・ナレッジのページ・素材のファイルを選べ、ノートどうしのつながり（index.jsonld）も入ります。バックアップは、Graphium が読み戻すための生データです。素材やメモ・会話も含めた全データをフォルダへ写し、そのフォルダを保存先に指定すれば開けます（AI モデルなど取り直せるものは除きます）。",
     "startup.initFailedPermission": "ノートフォルダを開けませんでした。iPadOS がアクセスを保留しているようです。",
     "library.unreachable.hint.mac": "クラウドのアプリからサインアウトしていたり、ネットワークが切れていたりすると開けないことがあります。「ファイル」アプリでこのフォルダが開けるか確かめてください。Graphium の設定は変わっていません。",
@@ -73,7 +73,7 @@ export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
   },
   en: {
     "settings.group.experimental.title": "Extra features",
-    "welcome.saveLocationHint": "You can change the save location anytime in Settings. Choose a folder in iCloud Drive to open the same notes in Graphium on your other devices.",
+    "welcome.saveLocationHint": "Pick an iCloud Drive folder to open the same notes on your other devices. You can change this later in Settings.",
     "settings.saveDir.help": "The folder where notes, media, Knowledge and app data are stored. The default folder is the Graphium folder inside On My iPad → Graphium in the Files app, and you can also see it from the Finder on a Mac. Copy the whole folder to a Mac or an external drive to move it to another device. Choose a folder in iCloud Drive to open the same notes in Graphium on your other devices.",
     "trash.permanentDeleteMessage": "This deletes it immediately and cannot be undone.",
     "aiError.localModelCapacity": "The model ran out of room for this request. In LM Studio (or your own server), raise the context length, set Max Concurrent Predictions to 1, and load the model again.",
@@ -97,7 +97,7 @@ export const IPAD_OVERRIDES: Record<IpadLocale, Record<string, string>> = {
   },
   ko: {
     "settings.group.experimental.title": "추가 기능",
-    "welcome.saveLocationHint": "저장 위치는 설정에서 언제든 바꿀 수 있습니다. iCloud Drive의 폴더를 선택하면 다른 기기의 Graphium에서도 같은 노트를 열 수 있습니다.",
+    "welcome.saveLocationHint": "iCloud Drive 폴더로 하면 다른 기기에서도 같은 노트를 열 수 있습니다. 나중에 설정에서도 바꿀 수 있습니다.",
     "settings.saveDir.help": "노트, 미디어, 지식 베이스, 앱 데이터를 저장하는 폴더입니다. 기본 폴더는 파일 앱의 \"나의 iPad\" → \"Graphium\" 안의 \"Graphium\" 폴더이며, Mac의 Finder에서도 볼 수 있습니다. 폴더째 Mac이나 외장 드라이브로 복사하면 다른 기기로 옮길 수 있습니다. iCloud Drive의 폴더를 선택하면 다른 기기의 Graphium에서도 같은 노트를 열 수 있습니다.",
     "trash.permanentDeleteMessage": "즉시 삭제되며 되돌릴 수 없습니다.",
     "aiError.localModelCapacity": "모델이 이 요청을 처리할 여유가 부족했습니다. LM Studio(또는 직접 운영하는 서버)에서 컨텍스트 길이를 늘리고 Max Concurrent Predictions를 1로 설정한 뒤 모델을 다시 불러와 주세요.",

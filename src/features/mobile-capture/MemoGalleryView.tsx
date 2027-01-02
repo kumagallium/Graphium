@@ -1052,11 +1052,11 @@ export function MemoGalleryView({
                         {onDeleteMemo && (
                           <button
                             onClick={() => deleteOne(entry.id)}
-                            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
+                            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
                             data-tooltip={t("common.delete")}
                             aria-label={t("common.delete")}
                           >
-                            ✕
+                            <Trash2 size={13} />
                           </button>
                         )}
                       </div>

@@ -13,6 +13,7 @@ import { LocaleProvider } from "./i18n";
 import { restartSidecar, startSidecar, stopSidecar } from "./lib/sidecar";
 import { initMenuListener, onMenuAction } from "./lib/menu-events";
 import { initUiZoomInput, initViewportZoom, lockPhoneAutoZoom } from "./lib/ui-zoom";
+import { initPageOffsetReset } from "./lib/page-offset-reset";
 import { UiZoomOverlays } from "./features/ui-zoom";
 import { initUpdater } from "./lib/updater";
 import { isTauri } from "./lib/platform";
@@ -65,6 +66,8 @@ if (isTauri()) {
 
 // iPhone: 小さい入力欄に触れたときに画面全体が拡大されて戻らなくなるのを止める
 lockPhoneAutoZoom();
+// iPad・iPhone: キーボードを閉じたあと、画面が上へずれたまま下に白い帯が残るのを戻す
+initPageOffsetReset();
 
 // ── Tauri 環境: sidecar サーバー起動 + メニュー + 自動更新 ──
 if (isTauri() && !viewerTarget) {

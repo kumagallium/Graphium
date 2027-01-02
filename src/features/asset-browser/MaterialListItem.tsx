@@ -4,7 +4,7 @@
 
 import { labelInk } from "../../lib/label-ink";
 import { safeExternalHref } from "../../lib/safe-href";
-import { Image as ImageIcon, Video, Volume2, FileText, Files, Paperclip, Link as LinkIcon, ExternalLink, GitBranch, Table, MessagesSquare, File as FileIcon } from "lucide-react";
+import { Image as ImageIcon, Video, Volume2, FileText, Files, Paperclip, Link as LinkIcon, ExternalLink, GitBranch, Table, MessagesSquare, File as FileIcon, Trash2 } from "lucide-react";
 import { materialListDate, type MediaIndexEntry, type MediaType } from "./media-index";
 import { usePreviewImage } from "./preview-image";
 import { formatDateTime } from "../../lib/format-datetime";
@@ -297,11 +297,11 @@ export function MaterialListItem({
         <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
           <button
             onClick={() => onDelete(entry)}
-            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
+            className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
             data-tooltip={t("common.delete")}
             aria-label={t("common.delete")}
           >
-            ✕
+            <Trash2 size={13} />
           </button>
         </td>
       )}

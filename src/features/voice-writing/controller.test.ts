@@ -13,6 +13,12 @@ vi.mock("../voice-input/api", () => ({
   onVoiceLimit: (cb: Handler) => ((handlers.limit = cb), Promise.resolve(() => {})),
   onVoiceError: (cb: Handler) => ((handlers.error = cb), Promise.resolve(() => {})),
 }));
+const ready = vi.hoisted(() => ({
+  isVoiceModelKnownReady: vi.fn(),
+  isVoiceModelReady: vi.fn(),
+  forgetVoiceModelReady: vi.fn(),
+}));
+vi.mock("../voice-input/model-ready", () => ready);
 vi.mock("../settings/store", () => ({
   loadSettings: () => ({ meetingLanguage: "ja", meetingModelSize: "small", meetingVocabulary: "XRD" }),
 }));
@@ -74,6 +80,7 @@ beforeEach(async () => {
   setAiGateIndexes({ notes: [], media: [], memos: [] });
   __setTrustFileForTest(emptyTrustFile());
   editor = { document: [] };
+  ready.isVoiceModelKnownReady.mockReturnValue(true);
   api.startVoiceInput.mockResolvedValue(undefined);
   api.cancelVoiceInput.mockResolvedValue(undefined);
   api.stopVoiceInput.mockResolvedValue({ text: "塩は5グラム。", seconds: 3 });
@@ -106,7 +113,7 @@ describe("声で書く controller", () => {
     expect(api.startVoiceInput).toHaveBeenCalledTimes(1);
   });
 
-  it("最初から 8 秒静かなら、文字にせず黙って再開する", async () => {
+  it("最初から 8 秒静かなら、文字にせず再開し、声が届いていないと知らせる", async () => {
     await begin();
     emit("level", { level: 0, seconds: 0.2 });
     emit("level", { level: 0, seconds: 8.3 });
@@ -114,7 +121,27 @@ describe("声で書く controller", () => {
     expect(api.cancelVoiceInput).toHaveBeenCalledTimes(1);
     expect(api.stopVoiceInput).not.toHaveBeenCalled();
     expect(api.startVoiceInput).toHaveBeenCalledTimes(2);
-    expect(getVoiceWritingState()).toMatchObject({ phase: "listening", error: null });
+    expect(getVoiceWritingState()).toMatchObject({ phase: "listening", error: null, unheard: true });
+    // 声を拾ったら、知らせを消す
+    emit("level", { level: 0.1, seconds: 0.2 });
+    expect(getVoiceWritingState().unheard).toBe(false);
+  });
+
+  it("マイクから音がまったく届かないときも、届いていないと知らせる", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.stubGlobal("document", { visibilityState: "visible" });
+    try {
+      await startVoiceWriting({ noteId: "n1", getEditor: () => editor });
+      vi.advanceTimersByTime(2900);
+      expect(getVoiceWritingState().unheard).toBe(false);
+      vi.advanceTimersByTime(200);
+      expect(getVoiceWritingState().unheard).toBe(true);
+      stopVoiceWriting();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 
   it("30 秒の上限でも文字にする", async () => {
@@ -1106,5 +1133,28 @@ describe("声で書く controller（AI への頼みごと）", () => {
     expect(written()).toEqual(["室温は 26 度"]);
     await utter("入れて");
     expect(p.apply).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("始める前のモデルの確かめ", () => {
+  it("無ければマイクを開かずに model-missing で終わる。続けて起きても時刻が変わる", async () => {
+    ready.isVoiceModelKnownReady.mockReturnValue(false);
+    ready.isVoiceModelReady.mockResolvedValue(false);
+    await begin();
+    expect(api.startVoiceInput).not.toHaveBeenCalled();
+    expect(getVoiceWritingState()).toMatchObject({ phase: "idle", error: "model-missing" });
+    expect(getVoiceWritingState().errorAt).not.toBeNull();
+  });
+
+  it("確かめている間に止められたら、録音を始めない", async () => {
+    ready.isVoiceModelKnownReady.mockReturnValue(false);
+    let answer: (ok: boolean) => void = () => {};
+    ready.isVoiceModelReady.mockImplementation(() => new Promise<boolean>((r) => (answer = r)));
+    const started = startVoiceWriting({ noteId: "n1", getEditor: () => editor });
+    stopVoiceWriting();
+    answer(true);
+    await started;
+    expect(api.startVoiceInput).not.toHaveBeenCalled();
+    expect(getVoiceWritingState()).toMatchObject({ phase: "idle", error: null });
   });
 });

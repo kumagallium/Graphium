@@ -140,14 +140,14 @@ Audio that is not a meeting recording can be transcribed too, for example a voic
 
 Write a note without the mouse or keyboard: the note fills in as you speak. Each time you finish a sentence, what Graphium heard goes in as a paragraph at the cursor. Use it when your hands are busy, for example while wearing gloves.
 
-::: info Desktop app only
-It works in the [desktop app](/desktop-app). It works without an AI model: your voice is turned into text on your computer, with the same transcription model as voice notes. With an AI model connected, it can also fix mishearings and reshape what you wrote ([below](#write-by-voice-ai)). It is not available while a voice note is recording.
+::: info Desktop app and iPad app
+It works in the [desktop app](/desktop-app) and the iPad app. It works without an AI model: your voice is turned into text on your device, with the same transcription model as voice notes. With an AI model connected, it can also fix mishearings and reshape what you wrote ([below](#write-by-voice-ai)). It is not available while a voice note is recording.
 :::
 
 ### Starting and stopping
 
-- **Start.** Open the circle at the bottom right of the note and press the microphone (**Write by voice**), or press `⌘⇧D` (`Ctrl+Shift+D` on Windows).
-- **While it is on.** The top of the left sidebar shows the same display as while a voice note records: a red dot, the elapsed time, the level and **Done**. Right after you start, it adds **Say "next", "undo" or "done" to control it**.
+- **Start.** Open the circle at the bottom right of the note and press the microphone (**Write by voice**), or press `⌘⇧D` (`Ctrl+Shift+D` on Windows). If the transcription model isn't on this computer yet, Graphium says so before it starts listening, and you can download it right there with **Download**; press the microphone again when it's ready.
+- **While it is on.** The top of the left sidebar shows the same display as while a voice note records: a red dot, the elapsed time, the level and **Done**. Just above the circle at the bottom right, **Listening** and **Say "next", "undo" or "done" to control it** stay on screen until you finish. If your voice is not coming through, it changes to **Not picking up your voice. Speak closer to the device**.
 - **Stop.** Any one of these: open the circle at the bottom right and press the microphone (now a red square), press **Done**, press `⌘⇧D`, or say "done".
 
 ### Where it is written

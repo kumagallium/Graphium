@@ -101,7 +101,7 @@ describe("ノートの書く道具に足すメモ", () => {
   it("ノートの道具でも、メモに短い名前が付き、絵の下に見える", () => {
     const { container } = render(
       <LocaleProvider>
-        <NoteToolsDockView tools={[memoNoteTool(t)]} open keyboardUp={false} onToggle={() => {}} onPick={() => {}} />
+        <NoteToolsDockView tools={[memoNoteTool(t)]} open onToggle={() => {}} onPick={() => {}} />
       </LocaleProvider>,
     );
     expect(container.querySelector('[data-test="noteTool-memo"]')?.textContent).toBe("mobile.send.kindMemo");
@@ -111,7 +111,7 @@ describe("ノートの書く道具に足すメモ", () => {
     const tools = [memoNoteTool(t), { id: "ink", icon: <span>i</span>, label: "Handwriting", onClick: () => {} }];
     const { container } = render(
       <LocaleProvider>
-        <NoteToolsDockView tools={tools} open keyboardUp={false} onToggle={() => {}} onPick={() => {}} />
+        <NoteToolsDockView tools={tools} open onToggle={() => {}} onPick={() => {}} />
       </LocaleProvider>,
     );
     const memo = container.querySelector('[data-test="noteTool-memo"]')!;

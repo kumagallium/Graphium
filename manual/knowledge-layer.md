@@ -8,7 +8,7 @@ The Knowledge layer runs only with an AI backend, which ships inside the [deskto
 
 ## Knowledge Schema <Badge type="tip" text="Added in v0.81.1 (2026-09-18)" />
 
-**Knowledge Schema** is one built-in, editable document in the **Skill** list. It defines the generation conventions for Topics, Answers, and Claims: source citations, incremental revision, and upkeep. It is separate from the writing Voice and does not change Graphium's code-enforced citation checks, structured output validation, or safety rules.
+**Knowledge Schema** is one built-in, editable document in the **AI rules (skills)** list. It defines the generation conventions for Topics, Answers, and Claims: source citations, incremental revision, and upkeep. It is separate from the writing Voice and does not change Graphium's code-enforced citation checks, structured output validation, or safety rules.
 
 Graphium creates exactly one Schema in the Skill storage area. On first creation only, the saved default follows the current UI language: Japanese UI gets the Japanese Schema body, English UI gets the English body, and Korean UI gets the English body (there is no bundled Korean Schema; the AI still writes Korean pages). After that, changing the UI language does not automatically translate, overwrite, or switch the Schema body. To change it deliberately, open the Knowledge Schema and choose **Switch to Japanese** or **Switch to English** in its banner. Graphium asks for confirmation before replacing the body with that language's bundled default; the previous body remains recoverable from History.
 
@@ -77,7 +77,7 @@ Other routes into knowledge:
 ::: tip
 Ingestion is always something you trigger — Graphium never turns notes into knowledge behind your back. By default only Topics are made, and a skill reaches Topics only if you checked **Knowledge** under **Where to use**. Such skills let you add your own standing instructions (terminology, style) to every run. See [Skills](/ai-chat-and-ask#skills-saved-prompt-templates).
 
-Two built-in skills define the default writing voice (Japanese / English). When an app update ships an improved default, skills you never edited pick it up automatically. If you have edited one, an **Update available** badge appears in the skill list instead, and **Reset to default** replaces your version with the new content. <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" />
+Two built-in skills are the starting point for how AI writes (Japanese / English). In Japanese, chat replies use the polite form, while knowledge pages and drafts use the plain form. If you ask for a particular style, your request comes first. Rewrite them to match how you write. When an app update ships an improved default, skills you never edited pick it up automatically. If you have edited one, an **Update available** badge appears in the skill list instead, and **Reset to default** replaces your version with the new content. <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" />
 
 Prompts take trial and error, so skills support the same manual version snapshots as notes: while editing a skill, press `⌘⇧S` or click **Save version** in the **History** tab to pin the current prompt, and use **Restore this version** on any saved version to switch the skill back to it. The prompt you had before restoring is kept as a version too, and the restore itself is recorded in the edit history. <Badge type="tip" text="Added in v0.30.0 (2026-08-09)" />
 :::

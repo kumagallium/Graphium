@@ -6,14 +6,13 @@
 // それ以外は何も表示しない（即エディタ）
 
 import { useEffect, useState } from "react";
-import { Folder, HardDrive, Server } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useT } from "../i18n";
 import { isTauri } from "../lib/platform";
 import { getActiveProvider, probeServerProvider } from "../lib/storage/registry";
-import { getGraphiumRoot } from "../lib/graphium-root";
-import { FolderPathText } from "../features/settings/FolderPathText";
-import { AiUpgradeNotice } from "./AiUpgradeNotice";
+import { chooseGraphiumRoot, getGraphiumRoot, reloadsAfterRootChange } from "../lib/graphium-root";
+import { relaunchApp } from "../lib/relaunch";
+import { WelcomeContent } from "./WelcomeContent";
 import { WELCOME_DISMISSED_EVENT } from "../features/ui-zoom/notice";
 import { isDemoMode } from "../lib/demo/demo-mode";
 
@@ -36,6 +35,9 @@ type Mode =
 export function WelcomeDialog() {
   const t = useT();
   const [mode, setMode] = useState<Mode>({ kind: "hidden" });
+  const [choosing, setChoosing] = useState(false);
+  const [chooseError, setChooseError] = useState<string | null>(null);
+  const [rootChanged, setRootChanged] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,6 +95,33 @@ export function WelcomeDialog() {
     window.dispatchEvent(new Event(WELCOME_DISMISSED_EVENT));
   };
 
+  // 保存先を選ぶ。iPad は読み直すと、新しい保存先でこの画面がもう一度出る（「見た」の印はまだ付けない）。
+  // デスクトップ版は開き直すまで全体に行き渡らないので、「開始」のときに開き直す
+  const chooseFolder = async () => {
+    if (mode.kind !== "welcome" || choosing) return;
+    setChoosing(true);
+    setChooseError(null);
+    try {
+      const info = await chooseGraphiumRoot(mode.rootPath ?? undefined);
+      if (!info) return;
+      if (reloadsAfterRootChange()) {
+        window.location.reload();
+        return;
+      }
+      if (info.current !== mode.rootPath) setRootChanged(true);
+      setMode({ kind: "welcome", rootPath: info.current, defaultRoot: info.defaultRoot });
+    } catch (e) {
+      setChooseError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setChoosing(false);
+    }
+  };
+
+  const startGraphium = () => {
+    dismissWelcome();
+    if (rootChanged) void relaunchApp();
+  };
+
   const runMigration = async () => {
     setMode({ kind: "migrating" });
     try {
@@ -124,52 +153,16 @@ export function WelcomeDialog() {
     >
       <div className="max-w-md w-[calc(100%-2rem)] bg-background border border-border rounded-xl shadow-lg p-6 space-y-4">
         {mode.kind === "welcome" && (
-          <>
-            <div className="flex flex-col items-center gap-3">
-              <img src={`${import.meta.env.BASE_URL}logo.png`} alt="Graphium" className="w-14 h-14" />
-              <h2 className="text-lg font-semibold">{t("welcome.title")}</h2>
-            </div>
-            <p className="text-sm text-muted-foreground">{t("welcome.subtitle")}</p>
-            {isTauri() && mode.rootPath && (
-              <div className="flex items-start gap-2 p-3 rounded-lg bg-muted text-xs">
-                <Folder size={14} className="mt-0.5 shrink-0 text-muted-foreground" />
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium mb-0.5">{t("welcome.saveLocation")}</p>
-                  <p className="text-muted-foreground">
-                    <FolderPathText path={mode.rootPath} defaultRoot={mode.defaultRoot} />
-                  </p>
-                  <p className="text-muted-foreground mt-1.5">{t("welcome.saveLocationHint")}</p>
-                </div>
-              </div>
-            )}
-            {!isTauri() && getActiveProvider().id === "server-fs" && (
-              <div className="flex items-start gap-2 p-3 rounded-lg bg-muted text-xs">
-                <Server size={14} className="mt-0.5 shrink-0 text-muted-foreground" />
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium mb-0.5">{t("welcome.serverStorage")}</p>
-                  <p className="text-muted-foreground">{t("welcome.serverStorageHint")}</p>
-                </div>
-              </div>
-            )}
-            {!isTauri() && getActiveProvider().id !== "server-fs" && (
-              <>
-                <div className="flex items-start gap-2 p-3 rounded-lg bg-muted text-xs">
-                  <HardDrive size={14} className="mt-0.5 shrink-0 text-muted-foreground" />
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium mb-0.5">{t("welcome.browserStorage")}</p>
-                    <p className="text-muted-foreground">{t("welcome.browserStorageHint")}</p>
-                  </div>
-                </div>
-                <AiUpgradeNotice variant="card" />
-              </>
-            )}
-            <button
-              onClick={dismissWelcome}
-              className="w-full px-4 py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition-opacity"
-            >
-              {t("welcome.start")}
-            </button>
-          </>
+          <WelcomeContent
+            storage={isTauri() ? "folder" : getActiveProvider().id === "server-fs" ? "server" : "browser"}
+            rootPath={mode.rootPath}
+            defaultRoot={mode.defaultRoot}
+            choosing={choosing}
+            chooseError={chooseError}
+            reopens={rootChanged}
+            onChoose={chooseFolder}
+            onStart={startGraphium}
+          />
         )}
 
         {mode.kind === "legacy" && (

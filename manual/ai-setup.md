@@ -1,6 +1,6 @@
 # Setting up AI
 
-AI in Graphium is optional — the app is a complete note editor without it. Until you register at least one model, every AI control (chat, the Composer, Knowledge generation, AI actions on materials) stays hidden, so nothing nags you to configure anything. This page takes you from zero to a working model: where AI runs, how to add a model, where your API keys live, what each model assignment does, and how to track what AI costs you.
+AI in Graphium is optional — the app is a complete note editor without it. Until you register at least one model, AI controls (the Composer, Knowledge generation, AI actions on materials) stay hidden, so nothing nags you to configure anything. The one exception is the way in: the chat tab in the icons to the right of a note, and **Chat** in the left nav, show a short **Set up AI** card whose **Connect AI** button opens Settings → AI (nothing opens on its own; the browser version without a backend shows neither). This page takes you from zero to a working model: where AI runs, how to add a model, where your API keys live, what each model assignment does, and how to track what AI costs you.
 
 ## What works without AI {#what-works-without-ai}
 
@@ -24,7 +24,7 @@ Everything in the first column works with no model registered. Everything in the
 | [MCP App blocks](/notes-and-editor#tool-panels) (they need a connected external tool, not AI) | |
 | [Graphium MCP](/mcp-server) (your AI assistant uses it; Graphium itself needs no model) | |
 
-Graphium decides this from the model list: with no model registered, or without the backend (the browser version), the second column's buttons are not shown.
+Graphium decides this from the model list: with no model registered, or without the backend (the browser version), the second column's buttons are not shown (apart from the chat entry that tells you how to connect, described above).
 
 ## Models downloaded on first use {#models-downloaded-on-first-use}
 

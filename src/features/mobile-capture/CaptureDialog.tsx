@@ -7,7 +7,7 @@
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { X, Send, ArrowUp, StickyNote, Folder as FolderIcon } from "lucide-react";
+import { X, Check, ArrowUp, StickyNote, Folder as FolderIcon } from "lucide-react";
 import { useT } from "../../i18n";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { MemoTargetChip } from "./MemoTargetChip";
@@ -307,7 +307,7 @@ export function CaptureDialog({
                 disabled={!text.trim() || submitting}
                 className="flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <Send size={12} />
+                <Check size={12} />
                 {t("memo.new")}
               </button>
             </div>

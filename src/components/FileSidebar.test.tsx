@@ -27,7 +27,6 @@ function renderSidebar(extra: Partial<FileSidebarProps> = {}) {
     onSelect: () => {},
     onNewNote: () => {},
     onRefresh: () => {},
-    onShowReleaseNotes: () => {},
     onShowSettings: () => {},
     agentConfigured: true,
     recentNotes: [],
@@ -120,7 +119,6 @@ describe("FileSidebar のタブ", () => {
       onSelect: () => {},
       onNewNote: () => {},
       onRefresh: () => {},
-      onShowReleaseNotes: () => {},
       onShowSettings: () => {},
       agentConfigured: true,
       recentNotes: [],
@@ -148,7 +146,6 @@ describe("FileSidebar のタブ", () => {
       onSelect: () => {},
       onNewNote: () => {},
       onRefresh: () => {},
-      onShowReleaseNotes: () => {},
       onShowSettings: () => {},
       agentConfigured: true,
       recentNotes: [],
@@ -246,7 +243,6 @@ describe("FileSidebar のタブ", () => {
       onSelect: () => {},
       onNewNote: () => {},
       onRefresh: () => {},
-      onShowReleaseNotes: () => {},
       onShowSettings: () => {},
       agentConfigured: true,
       recentNotes: [],
@@ -296,7 +292,6 @@ describe("FileSidebar のタブ", () => {
       onSelect: () => {},
       onNewNote: () => {},
       onRefresh: () => {},
-      onShowReleaseNotes: () => {},
       onShowSettings: () => {},
       agentConfigured: true,
       recentNotes: [],
@@ -326,7 +321,6 @@ describe("FileSidebar のタブ", () => {
       onSelect: () => {},
       onNewNote: () => {},
       onRefresh: () => {},
-      onShowReleaseNotes: () => {},
       onShowSettings: () => {},
       agentConfigured: true,
       recentNotes: [],
@@ -575,7 +569,6 @@ describe("FileSidebar のタブ", () => {
       onSelect: () => {},
       onNewNote: () => {},
       onRefresh: () => {},
-      onShowReleaseNotes: () => {},
       onShowSettings: () => {},
       agentConfigured: true,
       recentNotes: [],
@@ -606,7 +599,6 @@ describe("FileSidebar のタブ", () => {
       onSelect: () => {},
       onNewNote: () => {},
       onRefresh: () => {},
-      onShowReleaseNotes: () => {},
       onShowSettings: () => {},
       agentConfigured: true,
       recentNotes: [],
@@ -765,5 +757,17 @@ describe("FileSidebar のメモのつながり入口", () => {
     expect(row.textContent).toContain("4");
     fireEvent.click(row);
     expect(onShowMemoConnections).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("FileSidebar のスキルと AI の入口", () => {
+  it("下の帯にスキルの行は出さない（入口は設定 → AI）", () => {
+    const { queryByText } = renderSidebar({ aiAvailable: true });
+    expect(queryByText("AI rules (skills)")).toBeNull();
+  });
+
+  it("会話一覧の代わりに渡した中身を、チャットのタブに出す", () => {
+    const { getByText } = renderSidebar({ aiAvailable: true, agentConfigured: false, onShowChatList: () => {}, chatNav: <div>setup</div>, defaultTab: "chat" });
+    expect(getByText("setup")).toBeTruthy();
   });
 });

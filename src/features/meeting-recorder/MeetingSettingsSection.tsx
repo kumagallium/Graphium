@@ -65,6 +65,7 @@ export function MeetingSettingsView({
   onMaskTerms,
   onMaskTermsCommit,
   defaultOpen = false,
+  forceOpen,
 }: {
   /** 清書と要約・関連メモに AI を使うか（設定の値） */
   aiEnabled?: boolean;
@@ -72,6 +73,8 @@ export function MeetingSettingsView({
   onAiEnabled?: (on: boolean) => void;
   /** 束を最初から開いておくか（Storybook とマニュアルの図用。開閉はブラウザが覚える） */
   defaultOpen?: boolean;
+  /** この束を目当てに開かれた（畳んでいても開く） */
+  forceOpen?: boolean;
   /** 声で書くとき AI で整えるか（設定の値。AI が無くても値は保つ） */
   voiceWritingAi?: boolean;
   /** 渡さなければスイッチを出さない */
@@ -128,6 +131,7 @@ export function MeetingSettingsView({
     <SettingsGroup
       storageKey="ai-meeting"
       defaultOpen={defaultOpen}
+      forceOpen={forceOpen}
       title={t("meeting.settingsTitle")}
       summary={t("meeting.groupSummary", {
         model: t(modelSize === "large-v3-turbo" ? "meeting.modelTurbo" : modelSize === "small" ? "meeting.modelSmall" : "meeting.modelBase"),
@@ -401,7 +405,10 @@ export function MeetingSettingsSection({
   save,
   stage,
   commit,
+  forceOpen,
 }: {
+  /** 音声ノートの設定を目当てに開かれた: 束を開いて見せる */
+  forceOpen?: boolean;
   /** 選んだ時点で保存する（失敗の表示は設定画面が持つ） */
   save: (patch: MeetingPatch) => void;
   /** 打つ欄の値を、確定まで持っておく */
@@ -505,6 +512,7 @@ export function MeetingSettingsSection({
 
   return (
     <MeetingSettingsView
+      forceOpen={forceOpen}
       statuses={statuses}
       downloading={downloading}
       errors={errors}

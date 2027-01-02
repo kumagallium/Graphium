@@ -20,6 +20,7 @@ import type { ChatAppPanel, ChatImageRef, ChatMessage } from "../../lib/document
 import type { GroundingScope } from "../../lib/grounding-scope";
 import { StandaloneChatComposer, type ChatAttachControl, type FolderScopeControl } from "./StandaloneChatComposer";
 import { DEFAULT_STANDALONE_CHAT_SCOPE, standaloneChatScopes } from "./scope";
+import { AiSetupCard } from "../ai-assistant/AiSetupCard";
 
 /** 使い方（help）の空の会話に出す、押すとそのまま送れる例 */
 const HELP_EXAMPLE_KEYS = [
@@ -44,6 +45,7 @@ export function StandaloneChatView({
   onStop,
   onBack,
   aiConfigured = true,
+  needsAiSetup = false,
   onSaveAsAnswer,
   onInsertToNote,
   onCreatePlanNote,
@@ -82,6 +84,8 @@ export function StandaloneChatView({
   onBack?: () => void;
   /** AI が設定されているか（使い方の例を出すかどうか） */
   aiConfigured?: boolean;
+  /** AI は使えるがモデルが未登録。空の会話では入力欄の代わりに、つなぐ案内を出す */
+  needsAiSetup?: boolean;
   /** この回答をナレッジ層の「回答」ページとして保存する。成功したら新規ページ id を返す */
   onSaveAsAnswer?: (question: string, answer: string) => Promise<string | null>;
   /** 答えを添えたノートへ入れる（ノートを 1 件だけ添えているときに渡す） */
@@ -191,7 +195,13 @@ export function StandaloneChatView({
 
       {/* 空の会話（新しいチャット）: 入力欄を中央に出す。ChatGPT / Claude と同じく、
           最初の 1 通を送ると下の入力欄に切り替わる（送信後は messages が立つ） */}
-      {isEmpty ? (
+      {isEmpty && needsAiSetup ? (
+        <div className="flex-1 overflow-y-auto px-3 py-2 flex items-center justify-center">
+          <div className="w-full max-w-[24rem]">
+            <AiSetupCard />
+          </div>
+        </div>
+      ) : isEmpty ? (
         <div className="flex-1 overflow-y-auto px-3 py-2 flex items-center justify-center">
           <div className="w-full max-w-[46rem] -mt-10">
             {/* 題はヘッダーに「新しいチャット」と出ているので、ここは呼びかけの 1 行だけ */}

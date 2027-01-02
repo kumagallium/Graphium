@@ -36,12 +36,18 @@ it("自分で書き始めたノートには出さず、作成日を押して付�
 
 it("付いている資料の日付は、どのノートでも押して直せる。作成日は押せない", () => {
   show({ offerSourceDate: false, value: "2016" });
-  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Source 2016"]);
+  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Source date 2016"]);
+  expect(screen.getByTestId("source-date-line").textContent).toBe("Source date 2016·Note created 2026-11-22");
 });
 
-it("作成日が無いときは、押す所が無くならないように「＋」を出す", () => {
+it("資料の日付が無いノートは、作成日の名前を短いままにする", () => {
+  show({ offerSourceDate: false });
+  expect(screen.getByTestId("source-date-line").textContent).toBe("Created 2026-11-22");
+});
+
+it("作成日がまだ無い空の新しいノートには、何も描かない", () => {
   show({ offerSourceDate: false, createdAt: undefined });
-  expect(screen.getByRole("button").textContent).toBe("＋ Source date");
+  expect(screen.queryByTestId("source-date-line")).toBeNull();
 });
 
 it("直せないノートにはボタンを出さない", () => {

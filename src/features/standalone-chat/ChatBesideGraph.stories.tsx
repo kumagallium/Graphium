@@ -169,7 +169,6 @@ function Demo({ initial, folder, scope = "internal", leak = false, attachedIds =
         onSelect={noop}
         onNewNote={noop}
         onRefresh={noop}
-        onShowReleaseNotes={noop}
         onShowSettings={noop}
         agentConfigured
         recentNotes={[]}
@@ -379,7 +378,6 @@ function ManualEnglish() {
         onSelect={noop}
         onNewNote={noop}
         onRefresh={noop}
-        onShowReleaseNotes={noop}
         onShowSettings={noop}
         agentConfigured
         aiAvailable

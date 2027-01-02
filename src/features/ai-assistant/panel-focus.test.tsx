@@ -3,6 +3,12 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, waitFor } from "@testing-library/react";
+// モデル未登録だと入力欄の代わりに接続の案内が出るので、登録済みにしておく
+vi.mock("./api", async (orig) => ({
+  ...(await orig<typeof import("./api")>()),
+  fetchModels: async () => ({ models: [{ name: "m" }], default: null }),
+}));
+
 import { LocaleProvider } from "../../i18n";
 import { AiAssistantProvider } from "./store";
 import { AiAssistantPanel } from "./panel";

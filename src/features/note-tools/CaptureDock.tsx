@@ -80,7 +80,6 @@ export function CaptureDockView({ open, actions }: { open: boolean; actions: Cap
     <NoteToolsDockView
       tools={buildCaptureTools(actions, t)}
       open={open}
-      keyboardUp={false}
       onToggle={() => {}}
       onPick={(tool) => tool.onClick()}
       openLabel={t("captureDock.open")}

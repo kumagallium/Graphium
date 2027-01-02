@@ -607,6 +607,36 @@ pub fn meeting_rec_open_screen_settings(window: tauri::WebviewWindow) -> Result<
     }
 }
 
+/// OS のマイクの許可の画面を開く。iPad は設定アプリの Graphium のページ。ほかは何もしない。
+#[tauri::command]
+pub fn meeting_rec_open_mic_settings(window: tauri::WebviewWindow) -> Result<(), String> {
+    crate::require_main_window(&window)?;
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("設定を開けません: {e}"))
+    }
+    #[cfg(target_os = "ios")]
+    {
+        crate::ios_audio::open_app_settings()
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg("ms-settings:privacy-microphone")
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("設定を開けません: {e}"))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "ios")))]
+    {
+        Ok(())
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 録音本体（macOS / Windows / iPad）
 // ---------------------------------------------------------------------------

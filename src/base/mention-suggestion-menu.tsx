@@ -66,7 +66,7 @@ export function MentionSuggestionMenu(
   return (
     <Components.SuggestionMenu.Root
       id="bn-suggestion-menu"
-      className="bn-suggestion-menu"
+      className="bn-suggestion-menu gph-mention-menu"
     >
       {rows}
       {rows.length === 0 &&

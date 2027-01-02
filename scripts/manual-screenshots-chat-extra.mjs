@@ -451,6 +451,60 @@ const SHOTS = {
     await page.screenshot({ path: out("note-proposals-adopt") });
     await ctx.close();
   },
+
+  // ノートを開かないチャットに Word を添え、@ で別の素材を選んでいるところ。
+  // 2 本を素材に入れるため順に添え、@ で選ぶ方の添付は外しておく
+  async "chat-attach-files"() {
+    needData();
+    resetMedia();
+    const { Document, Packer, Paragraph } = await import("docx");
+    const docx = async (name, text) => {
+      const path = join(TMP, name);
+      writeFileSync(path, await Packer.toBuffer(new Document({ sections: [{ children: [new Paragraph(text)] }] })));
+      return path;
+    };
+    const rye = await docx("rye-thesis.docx", "Rye flour absorbs more water than wheat flour.");
+    const manuscript = await docx("sourdough-manuscript.docx", "Sourdough hydration changes the crumb structure.");
+    const { ctx, page } = await newSession({ width: 1424, height: 760 });
+    // AI のモデルは表示のためだけに置く（送信はしない）
+    await ctx.addInitScript(() =>
+      localStorage.setItem(
+        "graphium-llm-models",
+        JSON.stringify([{ id: "m1", name: "Claude Sonnet", provider: "anthropic", modelId: "claude-sonnet", apiKey: "dummy", apiBase: null }]),
+      ),
+    );
+    const p = await ctx.newPage();
+    await page.close();
+    await openApp(p);
+    await p.getByRole("tab", { name: "Chat", exact: true }).click();
+    await p.getByRole("button", { name: /New chat/ }).first().click();
+    const input = p.locator("textarea:visible").last();
+    await input.waitFor({ state: "visible" });
+    const fileInput = () => p.locator('input[type="file"][accept*=".docx"]').last();
+    await fileInput().setInputFiles(rye);
+    await p.getByText("rye-thesis", { exact: false }).first().waitFor({ state: "visible", timeout: 20000 });
+    await p.waitForTimeout(1500);
+    await p.getByRole("button", { name: /rye-thesis|Remove/ }).last().click();
+    await p.waitForTimeout(800);
+    await fileInput().setInputFiles(manuscript);
+    await p.getByText("sourdough-manuscript", { exact: false }).first().waitFor({ state: "visible", timeout: 20000 });
+    await p.waitForTimeout(5000); // 知らせが消えるのを待つ
+    await input.click();
+    await input.pressSequentially("@rye");
+    await p.getByText("rye-thesis.docx", { exact: true }).first().waitFor({ state: "visible" });
+    await p.mouse.move(700, 100);
+    await p.waitForTimeout(600);
+    const left = await p.evaluate(() => Math.round(document.querySelector("aside").getBoundingClientRect().right));
+    const title = await p.getByRole("heading", { name: "New chat" }).or(p.getByText("New chat", { exact: true })).last().boundingBox();
+    const box = await input.boundingBox();
+    const y = Math.max(0, Math.floor(title.y) - 8);
+    // 右下の丸（道具の入口）は入れない
+    await p.screenshot({
+      path: out("chat-attach-files"),
+      clip: { x: left, y, width: 1424 - left, height: Math.ceil(box.y + box.height) + 90 - y },
+    });
+    await ctx.close();
+  },
 };
 
 for (const [name, fn] of Object.entries(SHOTS)) {

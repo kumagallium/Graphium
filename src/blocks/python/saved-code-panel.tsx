@@ -5,7 +5,7 @@
 // 写すだけで、つながりは持たない（saved-code.ts の決まり）。ここは描画だけを持つ
 
 import { useMemo, useState, type CSSProperties } from "react";
-import { X } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { t } from "../../i18n";
 import type { AppDataShelfStatus } from "../../lib/app-data-shelf";
 import {
@@ -108,7 +108,7 @@ export function SavedCodePanel({ saved, status, code, onInsert, onSave, onDelete
                   onClick={() => setArmed(item.name)}
                   style={styles.iconBtn}
                 >
-                  <X size={12} strokeWidth={2} />
+                  <Trash2 size={12} strokeWidth={2} />
                 </button>
               )}
             </div>

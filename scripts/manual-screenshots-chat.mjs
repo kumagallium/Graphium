@@ -74,13 +74,13 @@ for (const { story, file, waitFor, graph } of shots.filter((s) => !only || only.
         const cy = el._cyreg.cy;
         const touched = cy.nodes("[act > 0], .ai-read");
         const bb = touched.boundingBox({ includeLabels: false });
-        const z = Math.min(0.9, 0.7 * Math.min(cy.width() / Math.max(bb.w, 1), cy.height() / Math.max(bb.h, 1)));
-        if (z < 0.55) return `z=${z.toFixed(2)}`;
+        const z = Math.min(0.9, 0.85 * Math.min(cy.width() / Math.max(bb.w, 1), cy.height() / Math.max(bb.h, 1)));
+        if (z < 0.35) return `z=${z.toFixed(2)}`;
         const pts = touched.map((n) => n.position());
         let minD = Infinity;
         for (let i = 0; i < pts.length; i++)
           for (let j = i + 1; j < pts.length; j++) minD = Math.min(minD, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) * z);
-        if (minD < 45) return `minD=${minD.toFixed(0)} z=${z.toFixed(2)}`;
+        if (minD < 20) return `minD=${minD.toFixed(0)} z=${z.toFixed(2)}`;
         cy.zoom({ level: z, position: { x: (bb.x1 + bb.x2) / 2, y: (bb.y1 + bb.y2) / 2 } });
         cy.center(touched);
         window.__chatZoom = z;

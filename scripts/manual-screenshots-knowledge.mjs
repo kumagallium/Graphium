@@ -218,6 +218,21 @@ SHOTS.chat = async () => {
 SHOTS["chat-verbs"] = async () => {
   // 引用のあるノートを開き、右パネルのチャットを開く。会話がまだ無い空の状態に、
   // 「引用 N 件について AI に聞く」の 6 つのボタンが出る。パネルだけを局所クリップで撮る
+  // 引用（AI が作った知見への参照）が無いとボタンが出ないので、撮る間だけ 1 本足して後で戻す
+  const note = findJson("notes", NOTE_TITLE);
+  const original = readFileSync(note.path, "utf8");
+  const json = JSON.parse(original);
+  const links = (json.pages[0].knowledgeLinks ??= []);
+  links.push({
+    id: "link-shot-cite",
+    sourceBlockId: json.pages[0].blocks[0].id,
+    targetBlockId: "",
+    targetNoteId: findJson("wiki", CLAIM_TITLE).id,
+    type: "reference",
+    layer: "knowledge",
+    createdBy: "ai",
+  });
+  writeFileSync(note.path, JSON.stringify(json));
   const { ctx, page } = await newPage({ viewport: { width: 1280, height: 800 } });
   try {
     await openNote(page, NOTE_TITLE);
@@ -230,7 +245,7 @@ SHOTS["chat-verbs"] = async () => {
     // ボタン群から上へたどり、パネルの高さ（画面の 6 割以上）になる最初の祖先を幅の基準にする
     const box = await verbs.evaluate((el) => {
       let n = el;
-      while (n.parentElement && n.getBoundingClientRect().height < window.innerHeight * 0.6) n = n.parentElement;
+      while (n.parentElement && !/(auto|scroll)/.test(getComputedStyle(n).overflowY)) n = n.parentElement;
       const r = n.getBoundingClientRect();
       // 空の下半分は写さず、ボタン群の少し下までで切る
       const bottom = Math.min(r.bottom, el.getBoundingClientRect().bottom + 28);
@@ -239,6 +254,7 @@ SHOTS["chat-verbs"] = async () => {
     console.log("panel box", JSON.stringify(box));
     await shot(page, "chat-verbs", { clip: box });
   } finally {
+    writeFileSync(note.path, original);
     await ctx.close();
   }
 };

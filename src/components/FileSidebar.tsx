@@ -1,7 +1,7 @@
 // ファイル一覧サイドバー
 
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { AppWindow, Calculator, Terminal, Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, Wrench, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, MessageSquareHeart, Library, FilePlus, ArrowRight, Waypoints, FolderInput, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
+import { AppWindow, Calculator, Terminal, Image, FileText, Table, Video, Volume2, Link, StickyNote, Bot, History, Scissors, PanelLeftClose, RefreshCw, Sparkles, Trash2, Settings as SettingsIcon, CircleHelp, Megaphone, Library, FilePlus, ArrowRight, Waypoints, Import, Plus, LayoutTemplate, Search, Smartphone, MessageSquare, ListOrdered, House, MessagesSquare, Spline, Tag, Folder } from "lucide-react";
 import { MeetingRecorderSidebar } from "../features/meeting-recorder/MeetingRecorderSidebar";
 import { VoiceWritingSidebar } from "../features/voice-writing/VoiceWritingSidebar";
 import { isVoiceWritingActive, useVoiceWriting } from "../features/voice-writing/store";
@@ -77,7 +77,6 @@ export type FileSidebarProps = {
   canGoBack?: boolean;
   /** 一覧の再読み込み。Promise を返すと、終わるまでボタンのアイコンが回る。 */
   onRefresh: () => void | Promise<void>;
-  onShowReleaseNotes: () => void;
   onShowSettings: () => void;
   /** 「使い方を聞く」。Graphium の使い方を聞くチャット（範囲が「使い方」の新しいチャット）を開く */
   onAskHowTo?: () => void;
@@ -191,12 +190,6 @@ export type FileSidebarProps = {
    * 前回の点検結果を既に開いて確認済み）。hasError のときだけ強めのセマンティック色を使う。
    */
   wikiLintBadge?: { count: number; hasError: boolean };
-  /** Skill 件数 */
-  skillCount?: number;
-  /** Skill リスト表示 */
-  onShowSkillList?: () => void;
-  /** Skill セクションがアクティブか */
-  skillActive?: boolean;
   /** テンプレート一覧を開く */
   onShowTemplateList?: () => void;
   /** テンプレート一覧がアクティブか */
@@ -393,7 +386,6 @@ export function FileSidebar({
   onBack,
   canGoBack,
   onRefresh,
-  onShowReleaseNotes,
   onShowSettings,
   onAskHowTo,
   agentConfigured,
@@ -445,9 +437,6 @@ export function FileSidebar({
   processGalleryActive,
   processCount = 0,
   activeWikiView,
-  skillCount = 0,
-  onShowSkillList,
-  skillActive = false,
   onShowTemplateList,
   templateActive = false,
   onShowCustomBlockShelf,
@@ -837,7 +826,7 @@ export function FileSidebar({
         data-tooltip={t("sidebar.intakeTooltip")}
         className={`${intakeWidth} flex items-center gap-2 rounded-lg px-3 py-1 text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors`}
       >
-        <FolderInput size={14} />
+        <Import size={14} />
         <span>{t("sidebar.intake")}</span>
         {intakePendingCount > 0 && (
           <span className="ml-auto">
@@ -1698,7 +1687,7 @@ export function FileSidebar({
                   aria-label={t("sidebar.intake")}
                   className="shrink-0 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground transition-colors"
                 >
-                  <FolderInput size={14} className="shrink-0" />
+                  <Import size={14} className="shrink-0" />
                   <span>{t("sidebar.intakeShort")}</span>
                   <PendingOfferCount count={intakePendingCount} />
                 </button>
@@ -1970,28 +1959,8 @@ export function FileSidebar({
         )}
       </div>
 
-      {/* フッター（メタ群: スキル・全体グラフの行と、設定・ゴミ箱・使い方・Release Notes のアイコンの帯） */}
+      {/* フッター（メタ群: 全体グラフの行と、設定・ゴミ箱・使い方・Release Notes のアイコンの帯） */}
       <div className="p-2 border-t border-sidebar-border space-y-0.5 shrink-0">
-        {/* スキルは AI チャット / ingest への注入専用なので、AI が使えない
-            （バックエンド未到達 or モデル未登録）ときは項目ごと隠す。
-            データ自体は残るのでモデル再登録で復活する。 */}
-        {onShowSkillList && aiAvailable && agentConfigured && (
-          <button
-            onClick={onShowSkillList}
-            data-tooltip={t("sidebar.skillHint")}
-            className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-md text-xs transition-colors ${
-              skillActive
-                ? "text-primary font-semibold bg-sidebar-accent/40"
-                : "text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/50"
-            }`}
-          >
-            <Wrench size={12} className="shrink-0" />
-            <span className="flex-1 text-left">{t("sidebar.skill")}</span>
-            {skillCount > 0 && (
-              <span className="text-xs">{skillCount}</span>
-            )}
-          </button>
-        )}
         {onShowGlobalGraph && (
           <button
             onClick={onShowGlobalGraph}
@@ -2006,12 +1975,12 @@ export function FileSidebar({
             <span className="flex-1 text-left">{t("sidebar.globalGraph")}</span>
           </button>
         )}
-        {/* 設定・ゴミ箱・使い方・リリースノートはアイコンの帯 1 行にまとめる（2026-11-24 利用者の選択）。
+        {/* 設定・ゴミ箱・使い方・ご意見はアイコンの帯 1 行にまとめる（2026-11-24 利用者の選択）。
             行が 6 つ並んで下段が長くなったため。名前はヒント（data-tooltip）と aria-label で出す。
-            上の行（スキル・全体グラフ）があるときだけ細い線で分ける */}
+            上の行（全体グラフ）があるときだけ細い線で分ける */}
         <div
           className={`flex items-center gap-0.5 ${
-            (onShowSkillList && aiAvailable && agentConfigured) || onShowGlobalGraph
+            onShowGlobalGraph
               ? "mt-1 pt-1 border-t border-sidebar-border/60"
               : ""
           }`}
@@ -2073,17 +2042,11 @@ export function FileSidebar({
             aria-label={t("sidebar.sendFeedback")}
             data-tooltip={t("sidebar.sendFeedback")}
             data-tooltip-usage={t("sidebar.sendFeedbackHint")}
-            className={footerIconClass(false)}
+            className="ml-auto flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
           >
-            <MessageSquareHeart size={14} />
-          </button>
-          <button
-            onClick={onShowReleaseNotes}
-            aria-label={t("sidebar.releaseNotes")}
-            data-tooltip={t("sidebar.releaseNotes")}
-            className={footerIconClass(false)}
-          >
-            <History size={14} />
+            {/* 絵だけでは何のボタンか当てられないので、ここだけ名前も出す */}
+            <Megaphone size={14} aria-hidden />
+            {t("sidebar.feedbackShort")}
           </button>
         </div>
       </div>

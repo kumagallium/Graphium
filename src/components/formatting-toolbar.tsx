@@ -44,6 +44,7 @@ import { InkRewriteToolbarButton } from "../features/ink/InkRewriteToolbarButton
 import { getActiveProvider } from "../lib/storage/registry";
 import { withSafeDownloadButton } from "../base/safe-download-button";
 import { withScriptStyleButtons } from "../base/script-style-button";
+import { withQuickBlockTypeButtons } from "../base/quick-block-type-buttons";
 import { ownGet } from "../lib/own-table";
 import { withAlignableButtons } from "../base/align-button";
 import { usePeekNoteId } from "../lib/peek-note-id";
@@ -214,7 +215,7 @@ export function NoteFormattingToolbar(props: FormattingToolbarProps) {
 
   const standardItems = withAlignableButtons(
     withSafeDownloadButton(
-      withLocalizedPreviewButton(withScriptStyleButtons(getFormattingToolbarItems(props.blockTypeSelectItems))),
+      withLocalizedPreviewButton(withScriptStyleButtons(withQuickBlockTypeButtons(getFormattingToolbarItems(props.blockTypeSelectItems)))),
     ),
   );
 
