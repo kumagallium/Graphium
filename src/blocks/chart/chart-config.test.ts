@@ -1,3 +1,4 @@
+import { withUniqueHeaders } from "./chart-data";
 // chart-config.ts（設定 JSON のパース・デフォルト埋め・旧形式マイグレーション）のテスト
 
 import { describe, it, expect } from "vitest";
@@ -770,5 +771,25 @@ describe("系列の数の上限", () => {
     const over = parseChartBlockConfig(JSON.stringify({ series: series(2_001) })).series;
     expect(over).toHaveLength(2_000);
     expect(over[1_999].yColumn).toBe("y1999");
+  });
+});
+
+describe("同じ見出しの列の提案", () => {
+  const rows = [["1", "10", "2", "20"], ["3", "30", "4", "40"]];
+  it("X, Y, X, Y の並びは、2 組目の Y に 2 組目の X を使う", () => {
+    const table = withUniqueHeaders({ headers: ["T", "k", "T", "k"], rows });
+    expect(suggestSeries(table, "t1")).toEqual([
+      { sourceBlockId: "t1", xColumn: "T", yColumn: "k" },
+      { sourceBlockId: "t1", xColumn: "T (2)", yColumn: "k (2)" },
+    ]);
+  });
+  it("組の繰り返しでなければ X は 1 列目で、X と同じ元の見出しは Y にしない", () => {
+    const table = withUniqueHeaders({ headers: ["T", "k", "T", "s"], rows });
+    expect(suggestSeries(table, "t1")).toEqual([
+      { sourceBlockId: "t1", xColumn: "T", yColumn: "k" },
+      { sourceBlockId: "t1", xColumn: "T", yColumn: "s" },
+    ]);
+    const same = withUniqueHeaders({ headers: ["T", "T"], rows: [["1", "2"]] });
+    expect(suggestSeries(same, "t1")).toEqual([]);
   });
 });

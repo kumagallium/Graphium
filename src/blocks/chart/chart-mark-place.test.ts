@@ -1,3 +1,5 @@
+import { axisValueToCategoryCoord, coordToAxisValue, parseChartAnnotations } from "./chart-annotations";
+import { parseChartMarks } from "./chart-config";
 import { describe, expect, it } from "vitest";
 import { formatMarkNumber, markValueFromX, placedMark } from "./chart-mark-place";
 
@@ -51,5 +53,24 @@ describe("長い項目名・空白付きの項目名", () => {
     expect(categoryForMarkValue(normalizeMarkCategory(long), cats)).toBe(long);
     expect(categoryForMarkValue("short", cats)).toBe("short");
     expect(categoryForMarkValue("none", cats)).toBeNull();
+  });
+});
+
+describe("同じ名前が並ぶ項目の軸", () => {
+  const axis = { categories: ["A", "B", "A"], time: false };
+  it("2 つ目の項目に置いた目印・注釈は、何回目かを覚える", () => {
+    const second = axisValueToCategoryCoord(2, axis.categories)!;
+    expect(second).toEqual({ cat: "A", off: 0, nth: 2 });
+    expect(axisValueToCategoryCoord(0, axis.categories)).toEqual({ cat: "A", off: 0 });
+    expect(coordToAxisValue(second, axis.categories)).toBe(2);
+    expect(coordToAxisValue({ cat: "A", off: 0 }, axis.categories)).toBe(0);
+    expect(placedMark("x-line", { x: second, y: 0 }, null, axis)).toEqual({ kind: "x-line", value: "A", nth: 2 });
+    // 同じ名前どうしの帯も作れる
+    const first = axisValueToCategoryCoord(0, axis.categories)!;
+    expect(placedMark("x-band", { x: second, y: 0 }, { x: first, y: 0 }, axis)).toEqual({ kind: "x-band", value: "A", to: "A", toNth: 2 });
+    expect(parseChartMarks([{ kind: "x-band", value: "A", to: "A", nth: 2, toNth: 3 }])[0]).toMatchObject({ nth: 2, toNth: 3 });
+    expect(parseChartAnnotations([{ id: "a", kind: "text", at: { x: second, y: 1 }, text: "t", color: "red", size: "m" }])[0]).toMatchObject({
+      at: { x: second },
+    });
   });
 });

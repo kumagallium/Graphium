@@ -19,6 +19,8 @@ export type TableData = {
   rows: string[][];
   /** 参照先に選んだ直後の x と y。計算ブロックの結果だけが持つ（無ければ 1 列目と、残りの数値の列） */
   suggested?: { x: string; y: string[] };
+  /** 同じ見出しの列を番号つきの名前にしたときの、元の見出し（headers と同じ並び。withUniqueHeaders が付ける） */
+  baseHeaders?: string[];
 };
 
 export type ChartType = "line" | "bar" | "scatter" | "histogram" | "box";
@@ -175,6 +177,36 @@ export function parseNumeric(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+// 日付の中に現れてよい英単語（月名・曜日名・午前午後・時差の書き方）
+const DATE_WORD =
+  /^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?|mon(day)?|tue(sday)?|wed(nesday)?|thu(rsday)?|fri(day)?|sat(urday)?|sun(day)?|am|pm|gmt|utc|[ecmp][sd]t|t|z)$/i;
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*";
+// 表計算ソフトの「5-Jan-26」「5-Jan」「Jan-26」
+const MONTH_NAME_DATE = new RegExp(`^(?:\\d{1,2}[-/]${MONTH}(?:[-/]\\d{2})?|${MONTH}[-/]\\d{1,2})(?:\\s|$)`, "i");
+
+/**
+ * Date.parse に渡してよい日付らしい形か。Date.parse は "-200" や "Sample-1" まで年として読むので、
+ * 形を確かめてから渡す
+ */
+function looksLikeDate(s: string): boolean {
+  // 括弧の中は見ない（"2026/1/5(月)"、"… GMT+0900 (日本標準時)"）。Date.parse も読み飛ばす
+  const body = s.replace(/\([^()]*\)/g, " ").trim();
+  const words = body.match(/\p{L}+/gu) ?? [];
+  if (!words.every((w) => DATE_WORD.test(w))) return false;
+  if (!/^[\p{L}\d\s/\-:.,+]+$/u.test(body)) return false;
+  return (
+    // 4 桁の年を含む区切り付きの日付
+    /(^|\D)\d{4}[-/]\d{1,2}(?!\d)/.test(body) ||
+    /(^|\D)\d{1,2}[-/]\d{1,2}[-/]\d{4}(?!\d)/.test(body) ||
+    (words.some((w) => w.length >= 3) && /[-/]/.test(body) && /(^|\D)\d{4}(?!\d)/.test(body)) ||
+    MONTH_NAME_DATE.test(body) ||
+    // 月/日（年は無いか 2 桁）
+    /^(0?[1-9]|1[0-2])\/(0?[1-9]|[12]\d|3[01])(\/\d{2})?$/.test(body) ||
+    // 時刻を含むもの
+    /(^|\D)\d{1,2}:\d{2}(?!\d)/.test(body)
+  );
+}
+
 /** セルを日時として読む。読めなければ null（epoch ms を返す） */
 export function parseDateTime(raw: string): number | null {
   const s = raw.trim();
@@ -192,11 +224,54 @@ export function parseDateTime(raw: string): number | null {
     );
     return Number.isNaN(d.getTime()) ? null : d.getTime();
   }
-  // 素の数値（"1", "36.5"）を Date.parse が年として読んでしまうのを防ぐ:
-  // 日付らしい区切りを含むときだけフォールバックを試す
-  if (!/[-/:]/.test(s)) return null;
+  // 区切りの無い値は試さない（"1" や "36.5" を年として読ませない）
+  if (!/[-/:]/.test(s) || !looksLikeDate(s)) return null;
   const t = Date.parse(s);
   return Number.isNaN(t) ? null : t;
+}
+
+const uniqueTables = new WeakMap<object, TableData>();
+
+/**
+ * グラフが読む表の見出しを一意にする。2 つ目以降の同じ見出しは "k (2)" のようにする
+ * （1 つ目は元の名前のままなので、保存済みの図は変わらない）。重なりが無ければ同じ表を返す
+ */
+export function withUniqueHeaders(table: TableData): TableData {
+  const cached = uniqueTables.get(table);
+  if (cached) return cached;
+  const base = table.headers.map((h) => h.trim());
+  const taken = new Set(base);
+  const next = new Map<string, number>();
+  let changed = false;
+  const headers = base.map((name, i) => {
+    if (name === "" || base.indexOf(name) === i) return table.headers[i];
+    let n = next.get(name) ?? 2;
+    while (taken.has(`${name} (${n})`)) n++;
+    next.set(name, n + 1);
+    taken.add(`${name} (${n})`);
+    changed = true;
+    return `${name} (${n})`;
+  });
+  let out = table;
+  if (changed) {
+    // 提案（計算の結果）の Y は見出しで指すので、同じ名前の n 番目を n 番目の列へ付け替える
+    const used = new Map<string, number>();
+    const renamed = (name: string) => {
+      const from = used.get(name) ?? 0;
+      const at = base.indexOf(name.trim(), from);
+      if (at < 0) return name;
+      used.set(name, at + 1);
+      return headers[at];
+    };
+    out = {
+      ...table,
+      headers,
+      baseHeaders: base,
+      ...(table.suggested ? { suggested: { x: table.suggested.x, y: table.suggested.y.map(renamed) } } : {}),
+    };
+  }
+  uniqueTables.set(table, out);
+  return out;
 }
 
 // 前後の空白を除いた見出し → 最初の列。列ごとに見出しを頭から探すと列数の 2 乗になる。
@@ -461,44 +536,51 @@ export function buildChartData(
     (config.chartType === "bar" && detected === "time" ? "category" : detected);
 
   if (xKind === "category") {
-    // カテゴリ軸: 全系列のラベルを出現順にマージし、各系列をそこへ整列する
-    // （同名ラベルは 1 つに束ねる。複数テーブルを重ねるための键化）
+    // カテゴリ軸: 全系列の項目を出現順にマージし、各系列をそこへ整列する。
+    // 項目は「ラベル＋系列の表の中で何回目か」で区別する（同じラベルの行を落とさない。
+    // 別の表を重ねるときは n 回目どうしが並ぶ）。軸の文字はラベルのまま
     const categories: string[] = [];
     const catIndex = new Map<string, number>();
-    const errorByLabelOf = new Map<number, Map<string, number | null>>();
+    /** 項目ごとの鍵（categories と同じ並び） */
+    const keys: string[] = [];
+    const errorByKeyOf = new Map<number, Map<string, number | null>>();
     const perSeries = config.series.map((s, si) => {
       if (!s.table) return new Map<string, number>();
       const xIdx = columnIndex(s.table.headers, s.xColumn);
       const yIdx = columnIndex(s.table.headers, s.yColumn);
       if (xIdx < 0 || yIdx < 0) return new Map<string, number>();
       const eIdx = s.errorColumn ? columnIndex(s.table.headers, s.errorColumn) : -1;
-      const errorByLabel = new Map<string, number | null>();
-      if (eIdx >= 0) errorByLabelOf.set(si, errorByLabel);
-      const valueByLabel = new Map<string, number>();
+      const errorByKey = new Map<string, number | null>();
+      if (eIdx >= 0) errorByKeyOf.set(si, errorByKey);
+      const valueByKey = new Map<string, number>();
+      const seen = new Map<string, number>();
       for (const r of s.table.rows) {
         const label = (r[xIdx] ?? "").trim();
         if (label === "") continue;
-        if (!catIndex.has(label)) {
-          catIndex.set(label, categories.length);
+        const nth = (seen.get(label) ?? 0) + 1;
+        seen.set(label, nth);
+        const key = `${nth}:${label}`;
+        if (!catIndex.has(key)) {
+          catIndex.set(key, categories.length);
           categories.push(label);
+          keys.push(key);
         }
         const y = parseNumeric(r[yIdx] ?? "");
-        if (y !== null && !valueByLabel.has(label)) {
-          valueByLabel.set(label, y);
-          if (eIdx >= 0) errorByLabel.set(label, parseErrorValue(r[eIdx] ?? ""));
+        if (y !== null) {
+          valueByKey.set(key, y);
+          if (eIdx >= 0) errorByKey.set(key, parseErrorValue(r[eIdx] ?? ""));
         }
       }
-      return valueByLabel;
+      return valueByKey;
     });
     if (categories.length === 0) return { kind: "empty" };
     limitCategories(categories, config.series.length, maxValues);
-    const series = perSeries.map((valueByLabel, si) => {
-      const errorByLabel = errorByLabelOf.get(si);
+    keys.length = categories.length;
+    const series = perSeries.map((valueByKey, si) => {
+      const errorByKey = errorByKeyOf.get(si);
       return {
-        points: categories.map((label) => valueByLabel.get(label) ?? null),
-        ...(errorByLabel
-          ? { errors: categories.map((label) => errorByLabel.get(label) ?? null) }
-          : {}),
+        points: keys.map((key) => valueByKey.get(key) ?? null),
+        ...(errorByKey ? { errors: keys.map((key) => errorByKey.get(key) ?? null) } : {}),
       };
     });
     return { kind: "ok", xAxis: "category", categories, series };

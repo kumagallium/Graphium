@@ -4,7 +4,7 @@
 // 数値の軸は適度な桁の数、時間の軸は日時の入力欄と同じ "YYYY-MM-DD HH:MM"、項目の軸は項目名。
 
 import { formatDateTime } from "../../lib/format-datetime";
-import type { ChartCoord, ChartPoint } from "./chart-annotations";
+import { categoryIndexOf, type ChartCoord, type ChartPoint } from "./chart-annotations";
 import { CHART_MARK_VALUE_MAX, stripControlChars, type ChartMark, type ChartMarkKind } from "./chart-config";
 
 /** 項目名を、目印の値として保存・照合するときの形に整える（parseChartMarks の文字の扱いと同じ） */
@@ -51,12 +51,16 @@ function valueOf(kind: ChartMarkKind, p: ChartPoint, axis: MarkAxisInfo): string
   return kind.startsWith("x-") ? markValueFromX(p.x, axis) : formatMarkNumber(p.y);
 }
 
+/** X の目印が指す、同じ名前の何回目か（1 回目は持たない） */
+const nthOf = (kind: ChartMarkKind, p: ChartPoint): number | undefined =>
+  kind.startsWith("x-") && typeof p.x === "object" ? p.x.nth : undefined;
+
 /** 帯の 2 点を小さい方から並べる（項目の軸は並び順、数値・時間は値の大小） */
 function ordered(kind: ChartMarkKind, a: ChartPoint, b: ChartPoint, axis: MarkAxisInfo): [ChartPoint, ChartPoint] {
   const pos = (p: ChartPoint): number => {
     if (!kind.startsWith("x-")) return p.y;
     if (typeof p.x === "number") return p.x;
-    const i = axis.categories?.indexOf(p.x.cat) ?? -1;
+    const i = categoryIndexOf(axis.categories ?? [], p.x.cat, p.x.nth);
     return i + p.x.off;
   };
   return pos(a) <= pos(b) ? [a, b] : [b, a];
@@ -79,13 +83,18 @@ export function placedMark(
     const [a, b] = ordered(kind, start, end, axis);
     const from = valueOf(kind, a, axis);
     const to = valueOf(kind, b, axis);
-    if (from === null || to === null || from === to) return null;
+    const [fromNth, toNth] = [nthOf(kind, a), nthOf(kind, b)];
+    if (from === null || to === null || (from === to && fromNth === toNth)) return null;
     mark.value = from;
     mark.to = to;
+    if (fromNth) mark.nth = fromNth;
+    if (toNth) mark.toNth = toNth;
   } else {
     const v = valueOf(kind, start, axis);
     if (v === null) return null;
     mark.value = v;
+    const nth = nthOf(kind, start);
+    if (nth) mark.nth = nth;
   }
   if (panelIndex !== undefined) mark.panelIndex = panelIndex;
   return mark;

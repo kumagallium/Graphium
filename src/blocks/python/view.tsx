@@ -56,7 +56,7 @@ import {
   pythonInputsDigest,
   pythonOutputColumnWrites,
   pythonWriteChips,
-  pythonRowsSignature,
+  pythonRowsCurrent,
   pythonWriteKey,
   pythonWritebackRequests,
   usesTables,
@@ -268,7 +268,7 @@ export const PythonBlock = createReactBlockSpec(
             byTable.set(w.tableBlockId, texts[0] ?? null);
           }
           const table = byTable.get(w.tableBlockId);
-          if (table) out.set(pythonWriteKey(w), pythonRowsSignature(table, w.column));
+          if (table) out.set(pythonWriteKey(w), pythonRowsCurrent(table, w.column, w.rows) ?? "");
         }
         return out;
       };
@@ -620,7 +620,12 @@ export const PythonBlock = createReactBlockSpec(
             let nextTables = tableApprovedBefore;
             let nextReplaced: PythonOutputTableWrite[] = [];
             if (result.writes && result.writes.length > 0) {
-              const plan = planPythonWrites({ writes: result.writes, tables: snapshot ?? [], approved: approvedBefore });
+              const plan = planPythonWrites({
+                writes: result.writes,
+                tables: snapshot ?? [],
+                approved: approvedBefore,
+                declarations: tableStoreRef.current?.calcWritebacks,
+              });
               pending = plan.pending;
               problems.push(...plan.problems);
               nextWrites = plan.approved;

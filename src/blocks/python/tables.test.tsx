@@ -36,12 +36,14 @@ import {
   pythonWriteChips,
   tableWriteAsColumnWrites,
   pythonRowsSignature,
+  pythonRowsCurrent,
   pythonWriteKey,
   pythonWritebackRequests,
   remapPythonOutputWrites,
   pythonOutputWriteTableIds,
   usesTables,
 } from "./tables";
+import { sortTableBlock } from "../../features/table-meta/sort-table";
 
 // 見本の表（強力粉・水の 2 行）の行の構成の印
 const ROWS2 = pythonRowsSignature({ headers: ["材料", "質量", "比率"], rows: [["強力粉"], ["水"]] }, "比率");
@@ -238,7 +240,7 @@ function Host({ editor }: { editor: any }) {
   return null;
 }
 
-async function mount(code: string, output = "") {
+async function mount(code: string, output = "", table: any = DOUGH) {
   let editor: any = null;
   const tree = () => (
     <LocaleProvider>
@@ -249,7 +251,7 @@ async function mount(code: string, output = "") {
               <Host editor={editor} />
               <SandboxEditor
                 blocks={[pythonBlock]}
-                initialContent={[DOUGH, { id: "py1", type: "python", props: { code, output } }] as any}
+                initialContent={[table, { id: "py1", type: "python", props: { code, output } }] as any}
                 onEditorReady={(e) => (editor = e)}
               />
             </TableMetaStoreProvider>
@@ -519,12 +521,12 @@ describe("表ごとの書き込みの振り分け", () => {
     expect(again.replaced).toEqual(again.approved);
   });
 
-  it("全列を列ごとの書き込みに開く（行の構成の印は置き換えたあとの表のもの）。1 列目は行数だけの印", () => {
+  it("全列を列ごとの書き込みに開く（行の構成の印は置き換えたあとの表のもの）。1 列目も同じ印（並べ替えで止まる）", () => {
     const w = { tableBlockId: "tb1", headers: ["材料", "合計"], rows: [["強力粉", "250"], ["水", "175"]] };
     const cols = tableWriteAsColumnWrites(w);
     expect(cols.map((c) => c.column)).toEqual(["材料", "合計"]);
-    expect(cols[1]).toEqual({ tableBlockId: "tb1", column: "合計", texts: ["250", "175"], rows: pythonRowsSignature({ headers: w.headers, rows: w.rows }, "合計") });
-    expect(cols[0].rows).toBe("2:");
+    expect(cols[1]).toEqual({ tableBlockId: "tb1", column: "合計", texts: ["250", "175"], rows: pythonRowsSignature({ headers: w.headers, rows: w.rows }, null) });
+    expect(cols[0].rows).toBe(cols[1].rows);
     expect(pythonOutputColumnWrites({ writes: [{ tableBlockId: "tb2", column: "z", texts: [], rows: "0:" }], tableWrites: [w] })).toHaveLength(3);
     // 表の行が結果と合わなくなったら止める
     const now = new Map(cols.map((c) => [pythonWriteKey(c), c.rows]));
@@ -683,5 +685,102 @@ describe("python ブロックと表ごとの書き込み", () => {
     const written = outputOf(editor)!.tableWrites!.map((w) => w.tableBlockId);
     const ids = editor.document.map((b: any) => b.id);
     expect(ids.slice(ids.indexOf("py1") + 1, ids.indexOf("py1") + 3)).toEqual(written);
+  });
+});
+
+// 1 列目に同じ値が続く表。行を区別するには 2 列目以降も要る
+const REPEATED = tableBlock("tb1", [
+  ["試料", "T", "比率"],
+  ["A", "300", ""],
+  ["A", "400", ""],
+  ["B", "300", ""],
+]);
+
+describe("行の構成の印（1 列目だけでは区別できない表）", () => {
+  const table = (rows: string[][], headers = ["試料", "T", "k"]) => ({ headers, rows });
+  const rows = [["A", "300", "1"], ["A", "400", "2"], ["B", "300", "3"]];
+  const swapped = [rows[1], rows[0], rows[2]];
+
+  it("1 列目で区別できる表は、今と同じ形の印", () => {
+    expect(pythonRowsSignature(table([["A", "1", "x"], ["B", "1", "y"]]), "k")).toMatch(/^2:[0-9a-f]{8}$/);
+    // 空・1 行
+    expect(pythonRowsSignature(table([]), "k")).toMatch(/^0:[0-9a-f]{8}$/);
+    expect(pythonRowsSignature(table([["Ａ　全角", "1", ""]]), "k")).toMatch(/^1:[0-9a-f]{8}$/);
+  });
+
+  it("区別できないときは、書き込み先でない列を足して、並べ替えで印が変わる", () => {
+    const sig = pythonRowsSignature(table(rows), "k");
+    expect(sig).toMatch(/^3:[0-9a-f]{8}:\["試料","T"\]$/);
+    expect(pythonRowsSignature(table(swapped), "k")).not.toBe(sig);
+    // 書き込み先の値は印に入らない
+    expect(pythonRowsSignature(table(rows.map((r) => [r[0], r[1], "9"])), "k")).toBe(sig);
+    expect(pythonRowsCurrent(table(rows), "k", sig)).toBe(sig);
+    expect(pythonRowsCurrent(table(swapped), "k", sig)).not.toBe(sig);
+    // 名前の列が無くなっていれば不一致
+    expect(pythonRowsCurrent(table(rows, ["試料", "温度", "k"]), "k", sig)).not.toBe(sig);
+    // 残した結果の形として読める
+    const output = { ...OUTPUT, writes: [{ tableBlockId: "tb1", column: "k", texts: ["1"], rows: sig }] };
+    expect(parsePythonOutput(stringifyPythonOutput(output))?.writes?.[0].rows).toBe(sig);
+  });
+
+  it("1 列目そのものへ書くときも、ほかの列で並べ替えが分かる。古い形の印は今までどおり", () => {
+    const sig = pythonRowsSignature(table(rows), "試料");
+    expect(pythonRowsCurrent(table(rows), "試料", sig)).toBe(sig);
+    expect(pythonRowsCurrent(table(swapped), "試料", sig)).not.toBe(sig);
+    expect(pythonRowsCurrent(table(swapped), "試料", "3:")).toBe("3:");
+    // 古い版の印（1 列目のハッシュ）は、区別できない表でも同じ照合
+    const old = pythonRowsSignature(table([["A"], ["B"]], ["試料"]), "k");
+    expect(pythonRowsCurrent(table([["A", "1", "2"], ["B", "3", "4"]]), "k", old)).toBe(old);
+  });
+
+  it("同じ実行が書くほかの列・計算ブロックが書く列は使わない", () => {
+    const tables = textsOf([REPEATED]);
+    const plan = planPythonWrites({
+      writes: [
+        { table: "Table 1", column: "比率", texts: ["1", "2", "3"] },
+        { table: "Table 1", column: "T", texts: ["1", "2", "3"] },
+      ],
+      tables,
+      approved: [],
+    });
+    expect(plan.pending.map((p) => p.rows.includes('"T"'))).toEqual([false, false]);
+    const calc = planPythonWrites({
+      writes: [{ table: "Table 1", column: "比率", texts: ["1", "2", "3"] }],
+      tables,
+      approved: [],
+      declarations: { c1: [{ tableBlockId: "tb1", column: "T" }] },
+    });
+    expect(calc.pending[0].rows).not.toContain('"T"');
+  });
+
+  it("中身がすべて同じ行は、区別できないことでは止めない", () => {
+    const same = table([["A", "1", ""], ["A", "1", ""]]);
+    const sig = pythonRowsSignature(same, "k");
+    expect(pythonRowsCurrent(same, "k", sig)).toBe(sig);
+  });
+
+  it("表ごとの書き込みは、書いた直後は止まらず、並べ替えると 1 列目も含めて止まる", () => {
+    for (const data of [rows, [["A", "1", "2"], ["B", "3", "4"], ["C", "5", "6"]]]) {
+      const writes = tableWriteAsColumnWrites({ tableBlockId: "tb1", headers: ["試料", "T", "k"], rows: data });
+      const current = (r: string[][]) => new Map(writes.map((x) => [pythonWriteKey(x), pythonRowsCurrent(table(r), x.column, x.rows)!]));
+      expect(pythonWritebackRequests("py1", writes, null, current(data)).paused).toEqual([]);
+      expect(pythonWritebackRequests("py1", writes, null, current([data[1], data[0], data[2]])).paused).toHaveLength(3);
+    }
+  });
+
+  it("実際の並べ替えのあと、書き込みは止まり、値は元の行に付いたまま", async () => {
+    const { container, editor } = await mount('tables["Table 1"]["比率"] = [1, 2, 3]', "", REPEATED);
+    await runAndSend(container, { writes: [{ table: "Table 1", column: "比率", texts: ["1", "2", "3"] }] });
+    await waitFor(() => expect(q(container, "python-write-ask")).toBeTruthy());
+    fireEvent.click(q(container, "python-write-allow")!);
+    await waitFor(() => expect(cellTexts(editor, 2)).toEqual(["1", "2", "3"]));
+    const live = q(container, "python-write-target")!.textContent;
+    act(() => sortTableBlock(editor, "tb1", 1, "desc"));
+    await waitFor(() => expect(q(container, "python-write-target")!.textContent).not.toBe(live));
+    expect([cellTexts(editor, 0), cellTexts(editor, 1), cellTexts(editor, 2)]).toEqual([
+      ["A", "A", "B"],
+      ["400", "300", "300"],
+      ["2", "1", "3"],
+    ]);
   });
 });

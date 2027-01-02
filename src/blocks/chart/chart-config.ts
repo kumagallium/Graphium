@@ -132,6 +132,9 @@ export type ChartMark = {
   value: string;
   /** 帯の終わり（帯だけ） */
   to?: string;
+  /** 同じ名前の項目が並ぶカテゴリ軸で、value / to が何回目か（2 以上のときだけ） */
+  nth?: number;
+  toNth?: number;
   /** 印に添える文字（注記）。空なら文字なし */
   label?: string;
   /** 右の Y 軸の値として読む（y-line / y-band だけ。右の軸が無い枠では左で読む） */
@@ -177,6 +180,10 @@ export function parseChartMarks(raw: unknown): ChartMark[] {
       const to = text("to", CHART_MARK_VALUE_MAX);
       if (to === undefined) continue;
       mark.to = to;
+    }
+    for (const k of kind === "x-band" ? (["nth", "toNth"] as const) : kind === "x-line" ? (["nth"] as const) : []) {
+      const n = Object.prototype.hasOwnProperty.call(v, k) ? v[k] : undefined;
+      if (typeof n === "number" && Number.isInteger(n) && n >= 2) mark[k] = n;
     }
     const label = text("label", CHART_MARK_LABEL_MAX);
     if (label !== undefined) mark.label = label;
@@ -1243,12 +1250,26 @@ function withValidErrorColumn(series: ChartSeriesConfig, headers: string[]): Cha
   return out;
 }
 
-/** テーブル選択直後の初期系列: X = 最初の列、系列 = それ以外の数値列 */
+/** 見出しが「X, Y, X, Y」のように同じ組の繰り返しなら、組の幅。違えば null */
+function repeatedGroupWidth(base: string[]): number | null {
+  for (let p = 2; p <= base.length / 2; p++) {
+    if (base.length % p !== 0 || new Set(base.slice(0, p)).size !== p) continue;
+    if (base.every((h, i) => h === base[i % p])) return p;
+  }
+  return null;
+}
+
+/** テーブル選択直後の初期系列: X = 最初の列、系列 = それ以外の数値列（組の繰り返しは組ごとの X） */
 export function suggestSeries(table: TableData, sourceBlockId: string): ChartSeriesConfig[] {
   const xColumn = table.suggested?.x ?? table.headers[0] ?? "";
-  return (table.suggested?.y ?? table.headers.slice(1))
-    .filter((h) => h.trim() !== "" && isNumericColumn(table, h))
-    .map((yColumn) => ({ sourceBlockId, xColumn, yColumn }));
+  const baseOf = (name: string) => table.baseHeaders?.[table.headers.indexOf(name)] ?? name.trim();
+  const width = table.baseHeaders && !table.suggested ? repeatedGroupWidth(table.baseHeaders) : null;
+  const pairs: Array<[string, string]> = width
+    ? table.headers.flatMap((h, i): Array<[string, string]> => (i % width === 0 ? [] : [[table.headers[i - (i % width)], h]]))
+    : (table.suggested?.y ?? table.headers.slice(1)).map((h): [string, string] => [xColumn, h]);
+  return pairs
+    .filter(([x, y]) => y.trim() !== "" && baseOf(y) !== baseOf(x) && isNumericColumn(table, y))
+    .map(([x, y]) => ({ sourceBlockId, xColumn: x, yColumn: y }));
 }
 
 /**

@@ -388,7 +388,7 @@ export function pythonWritesFit(writes: { texts: string[] }[], tableWrites: { he
 }
 
 const BLOCK_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/;
-/** 行の構成の印（行数:行の名前のハッシュ）。blocks/python/tables.ts の pythonRowsSignature が作る */
+/** 行の構成の印（行数:ハッシュ。区別に要るときは使った列名を足す）。blocks/python/tables.ts の pythonRowsSignature が作る */
 const ROWS_SIGNATURE_RE = /^\d{1,7}:[0-9a-f]{0,8}$/;
 
 /** 残した書き込み（output.writes）。1 つでも形が違えば null（呼び出し側は output ごと読まない） */
@@ -402,6 +402,8 @@ function parseOutputWrites(v: unknown): PythonOutputWrite[] | null {
     if (!r || typeof r !== "object") return null;
     if (typeof r.tableBlockId !== "string" || !BLOCK_ID_RE.test(r.tableBlockId) || !isTableOrColumnName(r.column)) return null;
     if (typeof r.rows !== "string" || !ROWS_SIGNATURE_RE.test(r.rows)) return null;
+    const keys = r.rowKeys;
+    if (keys !== undefined && !(Array.isArray(keys) && keys.every((k) => typeof k === "string"))) return null;
     const texts = parseWriteTexts(r.texts);
     if (!texts) return null;
     const column = r.column.trim();
@@ -410,7 +412,7 @@ function parseOutputWrites(v: unknown): PythonOutputWrite[] | null {
     seen.add(key);
     chars += totalChars(texts);
     if (chars > PYTHON_MAX_WRITE_TOTAL_CHARS) return null;
-    out.push({ tableBlockId: r.tableBlockId, column, texts, rows: r.rows });
+    out.push({ tableBlockId: r.tableBlockId, column, texts, rows: keys ? `${r.rows}:${JSON.stringify(keys)}` : r.rows });
   }
   return out;
 }
@@ -631,9 +633,17 @@ export function parsePythonOutput(raw: unknown): PythonOutput | null {
   };
 }
 
-/** 保存形（JSON 文字列）にする */
+/**
+ * 保存形（JSON 文字列）にする。行の印に付いた列名は rowKeys に分ける。rows に付けたまま残すと、
+ * 前の版が結果ごと読めなくなる（分けておけば、前の版では印が合わず、書き込みが止まるだけ）
+ */
 export function stringifyPythonOutput(o: PythonOutput): string {
-  return JSON.stringify(o);
+  if (!o.writes) return JSON.stringify(o);
+  const writes = o.writes.map((w) => {
+    const at = w.rows.indexOf(":[");
+    return at < 0 ? w : { ...w, rows: w.rows.slice(0, at), rowKeys: JSON.parse(w.rows.slice(at + 1)) as string[] };
+  });
+  return JSON.stringify({ ...o, writes });
 }
 
 /** 残した結果が、今のコードのものか（ハッシュが違えば古い結果） */

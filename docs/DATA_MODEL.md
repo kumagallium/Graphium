@@ -2943,7 +2943,10 @@ keeps doing so after the note is reopened. The values are those of the last run:
 when the table changes. Because `texts` is in the row order of that run, a write is declared only while the table's
 current `rows` signature equals the stored one: once a row is added, removed, renamed or moved, the block stops
 declaring it (the cells keep their values and move with their rows, a new row stays editable) and says so until the
-code is run again. The signature is a change detector (FNV-1a), not a protection. If another block declares the same table and column, a `python` block yields (always to a
+code is run again. The signature is a change detector (FNV-1a), not a protection. It is `<row count>:<hash>` of the
+first column; when the first column alone does not tell the rows apart (or is itself rewritten), further columns that
+no run or calculation writes are added and their names are kept in `rowKeys` (optional, e.g. `["sample","T"]`), and the
+comparison reads those columns by name. Older builds ignore `rowKeys`, see a different signature and stop writing. If another block declares the same table and column, a `python` block yields (always to a
 `calc` block; between two `python` blocks the one with the smaller block id writes). Duplicating, pasting or inserting a
 template remaps `tableBlockId` to the copied table when the table travels with the block (the rule of `calc` targets).
 

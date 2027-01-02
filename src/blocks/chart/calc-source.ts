@@ -8,6 +8,7 @@
 import type { CalcChartSource } from "../../features/table-meta/types";
 import type { ChartBlockConfig, ChartSeriesConfig } from "./chart-config";
 import { ownGet } from "../../lib/own-table";
+import { withUniqueHeaders } from "./chart-data";
 
 type CalcSources = Record<string, CalcChartSource> | null | undefined;
 
@@ -16,8 +17,10 @@ const COLUMN_KEYS = ["xColumn", "yColumn", "errorColumn", "groupColumn"] as cons
 function translate(config: ChartBlockConfig, sources: CalcSources, from: "names" | "headers", to: "names" | "headers"): ChartBlockConfig {
   let changed = false;
   const series = config.series.map((s): ChartSeriesConfig => {
-    const table = Object.prototype.hasOwnProperty.call(sources ?? {}, s.sourceBlockId) ? ownGet(sources!, s.sourceBlockId)!.read() : null;
-    if (!table) return s;
+    const read = Object.prototype.hasOwnProperty.call(sources ?? {}, s.sourceBlockId) ? ownGet(sources!, s.sourceBlockId)!.read() : null;
+    if (!read) return s;
+    // 画面の列名は、グラフが表を読むときと同じ形（同じ見出しは番号つき）
+    const table = { names: read.names, headers: withUniqueHeaders(read).headers };
     const out = { ...s };
     for (const key of COLUMN_KEYS) {
       const at = s[key] === undefined ? -1 : table[from].indexOf(s[key]!);

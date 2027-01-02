@@ -12,6 +12,7 @@ import {
   rowExtentInRange,
   applyStack,
   unstackValue,
+  withUniqueHeaders,
   type ChartDataResult,
   type TableData,
 } from "./chart-data";
@@ -611,5 +612,79 @@ describe("buildChartData: 値の数の上限", () => {
     expect(isNumericColumn(twice, "a")).toBe(false);
     expect(isNumericColumn(twice, "")).toBe(true);
     expect(isNumericColumn(twice, "b")).toBe(false);
+  });
+});
+
+describe("parseDateTime — 日付らしい形だけ", () => {
+  it.each(["-200", "-0.5", "−3", "-1.5e-3", "-200 ℃", "Sample-1", "A-1", "5-10", "1000-2000", "条件 1/5", "run 2:1 mix"])(
+    "%s は日付にしない",
+    (v) => expect(parseDateTime(v)).toBeNull(),
+  );
+  it.each([
+    "2026/1/5",
+    "2026-1-5",
+    "2026-01",
+    "2026/1/5 9:00",
+    "2026-08-14T09:05:00Z",
+    "2026-08-14T09:05:00.000+09:00",
+    "5-Jan-2026",
+    "Jan 5, 2026 10:30",
+    "Fri Aug 14 2026 09:05:00 GMT+0900 (日本標準時)",
+    "1/5",
+    "1/5/2026",
+    "1/5/26",
+    "1/5 9:00",
+    "2026/1/5(月)",
+    "2026-01-05 (Mon) 10:00",
+    "5-Jan-26",
+    "5-Jan",
+    "Jan-26",
+    "Fri, 02 Jan 2026 10:00:00 EST",
+  ])("%s は日付として読む", (v) => expect(parseDateTime(v)).not.toBeNull());
+  it("負の値や番号の X は時間軸にならない", () => {
+    expect(detectXAxisKind(["-200", "-100", "0"])).toBe("value");
+    expect(detectXAxisKind(["Sample-1", "Sample-2"])).toBe("category");
+  });
+});
+
+describe("カテゴリ軸の同じラベル", () => {
+  const t = (rows: string[][]): TableData => ({ headers: ["x", "y", "e"], rows });
+  const bar = (tables: TableData[], extra: object = {}) =>
+    buildChartData({ chartType: "bar", series: tables.map((table) => ({ table, xColumn: "x", yColumn: "y", ...extra })) });
+
+  it("2 回目以降も、行の順に別の項目になる（読めない y は空の項目）", () => {
+    const result = bar([t([["A", "1", "0.1"], ["B", "2", "0.2"], ["A", "3", "0.3"], ["A", "-", ""]])], { errorColumn: "e" });
+    expect(result.kind === "ok" && result.categories).toEqual(["A", "B", "A", "A"]);
+    expect(result.kind === "ok" && result.series[0].points).toEqual([1, 2, 3, null]);
+    expect(result.kind === "ok" && result.series[0].errors).toEqual([0.1, 0.2, 0.3, null]);
+  });
+
+  it("別の表は n 回目どうしが対応する", () => {
+    const result = bar([t([["A", "1", ""], ["A", "2", ""]]), t([["B", "5", ""], ["A", "6", ""], ["A", "7", ""], ["A", "8", ""]])]);
+    expect(result.kind === "ok" && result.categories).toEqual(["A", "A", "B", "A"]);
+    expect(result.kind === "ok" && result.series.map((s) => s.points)).toEqual([
+      [1, 2, null, null],
+      [6, 7, 5, 8],
+    ]);
+  });
+});
+
+describe("同じ見出しの列", () => {
+  it("2 つ目以降は番号つきの名前になる（既にある番号は避ける）", () => {
+    expect(withUniqueHeaders({ headers: ["T", "k", "T ", "k", "k (2)", ""], rows: [] }).headers).toEqual([
+      "T",
+      "k",
+      "T (2)",
+      "k (3)",
+      "k (2)",
+      "",
+    ]);
+    const plain: TableData = { headers: ["a", "b"], rows: [] };
+    expect(withUniqueHeaders(plain)).toBe(plain);
+  });
+
+  it("計算の結果の提案も、番号つきの名前に付け替える", () => {
+    const out = withUniqueHeaders({ headers: ["x", "k", "k"], rows: [], suggested: { x: "x", y: ["k", "k"] } });
+    expect(out.suggested).toEqual({ x: "x", y: ["k", "k (2)"] });
   });
 });

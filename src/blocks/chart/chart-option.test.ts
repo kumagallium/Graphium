@@ -1223,3 +1223,16 @@ describe("棒と数値の X 軸: 軸の自動の広がり（containShape）", ()
     expect(rect.x).toBeCloseTo(18, 0);
   });
 });
+
+describe("同じ名前が並ぶカテゴリ軸の目印", () => {
+  const result: OkResult = { kind: "ok", xAxis: "category", categories: ["A", "B", "A"], series: [{ points: [1, 2, 3] }] };
+  const linesOf = (marks: ChartBlockConfig["marks"]) =>
+    (buildOption(result, config({ marks })) as any).series.flatMap((s: any) => s.markLine?.data ?? []).map((d: any) => d.xAxis);
+
+  it("何回目かの指定があればその項目に、無ければ 1 つ目に立てる（名前では後ろに当たるので index で渡す）", () => {
+    expect(linesOf([{ kind: "x-line", value: "A", nth: 2 }])).toEqual([2]);
+    expect(linesOf([{ kind: "x-line", value: "A" }])).toEqual([0]);
+    expect(linesOf([{ kind: "x-line", value: "B" }])).toEqual(["B"]);
+    expect(linesOf([{ kind: "x-line", value: "A", nth: 3 }])).toEqual([]);
+  });
+});
