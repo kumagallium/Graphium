@@ -103,7 +103,6 @@ import {
   removeFromRecent,
   ensureIndex,
   applyLiveNoteFlags,
-  readIndexFile,
   updateIndexEntry,
   removeIndexEntry,
   softDeleteIndexEntry,
@@ -117,7 +116,13 @@ import {
   type GraphiumIndex,
   type NoteIndexEntry,
 } from "../features/navigation";
-import { INDEX_SCHEMA_VERSION } from "../features/navigation/index-file";
+import {
+  INDEX_SCHEMA_VERSION,
+  readIndexFileOrUnreadable,
+  setIndexWriteBlocked,
+  withStoredFlags,
+} from "../features/navigation/index-file";
+
 import {
   saveMediaIndex,
   setMediaEntryContexts,
@@ -196,6 +201,9 @@ import { deletePageTexts } from "../features/booklet/page-text-store";
 import { forgetCheckpoints, writeWithCheckpoint } from "../features/version-snapshots/checkpoint-capture";
 import { cancelAiReads } from "../features/media-ocr/ai-read-queue";
 import { kindBeforeFolderChange, stampNewNoteKind } from "../features/note-context/reserved-folders";
+
+/** 起動時に索引を読めなかったあと、読み直しを試す間隔 */
+const INDEX_RECOVERY_INTERVAL_MS = 5000;
 
 /**
  * メインエディタの保存先。エディタを開いた時点で決まり、保存のたびに
@@ -1199,8 +1207,43 @@ export function useFileManager(authenticated: boolean, options: FileManagerOptio
   useEffect(() => {
     if (!authenticated) return;
     // listFiles と同時にインデックスファイルの読み込みを開始
-    prefetchedIndexRef.current = readIndexFile().catch(() => null);
-  }, [authenticated]);
+    let cancelled = false;
+    setIndexWriteBlocked(false);
+    prefetchedIndexRef.current = readIndexFileOrUnreadable()
+      .catch(() => ({ index: null, unreadable: true }))
+      .then(({ index, unreadable }) => {
+        if (unreadable && !cancelled) {
+          // 読めるまで索引を書かない。読めたら、ゴミ箱・アーカイブの印を付け直してから書き始める
+          setIndexWriteBlocked(true);
+          void recover();
+        }
+        return index;
+      });
+    const recover = async () => {
+      while (!cancelled) {
+        await new Promise((resolve) => setTimeout(resolve, INDEX_RECOVERY_INTERVAL_MS));
+        if (cancelled) return;
+        const { index: stored, unreadable } = await readIndexFileOrUnreadable([]);
+        if (cancelled) return;
+        const live = noteIndexRef.current;
+        // 一覧を組んでいる途中なら、組み終わってから付け直す（途中の結果が印の無いまま書かれないように）
+        if (unreadable || !live) continue;
+        // 以後の組み直しも、読めた索引の印を元にする
+        prefetchedIndexRef.current = Promise.resolve(stored);
+        setIndexWriteBlocked(false);
+        const merged = stored ? withStoredFlags(live, stored) : live;
+        noteIndexRef.current = merged;
+        setNoteIndex(merged);
+        queueSaveIndex(merged);
+        return;
+      }
+    };
+    // 書き込みの止めは、ここでは外さない（閉じる間際の保存が、印の無い索引を書かないように）。
+    // 次に始まるときに外す
+    return () => {
+      cancelled = true;
+    };
+  }, [authenticated, queueSaveIndex]);
 
   // ファイル一覧が取得されたらインデックスを構築（先行読み込み結果を利用）
   useEffect(() => {

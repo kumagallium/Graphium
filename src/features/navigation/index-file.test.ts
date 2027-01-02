@@ -14,6 +14,10 @@ import {
   INDEX_SCHEMA_VERSION,
   findIncomingReferences,
   findIncomingReferencesMap,
+  readIndexFileOrUnreadable,
+  saveIndexFile,
+  setIndexWriteBlocked,
+  withStoredFlags,
   type GraphiumIndex,
   type NoteIndexEntry,
 } from "./index-file";
@@ -1301,5 +1305,74 @@ describe("ensureIndex: 以前の一覧に混ざっていたスキルの行", () 
     } finally {
       setActiveProvider(original.id);
     }
+  });
+});
+
+describe("起動時に索引を読めなかったとき", () => {
+  const row = (noteId: string, flags: Partial<NoteIndexEntry> = {}): NoteIndexEntry => ({
+    ...buildIndexEntry(noteId, mockDoc()),
+    ...flags,
+  });
+  const indexOf = (...notes: NoteIndexEntry[]): GraphiumIndex => ({
+    version: INDEX_SCHEMA_VERSION,
+    updatedAt: "2026-04-01T00:00:00Z",
+    notes,
+  });
+  let strict: () => Promise<unknown>;
+  const written: unknown[] = [];
+  const useProvider = () => {
+    registerProvider({
+      id: "test-unreadable",
+      readAppData: async () => null,
+      readAppDataStrict: () => strict(),
+      writeAppData: async (_key: string, data: unknown) => void written.push(data),
+    } as unknown as StorageProvider);
+    setActiveProvider("test-unreadable");
+  };
+
+  it("「無い」と「読めない」を分け、壊れた中身は作り直させる", async () => {
+    useProvider();
+    strict = async () => null;
+    expect(await readIndexFileOrUnreadable([])).toEqual({ index: null, unreadable: false });
+    strict = async () => {
+      throw new Error("503");
+    };
+    expect(await readIndexFileOrUnreadable([0])).toEqual({ index: null, unreadable: true });
+    strict = async () => JSON.parse("{");
+    expect(await readIndexFileOrUnreadable([])).toEqual({ index: null, unreadable: false });
+  });
+
+  it("一瞬の失敗なら読み直して使う", async () => {
+    useProvider();
+    let calls = 0;
+    strict = async () => {
+      if (++calls === 1) throw new Error("503");
+      return indexOf(row("n1", { deletedAt: "2026-04-01T00:00:00Z" }));
+    };
+    const { index, unreadable } = await readIndexFileOrUnreadable([0]);
+    expect(unreadable).toBe(false);
+    expect(index?.notes[0].deletedAt).toBe("2026-04-01T00:00:00Z");
+  });
+
+  it("読めるまでは索引を書かない", async () => {
+    useProvider();
+    setIndexWriteBlocked(true);
+    await saveIndexFile(indexOf(row("n1")));
+    expect(written).toHaveLength(0);
+    setIndexWriteBlocked(false);
+    await saveIndexFile(indexOf(row("n1")));
+    expect(written).toHaveLength(1);
+  });
+
+  it("保存してあったゴミ箱・アーカイブの印を付け直す。読めない間に付けた印はそのまま", () => {
+    const merged = withStoredFlags(
+      indexOf(row("a"), row("b", { archivedAt: "2026-05-01T00:00:00Z" }), row("c")),
+      indexOf(row("a", { deletedAt: "2026-04-01T00:00:00Z" }), row("b", { deletedAt: "2026-04-01T00:00:00Z" })),
+    );
+    expect(merged.notes.map((n) => [n.noteId, n.deletedAt, n.archivedAt])).toEqual([
+      ["a", "2026-04-01T00:00:00Z", undefined],
+      ["b", undefined, "2026-05-01T00:00:00Z"],
+      ["c", undefined, undefined],
+    ]);
   });
 });

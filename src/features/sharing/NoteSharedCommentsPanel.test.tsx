@@ -24,6 +24,7 @@ const h = vi.hoisted(() => ({
   notified: 0,
   createCalls: [] as unknown[],
   deleteCalls: [] as unknown[],
+  createError: null as string | null,
 }));
 
 vi.mock("./shared-library-store", async (importOriginal) => {
@@ -56,6 +57,7 @@ vi.mock("./shared-comments", async (importOriginal) => {
     // 書き込みだけ差し替える（読み出し・スレッド組み立ては本物を通す）
     createComment: async (options: unknown) => {
       h.createCalls.push(options);
+      if (h.createError) return { ok: false as const, error: h.createError };
       return { ok: true as const, entry: {} as SharedEntry };
     },
     deleteComment: async (options: unknown) => {
@@ -119,6 +121,7 @@ beforeEach(() => {
   h.notified = 0;
   h.createCalls = [];
   h.deleteCalls = [];
+  h.createError = null;
   localStorage.clear();
 });
 
@@ -138,6 +141,21 @@ describe("NoteSharedCommentsPanel", () => {
 
     expect(screen.getByText("温度の根拠を足してください。")).toBeTruthy();
     expect(screen.queryByText("別のノートへの指摘")).toBeNull();
+  });
+
+  it("投稿に失敗したら、打った文を入力欄に残す", async () => {
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    h.createError = "共有フォルダに届きません";
+    renderPanel();
+    await settle();
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    fireEvent.change(input, { target: { value: "長いコメント" } });
+    fireEvent.click(screen.getByRole("button", { name: t("comment.post") }));
+    await settle();
+    expect(h.createCalls).toHaveLength(1);
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(input.value).toBe("長いコメント");
+    alert.mockRestore();
   });
 
   it("返信は root の id に付く（返信への返信を作らない）", async () => {

@@ -66,6 +66,23 @@ describe("snapshot-store", () => {
     expect(await listSnapshots(provider, "note-1")).toHaveLength(2);
   });
 
+  it("一覧を読めなかったときは版を残さず、過去の版を一覧から消さない", async () => {
+    const provider = makeProvider();
+    await takeSnapshot(provider, "note-1", makeDoc("初期案"));
+    await takeSnapshot(provider, "note-1", makeDoc("増額版"));
+    const read = provider.readAppData!;
+    // 通信の失敗。ふつうの読み込みは「無い」と同じ null を返す
+    const failing = {
+      ...provider,
+      readAppData: async () => null,
+      readAppDataStrict: async () => {
+        throw new Error("appdata read failed: 503");
+      },
+    } as unknown as StorageProvider;
+    await expect(takeSnapshot(failing, "note-1", makeDoc("三つ目"))).rejects.toThrow("503");
+    expect((await listSnapshots({ ...provider, readAppData: read } as StorageProvider, "note-1")).map((m) => m.version)).toEqual([1, 2]);
+  });
+
   it("直近と同一内容なら新しい版を作らない（unchanged）", async () => {
     const provider = makeProvider();
     const doc = makeDoc("同じ本文");

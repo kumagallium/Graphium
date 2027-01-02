@@ -23,7 +23,7 @@ import { NoteTrustMark } from "../source-trust/ItemTrustMark";
 import { listCollationLocale } from "../../lib/locale-format";
 import { Breadcrumb } from "../../components/Breadcrumb";
 import { ListBackTitle } from "../../components/ListBackTitle";
-import { bestHitsBySource, useLexicalStatus } from "../lexical-search";
+import { bestHitsBySource, phraseHitsBySource, useLexicalStatus } from "../lexical-search";
 import { keepListed, useRangeSelect } from "../../hooks/use-range-select";
 import { useListPeekKeys } from "../../hooks/use-list-peek-keys";
 import { useResponsiveColumns } from "../../hooks/use-responsive-columns";
@@ -422,7 +422,12 @@ export function NoteListView({
   const bodyHits = useMemo(() => {
     const q = searchQuery.trim();
     if (!q) return new Map<string, { snippet: { text: string } }>();
-    return bestHitsBySource(q, ["note", "wiki"], { limit: 200 });
+    // 語のどれか 1 つで当たる広い探し方は点数順の 200 件まで。それだけだと、よく出る語では
+    // 「入れた言葉がそのまま入っている」ノートまで黙って漏れるので、そちらは全部足す。
+    // ナレッジはこの一覧に出ないので探さない（枠だけを使う）
+    const hits = bestHitsBySource(q, ["note"], { limit: 200 });
+    for (const [id, hit] of phraseHitsBySource(q, ["note"], { limit: Infinity })) hits.set(id, hit);
+    return hits;
     // lexicalRevision は索引の変化を拾うための依存
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery, lexicalRevision]);
