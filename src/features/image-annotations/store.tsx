@@ -97,12 +97,13 @@ export function useImageAnnotationStoreOptional(): ImageAnnotationStore | null {
   return useContext(Ctx);
 }
 
-/** ブロック木のうち、種別が image のブロックの ID（子ブロックを含む） */
+/** ブロック木のうち、注釈を持てるブロックの ID（子ブロックを含む）。画像と、画像を書き直している手書きの欄 */
 function collectImageBlockIds(blocks: readonly any[] | null | undefined): Set<string> {
   const ids = new Set<string>();
   const walk = (list: readonly any[]) => {
     for (const block of list) {
-      if (block?.id && block.type === "image") ids.add(block.id);
+      // 書き直しの途中で保存しても、注釈を落とさない
+      if (block?.id && (block.type === "image" || (block.type === "ink" && block.props?.fromImage))) ids.add(block.id);
       if (Array.isArray(block?.children) && block.children.length > 0) walk(block.children);
     }
   };
@@ -111,7 +112,7 @@ function collectImageBlockIds(blocks: readonly any[] | null | undefined): Set<st
 }
 
 /**
- * 保存に書く注釈を、本文に実在する image ブロックのものだけにする。
+ * 保存に書く注釈を、本文に実在する image ブロック（書き直し中のものを含む）のものだけにする。
  * ストアの項目は消さない — Undo でブロックが戻れば、次の保存で注釈ごと戻る。
  * 残る項目が無ければ undefined（項目ごと省く）。
  */

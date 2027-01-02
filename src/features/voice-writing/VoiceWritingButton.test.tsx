@@ -3,7 +3,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LocaleProvider, syncLocale } from "../../i18n";
-import { VoiceWritingButton, VoiceWritingButtonView, canUseVoiceWriting, isMeetingBusy, isVoiceWritingShortcut } from "./VoiceWritingButton";
+import {
+  VoiceWritingButton,
+  VoiceWritingButtonView,
+  canUseVoiceWriting,
+  isMeetingBusy,
+  isVoiceWritingShortcut,
+  requestVoiceWritingToggle,
+} from "./VoiceWritingButton";
+import { startVoiceWriting } from "./controller";
 
 vi.mock("./controller", () => ({ startVoiceWriting: vi.fn(), stopVoiceWriting: vi.fn() }));
 vi.mock("../meeting-recorder/use-meeting-recorder", () => ({ useMeetingPhase: () => "idle" }));
@@ -117,5 +125,16 @@ describe("VoiceWritingButton（保存前の新しいノート）", () => {
     fireEvent.click(screen.getByLabelText("声で書く"));
     expect(ensureNoteId).not.toHaveBeenCalled();
     expect(start.mock.calls[0][0]).toMatchObject({ noteId: "n2" });
+  });
+});
+
+describe("チャットへの渡し方", () => {
+  it("呼びかけなしの印（judged）を、そのまま onAsk へ渡す", async () => {
+    const onAsk = vi.fn().mockResolvedValue(null);
+    show(<VoiceWritingButton noteId="n1" getEditor={() => null} aiEnabled onAsk={onAsk} />);
+    act(() => requestVoiceWritingToggle());
+    const { ask } = vi.mocked(startVoiceWriting).mock.lastCall![0];
+    await ask!("次は何をすればいい", { judged: true });
+    expect(onAsk).toHaveBeenLastCalledWith("次は何をすればいい", { judged: true });
   });
 });

@@ -72,7 +72,7 @@ If the series note is open in the editor, close it (open another note) before im
 
 ## What the note holds
 
-- **A table of runs**: one row per run with its status, times, one column per parameter, and the remark. A new parameter adds a column.
+- **A table of runs**: one row per run with its status, times, one column per parameter, and the remark. A new parameter adds a column. You can add, remove or reorder columns; the next import picks each column by its heading. A removed column is not filled again (only the remark column is recreated).
 - **A section per run that sent a result**: the result as a table, and the same data as a CSV file.
 - **History**: each import is recorded with the instrument as the writer, so the note's history tells the instrument's imports apart from your own edits.
 

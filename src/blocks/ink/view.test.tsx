@@ -66,3 +66,20 @@ it("ペンを使うと「指で書く」が出て、入れたあとペンが触�
   fireEvent.pointerUp(canvas, penAt);
   expect(button()?.getAttribute("aria-pressed")).toBe("false");
 });
+
+it("取り消しで画像に戻ったブロックには、遅れた書きかけを書かない", () => {
+  let current = { id: "ink-1", type: "ink", props: { strokes: "", height: 280, zoom: 1 } };
+  const updateBlock = vi.fn();
+  const editor = { isEditable: true, getBlock: () => current, updateBlock };
+  const { getByTestId, unmount } = render(
+    <LocaleProvider>
+      <InkBlockView block={current as any} editor={editor as any} />
+    </LocaleProvider>,
+  );
+  const canvas = getByTestId("ink-canvas");
+  fireEvent.pointerDown(canvas, penAt);
+  fireEvent.pointerUp(canvas, penAt);
+  current = { ...current, type: "image" };
+  unmount();
+  expect(updateBlock).not.toHaveBeenCalled();
+});

@@ -335,3 +335,69 @@ describe("adoptRunGroup", () => {
     expect(s.getRegistry().series).toEqual({});
   });
 });
+
+describe("人が列を変えた一覧の表への追記（見出しの名前で対応づける）", () => {
+  const base = () => buildSeriesNote({ group: { deviceName: "A", series: "C" }, runs: [run({ parameters: { T: 1 } })], labels });
+  /** 先頭行から順に、列の並びを書き換える */
+  const edit = (first: ReturnType<typeof base>, change: (cells: unknown[], row: number) => unknown[]) => {
+    const doc = structuredClone(first.doc);
+    const table = (doc.pages[0].blocks as unknown as Array<{ id: string; content: { rows: { cells: unknown[] }[] } }>).find(
+      (x) => x.id === first.tableBlockId,
+    )!;
+    table.content.rows = table.content.rows.map((r, i) => ({ cells: change(r.cells, i) }));
+    return doc;
+  };
+  const text = (t: string) => [{ type: "text", text: t, styles: {} }];
+  const append = (doc: GraphiumDocument, id: string, parameters: Record<string, number>, use: SeriesLabels = labels) =>
+    appendRunsToSeriesNote(doc, id, {
+      group: { series: "C" },
+      runs: [run({ id: "b".repeat(32), title: "next", parameters, note: "memo" })],
+      labels: use,
+    })!;
+
+  it("足した列は空のまま、入れ替えた列は名前どおりに入る", () => {
+    const first = base();
+    // Run, Status, Started, Ended, T, Note → 担当, T, Run, Status, Started, Ended, Note
+    const doc = edit(first, (c, i) => [text(i === 0 ? "担当" : ""), c[4], c[0], c[1], c[2], c[3], c[5]]);
+    const next = append(doc, first.tableBlockId, { T: 2, P: 3 });
+    expect(next.tableBlockId).toBe(first.tableBlockId);
+    const rows = tableRows(next.doc, first.tableBlockId);
+    expect(rows[0]).toEqual(["担当", "T", "Run", "Status", "Started", "Ended", "P", "Note"]);
+    expect(rows[2]).toEqual(["", "2", "next", "OK", "", "", "3", "memo"]);
+  });
+
+  it("消した固定の列には書かない。メモの列は無ければ末尾に作る", () => {
+    const first = base();
+    const doc = edit(first, (c) => [c[0], c[4]]);
+    const rows = tableRows(append(doc, first.tableBlockId, { T: 2, P: 3 }).doc, first.tableBlockId);
+    expect(rows).toEqual([
+      ["Run", "T", "P", "Note"],
+      ["650C", "1", "", ""],
+      ["next", "2", "3", "memo"],
+    ]);
+  });
+
+  it("表示言語を切り替えても、ほかの言語の既定の見出しを引き当てる", () => {
+    const first = base();
+    const other: SeriesLabels = { ...labels, run: "実行", status: "状態", startedAt: "開始", endedAt: "終了", note: "メモ" };
+    const next = append(first.doc, first.tableBlockId, { T: 2 }, other);
+    expect(tableRows(next.doc, first.tableBlockId)[0]).toEqual(["Run", "Status", "Started", "Ended", "T", "Note"]);
+    expect(tableRows(next.doc, first.tableBlockId)[2]).toEqual(["next", "OK", "", "", "2", "memo"]);
+  });
+
+  it("固定の見出しと同じ名前のパラメーターがあっても、列を取り違えない", () => {
+    const first = buildSeriesNote({ group: { deviceName: "A", series: "C" }, runs: [run({ parameters: { Note: 1, Status: 2 } })], labels });
+    const next = append(first.doc, first.tableBlockId, { Note: 3, Status: 4 });
+    expect(tableRows(next.doc, first.tableBlockId)[2]).toEqual(["next", "OK", "", "", "3", "4", "memo"]);
+  });
+
+  it("見出しが 1 つも読めなければ、既存の表は触らず新しく作る", () => {
+    const first = base();
+    const doc = edit(first, (c, i) => (i === 0 ? c.map((_, j) => text(`x${j}`)) : c));
+    const before = tableRows(doc, first.tableBlockId);
+    const next = append(doc, first.tableBlockId, { P: 2 });
+    expect(next.tableBlockId).not.toBe(first.tableBlockId);
+    expect(tableRows(next.doc, first.tableBlockId)).toEqual(before);
+    expect(tableRows(next.doc, next.tableBlockId)).toHaveLength(2);
+  });
+});

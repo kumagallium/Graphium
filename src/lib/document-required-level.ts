@@ -46,8 +46,13 @@ export const LEVEL_12 = 12;
 export const LEVEL_13 = 13;
 /** python.caption（Python ブロックの結果の下のキャプション）を足した段。知らない版は保存でキャプションを消す */
 export const LEVEL_14 = 14;
+/**
+ * ink.fromImage（書き直し中の画像の説明文・表示幅など）を足した段。知らない版は保存で消すので、
+ * 書き終えた画像から説明文が無くなる。書き終えれば欄ごと消え、下の段に戻る
+ */
+export const LEVEL_15 = 15;
 /** このアプリが書く、いちばん新しい段（MAX_DOCUMENT_VERSION の元） */
-export const LATEST_DOCUMENT_LEVEL = LEVEL_14;
+export const LATEST_DOCUMENT_LEVEL = LEVEL_15;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -75,6 +80,7 @@ export const LEVEL_7_FEATURES = [
   { id: "calc.units", since: "v0.232.2", level: 13, loss: "表の見出しの単位を付けずに計算し直され、値が変わる" },
   { id: "block.pageBreak", since: "v0.214.2", level: 7, loss: "改ページが消える（古い版は種類を知らない）" },
   { id: "block.ink", since: "v0.224.1 の次", level: 12, loss: "書きかけの手書きの欄が丸ごと消える（古い版は種類を知らない）" },
+  { id: "ink.fromImage", since: "v0.234.44 の次", level: 15, loss: "書き直し中の画像の説明文と表示幅が消える" },
   { id: "chart.chartType=box", since: "v0.197.0", level: 7, loss: "箱ひげ図が折れ線に読み替えられ、保存で種類が消える" },
   { id: "chart.series.groupColumn", since: "v0.198.2", level: 7, loss: "箱を分ける列の指定が消える" },
 ] as const;
@@ -110,6 +116,8 @@ export function level7FeaturesOfBlock(block: unknown): Level7FeatureId[] {
   } else if (block.type === "python") {
     if (nonEmpty(props.output)) out.push("python.output");
     if (nonEmpty(props.caption)) out.push("python.caption");
+  } else if (block.type === "ink") {
+    if (nonEmpty(props.fromImage)) out.push("ink.fromImage");
   } else if (block.type === "calc") {
     if (nonEmpty(props.scope)) out.push("calc.scope");
     if (nonEmpty(props.units)) out.push("calc.units");
