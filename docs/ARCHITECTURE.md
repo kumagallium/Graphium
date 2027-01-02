@@ -5512,7 +5512,9 @@ The same `src/` tree is built four different ways.
   (macOS asks `CGPreflightScreenCaptureAccess`; the microphone is left to
   the OS prompt on first use), `meeting_rec_start`, `meeting_rec_stop`
   (returns the two file ids, the duration and the dropped-packet count),
-  `meeting_rec_status`; events `meeting-rec-level` (RMS per track every
+  `meeting_rec_status`, `meeting_rec_open_screen_settings` /
+  `meeting_rec_open_mic_settings` (open the OS permission page; the latter is
+  also used by voice input); events `meeting-rec-level` (RMS per track every
   500 ms for the on-screen meters), `meeting-rec-error` (one track failing
   — a denied microphone, say — does not stop the other) and
   `meeting-rec-stopped` (the three-hour limit). System audio needs the

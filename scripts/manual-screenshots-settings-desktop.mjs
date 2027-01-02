@@ -51,6 +51,14 @@ async function open() {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, locale: "en-US" });
   await ctx.addInitScript(() => localStorage.setItem("graphium_locale", "en"));
   const page = await ctx.newPage();
+  // Storybook にバックエンドは無い。About の「接続状態」が「応答していない」にならないよう、正常の応答を返す
+  await page.route("**/api/health", (route) =>
+    route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" },
+      contentType: "application/json",
+      body: JSON.stringify({ status: "ok", components: { backend: "ok", auth: "ok" } }),
+    }),
+  );
   await page.route(STORY_ROUTE, async (route) => {
     const res = await route.fetch();
     const text = await res.text();

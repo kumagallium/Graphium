@@ -17,7 +17,7 @@
 アカウントの登録は要りません。次の 3 つから、合うものを選んでください。
 
 - **ブラウザで試す**: [kumagallium.github.io/Graphium/app](https://kumagallium.github.io/Graphium/app/) を開きます。ノートはこのブラウザの保存領域に入ります。まず触ってみるための入口と考えてください。
-- **デスクトップアプリ**: ファイルがディスクに残り、AI 機能も使えます。[デスクトップアプリ](/ja/desktop-app)と[保存と同期](/ja/storage-and-sync)を参照してください。
+- **デスクトップアプリ**: ファイルがディスクに残り、AI 機能も使えます。[デスクトップアプリ](/ja/desktop-app)と[保存と同期](/ja/storage-and-sync)を参照してください。初めて開いたときのようこそ画面で、**変更…** を押すと保存先のフォルダを選べます。
 - **作れるノートの例を見る**: [見本集](/ja/examples)から、Graphium で作れるノートを 1 本ずつ開けます。
 - **見本のノートを眺める**: [kumagallium.github.io/Graphium/app/?demo=curry-ja](https://kumagallium.github.io/Graphium/app/?demo=curry-ja) を開きます。最初から、次のものが入っています。
   - カレー作りの記録 12 本
@@ -27,7 +27,7 @@
   右下の案内が、記録、AI が束ねたトピック、チャットの記録の 3 つを順に見せてくれます。AI の接続は要りません。見本は専用の置き場に入るので、書き足しても自分のノートには残りません。自分のノートに戻るには、上の帯の **自分のノートへ** を押します。
 - **実験ノートの見本を眺める**: [kumagallium.github.io/Graphium/app/?demo=thermo-ja](https://kumagallium.github.io/Graphium/app/?demo=thermo-ja) を開きます。架空の熱電材料の研究の記録 12 本（固相合成、XRD、ゼーベック係数の測定、再現しなかった回を含む）から作った、同じ形の見本です。使い方はカレーの見本と同じで、AI の接続は要りません。
 
-![見本のノート（図は英語版の見本、パン作りの記録です）。右下の案内と、AI に聞いた会話の記録](/screenshots/sample-walkthrough.png)
+![見本のノート（図は英語版の見本、パン作りの記録です）。右の案内と、AI に聞いた会話の記録](/screenshots/sample-walkthrough.png)
 
 先に動画で見たい方は、次の 1 分の動画（音声なし）をどうぞ。記録をフォルダごと入れると、トピックができ、AI がその記録を根拠に答えるところまで、続けて見られます。
 

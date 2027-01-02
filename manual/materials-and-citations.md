@@ -113,7 +113,7 @@ There is a round button at the bottom right of the screen. It sits in the same p
 
 This is the way in for what is in front of you right now. To bring in files you already have, use **Bring in** in the left nav (see [Bring in what you already have](#bring-in-what-you-already-have)).
 
-![The round button opened at the bottom right of the Home screen. From the left: icons for Write a memo, Add a photo or video to materials, Record audio to materials and Add a URL to materials, with the close button at the right end. Behind it, Home lists today's records, a photo (crumb-cross-section.png) and a memo, with the calendar and the search field on the right.](/screenshots/capture-dock-open.png)
+![The round button opened at the bottom right of the Home screen. From the left: Memo, Photo, Recording and URL, each an icon with its name, with the close button at the right end. Behind it, Home lists today's records, a photo (crumb-cross-section.png) and a memo, with the calendar and the search field on the right.](/screenshots/capture-dock-open.png)
 
 | Button | Where it goes |
 |---|---|
@@ -123,7 +123,7 @@ This is the way in for what is in front of you right now. To bring in files you 
 | **Add a URL to materials** | **URLs** in your materials. The **Register URL** window opens |
 
 - What you add does not go into a note. To use it in a note later, pick it from `@` or `/`.
-- While a chat is open, the circle moves above the chat's input area. It does not cover the send button.
+- While a chat is open, the circle moves above the chat's input area. It does not cover the ask button (the up arrow).
 - While a note is open, the same place holds the [writing tools](/notes-and-editor#handwriting) instead, on a computer and on an iPad alike. What you add goes into that note. Only **Write a memo** stays, at the left end of the tools. To add to your materials only, use the circle on a screen with no note open, or the materials screen.
 - While you are typing on a screen with no note open (while the keyboard is up), the circle is not shown.
 - On the phone capture screen, the bar at the bottom takes its place — see [Mobile](/mobile).
@@ -225,7 +225,7 @@ For an `.xlsx` without formulas, the menu says there is nothing to turn into cal
 
 There are four ways in: **Bring in** in the sidebar, the **Bring in files** chip at the top of an empty note, the empty-state receptacle in the note list and material gallery, or dropping a folder or files anywhere in the window (a banner appears while you drag). The intake screen has two tabs, **Files** and **AI conversations**; this section is about **Files**, and the other tab is described in [Bring in AI conversations](#bring-in-ai-conversations).
 
-![The intake screen on the Files tab, next to the AI conversations tab, with buttons to choose a folder or files](/screenshots/intake-receptacle.png)
+![The intake screen on the Files tab, next to the AI conversations tab, with a Choose files button and a Choose a folder link under it](/screenshots/intake-receptacle.png)
 
 The rule is one sentence: **Markdown becomes notes. PDF, Office files, images and CSV become materials.** Audio, video, and delimited data (`.csv` / `.tsv` / `.txt` / `.dat`) are materials too. A `.pptx` or `.xlsx` is expanded on the way in — see above. The older `.doc` / `.xls` / `.ppt` are registered as they are, and [their text becomes searchable](#older-office-files). Anything Graphium can't open, such as archives or files without an extension, is not taken in; the report lists those by extension and count instead of dropping them silently. Hidden files and folders (names starting with `.`, such as `.git` or `.obsidian`) are left out.
 

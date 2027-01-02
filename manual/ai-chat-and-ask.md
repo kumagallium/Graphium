@@ -90,9 +90,9 @@ Models treated as able to see images: Anthropic, Google, GitHub Copilot, OpenAI 
 In the desktop app, a microphone button sits at the right of the `⌘K` box and next to the image button in both chat inputs (the panel beside a note and the chat without a note). Press it, say what you are looking for, and stop talking: recording ends by itself after about 1.5 seconds of silence, or press the button again. The words are typed into the input — nothing is sent or run until you press `Enter`, so you can fix a misheard word first. `Esc` while recording throws the recording away.
 
 - In `⌘K`, short phrases work best ("bread salt ratio"): the search lists notes that contain every word you said. A whole sentence is better asked through the **Ask AI** row in the same box.
-- Speech is turned into text on your computer with the same model as [voice notes](/voice-notes#settings), using its **Language** and **Frequent terms** settings. Graphium also hands the model the chemical formulas and acronyms that appear most in your note titles and headings (`NaCl`, `HPLC`, `XRD` …), so they are more likely to come out spelled the way you write them. Japanese technical words are not picked up this way: if a word keeps coming out in hiragana (はっこう for 発酵), add it to **Frequent terms**. See [the measurement](/evaluations/voice-input-hints). If no model is downloaded yet, the button says so — download one in **Settings → AI → Voice notes**.
+- Speech is turned into text on your computer with the same model as [voice notes](/voice-notes#settings), using its **Language** and **Frequent terms** settings. Graphium also hands the model the chemical formulas and acronyms that appear most in your note titles and headings (`NaCl`, `HPLC`, `XRD` …), so they are more likely to come out spelled the way you write them. Japanese technical words are not picked up this way: if a word keeps coming out in hiragana (はっこう for 発酵), add it to **Frequent terms**. See [the measurement](/evaluations/voice-input-hints). If no model is downloaded yet, pressing the button says so before recording starts, and you can download it right there with **Download** (or press **Open settings**).
 - One recording is up to 30 seconds. Neither the audio nor the text is saved anywhere; you decide whether to send what ends up in the input.
-- If you see **No voice was heard. Please check the microphone permission.**, check that Graphium may use the microphone (macOS: System Settings → Privacy & Security → Microphone).
+- If you see **No speech was heard** or **Microphone access is not allowed**, check that Graphium may use the microphone (macOS: System Settings → Privacy & Security → Microphone). For the second message, **Open settings** takes you there.
 - The web version has no button: the browser's speech recognition sends the audio to an outside service.
 
 ## Choosing what grounds the answer <Badge type="tip" text="Added in v0.16.8 (2026-07-02)" />
@@ -373,7 +373,7 @@ There are two ways in:
 
 Both open a new chat with **Grounding** set to **How to**. Three example questions sit under the input, and clicking one sends it as is. Below them, **Open the manual** and a few links by what you want to do (write notes, bring in materials, record steps, set up AI, capture from your phone) open this manual in your browser, without using AI. You can also switch an ongoing chat to **How to** with the **Grounding** chip.
 
-![A new chat opened from Ask how to: How to is selected on the Grounding chip under the input, and three example questions sit below it, each sent as is when clicked](/screenshots/chat-how-to.png)
+![A new chat opened from Ask how to: How to is selected on the Grounding chip at the bottom of the input box, and three example questions sit below it, each sent as is when clicked](/screenshots/chat-how-to.png)
 
 While **How to** is selected:
 
@@ -627,7 +627,9 @@ The last row of results is always **Ask AI: "your text"** — select it, or pres
 
 ## Skills: saved prompt templates
 
-A skill is a reusable instruction document — for example a writing-voice guide or a domain glossary — that Graphium can add to the AI's instructions. Open **Skill** in the bottom section of the left nav, under the tabs (it sits in the same place in every tab, and appears once an AI model is registered), to see them. Graphium ships with built-in system skills, which cannot be deleted but can be edited and restored with **Reset to default**.
+A skill is a reusable instruction document — for example a writing-voice guide or a domain glossary — that Graphium can add to the AI's instructions. In the app they are called **AI rules (skills)**. Open **Settings → AI** and press **Open** on the **AI rules (skills)** row to see the list (the row appears once an AI model is registered). Graphium ships with built-in system skills, which cannot be deleted but can be edited and restored with **Reset to default**.
+
+At the top of the list, a short note says what a skill is for, and **Start from an example** offers three: **Keep units and significant figures consistent**, **Keep technical terms consistent** and **Answer briefly, conclusion first**. Pressing one opens the New Skill dialog with the title, description, **Where to use** and body already filled in; nothing is saved until you press **Create**. Once you have a skill of your own, the three are folded into one **Start from an example** button. The built-in skills are a starting point too: rewrite them as you like.
 
 Each skill's **Edit** dialog controls:
 
