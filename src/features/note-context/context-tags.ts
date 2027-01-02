@@ -74,6 +74,26 @@ export function aggregateNoteContexts(
 }
 
 /**
+ * 「＋ フォルダ」の候補。使われているフォルダ（件数つき）に、中身がまだ無いフォルダの定義を
+ * 件数 0 で足す。名寄せは小文字比較で、使われている方の表記を残す。
+ */
+export function folderSuggestions(
+  entries: readonly { noteContexts?: string[] }[],
+  emptyFolders: readonly string[] = [],
+): { value: string; count: number }[] {
+  const result = aggregateNoteContexts(entries);
+  const seen = new Set(result.map((r) => r.value.toLowerCase()));
+  for (const raw of emptyFolders) {
+    const value = raw.trim();
+    const key = value.toLowerCase();
+    if (!value || seen.has(key)) continue;
+    seen.add(key);
+    result.push({ value, count: 0 });
+  }
+  return result;
+}
+
+/**
  * ノートに文脈ラベルを 1 つ追加した結果を返す（イミュータブル）。
  * 既に（小文字比較で）存在する場合はそのまま返す。正規化も同時に行う。
  */

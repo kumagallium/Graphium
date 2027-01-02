@@ -45,11 +45,12 @@ import { ContextBadge } from "../note-context/ContextBadge";
 import { ContextTagPicker, type ContextSuggestion } from "../note-context/ContextTagPicker";
 import {
   addNoteContext,
-  aggregateNoteContexts,
+  folderSuggestions as buildFolderSuggestions,
   removeNoteContext,
   replaceNoteContext,
 } from "../note-context/context-tags";
 import { resolveAssetFolders, type NoteFolderLookup } from "./asset-folders";
+import { useFolderDefinitions } from "../note-context/folder-store";
 
 /** 参照表が渡らない文脈用（自分で付けたフォルダだけになる） */
 const EMPTY_LOOKUP: NoteFolderLookup = new Map();
@@ -193,6 +194,7 @@ export function MaterialDetailHeader({
 }: MaterialDetailHeaderProps) {
   const t = useT();
   const titleBarMode = variant === "titleBar";
+  const folderDefinitions = useFolderDefinitions();
 
   // ── 素材登録（未登録 URL の transient エントリ用） ──
   // 登録はメタデータ取得（最大 5 秒）を挟むため、完了までスピナー表示にする。
@@ -352,12 +354,15 @@ export function MaterialDetailHeader({
             selected={folders.filter((f) => !f.derived).map((f) => f.value)}
             suggestions={
               folderSuggestions ??
-              aggregateNoteContexts([
-                ...(mediaIndex?.media ?? []),
-                ...[...(noteFolderLookup ?? EMPTY_LOOKUP).values()].map((v) => ({
-                  noteContexts: [...v],
-                })),
-              ])
+              buildFolderSuggestions(
+                [
+                  ...(mediaIndex?.media ?? []),
+                  ...[...(noteFolderLookup ?? EMPTY_LOOKUP).values()].map((v) => ({
+                    noteContexts: [...v],
+                  })),
+                ],
+                folderDefinitions,
+              )
             }
             onAdd={(v) => editFolders((prev) => addNoteContext(prev, v))}
             onRemove={(v) => editFolders((prev) => removeNoteContext(prev, v))}

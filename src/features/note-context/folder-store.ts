@@ -15,6 +15,7 @@
 // 定義から除くのはフォルダ削除のときだけ（タグ剥がしは呼び出し側の責務）。
 // ──────────────────────────────────────────────
 
+import { useEffect, useSyncExternalStore } from "react";
 import { readAppDataFile, writeAppDataFile } from "../../lib/storage/app-data-file";
 import { getActiveProvider } from "../../lib/storage/registry";
 import type { StorageProvider } from "../../lib/storage/types";
@@ -28,6 +29,29 @@ const DRIVE_FILE_NAME = ".graphium-folders.json";
 let cache: FolderDefinitionsFile | null = null;
 let loading: Promise<FolderDefinitionsFile> | null = null;
 
+// 定義が変わったことを画面（「＋ フォルダ」の候補）へ知らせる
+const listeners = new Set<() => void>();
+const NO_FOLDERS: string[] = [];
+
+function notify(): void {
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** 空フォルダを含むフォルダ定義。作った直後の追加・改名・削除にも追従する */
+export function useFolderDefinitions(): string[] {
+  const folders = useSyncExternalStore(subscribe, () => cache?.folders ?? NO_FOLDERS);
+  useEffect(() => {
+    // 読めなければ空のまま（次に読めたときに通知される）
+    void ensureFolderDefinitions().catch(() => {});
+  }, []);
+  return folders;
+}
+
 function emptyFile(): FolderDefinitionsFile {
   return { version: FOLDER_DEFS_VERSION, folders: [] };
 }
@@ -36,6 +60,7 @@ function emptyFile(): FolderDefinitionsFile {
 export function clearFolderDefinitionsCache(): void {
   cache = null;
   loading = null;
+  notify();
 }
 
 /**
@@ -64,6 +89,7 @@ export async function ensureFolderDefinitions(
               }
             : emptyFile();
         cache = file;
+        notify();
         return file;
       } catch {
         // 読めなかった — キャッシュ未確定のまま空を返す（次回再試行）
@@ -93,6 +119,7 @@ export async function addFolderDefinition(
   if (!file.folders.some((f) => f.trim().toLowerCase() === key)) {
     file.folders = [...file.folders, value];
     cache = file;
+    notify();
     try {
       await writeAppDataFile(APP_DATA_KEY, DRIVE_FILE_NAME, file, provider);
     } catch {
@@ -124,6 +151,7 @@ export async function removeFolderDefinition(
   if (next.length !== file.folders.length) {
     file.folders = next;
     cache = file;
+    notify();
     try {
       await writeAppDataFile(APP_DATA_KEY, DRIVE_FILE_NAME, file, provider);
     } catch {
@@ -170,6 +198,7 @@ export async function renameFolderDefinition(
 
   file.folders = next;
   cache = file;
+  notify();
   try {
     await writeAppDataFile(APP_DATA_KEY, DRIVE_FILE_NAME, file, provider);
   } catch {

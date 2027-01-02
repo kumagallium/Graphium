@@ -19,6 +19,13 @@ import { useT } from "../../i18n";
 import { useImeEnterGuard } from "@/hooks/use-ime-enter-guard";
 import { buildFolderTree, sharedCountsByFolder, splitFolderPath, validateFolderPath, UNFILED_PATH, type FolderNode } from "./folder-tree-model";
 import { FOLDER_DRAG_MIME, readDraggedNoteIds } from "./folder-drop";
+import {
+  FOLDER_MORE_ATTR,
+  FOLDER_PATH_ATTR,
+  FOLDER_TREE_ATTR,
+  TOUCH_FOLDER_DRAG_EVENT,
+  type TouchFolderDragDetail,
+} from "./touch-folder-drag";
 import { TrustMark } from "../source-trust/TrustMark";
 import { resolveFolderTrust, type TrustMarks } from "../source-trust/trust";
 
@@ -245,6 +252,33 @@ export function FolderTree({
     </div>
   );
 
+  // 触る端末の長押しドラッグ（touch-folder-drag）。見た目と落とす処理は PC のドラッグと同じ
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !onDropNotes) return;
+    const handle = (e: Event) => {
+      const detail = (e as CustomEvent<TouchFolderDragDetail>).detail;
+      if (detail.type === "over") {
+        setDropTarget(detail.path.toLowerCase());
+      } else if (detail.type === "leave") {
+        setDropTarget(null);
+      } else if (detail.type === "expand") {
+        if (detail.path === null) {
+          setShowAll(true);
+        } else {
+          const key = detail.path.toLowerCase();
+          setExpanded((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
+        }
+      } else {
+        setDropTarget(null);
+        onDropNotes(detail.path, detail.ids, false);
+      }
+    };
+    root.addEventListener(TOUCH_FOLDER_DRAG_EVENT, handle);
+    return () => root.removeEventListener(TOUCH_FOLDER_DRAG_EVENT, handle);
+  }, [onDropNotes]);
+
   const selectedKey = selected && selected !== UNFILED_PATH ? selected.toLowerCase() : null;
 
   // その場での名前変更。editingPath = null なら編集していない。
@@ -335,6 +369,7 @@ export function FolderTree({
         className={`group ${rowShellClass(isActive)}${
           isDropTarget ? " ring-2 ring-primary/60 bg-primary/10" : ""
         }`}
+        {...(onDropNotes ? { [FOLDER_PATH_ATTR]: node.path } : {})}
         onContextMenu={
           onFolderContextMenu
             ? (e) => {
@@ -557,7 +592,7 @@ export function FolderTree({
   const hiddenCount = tree.length - visibleTree.length;
 
   return (
-    <div className="space-y-0.5">
+    <div ref={rootRef} className="space-y-0.5" {...(onDropNotes ? { [FOLDER_TREE_ATTR]: "" } : {})}>
       {visibleTree.map((node) => (
         <div key={node.path}>
           {renderFolderRow(node, false)}
@@ -578,6 +613,7 @@ export function FolderTree({
           // 隠れた側のフォルダへノートをドロップできるよう、ドラッグが載ったら全部出す
           onDragEnter={revealOnDrag}
           onDragOver={revealOnDrag}
+          {...(onDropNotes ? { [FOLDER_MORE_ATTR]: "" } : {})}
           className="block text-left text-xs text-muted-foreground hover:text-sidebar-foreground px-2 py-1"
         >
           {t("nav.foldersShowMore", { count: String(hiddenCount) })}

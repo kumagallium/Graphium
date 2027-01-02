@@ -77,8 +77,9 @@ import { buildSavedPageFields, buildSavedForm, isFolderOnlyChange, buildOpenedFo
 import { SandboxEditor } from "../../base/editor";
 import { ContextBadge } from "../note-context/ContextBadge";
 import { ContextTagPicker } from "../note-context/ContextTagPicker";
+import { useFolderDefinitions } from "../note-context/folder-store";
 import {
-  aggregateNoteContexts,
+  folderSuggestions,
   addNoteContext,
   removeNoteContext,
   replaceNoteContext,
@@ -582,6 +583,8 @@ function SidePeekInner({
   const t = useT();
   // スラッシュの知見・洞察の引用を出すか（メインと同じ判定。AI 未登録で引用先が無ければ隠す）
   const aiUiEnabled = useOptionalAiAvailable(isAgentConfigured);
+  // 「＋ フォルダ」の候補に、中身がまだ無いフォルダも出すための定義一覧
+  const folderDefinitions = useFolderDefinitions();
   // ドラッグリサイズ（デスクトップのみ）。素材ピークと幅設定を共有する。
   // inline（エディタ画面）/ overlay（一覧ビュー等）のどちらもデスクトップなら対象。
   const peekResize = useSidePeekWidth();
@@ -3474,7 +3477,7 @@ function SidePeekInner({
                         onClose={() => setPeekContextPickerPos(null)}
                         title={t("nav.noteContexts")}
                         selected={peekContexts}
-                        suggestions={aggregateNoteContexts(noteIndex?.notes ?? [])}
+                        suggestions={folderSuggestions(noteIndex?.notes ?? [], folderDefinitions)}
                         placeholder={t("nav.contextPlaceholder")}
                         createLabel={(v) => t("nav.createContext", { value: v })}
                         clearLabel={t("nav.clearContexts")}

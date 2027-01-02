@@ -7,7 +7,7 @@ import { safeExternalHref } from "../../lib/safe-href";
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import type { DropdownPosition } from "@/ui/dropdown";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { Image, Video, Volume2, FileText, Paperclip, Play, Link, ExternalLink, Plus, LayoutGrid, List as ListIcon, Bot, MoreHorizontal, Download, Images, Loader2, ScanText, Folder, Share2, Pencil, Type, BookMarked, MessagesSquare, File as FileIcon } from "lucide-react";
+import { Image, Video, Volume2, FileText, Paperclip, Play, Link, ExternalLink, Plus, LayoutGrid, List as ListIcon, Bot, MoreHorizontal, Download, Images, Loader2, ScanText, Folder, Share2, Pencil, Type, BookMarked, MessagesSquare, File as FileIcon, Trash2 } from "lucide-react";
 import { BulkActionBar, type BulkAction } from "@/ui/bulk-action-bar";
 import { UNFILED_PATH } from "../note-context/folder-tree-model";
 import { aggregateNoteContexts, noteContextHue, addNoteContext, removeNoteContext, replaceNoteContext } from "../note-context/context-tags";
@@ -675,7 +675,7 @@ function MediaCard({
             data-tooltip={t("common.delete")}
             aria-label={t("common.delete")}
           >
-            ✕
+            <Trash2 size={11} />
           </button>
         </div>
         {memo && <GalleryMemoChip entry={entry} selected={selected} {...memo} />}
@@ -2841,11 +2841,11 @@ export function AssetGalleryView({
                       <td className="py-2 px-2" onClick={(e) => e.stopPropagation()}>
                         <button
                           onClick={() => requestDelete(entry)}
-                          className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all text-xs p-1"
+                          className="gph-touch-show gph-touch-target opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-all p-1"
                           data-tooltip={t("common.delete")}
                           aria-label={t("common.delete")}
                         >
-                          ✕
+                          <Trash2 size={13} />
                         </button>
                       </td>
                     </tr>

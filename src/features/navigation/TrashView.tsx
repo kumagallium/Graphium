@@ -8,7 +8,7 @@
 
 import { DIALOG_LAYER } from "@/ui/z-layers";
 import { useEffect, useMemo, useState } from "react";
-import { Trash2, RotateCcw, AlertTriangle, Archive, Send } from "lucide-react";
+import { Trash2, RotateCcw, AlertTriangle, Archive } from "lucide-react";
 import type { GraphiumIndex, NoteIndexEntry } from "./index-file";
 import { findIncomingReferencesMap } from "./index-file";
 import type { MediaIndexEntry } from "../asset-browser/media-index";
@@ -421,7 +421,7 @@ export function TrashView({
               disabled={selectedIds.size === 0 || busy}
               className="px-2.5 py-1 text-xs rounded border border-border text-foreground hover:bg-muted transition-colors disabled:opacity-40 flex items-center gap-1"
             >
-              <Send size={12} />
+              <Trash2 size={12} />
               {t("archive.sendToTrash")}
             </button>
           )}
@@ -617,7 +617,7 @@ export function TrashView({
                         data-tooltip={t("archive.sendToTrash")}
                         aria-label={t("archive.sendToTrash")}
                       >
-                        <Send size={12} />
+                        <Trash2 size={12} />
                       </button>
                     )}
                     {tab === "trash" && onPermanentDeleteMedia && (
@@ -673,7 +673,7 @@ export function TrashView({
                         data-tooltip={t("archive.sendToTrash")}
                         aria-label={t("archive.sendToTrash")}
                       >
-                        <Send size={12} />
+                        <Trash2 size={12} />
                       </button>
                     )}
                     {tab === "trash" && onPermanentDeleteMemo && (
