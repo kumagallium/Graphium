@@ -204,7 +204,7 @@ import {
 } from "@features/block-link/mention-insert";
 import {
   applyPastedMentionLinks,
-  createCutListeners,
+  createCutListener,
   writeClipboardPayload,
   mentionCopyContext,
   mentionLabelResolver,
@@ -1307,7 +1307,7 @@ function SidePeekInner({
         console.warn("[Graphium copy] error", err);
       }
     };
-    const cutListeners = createCutListeners(() => selectionPayload(true));
+    const cutListener = createCutListener(() => selectionPayload(true));
 
     const onPaste = (e: ClipboardEvent) => {
       // 0) 文字だけのタブ区切り: 空の行では表に、表のセルではそこから広げる（メインと共通）
@@ -1443,16 +1443,14 @@ function SidePeekInner({
       // ProseMirror が clearData している場合、bubble の最後でもう一度 setData する）
       dom.addEventListener("copy", copyListener, true);
       dom.addEventListener("copy", copyListener, false);
-      dom.addEventListener("cut", cutListeners.capture, true);
-      dom.addEventListener("cut", cutListeners.bubble, false);
+      dom.addEventListener("cut", cutListener, true);
     };
     attach();
     return () => {
       dom?.removeEventListener("paste", onPaste, true);
       dom?.removeEventListener("copy", copyListener, true);
       dom?.removeEventListener("copy", copyListener, false);
-      dom?.removeEventListener("cut", cutListeners.capture, true);
-      dom?.removeEventListener("cut", cutListeners.bubble, false);
+      dom?.removeEventListener("cut", cutListener, true);
     };
   }, [sidePeekEditor]);
 

@@ -323,7 +323,7 @@ import {
 } from "./features/block-link/mention-insert";
 import {
   applyPastedMentionLinks,
-  createCutListeners,
+  createCutListener,
   writeClipboardPayload,
   mentionCopyContext,
   mentionLabelResolver,
@@ -4155,7 +4155,7 @@ function NoteEditorInner({
     copy: (e: ClipboardEvent) => void;
     paste: (e: ClipboardEvent) => void;
     drop: (e: DragEvent) => void;
-    cut: ReturnType<typeof createCutListeners>;
+    cut: ReturnType<typeof createCutListener>;
   } | null>(null);
   // 付け替えの回。後から来た handleEditorReady が引き継いだら、前の回の DOM 待ちは何もしない
   const clipboardAttachGenerationRef = useRef(0);
@@ -4357,7 +4357,7 @@ function NoteEditorInner({
         console.warn("[Graphium copy] error", err);
       }
     };
-    const cutListeners = createCutListeners(() => selectionPayload(true));
+    const cutListener = createCutListener(() => selectionPayload(true));
 
     // URL 単体ペーストならブックマーク選択メニューを出す（段落・リスト項目共通）。
     // 位置はメニュー表示直前に計算する。paste イベント同期時の selection rect は
@@ -4625,8 +4625,7 @@ function NoteEditorInner({
       if (prev) {
         prev.el.removeEventListener("copy", prev.copy, true);
         prev.el.removeEventListener("copy", prev.copy, false);
-        prev.el.removeEventListener("cut", prev.cut.capture, true);
-        prev.el.removeEventListener("cut", prev.cut.bubble, false);
+        prev.el.removeEventListener("cut", prev.cut, true);
         prev.el.removeEventListener("paste", prev.paste, true);
         prev.el.removeEventListener("drop", prev.drop, true);
       }
@@ -4639,10 +4638,9 @@ function NoteEditorInner({
       // bubble phase でも copy を補足する（capture phase で setData した内容を
       // ProseMirror が clearData している場合、bubble の最後でもう一度 setData する）
       domEl.addEventListener("copy", copyListener, false);
-      // cut は、消される前（capture）に組み立てて、ProseMirror の後（bubble）で書き込む
-      domEl.addEventListener("cut", cutListeners.capture, true);
-      domEl.addEventListener("cut", cutListeners.bubble, false);
-      clipboardListenersRef.current = { el: domEl, copy: copyListener, paste: pasteListener, drop: dropListener, cut: cutListeners };
+      // cut は、消される前（capture）に組み立てる（書き込みは createCutListener が後で行う）
+      domEl.addEventListener("cut", cutListener, true);
+      clipboardListenersRef.current = { el: domEl, copy: copyListener, paste: pasteListener, drop: dropListener, cut: cutListener };
     };
     attachClipboardListeners();
   }, [labelStore, linkStore, uploadFile, updateNoteLinks]);

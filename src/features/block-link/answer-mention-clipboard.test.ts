@@ -9,7 +9,7 @@ import {
   parseClipboardPayload,
 } from "../block-lifecycle/clipboard";
 import type { BlockLink } from "../../lib/block-link-types";
-import { applyPastedMentionLinks, createCutListeners } from "./mention-paste";
+import { applyPastedMentionLinks, createCutListener } from "./mention-paste";
 
 const link: BlockLink = {
   id: "l1",
@@ -40,10 +40,12 @@ describe("回答の印を運ぶ", () => {
       },
     } as unknown as ClipboardEvent;
     let removed = false;
-    const listeners = createCutListeners(() => (removed ? null : build()));
-    listeners.capture();
+    const listener = createCutListener(() => (removed ? null : build()));
+    const onDocument = vi.spyOn(document, "addEventListener");
+    listener(event);
     removed = true;
-    listeners.bubble(event);
+    (onDocument.mock.calls[0][1] as (e: ClipboardEvent) => void)(event);
+    onDocument.mockRestore();
 
     const payload = parseClipboardPayload(data.get(GRAPHIUM_CLIPBOARD_MIME))!;
     expect(extractPayloadFromHtml(data.get("text/html"))).toEqual(payload);

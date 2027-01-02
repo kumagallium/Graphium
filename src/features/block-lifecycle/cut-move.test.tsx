@@ -17,7 +17,7 @@ import {
   readClipboardPayload,
 } from "./clipboard";
 import { applyCutMove } from "./cut-move";
-import { createCutListeners } from "../block-link/mention-paste";
+import { createCutListener } from "../block-link/mention-paste";
 import type { BlockLink } from "../block-link/link-types";
 import type { TableMeta, MediaInlineLabel } from "../../lib/document-types";
 
@@ -87,14 +87,19 @@ async function setup() {
     await act(async () => {
       view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
     });
-    const listeners = createCutListeners(build);
-    view.dom.addEventListener("cut", listeners.capture, true);
-    view.dom.addEventListener("cut", listeners.bubble, false);
+    // 切り取りで本文が変わると、画面の描き直しでリスナーが付け替わる（note-app・サイドピークと同じ動き）
+    let listener = createCutListener(build);
+    view.dom.addEventListener("cut", listener, true);
+    const stop = editor.onChange(() => {
+      view.dom.removeEventListener("cut", listener, true);
+      listener = createCutListener(build);
+      view.dom.addEventListener("cut", listener, true);
+    });
     await act(async () => {
       fire(editor, "cut", "clipboardData", data);
     });
-    view.dom.removeEventListener("cut", listeners.capture, true);
-    view.dom.removeEventListener("cut", listeners.bubble, false);
+    stop?.();
+    view.dom.removeEventListener("cut", listener, true);
   };
 
   const paste = async (noteId = "n1") => {
