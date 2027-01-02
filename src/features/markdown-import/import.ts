@@ -11,6 +11,7 @@ import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-
 import { maskCodeRegions, unmaskCodeRegions } from "../../lib/markdown-code-regions";
 import { pushToFreeSlot, takenSlots } from "../../lib/placeholder-slots";
 import type { BlockLink } from "../block-link/link-types";
+import { inlineContentToText } from "../markdown-export/inline-text";
 import { parseMarkdownToBlocksWithMath } from "../math/markdown-math";
 import { normalizeNfc } from "../../lib/normalize-text";
 
@@ -78,35 +79,46 @@ export async function importMarkdownToGraphiumDoc(
 
   // コードの中の [[ ]]（bash の条件式など）や ![ ]( ) は、リンクや画像として扱わない
   const { text: masked, codes } = maskCodeRegions(body);
-  const normalized = normalizeObsidianEmbeds(masked);
-  const orderedImageUrls: string[] = [];
-  const withImagesRewritten = await rewriteImageReferences(normalized, options, orderedImageUrls);
-
-  const wikilinks: WikiLinkRef[] = [];
-  const taken = takenSlots(unmaskCodeRegions(withImagesRewritten, codes), "GWLINK");
-  const linked = withImagesRewritten.replace(/\[\[([^\[\]]+)\]\]/g, (_m, inner: string) => {
-    const ref = parseWikiLinkInner(unmaskCodeRegions(inner, codes));
-    const idx = pushToFreeSlot(wikilinks, ref, taken);
-    return `${SENTINEL_OPEN}${idx}${SENTINEL_CLOSE}`;
-  });
-  const withSentinels = unmaskCodeRegions(linked, codes);
+  const embeds = new Map<string, string>();
+  const normalized = normalizeObsidianEmbeds(masked, embeds);
+  const images = await rewriteImageReferences(normalized, options, embeds);
 
   const schema = BlockNoteSchema.create({
     blockSpecs: defaultBlockSpecs,
     styleSpecs: { ...defaultStyleSpecs, ...scriptStyleSpecs },
   });
   const editor = BlockNoteEditor.create({ schema });
-  // 数式（$$ ... $$ / \( ... \)）は素の tryParse では壊れるので数式対応版を通す。
-  // 上付き・下付きの <sup> / <sub> もここで拾われる。
-  // wikilink のセンチネル（{{GWLINK_n}}）とはプレフィックスが違うので干渉しない。
-  const blocks = parseMarkdownToBlocksWithMath(editor, withSentinels);
 
-  // BlockNote の HTMLToBlocks は detached document 上で `imageElement.src` を読むため、
-  // `media-server://` のような独自スキームは解決時に消えて空 URL になる。出現順で
-  // 引き当てた upload URL を image ブロックに復元する（docx-import と同じ救済）。
-  const fixedBlocks = orderedImageUrls.length > 0
-    ? rewriteImageUrls(blocks as any[], orderedImageUrls)
-    : (blocks as any[]);
+  let wikilinks: WikiLinkRef[] = [];
+  // asText: 画像ブロックにならなかった画像（表のセル内・文中）の番号。目印の文字にして読む
+  const parse = (asText: ReadonlySet<number>): any[] => {
+    wikilinks = [];
+    const source = images.markdown(asText);
+    const taken = takenSlots(unmaskCodeRegions(source, codes), "GWLINK");
+    const linked = source.replace(/\[\[([^\[\]]+)\]\]/g, (_m, inner: string) => {
+      const ref = parseWikiLinkInner(unmaskCodeRegions(inner, codes));
+      const idx = pushToFreeSlot(wikilinks, ref, taken);
+      return `${SENTINEL_OPEN}${idx}${SENTINEL_CLOSE}`;
+    });
+    // 数式（$$ ... $$ / \( ... \)）は素の tryParse では壊れるので数式対応版を通す。
+    // 上付き・下付きの <sup> / <sub> もここで拾われる。
+    // wikilink のセンチネル（{{GWLINK_n}}）とはプレフィックスが違うので干渉しない。
+    return parseMarkdownToBlocksWithMath(editor, unmaskCodeRegions(linked, codes));
+  };
+
+  let blocks = parse(new Set());
+  const dropped = images.droppedFrom(blocks);
+  if (dropped.size > 0) blocks = parse(dropped);
+  const fixedBlocks = images.restore(blocks, (written) => unmaskCodeRegions(written, codes));
+
+  // 書き出しが本文の先頭に足した題の見出しは、題と二重になるので外す
+  const head = fixedBlocks[0];
+  if (
+    head?.type === "heading" && head.props?.level === 1 && !head.children?.length &&
+    normalizeNfc(inlineContentToText(head.content).trim()) === baseTitle.trim()
+  ) {
+    fixedBlocks.shift();
+  }
 
   const finalBlocks: any[] = [];
   if (frontmatter !== null && frontmatter.trim().length > 0) {
@@ -258,11 +270,14 @@ function splitFrontmatter(raw: string): { frontmatter: string | null; body: stri
   return { frontmatter: fm, body };
 }
 
-function normalizeObsidianEmbeds(md: string): string {
-  return md.replace(/!\[\[([^\[\]]+)\]\]/g, (_m, inner: string) => {
+/** written には、行き先ごとの元の書き方を控える（画像が見つからないときに戻す） */
+function normalizeObsidianEmbeds(md: string, written: Map<string, string>): string {
+  return md.replace(/!\[\[([^\[\]]+)\]\]/g, (full, inner: string) => {
     const pipe = inner.indexOf("|");
     const path = (pipe >= 0 ? inner.slice(0, pipe) : inner).trim();
-    return `![](${encodeMarkdownUrl(path)})`;
+    const url = encodeMarkdownUrl(path);
+    written.set(url, full);
+    return `![](${url})`;
   });
 }
 
@@ -339,74 +354,189 @@ function scanImageRefs(md: string): ImageRef[] {
   return refs;
 }
 
+type ImageSlot = {
+  start: number;
+  end: number;
+  alt: string;
+  /** 元の書き方 */
+  written: string;
+  /** 元の行き先 */
+  source: string;
+  /** 画像ブロックに入れる URL（アップロード先か、元の行き先） */
+  url: string;
+  /** 探したが見つからなかった */
+  missing: boolean;
+  /** 文中にあってブロックにならなかったとき、画像ブロックにできるか */
+  loadable: boolean;
+};
+
+// 画像 1 つごとの仮の行き先。番号で対応させるので、順番がずれたり欠けたりしても入れ違わない。
+// BlockNote は独自スキームや空白を含む URL を落とすので、解決されない https にする
+const IMAGE_HOLDER = "https://graphium-import.invalid/img/";
+const IMAGE_HOLDER_RE = /^https:\/\/graphium-import\.invalid\/img\/(\d+)(?:\.\w+)?$/;
+const IMAGE_SENTINEL_RE = /\{\{GWIMG_(\d+)\}\}/g;
+
+/**
+ * 画像参照を番号つきの仮の行き先に置き換える準備をする。取り込める画像はアップロードする。
+ * 戻り値の restore が、仮の行き先を本来の URL に戻す。見つからなかった画像は元の書き方の文字にする。
+ */
 export async function rewriteImageReferences(
   md: string,
   options: MarkdownImportOptions,
-  orderedImageUrls: string[],
-): Promise<string> {
-  if (!options.resolveImage || !options.uploadImage) return md;
-
+  embeds: ReadonlyMap<string, string> = new Map(),
+) {
   const matches = scanImageRefs(md);
-  if (matches.length === 0) return md;
+  const uploaded = new Map<string, string>();
+  const missing = new Set<string>();
+  const { resolveImage, uploadImage } = options;
 
-  const replacements = new Map<string, string>();
-  for (const ref of matches) {
-    if (replacements.has(ref.url)) continue;
-    try {
-      // 壊れたパーセント符号（%E0 など）で例外になるので try の中で復号する
-      const url = decodeURIComponent(ref.url);
-      if (/^[a-z]+:\/\//i.test(url) || url.startsWith("data:")) continue;
-      const file = await options.resolveImage(url);
-      if (!file) continue;
-      const newUrl = await options.uploadImage(file);
-      replacements.set(ref.url, newUrl);
-    } catch (err) {
-      console.warn("[markdown-import] image resolve failed:", ref.url, err);
+  if (resolveImage && uploadImage) {
+    for (const ref of matches) {
+      if (uploaded.has(ref.url) || missing.has(ref.url)) continue;
+      try {
+        // 壊れたパーセント符号（%E0 など）で例外になるので try の中で復号する
+        const url = decodeURIComponent(ref.url);
+        if (/^[a-z]+:\/\//i.test(url) || url.startsWith("data:")) continue;
+        const file = await resolveImage(url);
+        if (file) uploaded.set(ref.url, await uploadImage(file));
+        else missing.add(ref.url);
+      } catch (err) {
+        missing.add(ref.url);
+        console.warn("[markdown-import] image resolve failed:", ref.url, err);
+      }
     }
   }
 
-  // 出現順で upload URL を控える（docx-import 側の救済処理が image ブロックの順番で
-  // 当てに行くため、source ↔ block の順序が一致するようにここで蓄積する）。
-  // 解決済 URL はプレースホルダ data URL に書き換えて、BlockNote の URL 正規化を回避する。
-  let out = "";
-  let pos = 0;
+  const slots = new Map<number, ImageSlot>();
+  const used: true[] = [];
+  const taken = takenSlots(md, "GWIMG");
   for (const { start, end, alt, url } of matches) {
-    out += md.slice(pos, start);
-    pos = end;
-    const replaced = replacements.get(url);
-    if (replaced) {
-      const idx = orderedImageUrls.length;
-      orderedImageUrls.push(replaced);
-      const placeholder = `data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' data-graphium-idx='${idx}'/>`;
-      out += `![${alt}](${placeholder})`;
-      continue;
-    }
-    // 既に http(s) / data など解決済の URL は出現順記録のみ行い、source は変更しない。
-    const lower = url.toLowerCase();
-    if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("data:")) {
-      orderedImageUrls.push(url);
-    }
-    out += `![${alt}](${url})`;
+    // "\![" は画像ではない。括弧や <> を含む行き先は走査が途中で切れるので触らない
+    let slashes = 0;
+    while (md[start - 1 - slashes] === "\\") slashes++;
+    if (slashes % 2 === 1) continue;
+    const newUrl = uploaded.get(url);
+    if (!newUrl && !missing.has(url) && /[(<]/.test(url)) continue;
+    slots.set(pushToFreeSlot(used, true, taken), {
+      start,
+      end,
+      alt,
+      written: embeds.get(url) ?? md.slice(start, end),
+      source: url,
+      url: newUrl ?? url,
+      missing: missing.has(url),
+      loadable: Boolean(newUrl) || /^(?:https?:\/\/|data:)/i.test(url),
+    });
   }
-  return out + md.slice(pos);
+
+  return {
+    /** asText の番号と、見つからなかった画像は、目印の文字にする */
+    markdown(asText: ReadonlySet<number>): string {
+      let out = "";
+      let pos = 0;
+      for (const [index, slot] of slots) {
+        // 動画は拡張子で見分けられるので、仮の行き先にも残す
+        const ext = /\.\w{2,5}(?=$|[?#])/.exec(slot.source)?.[0] ?? "";
+        const replacement =
+          slot.missing || asText.has(index)
+            ? `{{GWIMG_${index}}}`
+            : `![${slot.alt}](${IMAGE_HOLDER}${index}${ext})`;
+        out += md.slice(pos, slot.start) + replacement;
+        pos = slot.end;
+      }
+      return out + md.slice(pos);
+    },
+    /** 画像ブロックにならなかった画像の番号 */
+    droppedFrom(blocks: any[]): Set<number> {
+      const found = new Set<number>();
+      const visit = (b: any) => {
+        const m = IMAGE_HOLDER_RE.exec(String(b?.props?.url ?? ""));
+        if (m) found.add(Number(m[1]));
+        b?.children?.forEach(visit);
+      };
+      blocks.forEach(visit);
+      return new Set([...slots].filter(([i, slot]) => !slot.missing && !found.has(i)).map(([i]) => i));
+    },
+    /** 仮の行き先を本来の URL に、目印を画像ブロックか元の書き方に戻す */
+    restore(blocks: any[], unmask: (written: string) => string): any[] {
+      return restoreImages(blocks, slots, unmask);
+    },
+  };
 }
 
-/** docx-import と同じ救済処理: image ブロックの url を出現順で差し替える */
-function rewriteImageUrls(blocks: any[], orderedSrcs: string[]): any[] {
-  let cursor = 0;
-  const visit = (b: any): any => {
-    if (!b || typeof b !== "object") return b;
-    let next = b;
-    if (b.type === "image" && cursor < orderedSrcs.length) {
-      const src = orderedSrcs[cursor++];
-      if (src) next = { ...b, props: { ...(b.props ?? {}), url: src } };
+function restoreImages(
+  blocks: any[],
+  slots: ReadonlyMap<number, ImageSlot>,
+  unmask: (written: string) => string,
+): any[] {
+  return blocks.flatMap((block) => {
+    const lifted: any[] = [];
+    const inlines = (list: any[]): any[] => {
+      const out: any[] = [];
+      for (const inline of list) {
+        if (inline?.type === "link" && Array.isArray(inline.content)) {
+          const content = inlines(inline.content);
+          if (content.length > 0) out.push({ ...inline, content });
+          continue;
+        }
+        if (inline?.type !== "text" || !inline.text.includes("{{GWIMG_")) {
+          out.push(inline);
+          continue;
+        }
+        const text = inline.text.replace(IMAGE_SENTINEL_RE, (full: string, n: string) => {
+          const slot = slots.get(Number(n));
+          if (!slot) return full;
+          if (slot.missing || !slot.loadable) return unmask(slot.written);
+          lifted.push(imageBlock(slot));
+          return "";
+        });
+        if (text.trim()) out.push({ ...inline, text });
+      }
+      return out;
+    };
+
+    const next = { ...block };
+    const holder = IMAGE_HOLDER_RE.exec(String(block.props?.url ?? ""));
+    const slot = holder ? slots.get(Number(holder[1])) : undefined;
+    if (slot) next.props = { ...block.props, url: slot.url };
+
+    if (Array.isArray(block.content)) {
+      next.content = inlines(block.content);
+    } else if (Array.isArray(block.content?.rows)) {
+      next.content = {
+        ...block.content,
+        rows: block.content.rows.map((row: any) => ({
+          ...row,
+          cells: (row.cells ?? []).map((cell: any) =>
+            Array.isArray(cell)
+              ? inlines(cell)
+              : Array.isArray(cell?.content)
+                ? { ...cell, content: inlines(cell.content) }
+                : cell,
+          ),
+        })),
+      };
     }
-    if (Array.isArray(b.children) && b.children.length > 0) {
-      next = { ...next, children: b.children.map(visit) };
-    }
-    return next;
+    const children = block.children?.length ? restoreImages(block.children, slots, unmask) : [];
+    next.children = children;
+
+    if (lifted.length === 0) return [next];
+    // 箇条書きは後ろに並べると番号が切れるので、子として直下に置く
+    if (/ListItem$/.test(block.type)) return [{ ...next, children: [...lifted, ...children] }];
+    // 画像だけだった段落・引用は残さない
+    const empty = (block.type === "paragraph" || block.type === "quote") && next.content.length === 0 && children.length === 0;
+    return empty ? lifted : [next, ...lifted];
+  });
+}
+
+function imageBlock(slot: ImageSlot): any {
+  const video = /\.(mp4|webm|mov|m4v|ogv)(?=$|[?#])/i.test(slot.source);
+  return {
+    id: crypto.randomUUID(),
+    type: video ? "video" : "image",
+    props: { url: slot.url, name: slot.alt },
+    children: [],
   };
-  return blocks.map(visit);
 }
 
 function rewriteBlockSentinels(

@@ -121,7 +121,7 @@ export async function syncReadableCopy(
     const markdown =
       buildFrontMatter(shared, context.noteId) +
       "\n" +
-      buildMarkdownFileContent(shared.title, await graphiumDocToMarkdown(shared.entryDoc, { forShare: true }));
+      buildMarkdownFileContent(shared.title, await graphiumDocToMarkdown(shared.entryDoc, { forShare: true, forExport: true }));
     const prov = buildReadableProv(shared.provDoc, context, shared.author.name);
     await invoke("shared_readable_sync", {
       root: input.root,

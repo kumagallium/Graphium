@@ -260,7 +260,10 @@ export async function exportBundle(
         ? {
             markdown: async (doc, title) => {
               // 外した素材を開くデータ表の行・録音の発言も書かない
-              const body = await graphiumDocToMarkdown(doc, excluded && { hideMedia: (fileId) => excluded.mediaIds.has(fileId) });
+              const body = await graphiumDocToMarkdown(doc, {
+                forExport: true,
+                ...(excluded ? { hideMedia: (fileId: string) => excluded.mediaIds.has(fileId) } : {}),
+              });
               // AI が作ったページには、外した資料の題が「@題」で残りうる
               return buildMarkdownFileContent(title, excluded && doc.wikiMeta ? maskKnowledgeText(body) : body);
             },

@@ -15,7 +15,7 @@ import { defaultBlockSpecs, defaultStyleSpecs } from "@blocknote/core";
 import type { TableMeta } from "../../lib/document-types";
 import { computeTableDisplayNames } from "../table-meta/auto-name";
 import { hasColumnType } from "../table-meta/types";
-import { sanitizeBlocksForMarkdown, type SanitizeSchemaInfo } from "./sanitize-blocks";
+import { finishBlocksForExport, sanitizeBlocksForMarkdown, type SanitizeSchemaInfo } from "./sanitize-blocks";
 
 // default スキーマが知っている type / style を実行時に導出する
 // （ハードコードすると BlockNote のバージョンアップで漏れるため）
@@ -69,6 +69,9 @@ export function buildTableNames(
  * AI に渡す本文を作るときは hideMedia に「参照しない」の素材かの判定を渡す
  * （データ表の行・録音の発言は、ノートではなく素材の中身なので）。
  * 共有フォルダに置く写しを作るときは forShare を true にする（blocks/markdown-block.ts）。
+ *
+ * Markdown ファイルとして書き出すときは forExport を true にする。本文の文字が記法に
+ * 化けないようエスケープし、表のセル内の改行を <br> にする。AI に渡す本文では付けない。
  */
 export async function blocksToMarkdown(
   editor: Pick<MarkdownCapableEditor, "blocksToMarkdownLossy">,
@@ -79,8 +82,10 @@ export async function blocksToMarkdown(
     hideMedia?: (fileId: string) => boolean;
     calcWritebacks?: Record<string, unknown[]>;
     forShare?: boolean;
+    forExport?: boolean;
   },
 ): Promise<string> {
+  const userItems = options?.forExport ? new WeakSet<object>() : undefined;
   const sanitized = sanitizeBlocksForMarkdown(
     blocks,
     DEFAULT_SCHEMA_INFO,
@@ -88,7 +93,9 @@ export async function blocksToMarkdown(
     options?.hideMedia,
     options?.calcWritebacks,
     options?.forShare,
+    userItems,
   );
+  if (userItems) finishBlocksForExport(sanitized, userItems);
   if (sanitized.length === 0) return "";
   // 変換の中で HTML を読み直すとき、画面の document に <img> を作らせない（inert-media-elements.ts）
   return await withDetachedDocument(() => editor.blocksToMarkdownLossy(sanitized));

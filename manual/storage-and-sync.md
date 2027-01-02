@@ -467,6 +467,8 @@ Per note, the **Export** section of the `⋯` menu offers:
 
 Markdown is lossy by design: what a block *means* survives, how it *looks* does not. A formula exports as its LaTeX source, a calculation as its lines with the values they produced, and a chart as its caption and what it plots. The figure itself cannot travel, but the table behind it exports as an ordinary Markdown table.
 
+Characters you typed stay text: where `<`, a leading `#` or `-`, or paired `*` would be read as Markdown, the file escapes them. A line break inside a table cell is written as `<br>`.
+
 ### Export to Word <Badge type="tip" text="Added in v0.140.0 (2026-11-17)" /> {#export-to-word}
 
 **Word (.docx)** in the **Export** row of the note menu saves the note as a Word file. The menu of a note opened in the side peek has no Export row: **Markdown (.md)** and **Word (.docx)** are listed directly in it. Headings, spacing and tables are styled in the file itself. On the desktop app, the save dialog opens in the folder you last saved a Word file to, so a fixed folder (a team's synced folder, say) takes one click.
