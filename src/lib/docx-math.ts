@@ -19,9 +19,8 @@ const MAX_DEPTH = 40;
 type Node = { name: string; attrs: string; children: (Node | string)[] };
 
 function prefixOf(xml: string, namespaces: string[]): string | null {
-  for (const ns of namespaces) {
-    const found = new RegExp(`xmlns:([\\w.-]+)=["']${ns.replace(/[.]/g, "\\.")}["']`).exec(xml);
-    if (found) return found[1];
+  for (const [, prefix, uri] of xml.matchAll(/xmlns:([\w.-]+)=["']([^"'<]*)["']/g)) {
+    if (namespaces.includes(uri)) return prefix;
   }
   return null;
 }
