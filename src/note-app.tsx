@@ -385,6 +385,7 @@ import { withSavedProvenance as applySavedProvenance, type SavedProvenance } fro
 import { skippedFlushResult } from "./features/note-save/skipped-flush-result";
 import { anchorAtTop, anchorBeforeBlock, holdScroll, peekPendingScroll, setPendingScroll } from "./lib/keep-scroll";
 import { fitTextareaHeight } from "./lib/fit-textarea-height";
+import { docToSaveAfterShare } from "./features/sharing/save-after-share";
 import { applyLiveExternalDocDetailed, flushPeekSaves, hasPendingPeekEdits, pendingPeekSave, queuePeekSave, registerLivePeek } from "./lib/peek-save-queue";
 import {
   isMaintenanceRecordFailed,
@@ -4961,6 +4962,14 @@ function NoteEditorInner({
     },
     [onSave],
   );
+  // このエディタがまだ画面にあるか（共有の処理を待つあいだに閉じることがある）
+  const editorOpenRef = useRef(true);
+  useLayoutEffect(() => {
+    editorOpenRef.current = true;
+    return () => {
+      editorOpenRef.current = false;
+    };
+  }, []);
   const saveDocTracked = useCallback(
     (doc: GraphiumDocument) => {
       const save = saveDoc(doc).then((ok) => {
@@ -5474,6 +5483,24 @@ function NoteEditorInner({
     },
     [isWikiDoc, fileId, rawNoteIndex, noteIndex],
   );
+  // 共有し終えたあとの保存。処理を待つあいだに書き足した分を、共有を始めたときの本文で上書きしない
+  // （save-after-share.ts）。writtenAtStart は共有を始めたときの lastWrittenDocRef
+  const saveAfterShare = useCallback(
+    async (sharedDoc: GraphiumDocument, writtenAtStart: GraphiumDocument | null) => {
+      markJustShared();
+      const doc = await docToSaveAfterShare({
+        sharedDoc,
+        isOpen: () => editorOpenRef.current,
+        readLatest: buildDocument,
+        pendingSave: () => pendingPeekSave(saveTargetRef.current?.key ?? fileId ?? ""),
+        writtenSinceStart: () => (lastWrittenDocRef.current !== writtenAtStart ? lastWrittenDocRef.current : null),
+      });
+      const ok = await saveDocTracked(doc);
+      // 待つあいだに書き足していれば、共有した中身とは違う（共有ボタンの点を出す）
+      if (ok && editorOpenRef.current) checkChangedSinceShared(doc);
+    },
+    [buildDocument, saveDocTracked, fileId, markJustShared, checkChangedSinceShared],
+  );
   // quiet: 右上の共有ボタンから。成功はボタンの印で分かるので、添えたものや失敗が無ければ窓を開かない
   const handleShare = useCallback(async (chosenRoot?: string, options?: { quiet?: boolean }) => {
     if (!sharedRoot || !sharedAuthor) return;
@@ -5514,6 +5541,7 @@ function NoteEditorInner({
       // sharedRef が落ちる。Update Share では既存 id を維持する必要があるので、
       // ここで sharedRefState を再注入する（initialDoc 経由ではなく、Share 直後に
       // setSharedRefState で更新したばかりの値も拾える）。
+      const writtenAtStart = lastWrittenDocRef.current;
       const baseDoc = await buildDocument();
       const docWithRef: GraphiumDocument = sharedRefState
         ? { ...baseDoc, sharedRef: sharedRefState }
@@ -5567,13 +5595,12 @@ function NoteEditorInner({
         window.alert(t("share.failed") + ": " + result.error);
         return;
       }
-      // sharedRef 付きの doc を保存（personal 側に sharedRef を持たせる）
-      void saveDocTracked(result.doc);
+      // sharedRef を付けて保存（personal 側に sharedRef を持たせる）
+      void saveAfterShare(result.doc, writtenAtStart);
       // 共有ライブラリが変わった（Library / 引用ピッカー / 語彙索引の追従はこの通知 1 本）
       notifySharedLibraryChanged();
       // バッジを即時更新（initialDoc は親側で書き替えるまで変わらないので、ローカル state で先に反映）
       setSharedRefState(result.doc.sharedRef);
-      markJustShared();
       // 「この共有エントリは手元のこのノート」を控える（§25b B-6）。共有した
       // この場所だけが両方の id を知っている。控えがあると、あとで共有ライブラリの
       // 提案から「このノートに取り込む」を押したときに手元のノートを走査せず引ける
@@ -5595,7 +5622,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRoot, sharedAuthor, buildDocument, saveDocTracked, t, sharedRefState, isWikiDoc, fileId, knownTargets, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion, unknownBlocksLocked, markJustShared]);
+  }, [sharedRoot, sharedAuthor, buildDocument, saveAfterShare, t, sharedRefState, isWikiDoc, fileId, knownTargets, readableCopyContext, onForkSharedNote, askHiddenSources, resolvePlanRow, newerVersion, unknownBlocksLocked]);
 
   // ── 別の共有フォルダへ移す（§26 PR4）──
   // 新しいフォルダへ同じ id で書いてから、元のフォルダで共有解除する（この順なら途中で失敗しても
@@ -5648,6 +5675,7 @@ function NoteEditorInner({
         window.alert(t("share.failed") + ": " + NEWER_SHARED_COPY_ERROR);
         return;
       }
+      const writtenAtStart = lastWrittenDocRef.current;
       const baseDoc = await buildDocument();
       const docWithRef: GraphiumDocument = { ...baseDoc, sharedRef: sharedRefState };
       // 移す元の写しが無くなっていたら移さない（やめた共有を別のフォルダに作らないため）
@@ -5684,9 +5712,8 @@ function NoteEditorInner({
         window.alert(t("share.failed") + ": " + result.error);
         return;
       }
-      void saveDocTracked(result.doc);
+      void saveAfterShare(result.doc, writtenAtStart);
       setSharedRefState(result.doc.sharedRef);
-      markJustShared();
       const removed = await unshareEntry(sharedRefState.id, {
         root: moveFromRoot,
         author: sharedAuthor,
@@ -5705,7 +5732,7 @@ function NoteEditorInner({
     } finally {
       setShareBusy(false);
     }
-  }, [sharedRefState, sharedAuthor, moveFromRoot, buildDocument, isWikiDoc, saveDocTracked, t, knownTargets, readableCopyContext, moveBlockedByAccepting, askHiddenSources, resolvePlanRow, unknownBlocksLocked, markJustShared]);
+  }, [sharedRefState, sharedAuthor, moveFromRoot, buildDocument, isWikiDoc, saveAfterShare, t, knownTargets, readableCopyContext, moveBlockedByAccepting, askHiddenSources, resolvePlanRow, unknownBlocksLocked]);
 
   // ── テンプレートとして共有（PR 3）──
   // ノート共有（記録のコピー）とは別に、いま開いているページを雛形として配る。
@@ -5793,20 +5820,22 @@ function NoteEditorInner({
   const canUpdateShared = canPropose && sourceAcceptsUpdates && isTauri() && !!sharedAuthor && !!fileId;
   const [updateSharedOpen, setUpdateSharedOpen] = useState(false);
   const [updateConflictOpen, setUpdateConflictOpen] = useState(false);
+  // 提案・共有への反映を始めたときに、最後に書けていた文書（saveAfterShare に渡す）
+  const writtenAtProposalStartRef = useRef<GraphiumDocument | null>(null);
   const handleSharedUpdated = useCallback(
     (result: { doc: GraphiumDocument; readableCopy?: string }) => {
       // 返った doc の forkedFrom.hash は新しい版。ref と state の両方を先に更新して、
       // 保存と次の反映が古い hash を使わないようにする
       forkedFromRef.current = result.doc.forkedFrom;
       setForkedFromState(result.doc.forkedFrom);
-      void saveDocTracked(result.doc);
+      void saveAfterShare(result.doc, writtenAtProposalStartRef.current);
       window.alert(
         result.readableCopy === "failed"
           ? t("share.update.success") + "\n" + t("share.readableCopyFailed")
           : t("share.update.success"),
       );
     },
-    [saveDocTracked, t],
+    [saveAfterShare, t],
   );
   const handleUpdateConflictFork = useCallback(async () => {
     const sharedId = forkedFrom?.sharedId;
@@ -5823,6 +5852,7 @@ function NoteEditorInner({
   // buildDocument は state からスクラッチで組むので sharedRef が落ちる。更新経路
   // （同じ封筒への上書き）で id を保つため、ここで再注入する
   const resolveProposalSource = useCallback(async () => {
+    writtenAtProposalStartRef.current = lastWrittenDocRef.current;
     const baseDoc = await buildDocument();
     return sharedRefState ? { ...baseDoc, sharedRef: sharedRefState } : baseDoc;
   }, [buildDocument, sharedRefState]);
@@ -5850,13 +5880,13 @@ function NoteEditorInner({
   const handleProposalShared = useCallback(
     (doc: GraphiumDocument) => {
       // sharedRef 付きの doc を保存（手元ノートが提案の封筒を指す）
-      void saveDocTracked(doc);
+      void saveAfterShare(doc, writtenAtProposalStartRef.current);
       setSharedRefState(doc.sharedRef);
       window.alert(
         isProposalShared ? t("share.propose.updateSuccess") : t("share.propose.success"),
       );
     },
-    [saveDocTracked, isProposalShared, t],
+    [saveAfterShare, isProposalShared, t],
   );
 
   const handleWithdrawProposal = useCallback(async () => {

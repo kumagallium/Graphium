@@ -205,25 +205,29 @@ export function NoteSharedCommentsPanel({
     [resolveBlockLabel],
   );
 
-  /** 書き込み 3 種の共通処理。失敗は握りつぶさず知らせ、成功したら読み直す */
+  /**
+   * 書き込み 3 種の共通処理。失敗は握りつぶさず知らせ、成功したら読み直す。
+   * 戻り値は成否。失敗（false）をスレッド部品へ返さないと、打った文が入力欄から消える
+   */
   const runWrite = useCallback(
     async (
       action: () => Promise<{ ok: true } | { ok: false; error: string }>,
-    ): Promise<void> => {
+    ): Promise<boolean> => {
       const result = await action();
       if (!result.ok) {
         window.alert(t("comment.failed") + ": " + result.error);
-        return;
+        return false;
       }
       notifySharedLibraryChanged();
+      return true;
     },
     [t],
   );
 
   const handleCreate = useCallback(
     async (text: string) => {
-      if (!author) return;
-      await runWrite(() =>
+      if (!author) return false;
+      return runWrite(() =>
         createComment({
           root,
           author,
@@ -239,8 +243,8 @@ export function NoteSharedCommentsPanel({
 
   const handleReply = useCallback(
     async (rootId: string, text: string) => {
-      if (!author) return;
-      await runWrite(() =>
+      if (!author) return false;
+      return runWrite(() =>
         createComment({
           root,
           author,
@@ -257,8 +261,8 @@ export function NoteSharedCommentsPanel({
 
   const handleEdit = useCallback(
     async (id: string, text: string) => {
-      if (!author) return;
-      await runWrite(() =>
+      if (!author) return false;
+      return runWrite(() =>
         editComment({ root, author, id, text, ...(provider ? { __provider: provider } : {}) }),
       );
     },

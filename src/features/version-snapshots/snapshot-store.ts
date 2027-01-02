@@ -71,10 +71,13 @@ function readableMetas(raw: unknown[]): SnapshotMeta[] {
 
 /**
  * 書き戻しの土台にする生の並び。読めない要素や型違いの欄を、版の操作で消さないために使う。
- * 並びでない形は、上書きせずに断る
+ * 並びでない形は、上書きせずに断る。読み取りの失敗も例外にする（readAppData は「無い」と同じ
+ * null を返すので、空の一覧に新しい 1 件だけを書いて、過去の版を一覧から消してしまう）
  */
 async function readRawIndex(provider: StorageProvider, noteId: string): Promise<unknown[]> {
-  const raw = await provider.readAppData?.(indexKey(noteId));
+  const raw = provider.readAppDataStrict
+    ? await provider.readAppDataStrict(indexKey(noteId))
+    : await provider.readAppData?.(indexKey(noteId));
   if (raw === null || raw === undefined) return [];
   if (!Array.isArray(raw)) throw new Error("版の一覧を読めない形なので、書き換えません");
   return raw;

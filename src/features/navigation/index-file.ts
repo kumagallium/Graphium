@@ -575,8 +575,67 @@ export async function readIndexFile(): Promise<GraphiumIndex | null> {
   return shapeIndex(await res.json());
 }
 
+// 起動時に索引を読めなかった間は true。索引はゴミ箱・アーカイブの印の唯一の置き場所なので、
+// 読めないまま作り直した索引（印が無い）で上書きすると、捨てたページが一覧へ戻ったきりになる
+let indexWriteBlocked = false;
+
+/** 索引を書いてよいか（読めるまで止める・読めたら再開する） */
+export function setIndexWriteBlocked(blocked: boolean): void {
+  indexWriteBlocked = blocked;
+}
+
+/** 起動時に読み直す間隔（ミリ秒）。一瞬の失敗なら、印の無い一覧を見せずに済む */
+const STARTUP_READ_RETRY_MS = [300, 1000, 2000];
+
+/**
+ * 索引を読む。「無い」は index が null、「あるはずだが読めない」は unreadable が true。
+ * 中身が壊れている（JSON として読めない）ものは、待っても直らないので「無い」と同じに扱い、作り直させる
+ */
+export async function readIndexFileOrUnreadable(
+  retryMs: readonly number[] = STARTUP_READ_RETRY_MS,
+): Promise<{ index: GraphiumIndex | null; unreadable: boolean }> {
+  const provider = getActiveProvider();
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const index = provider.readAppDataStrict
+        ? shapeIndex(await provider.readAppDataStrict("note-index"))
+        : await readIndexFile();
+      return { index, unreadable: false };
+    } catch (err) {
+      const wait = retryMs[attempt];
+      if (wait === undefined) {
+        // 書き込みの途中を読んだだけかもしれないので、壊れた中身も読み直してから決める
+        if (err instanceof SyntaxError) return { index: null, unreadable: false };
+        console.warn("インデックスを読めません:", err);
+        return { index: null, unreadable: true };
+      }
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
+
+/** ゴミ箱・アーカイブの印が無い行に、保存してあった索引の印を付けた索引を返す（元は変えない） */
+export function withStoredFlags(index: GraphiumIndex, stored: GraphiumIndex): GraphiumIndex {
+  const flagged = new Map(stored.notes.filter((n) => n.archivedAt || n.deletedAt).map((n) => [n.noteId, n]));
+  if (flagged.size === 0) return index;
+  return {
+    ...index,
+    notes: index.notes.map((n) => {
+      const prior = flagged.get(n.noteId);
+      // 読めない間に付けた印は、そちらが新しい
+      if (!prior || n.archivedAt || n.deletedAt) return n;
+      return {
+        ...n,
+        ...(prior.archivedAt ? { archivedAt: prior.archivedAt } : {}),
+        ...(prior.deletedAt ? { deletedAt: prior.deletedAt } : {}),
+      };
+    }),
+  };
+}
+
 // インデックスファイルを保存（新規作成 or 上書き）
 export async function saveIndexFile(index: GraphiumIndex): Promise<void> {
+  if (indexWriteBlocked) return;
   // プロバイダーが writeAppData をサポートしていればそちらを使う
   const provider = getActiveProvider();
   if (provider.writeAppData) {
