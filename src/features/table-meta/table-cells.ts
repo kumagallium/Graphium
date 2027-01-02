@@ -26,6 +26,35 @@ export function readCellText(cell: any): string {
 }
 
 /**
+ * セルの「値」。上付きは ^ を付け（10^19）、下付きは文字のまま、リンクは中の文字、
+ * 数式は $…$。計算・並べ替え・作図・データ表への変換向け（text だけを読むと
+ * 10 の 19 乗が 1019 になる）。列名の照合には readCellText を使う
+ */
+export function readCellValueText(cell: any): string {
+  let text = "";
+  // 途中で別の書式が挟まって分かれた上付きに、^ を 2 回付けない
+  let inSuper = false;
+  const visit = (list: any[]) => {
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      if (item.type === "text" && typeof item.text === "string") {
+        const isSuper = Boolean(item.styles?.superscript) && item.text.trim() !== "";
+        if (isSuper && !inSuper) text += "^";
+        inSuper = isSuper;
+        text += item.text;
+      } else if (item.type === "inlineMath") {
+        inSuper = false;
+        text += inlineContentToText([item]);
+      } else if (Array.isArray(item.content)) {
+        visit(item.content);
+      }
+    }
+  };
+  visit(cellContent(cell));
+  return text.trim();
+}
+
+/**
  * セルに見えている文字すべて（リンクの中の文字と数式も含む）。表示と差分向け。
  * 中身があるのに空欄に見えるのを防ぐ
  */

@@ -5261,6 +5261,7 @@ export const ja: Record<string, string> = {
   "tableMeta.columnProtected": "保護",
   "tableMeta.unprotectConfirm": "この列の保護を外しますか？外すと、この列のセルを編集できるようになります。",
   "tableMeta.protectedBadgeHint": "保護されている列です。列の上の ⋮⋮ の「列の属性」から外せます。",
+  "tableMeta.toDataTableDropsLinks": "データ表では、リンクの行き先・画像・見出しの上付きは残りません。続けますか？",
 
   // 時系列テーブル
   // 見出しが空の列に日時を付けるときに入れる見出し
@@ -5711,6 +5712,8 @@ export const ja: Record<string, string> = {
   "dataImport.target.recommendedDataTable": "{count} 行あるのでデータ表をおすすめします",
   "dataImport.target.tableTooLarge": "本文の表にできるのは {limit} 行までです（この表は {count} 行）。これより多い表はデータ表として取り込んでください",
   "dataImport.pastedTableFileName": "貼り付けた表",
+  "dataImport.registerFailed": "素材に登録できなかったため、表は入れていません。もう一度お試しください。",
+  "dataImport.tableNotInserted": "ファイルは素材に登録しましたが、別のノートに移ったため表は入れていません。",
 
   // ── データ表ブロック（素材を参照して見せる表） ──
   "dataTable.captionPlaceholder": "表の名前",

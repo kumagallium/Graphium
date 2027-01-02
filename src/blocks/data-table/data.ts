@@ -10,7 +10,7 @@
 
 import { loadAssetText, peekAssetText } from "../../features/data-import/asset-text";
 import { SYNC_PARSE_MAX_CHARS } from "../../features/data-import/large-file";
-import { parseDelimited, parseDelimitedLinesAsync, splitLines } from "../../features/data-import/parse";
+import { parseDelimited, parseDelimitedLinesAsync, linesFor } from "../../features/data-import/parse";
 import type { DelimitedImportOptions } from "../../features/data-import/types";
 import type { TableSource } from "../../lib/document-types";
 import { parseDataTableSource } from "./source";
@@ -53,6 +53,7 @@ export function cacheKey(fileId: string, options: DelimitedImportOptions): strin
     options.delimiter,
     options.delimiter === "custom" ? (options.customDelimiter ?? "") : "",
     options.collapseConsecutive ? 1 : 0,
+    options.lineUnit ?? "",
   ]);
 }
 
@@ -93,7 +94,7 @@ function parseIntoAsync(
   const key = cacheKey(fileId, options);
   const running = inflight.get(key);
   if (running) return running;
-  const promise = parseDelimitedLinesAsync(splitLines(text), options)
+  const promise = parseDelimitedLinesAsync(linesFor(text, options), options)
     .then(async (parsed) => {
       const data: DataTableData = { headers: parsed.headers, rows: parsed.rows };
       // 下ごしらえの失敗で表を出せなくしない（購読者が同期で読み直すだけ）

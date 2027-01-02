@@ -10,7 +10,7 @@ import type { GraphiumDocument, GraphiumPage, TableMeta, TableSource } from "../
 import { BASE_DOCUMENT_VERSION, stampDocumentVersion } from "../../lib/document-version";
 import { joinLines } from "../../lib/linear-scan";
 import { detectImportOptions } from "../data-import/detect";
-import { parseDelimitedLines, splitLines } from "../data-import/parse";
+import { lineUnitFor, parseDelimitedLines, splitLines, splitRecords } from "../data-import/parse";
 import { buildTableSource } from "../data-import/source";
 import type { InstrumentParamValue, InstrumentRun } from "./types";
 import { ownGet } from "../../lib/own-table";
@@ -266,8 +266,9 @@ function resultBlocks(
   const tableMeta: Record<string, TableMeta> = {};
   if (!run.table) return { blocks, tableMeta };
   blocks.push(heading(runTitle(run, n, labels)));
-  const lines = splitLines(run.table);
-  const options = detectImportOptions(lines);
+  const lineUnit = lineUnitFor(run.table);
+  const lines = lineUnit ? splitRecords(run.table) : splitLines(run.table);
+  const options = { ...detectImportOptions(lines), ...(lineUnit ? { lineUnit } : {}) };
   const parsed = parseDelimitedLines(lines, options);
   // ノートが大きくなりすぎて開けなくならないよう、表にする大きさを行・列・セル数・取り込みの合計で抑える
   const cells = parsed.headers.length * (parsed.rows.length + 1);

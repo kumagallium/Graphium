@@ -8,6 +8,7 @@
 import type { TableSource } from "../../lib/document-types";
 import type { ExtractCondition, ExtractSpec, TableDerivation } from "./types";
 import { rowsToCsv } from "../table-meta/table-to-csv";
+import { lineUnitFor } from "../data-import/parse";
 
 /** 派生ファイル名の末尾に付ける印 */
 const SUFFIX = "-filtered";
@@ -46,6 +47,7 @@ function cloneOptions(o: TableSource["options"]): TableSource["options"] {
     collapseConsecutive: o.collapseConsecutive,
   };
   if (o.customDelimiter) out.customDelimiter = o.customDelimiter;
+  if (o.lineUnit) out.lineUnit = o.lineUnit;
   return out;
 }
 
@@ -107,6 +109,9 @@ export function buildDerivedSource(params: {
     },
     derivation,
   };
+  // 写しのセルに改行があれば、終了行はレコードで数える
+  const lineUnit = lineUnitFor(rowsToCsv(extract.result.headers, extract.result.rows));
+  if (lineUnit) source.options.lineUnit = lineUnit;
   if (params.meta && params.meta.length > 0) source.meta = params.meta;
   return source;
 }
@@ -177,7 +182,8 @@ function sameReadOptions(a: ReadOptions, b: ReadOptions): boolean {
     a.endRow === b.endRow &&
     a.delimiter === b.delimiter &&
     (a.customDelimiter ?? "") === (b.customDelimiter ?? "") &&
-    a.collapseConsecutive === b.collapseConsecutive
+    a.collapseConsecutive === b.collapseConsecutive &&
+    a.lineUnit === b.lineUnit
   );
 }
 

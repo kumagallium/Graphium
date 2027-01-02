@@ -22,7 +22,7 @@
 //   そのため `表["秤量表"]["質量"]` と `col("秤量表", "質量")` の 2 つを入口にする
 
 import { collectCalcSources, type CalcSource } from "./chain";
-import { matchNumericPrefix, normalizeNumericText, parseNumeric } from "../chart/chart-data";
+import { matchNumericPrefix, normalizeNumericText, parseNumeric, readCellDataText } from "../chart/chart-data";
 import { readCellText } from "../../features/table-meta/table-cells";
 import { peekDataTableFromBlock, registerLargeTablePreparer } from "../data-table/data";
 import { yieldToEventLoop } from "../../features/data-import/large-file";
@@ -61,7 +61,7 @@ function readTableText(block: any): { headers: string[]; body: string[][] } {
   const rows: any[] = block?.content?.rows ?? [];
   if (rows.length < 2) return { headers: [], body: [] };
   const headers: string[] = (rows[0].cells ?? []).map((c: any) => readCellText(c));
-  const body: string[][] = rows.slice(1).map((r: any) => (r.cells ?? []).map((c: any) => readCellText(c)));
+  const body: string[][] = rows.slice(1).map((r: any) => (r.cells ?? []).map((c: any) => readCellDataText(c)));
   return { headers, body };
 }
 
@@ -228,10 +228,10 @@ export function collectTableRowNames(
   calcWritebacks?: Record<string, unknown[]> | null,
 ): TableRowNamesIndex {
   const index: TableRowNamesIndex = {};
-  forEachTableText(blocks, displayNames, calcWritebacks, (name, _headers, body, cacheable, fast) => {
+  forEachTableText(blocks, displayNames, calcWritebacks, (name, _headers, body, cacheable, fast, _info, names) => {
     // 計算列は右に足されるだけで 1 列目は素材のまま。行数も揃っている（fast の条件）ので素材の名前を使う
     if (fast) ownSet(index, name, rowNamesFromTextCached(fast.raw.rows));
-    else ownSet(index, name, cacheable ? rowNamesFromTextCached(body) : rowNamesFromText(body));
+    else ownSet(index, name, cacheable ? rowNamesFromTextCached(body) : rowNamesFromText(names ?? body));
   });
   return index;
 }
@@ -338,6 +338,8 @@ function forEachTableText(
     fast?: { raw: DataTableData; fresh: LinkedColumn[]; dataRowCount: number },
     /** どのブロックの表か（テキストを集める側が使う） */
     info?: { blockId: string; kind: "table" | "dataTable"; sourceHeaders?: string[] },
+    /** 本文の表だけ: 行の名前に使うテキスト（名前は見出しと同じく ^ を付けずに読む） */
+    names?: string[][],
   ) => void,
 ): void {
   const seen = new Set<string>();
@@ -349,7 +351,10 @@ function forEachTableText(
         if (name && !seen.has(name)) {
           seen.add(name);
           const { headers, body } = readTableText(b);
-          onTable(name, headers, body, false, undefined, { blockId: b.id, kind: "table" });
+          const names = (b.content?.rows ?? []).slice(1).map((r: any) => [readCellText(r.cells?.[0])]);
+          // 末尾の空行の数え方を値の側と揃える
+          names.length = dataRows(body).length;
+          onTable(name, headers, body, false, undefined, { blockId: b.id, kind: "table" }, names);
         }
       } else if (b?.type === "dataTable" && typeof b.id === "string") {
         // データ表は素材が読めてから配る（読めるまでは無いものとして扱う。

@@ -8,8 +8,7 @@
 // 入れ替えるだけなので Undo で戻せる。ソート状態は保存しない — 並べ替えた
 // 結果の行順だけが実体で、データに痕跡を残さない。
 
-import { parseNumeric } from "../../blocks/chart/chart-data";
-import { readCellText } from "./table-cells";
+import { parseNumeric, readCellDataText } from "../../blocks/chart/chart-data";
 
 export type SortDir = "asc" | "desc";
 export type SortState = { col: number; dir: SortDir } | null;
@@ -91,7 +90,7 @@ export function sortTableBlock(
   const rawRows: any[] = content.rows ?? [];
   if (rawRows.length < 3) return; // ヘッダ + 1 行以下は並べ替えても変わらない
   const [header, ...dataRows] = rawRows;
-  const texts = dataRows.map((r: any) => (r?.cells ?? []).map((c: any) => readCellText(c)));
+  const texts = dataRows.map((r: any) => (r?.cells ?? []).map((c: any) => readCellDataText(c)));
   const order = sortRowOrder(texts, { col, dir });
   // 既に同じ並びなら何もしない（無駄な編集履歴・保存を作らない）
   if (order.every((v, i) => v === i)) return;

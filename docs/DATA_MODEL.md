@@ -649,6 +649,8 @@ type TableSource = {
     delimiter: "comma" | "tab" | "space" | "custom";
     customDelimiter?: string;              // single character, when delimiter is "custom"
     collapseConsecutive: boolean;          // treat runs of the delimiter as one
+    lineUnit?: "record";                   // headerRow / endRow count records (a quoted line break does not
+                                           // start a new one). Absent: physical lines
   };
   meta?: { key: string; value: string }[]; // `key: value` lines read from the preamble
   derivation?: TableDerivation;            // only on a table made by filtering a file

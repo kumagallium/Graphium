@@ -5349,6 +5349,7 @@ export const ko: Record<string, string> = {
   "tableMeta.columnProtected": "보호",
   "tableMeta.unprotectConfirm": "이 열의 보호를 해제하시겠습니까? 해제하면 이 열의 셀을 편집할 수 있습니다.",
   "tableMeta.protectedBadgeHint": "보호된 열입니다. 열 위의 ⋮⋮ 메뉴에서 '열 속성'으로 해제할 수 있습니다.",
+  "tableMeta.toDataTableDropsLinks": "데이터 표에는 링크 주소, 이미지, 머리글의 위 첨자가 남지 않습니다. 계속할까요?",
 
   // 記録テーブル
   // 見出しが空の列に日時を付けるときに入れる見出し
@@ -5799,6 +5800,8 @@ export const ko: Record<string, string> = {
   "dataImport.target.recommendedDataTable": "{count}행이므로 데이터 표를 추천합니다",
   "dataImport.target.tableTooLarge": "노트의 표는 최대 {limit}행까지입니다(이 표는 {count}행). 더 큰 표는 데이터 표로 가져와 주세요",
   "dataImport.pastedTableFileName": "붙여 넣은 표",
+  "dataImport.registerFailed": "파일을 소재에 등록하지 못해 표를 넣지 않았습니다. 다시 시도해 주세요.",
+  "dataImport.tableNotInserted": "파일은 소재에 등록했지만, 다른 노트로 이동해서 표는 넣지 않았습니다.",
 
   // ── Data table block (a table that shows an asset) ──
   "dataTable.captionPlaceholder": "표 이름",

@@ -209,6 +209,8 @@ import {
   DOC_TABLE_DEFAULT_MAX_ROWS,
   type DataImportResult,
   type DelimitedImportOptions,
+  lineUnitFor,
+  toRecordOptions,
 } from "./features/data-import";
 import type { ImportTarget } from "./features/data-import/types";
 import { keepDerivationFor, registerDerivedSource, reimportTargetOf } from "./features/data-extract/derive";
@@ -243,6 +245,7 @@ import { decideInitialDocAction } from "./lib/initial-doc-restore";
 import {
   csvFileNameFor,
   noteTableToRows,
+  tableLosesContentAsData,
   rowsToCsv,
   sameTableContent,
 } from "./features/table-meta/table-to-csv";
@@ -3261,6 +3264,12 @@ function NoteEditorInner({
           ({ fileId } = await uploadAsset(rawFile));
         } catch (err) {
           console.warn("データ表の素材登録に失敗:", err);
+          alert(tStatic("dataImport.registerFailed"));
+          return;
+        }
+        // 素材は登録済み。待つ間に別のノートへ移っていたら、そのノートには挿さない
+        if (!sameNoteStillOpen(startFileId)) {
+          alert(tStatic("dataImport.tableNotInserted"));
           return;
         }
       }
@@ -3284,7 +3293,8 @@ function NoteEditorInner({
           parsed: result.parsed,
         });
       // 元の素材が読めず写しを開いたとき、読み方も変えず絞り込まずに確定したときだけ来歴を残す
-      const keep = derivedSource ? undefined : keepDerivationFor(file.keepDerivation, file.initialOptions, result);
+      const opened = file.initialOptions && toRecordOptions(file.text ?? "", file.initialOptions);
+      const keep = derivedSource ? undefined : keepDerivationFor(file.keepDerivation, opened, result);
       if (keep) source.derivation = keep;
       const props = {
         source: serializeDataTableSource(source),
@@ -3401,7 +3411,9 @@ function NoteEditorInner({
             parsed: result.parsed,
           });
         // 元の素材が読めず写しを開いたとき、読み方も変えず絞り込まずに確定したときだけ来歴を残す
-        const keep = derived ? undefined : keepDerivationFor(file.keepDerivation, file.initialOptions, result);
+        // 開き直しは読み方がレコード単位に直っていることがあるので、同じ形にして比べる
+        const opened = file.initialOptions && toRecordOptions(file.text ?? "", file.initialOptions);
+        const keep = derived ? undefined : keepDerivationFor(file.keepDerivation, opened, result);
         if (keep) builtSource.derivation = keep;
         // リンクした素材から絞り込まずに取り込んだとき: 取り込んだ時点の元ファイルの大きさ・更新日時を残す
         if (!derived && file.linked) builtSource.linkedStat = { ...file.linked };
@@ -3695,6 +3707,8 @@ function NoteEditorInner({
       const linked = tableMetaStore.getSource(blockId);
       void (async () => {
         try {
+          // データ表はリンクの行き先・画像・見出しの上付きを持てないので、あるときだけ先に確かめる
+          if (tableLosesContentAsData(block) && !(await confirmAction(tStatic("tableMeta.toDataTableDropsLinks")))) return;
           // 中身が元の素材のままなら、素材は作り直さない。往復のたびに同じ内容の
           // CSV が積み上がるのを防ぐ。セルを直していたら中身が違うので新しく作る
           let source: TableSource | null = null;
@@ -3710,10 +3724,12 @@ function NoteEditorInner({
             const csv = rowsToCsv(parsed.headers, parsed.rows);
             const { fileId } = await uploadAsset(new File([csv], fileName, { type: "text/csv" }));
             primeAssetText(fileId, csv);
+            const lineUnit = lineUnitFor(csv);
             source = buildTableSource({
               fileName,
               fileId,
               options: {
+                ...(lineUnit ? { lineUnit } : {}),
                 headerRow: 1,
                 endRow: parsed.rows.length + 1,
                 delimiter: "comma",

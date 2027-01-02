@@ -1710,6 +1710,8 @@ export type TableSource = {
     delimiter: "comma" | "tab" | "space" | "custom";
     customDelimiter?: string;
     collapseConsecutive: boolean;
+    /** "record" なら headerRow / endRow はセル内改行をまたいで数える。無ければ物理行 */
+    lineUnit?: "record";
   };
   meta?: { key: string; value: string }[];
   /**

@@ -10,6 +10,8 @@
 //   Date.parse が読める形式も受ける
 // - 空セル・読めない値は欠測としてスキップする（0 に化けさせない）
 
+import { readCellText, readCellValueText } from "../../features/table-meta/table-cells";
+
 export type TableData = {
   /** ヘッダ行のセルテキスト */
   headers: string[];
@@ -120,13 +122,36 @@ export function normalizeNumericText(raw: string): string {
     .replace(/,/g, "");
 }
 
+/** 上付きの数字と符号 → 素の文字 */
+const SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+// 10 の累乗の指数。^19・^(-3)・¹⁹・⁻³。後ろに数字が続くもの（10^1.5）は累乗と読まない
+const EXPONENT = String.raw`(?:\^(?:\(([+-]?\d+)\)|([+-]?\d+))|([⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+))(?!\.?\d)`;
+// 「仮数 × 10 の累乗」。^ も上付きも無い「3×1019」「3×10」は寸法と区別できないので含めない
+const MANTISSA_POWER = new RegExp(String.raw`^([+-]?\d+(?:\.\d+)?)\s*[×xX✕·*]\s*10` + EXPONENT);
+const BARE_POWER = new RegExp(String.raw`^([+-]?)10` + EXPONENT);
+
+function exponentOf(m: RegExpMatchArray, from: number): string {
+  const plain = m[from] ?? m[from + 1];
+  if (plain !== undefined) return plain;
+  return [...m[from + 2]]
+    .map((c) => (c === "⁻" ? "-" : c === "⁺" ? "+" : String(SUPERSCRIPT_DIGITS.indexOf(c))))
+    .join("");
+}
+
 /**
  * 正規化済みテキストの先頭の数値部分（"6/10" や "36.5℃" の数値だけ）。
  * 指数表記も含める — calc の計算列は |x| < 1e-3 を "8e-4" の形で書くので、
- * 仮数だけ読むと 8 に化ける。指数は e の直後に数字があるときだけ（"3eV" は 3 + 単位）
+ * 仮数だけ読むと 8 に化ける。指数は e の直後に数字があるときだけ（"3eV" は 3 + 単位）。
+ * "3×10^19"・"10⁵" も数として読む。value は Number() に渡す文字列、length は
+ * 本文の中で数が占める長さ（書き方が違うので両者は一致しない）
  */
-export function matchNumericPrefix(normalized: string): string | null {
-  return normalized.match(/^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?/)?.[0] ?? null;
+export function matchNumericPrefix(normalized: string): { value: string; length: number } | null {
+  const times = normalized.match(MANTISSA_POWER);
+  if (times) return { value: `${times[1]}e${exponentOf(times, 2)}`, length: times[0].length };
+  const bare = normalized.match(BARE_POWER);
+  if (bare) return { value: `${bare[1]}1e${exponentOf(bare, 2)}`, length: bare[0].length };
+  const plain = normalized.match(/^[+-]?\d+(\.\d+)?([eE][+-]?\d+)?/)?.[0];
+  return plain === undefined ? null : { value: plain, length: plain.length };
 }
 
 // 素の数値（全角・桁区切りを含まない）。数十万行を数値化するとき、セルごとに 4 回の置換を
@@ -146,7 +171,7 @@ export function parseNumeric(raw: string): number | null {
   // 数の直後に「小数点＋数字」が続くもの（3.9383.933・2012.9.10・1.2.3）は数として読まない。
   // 2 つの値を 1 セルに書いた打ち間違いや日付・版番号で、先頭だけ読むと黙って違う値になる
   if (/^\.\d/.test(s.slice(m.length))) return null;
-  const n = Number(m);
+  const n = Number(m.value);
   return Number.isFinite(n) ? n : null;
 }
 
@@ -605,11 +630,24 @@ export function unstackValue(drawn: number, series: ChartSeriesData | undefined)
   return Math.round(raw * 1e6) / 1e6;
 }
 
+/**
+ * 表のセルを、計算・並べ替え・作図に渡す文字として読む。
+ * 上付きの ^ は、数として読めるセル（10¹⁹・5 cm⁻³）だけに付ける。Ca²⁺ のような
+ * 文字まで Ca^2+ にすると、分類の名前や Python へ渡す値が、画面に見えている文字と変わるため
+ */
+export function readCellDataText(cell: any): string {
+  const plain = readCellText(cell);
+  const value = readCellValueText(cell);
+  // 素の読み方では空になるもの（リンク・数式だけのセル）は、中の文字を使う
+  return plain !== "" && parseNumeric(value) === null ? plain : value;
+}
+
 /** BlockNote の table ブロックから headers / rows のテキストを取り出す */
 export function readTableData(tableBlock: any): TableData | null {
   if (!tableBlock || tableBlock.type !== "table") return null;
   const rows: any[] = tableBlock.content?.rows ?? [];
   if (rows.length === 0) return null;
+  // 見出しは列名の照合に使うので text だけ。本文は値として読む（readCellDataText）
   const cellText = (cell: any): string => {
     const content = Array.isArray(cell)
       ? cell
@@ -623,6 +661,6 @@ export function readTableData(tableBlock: any): TableData | null {
       .trim();
   };
   const headers = (rows[0].cells ?? []).map(cellText);
-  const dataRows = rows.slice(1).map((r: any) => (r.cells ?? []).map(cellText));
+  const dataRows = rows.slice(1).map((r: any) => (r.cells ?? []).map((c: any) => readCellDataText(c)));
   return { headers, rows: dataRows };
 }

@@ -22,6 +22,11 @@ export type DelimitedImportOptions = {
   customDelimiter?: string;
   /** 連続した区切り文字を 1 つとして扱う（固定幅を空白で詰めた装置出力向け） */
   collapseConsecutive: boolean;
+  /**
+   * headerRow / endRow の数え方。"record" はセル内改行をまたいで 1 行と数える。
+   * 無ければ物理行（以前に保存した表の読み方を変えないため）
+   */
+  lineUnit?: "record";
 };
 
 /** 前置きメタから拾った key: value（装置名・測定間隔など） */

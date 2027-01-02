@@ -121,7 +121,8 @@ const sameOptions = (a: TableOptions, b: TableOptions): boolean =>
   a.endRow === b.endRow &&
   a.delimiter === b.delimiter &&
   (a.customDelimiter ?? "") === (b.customDelimiter ?? "") &&
-  Boolean(a.collapseConsecutive) === Boolean(b.collapseConsecutive);
+  Boolean(a.collapseConsecutive) === Boolean(b.collapseConsecutive) &&
+  a.lineUnit === b.lineUnit;
 
 /** 素材ブロックの url の中の参照。手元のものを指す形でなければ null */
 function mediaRefOf(url: unknown): { kind: LocalRefKind; id: string } | null {

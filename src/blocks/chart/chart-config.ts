@@ -762,6 +762,7 @@ function parseAssetSources(raw: unknown): ChartAssetSource[] {
     if (typeof o.customDelimiter === "string" && o.customDelimiter !== "") {
       options.customDelimiter = o.customDelimiter;
     }
+    if (o.lineUnit === "record") options.lineUnit = "record";
     seen.add(v.fileId);
     out.push({
       fileId: v.fileId,
