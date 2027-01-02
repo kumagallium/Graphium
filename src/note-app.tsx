@@ -16344,6 +16344,8 @@ export function NoteApp() {
   }, [templateView]);
   // 閲覧中に別のノートを開いた（closeAllViews を通らない経路）。編集画面と同じく閉じる
   useEffect(() => {
+    // 後ろのページを AI が書き換えただけなら、閉じない
+    if (fm.rewrittenEditorKeyRef.current === fm.editorKey) return;
     if (templateView && fm.editorKey !== templateView.editorKeyAtOpen) setTemplateView(null);
     // 回が変わったときだけ見る
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -16460,6 +16462,7 @@ export function NoteApp() {
   // 編集中に別のノートを開いた（サイドバー・⌘K など、closeAllViews を通らない経路）。
   // 編集画面を残すと、開いたノートがその下に隠れるので閉じる
   useEffect(() => {
+    if (fm.rewrittenEditorKeyRef.current === fm.editorKey) return;
     if (templateEdit && fm.editorKey !== templateEdit.editorKeyAtOpen) setTemplateEdit(null);
     // 回が変わったときだけ見る
     // eslint-disable-next-line react-hooks/exhaustive-deps

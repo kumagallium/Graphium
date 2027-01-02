@@ -487,7 +487,7 @@ function restoreImages(
           const slot = slots.get(Number(n));
           if (!slot) return full;
           if (slot.missing || !slot.loadable) return unmask(slot.written);
-          lifted.push(imageBlock(slot));
+          lifted.push(imageBlock(slot, unmask));
           return "";
         });
         if (text.trim()) out.push({ ...inline, text });
@@ -529,14 +529,19 @@ function restoreImages(
   });
 }
 
-function imageBlock(slot: ImageSlot): any {
+function imageBlock(slot: ImageSlot, unmask: (written: string) => string): any {
   const video = /\.(mp4|webm|mov|m4v|ogv)(?=$|[?#])/i.test(slot.source);
   return {
     id: crypto.randomUUID(),
     type: video ? "video" : "image",
-    props: { url: slot.url, name: slot.alt },
+    props: { url: slot.url, name: unmask(slot.alt) },
     children: [],
   };
+}
+
+/** 元の書き方（[[題]] か [[題|表示名]]） */
+function wikiLinkSource(ref: WikiLinkRef): string {
+  return ref.display === ref.target ? `[[${ref.target}]]` : `[[${ref.target}|${ref.display}]]`;
 }
 
 function rewriteBlockSentinels(
@@ -547,6 +552,18 @@ function rewriteBlockSentinels(
 ): any {
   if (!block) return block;
   const newBlock = { ...block };
+  // 画像の説明の [[ ]] はリンクにできないので、元の文字に戻す
+  const name = block.props?.name;
+  if (typeof name === "string" && name.includes(SENTINEL_OPEN)) {
+    newBlock.props = {
+      ...block.props,
+      name: name.replace(SENTINEL_REGEX, (full: string, n: string) => {
+        const ref = wikilinks[Number(n)];
+        delete wikilinks[Number(n)];
+        return ref ? wikiLinkSource(ref) : full;
+      }),
+    };
+  }
   if (Array.isArray(block.content)) {
     newBlock.content = expandSentinelInlines(block.content, block.id, wikilinks, resolver, knowledgeLinks);
   } else if (block.type === "table" && Array.isArray(block.content?.rows)) {
@@ -622,10 +639,7 @@ function expandSentinelInlines(
             createdBy: "system",
           });
         } else {
-          const restored = ref.display === ref.target
-            ? `[[${ref.target}]]`
-            : `[[${ref.target}|${ref.display}]]`;
-          result.push({ ...inline, text: restored });
+          result.push({ ...inline, text: wikiLinkSource(ref) });
         }
       }
       lastIdx = m.index + m[0].length;
