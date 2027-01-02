@@ -84,17 +84,21 @@ export type SourceTopicBackfillPlan = {
 
 /**
  * 計画を立てる（AI は呼ばない）。isTarget で対象の資料を絞れる（まとめてナレッジ化が、選んだ素材だけに絞るとき）。
+ * unfinished は、長い資料を読んでいる途中で終わった資料（extract-progress の控え）。途中までのトピックが
+ * あっても済みとみなさず、知見が無くても対象にする。
  */
 export function planSourceTopicBackfill(
   entries: SourceTopicBackfillEntry[],
   checkpoint: SourceTopicBackfillCheckpoint,
   isTarget: (sourceId: string) => boolean = () => true,
+  unfinished: ReadonlySet<string> = new Set(),
 ): SourceTopicBackfillPlan {
   const { claimsBySource, covered } = summarizeSources(entries);
   const picked: { id: string; claims: number }[] = [];
   let alreadySettled = 0;
+  for (const sourceId of unfinished) if (!claimsBySource.has(sourceId)) claimsBySource.set(sourceId, 0);
   for (const [sourceId, claims] of claimsBySource) {
-    if (covered.has(sourceId) || !isTarget(sourceId)) continue;
+    if ((covered.has(sourceId) && !unfinished.has(sourceId)) || !isTarget(sourceId)) continue;
     const settled = ownGet(checkpoint.settled, sourceId)!;
     if (settled && claims <= settled.claims) {
       alreadySettled++;

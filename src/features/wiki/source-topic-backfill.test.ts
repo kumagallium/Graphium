@@ -42,6 +42,18 @@ function makeDeps(over: Partial<SourceTopicBackfillDeps> = {}): SourceTopicBackf
 }
 
 describe("planSourceTopicBackfill", () => {
+  it("読んでいる途中で終わった資料は、トピックがあっても知見が無くても対象にする", () => {
+    const entries = [
+      { id: "c1", kind: "claim", derivedFromNotes: ["half", "done"] },
+      { id: "t1", kind: "topic", derivedFromNotes: ["half", "done", "no-claims"] },
+    ];
+    const plan = (unfinished: string[], isTarget?: (id: string) => boolean) =>
+      planSourceTopicBackfill(entries, emptySourceTopicBackfillCheckpoint(), isTarget, new Set(unfinished)).sourceIds;
+    expect(plan([])).toEqual([]);
+    expect(plan(["half", "no-claims"])).toEqual(["half", "no-claims"]);
+    expect(plan(["half", "no-claims"], (id) => id === "no-claims")).toEqual(["no-claims"]);
+  });
+
   it("知見があり、その資料を由来に持つトピックが無い資料だけを、知見の多い順に選ぶ", () => {
     const entries = [
       claim("c1", "conversation:a"),

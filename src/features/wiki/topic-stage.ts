@@ -50,6 +50,10 @@ import { saveWikiWithRetry } from "./claim-topic-link";
 // なので client バンドルへそのまま import してよい（wiki-linter からの再 export と同じ扱い）。
 import { buildWindowTextWithSurvey } from "../../server/services/wiki-topic-writer";
 import { ownGet } from "../../lib/own-table";
+import {
+  extractProgressFingerprint, isSameExtractSource, topicBodyHash,
+  type ExtractProgress, type ExtractProgressPending, type ExtractProgressStore, type ExtractProgressTopic,
+} from "./extract-progress";
 
 /**
  * 失敗の理由を結果に残す関数を作る。最初の 1 件を残す（同じ原因 — たとえば設定の
@@ -687,6 +691,11 @@ export type SourceTopicStageDeps = {
    */
   findTopicsCitingSource?: (sourceId: string) => string[] | Promise<string[]>;
   /**
+   * 抜き出しの途中の控え（writeMode "extract" で、区間が 2 つ以上の資料だけ）。
+   * 途中で終わった資料を、続きの区間から読む。未指定なら控えない
+   */
+  extractProgress?: ExtractProgressStore;
+  /**
    * 行を足したあと、保存の直前に本文を整理する（writeMode "extract" のときだけ呼ぶ）。
    * 戻りは id → 整理後の本文。返らなかった id は元のまま
    */
@@ -858,9 +867,10 @@ export async function runSourceTopicStage(
     deps.writeMode === "extract"
     || (deps.writeMode === "auto" && !deps.skills?.length && isSelfHostedTopicModel(deps.model));
 
-  for (const source of sources) {
+  for (let source of sources) {
     // 停止は資料の境目でも見る（資料を何本も渡されたとき、残りに入らない）
     if (deps.signal?.aborted) break;
+    const failedBefore = result.failed;
     // 順番待ちや処理の途中で「参照しない」が付くことがあるので、送る直前ごとに聞き直す
     let excluded = false;
     const blocked = async () => {
@@ -871,8 +881,19 @@ export async function runSourceTopicStage(
       }
       return excluded;
     };
-    if (await blocked()) continue;
-    const windows = splitIntoWindows(source.text);
+    const saveProgress = async (progress: ExtractProgress | null) => {
+      try {
+        await deps.extractProgress?.save(source.id, progress);
+      } catch (err) {
+        // 控えられなくても読むのは続ける（途中で終わったときに読み直しになるだけ）
+        log("抜き出しの途中の控えを保存できなかった:", source.id, err);
+      }
+    };
+    if (await blocked()) {
+      await saveProgress(null);
+      continue;
+    }
+    let windows = splitIntoWindows(source.text);
     // 保存するトピックに記録するモデル名。API へのモデル指定（deps.model）とは別に持つ。
     // どちらも無い（一括処理など、設定の既定モデルに任せた呼び出し）ときは、改訂 API が返した
     // モデルを記録する。無いままだと generatedBy.model が "unknown" で保存される。
@@ -881,16 +902,39 @@ export async function runSourceTopicStage(
 
     // 抜き出しの書き方。この資料を既に引いているトピックがあるとき（読み直し）は下の経路のまま。
     // id に引用の記法を壊す文字があるときも使わない
+    const usable = extracts && !/[\]|\r\n]/.test(source.id);
+    // 前に途中で終わっていれば、その続きから読む（引いているページは、その途中の実行が作ったもの）
+    let progress: ExtractProgress | null = null;
+    if (usable) {
+      try {
+        progress = (await deps.extractProgress?.load(source.id)) ?? null;
+      } catch (err) {
+        log("抜き出しの途中の控えを読めなかった:", source.id, err);
+      }
+      if (progress) {
+        const kept = isSameExtractSource(progress, source.id, source.text) ? splitIntoWindows(progress.text) : [];
+        if (kept.length > 1 && kept.length === progress.windows) {
+          source = { ...source, text: progress.text };
+          windows = kept;
+        } else {
+          progress = null;
+        }
+      }
+    }
+    // 控えを使わずに読んだ（本文が変わった・書き直しの方式）ときは、最後まで読めてから消す。
+    // 先に消すと、読めずに終わったとき、途中までの資料が読み終えたものとして飛ばされる
+    const settleProgress = async () => {
+      if (result.failed === failedBefore && !deps.signal?.aborted) await saveProgress(null);
+    };
     const citing = extracts ? await deps.findTopicsCitingSource?.(source.id) : undefined;
-    if (citing?.length) {
+    if (!progress && citing?.length) {
       // 読み直し: 書き直しの経路で、引いているページを必ず改訂対象にする
       markAsCiting(existingTopicRefs, new Set(citing), source.id);
     }
     if (
-      extracts
-      && !citing?.length
-      && !/[\]|\r\n]/.test(source.id)
-      && !existingTopicRefs.some((t) => t.sourceIds?.includes(source.id))
+      usable
+      && (progress
+        || (!citing?.length && !existingTopicRefs.some((t) => t.sourceIds?.includes(source.id))))
     ) {
       const outcome = await runExtractForSource({
         source,
@@ -904,6 +948,9 @@ export async function runSourceTopicStage(
         noteModel,
         generatedByModel: () => generatedByModel,
         log,
+        progress,
+        citing: citing ?? [],
+        saveProgress,
       });
       if (outcome === "done") continue;
     }
@@ -1001,10 +1048,15 @@ export async function runSourceTopicStage(
             const sourceRefs = await collectSourceRefs([...priorIds, source.id], deps, source);
             // kind は既存ドキュメントのものを維持する（answer を改訂しても topic に化けない）。
             const rewritten = withPassageContexts(applyTopicType(rebuildSourceBackedWikiDocument(topicDoc, revisedBody, sourceRefs, generatedByModel, deps.noteIndex, topicDoc.wikiMeta.kind, deps.locale), route.types[topicId]), [source]);
-            await deps.handleSaveWikiFile(topicId, rewritten, {
+            const ok = await deps.handleSaveWikiFile(topicId, rewritten, {
               activityType: "wiki_cross_update",
               sources: sourceRefs.map((r) => r.id),
             });
+            if (ok === false) {
+              result.failed++;
+              log("話題の改訂を保存できなかった:", topicId);
+              return;
+            }
             deps.onTopicSaved?.(topicId, rewritten, source.id, "update");
             result.updated++;
             result.touchedTopicIds.push(topicId);
@@ -1111,6 +1163,7 @@ export async function runSourceTopicStage(
           log("話題の新規作成に失敗:", name, err);
         }
       }));
+      await settleProgress();
       continue;
     }
 
@@ -1406,10 +1459,15 @@ export async function runSourceTopicStage(
         const sourceRefs = await collectSourceRefs([...priorIds, source.id], deps, source);
         // kind は既存ドキュメントのものを維持する（answer を改訂しても topic に化けない）。
         const rewritten = withPassageContexts(applyTopicType(rebuildSourceBackedWikiDocument(state.priorDoc, state.body, sourceRefs, generatedByModel, deps.noteIndex, state.priorDoc.wikiMeta?.kind ?? "topic", deps.locale), typeById.get(topicId)), [source]);
-        await deps.handleSaveWikiFile(topicId, rewritten, {
+        const ok = await deps.handleSaveWikiFile(topicId, rewritten, {
           activityType: "wiki_cross_update",
           sources: sourceRefs.map((r) => r.id),
         });
+        if (ok === false) {
+          result.failed++;
+          log("話題の改訂を保存できなかった:", topicId);
+          continue;
+        }
         deps.onTopicSaved?.(topicId, rewritten, source.id, "update");
         if (!createdIds.has(topicId)) result.updated++;
       } catch (err) {
@@ -1418,6 +1476,7 @@ export async function runSourceTopicStage(
         log("話題の改訂保存に失敗:", topicId, err);
       }
     }
+    await settleProgress();
   }
 
   return result;
@@ -1490,11 +1549,16 @@ async function runExtractForSource(ctx: {
   noteModel: (model: string) => void;
   generatedByModel: () => string | null;
   log: (...args: unknown[]) => void;
+  /** 前に途中で終わったときの控え。無ければ初めから読む */
+  progress: ExtractProgress | null;
+  /** この資料を出典にしているページの id（控えがあるときに、控えの後に作られたページを拾う） */
+  citing: string[];
+  saveProgress: (progress: ExtractProgress | null) => Promise<void>;
 }): Promise<"done" | "reread"> {
   const { source, windows, deps, result, existingTopicRefs, blocked, noteFailure, log } = ctx;
   const total = windows.length;
 
-  type State = { title: string; body: string; persistedBody: string | null; priorDoc: GraphiumDocument; addedLines: string[] };
+  type State = { title: string; body: string; persistedBody: string | null; priorDoc: GraphiumDocument; addedLines: string[]; savedLines: number };
   // この資料を既に引いていて、行を足さないトピック
   const alreadyCited = new Set<string>();
   // 行が入ったトピック（topicId → 状態）。全窓のあとにまとめて保存する
@@ -1511,6 +1575,20 @@ async function runExtractForSource(ctx: {
   let main: ExtractEntry | undefined;
   // 返答の形が崩れて読めなかった区間の続いた数。続くモデルには抜き出しを頼み直さない
   let unreadableRun = 0;
+  // 読み終えた区間（失敗した区間は入れない。次に読むときに、その区間だけやり直す）
+  const doneWindows = new Set<number>(ctx.progress?.done ?? []);
+  const resumedAll = !!ctx.progress && windows.every((w) => doneWindows.has(w.index));
+  // 行は決まったが、まだ作れていないページ（題 → 行）。作る前に控え、作れたら外す
+  const pending = new Map<string, ExtractProgressPending>();
+  // 前の実行で行を足したが、いま読めないページ（id → 控え）。読めるようになるまで控えに残す
+  const unreadablePages = new Map<string, ExtractProgressTopic>();
+  // URL は、取り込みのときと読み直す経路とで本文の取り出し方が違う。その経路の指紋も控えておくと、
+  // どちらから再開しても同じ資料と分かる
+  let altFingerprint = ctx.progress?.altFingerprint;
+  if (total > 1 && deps.extractProgress && !ctx.progress && source.id.startsWith("url:")) {
+    const again = await deps.resolveSource(source.id).catch(() => undefined);
+    if (again) altFingerprint = extractProgressFingerprint(again.text);
+  }
 
   const loadTopic = async (topicId: string) =>
     touched.get(topicId)?.priorDoc ?? deps.getCachedDoc(`wiki:${topicId}`) ?? (await deps.loadDoc(`wiki:${topicId}`));
@@ -1553,9 +1631,180 @@ async function runExtractForSource(ctx: {
     }
   };
 
-  let survey: string | null = null;
+  let survey: string | null = ctx.progress?.survey ?? null;
+
+  /** いまの状態を控える。keepBody は、整理まで済んで本文が決まったとき */
+  const checkpoint = async (keepBody = false) => {
+    if (total <= 1) return;
+    const mainId = main?.id ?? (main?.createName ? createdNames.get(main.createName) : undefined);
+    await ctx.saveProgress({
+      fingerprint: ctx.progress?.fingerprint ?? extractProgressFingerprint(source.text),
+      ...(altFingerprint ? { altFingerprint } : {}),
+      text: source.text,
+      windows: total,
+      done: [...doneWindows].sort((a, b) => a - b),
+      ...(survey ? { survey } : {}),
+      ...(mainId ? { main: mainId } : {}),
+      ...(keepBody ? { organized: true } : {}),
+      migrated: [...migratedIds],
+      topics: [...unreadablePages.values(), ...[...touched].map(([id, s]) => {
+        const stored = s.persistedBody ?? s.priorDoc.wikiMeta?.topicMarkdown ?? "";
+        const rewritten = keepBody || s.priorDoc.wikiMeta?.kind === "answer";
+        return {
+          id,
+          lines: s.addedLines,
+          saved: s.savedLines,
+          base: topicBodyHash(stored),
+          ...(rewritten && s.body !== stored ? { body: s.body } : {}),
+        };
+      })],
+      pending: [...pending.values()],
+    });
+  };
+
+  /** 控えてある行で新しいページを作る。作れなければ控えに残る */
+  const createPage = async (entry: ExtractEntry): Promise<ExtractEntry | null> => {
+    const name = entry.createName!;
+    const lines = pending.get(name)?.lines ?? [];
+    const text = lines.join("\n");
+    try {
+      const newDoc = withPassageContexts(buildSourceTopicDocument(
+        name,
+        text,
+        [{ id: source.id, title: source.title }],
+        ctx.generatedByModel(),
+        deps.noteIndex,
+        deps.locale,
+      ), [source]);
+      const type = typeByName.get(name);
+      applyTopicType(newDoc, type);
+      const topicId = await deps.handleCreateWikiFile(newDoc, {
+        activityType: "wiki_ingest",
+        sources: [source.id],
+      });
+      pending.delete(name);
+      deps.onTopicSaved?.(topicId, newDoc, source.id, "create");
+      existingTopicRefs.push({ id: topicId, title: name, ...(type ? { topicType: type } : {}) });
+      createdNames.set(name, topicId);
+      createdIds.add(topicId);
+      touched.set(topicId, { title: name, body: text, persistedBody: text, priorDoc: newDoc, addedLines: lines, savedLines: lines.length });
+      seenLines.set(topicId, new Set(lines));
+      const createdEntry = { ...entry, key: topicId, id: topicId };
+      if (main?.key === entry.key) main = createdEntry;
+      result.createdTopics.push({ id: topicId, title: name });
+      result.created++;
+      result.touchedTopicIds.push(topicId);
+      return createdEntry;
+    } catch (err) {
+      if (isAbortError(err) || deps.signal?.aborted) return null;
+      noteFailure(err);
+      log("話題の新規作成に失敗:", name, err);
+      return null;
+    }
+  };
+
+  // 前の実行の状態を戻す。ページは利用者が間に直しているかもしれないので、保存済みの本文を正とし、
+  // まだ保存していない行だけを足す。一覧に無いページ（捨てた・統合した）は戻さない
+  if (ctx.progress) {
+    const refs = new Map(existingTopicRefs.map((t) => [t.id, t]));
+    for (const id of ctx.progress.migrated) migratedIds.add(id);
+    const adopt = (id: string, state: State, answer: boolean) => {
+      touched.set(id, state);
+      seenLines.set(id, new Set(state.body.split("\n")));
+      result.touchedTopicIds.push(id);
+      if (answer) return;
+      const entry: ExtractEntry = { key: id, id, title: state.title };
+      lined.set(id, entry);
+      if (id === ctx.progress?.main) main = entry;
+    };
+    const restore = (rec: ExtractProgressTopic, doc: GraphiumDocument, current: string) => {
+      const untouched = topicBodyHash(current) === rec.base;
+      if (doc.wikiMeta?.kind === "answer") {
+        // 書き直した回答は、間に直されていなければ続きから。直されていれば利用者の本文から
+        const body = untouched ? rec.body ?? current : current;
+        if (rec.body !== undefined && !untouched && current !== rec.body) {
+          log("回答ページが間に直されていたので、書き直しかけの本文は使わない:", rec.id);
+        }
+        adopt(rec.id, { title: doc.title, body, persistedBody: current, priorDoc: doc, addedLines: [], savedLines: 0 }, true);
+        return;
+      }
+      const unsaved = rec.lines.slice(rec.saved);
+      const base = { title: doc.title, persistedBody: current, priorDoc: doc };
+      if (untouched) {
+        const body = rec.body ?? (unsaved.length ? appendTopicLines(current, unsaved.join("\n")) : current);
+        adopt(rec.id, { ...base, body, addedLines: rec.lines, savedLines: rec.saved }, false);
+      } else if (current === rec.body) {
+        // 保存した直後、控えを書く前に落ちた
+        adopt(rec.id, { ...base, body: current, addedLines: rec.lines, savedLines: rec.lines.length }, false);
+      } else {
+        // 間に直されたページには、まだ保存していない行だけを足す（整理で外した行は足さない）。
+        // もうある行は利用者が置いた場所のままにし、整理でも動かさない
+        const stored = new Set(current.split("\n"));
+        const wanted = rec.body === undefined ? null : new Set(rec.body.split("\n"));
+        const missing = unsaved.filter((l) => !stored.has(l) && (!wanted || wanted.has(l)));
+        adopt(rec.id, {
+          ...base,
+          body: missing.length ? appendTopicLines(current, missing.join("\n")) : current,
+          addedLines: missing,
+          savedLines: 0,
+        }, false);
+      }
+    };
+    for (const rec of ctx.progress.topics) {
+      if (!refs.has(rec.id)) continue;
+      const doc = await loadTopic(rec.id).catch(() => null);
+      if (!doc) {
+        // 行を失わないよう控えに残し、ほかのページは進める
+        result.failed++;
+        log("途中までのページを読めないので、その行は控えに残す:", source.id, rec.id);
+        unreadablePages.set(rec.id, { ...rec });
+        const entry: ExtractEntry = { key: rec.id, id: rec.id, title: refs.get(rec.id)!.title };
+        if (rec.id === ctx.progress.main) main = entry;
+        continue;
+      }
+      if (typeof doc.wikiMeta?.topicMarkdown === "string" && !touched.has(rec.id)) restore(rec, doc, doc.wikiMeta.topicMarkdown);
+    }
+    // 作る前に落ちたページ。同じ題のページがもうあれば（作った直後に落ちた・ほかの資料が作った）、そこに寄せる
+    for (const p of ctx.progress.pending) {
+      const same = findSameTitleTopic(p.title, existingTopicRefs.filter((t) => t.kind !== "answer"));
+      const state = same && touched.get(same.id);
+      const doc = same && !state ? await loadTopic(same.id).catch(() => null) : null;
+      const current = doc?.wikiMeta?.topicMarkdown;
+      if (same && !state && !doc) {
+        // 同じ題のページが読めない。もう 1 枚作らず、行を控えに残す
+        result.failed++;
+        const held = unreadablePages.get(same.id);
+        unreadablePages.set(same.id, held
+          ? { ...held, lines: [...held.lines, ...p.lines] }
+          : { id: same.id, lines: p.lines, saved: 0, base: "" });
+        if (p.main) main = { key: same.id, id: same.id, title: same.title };
+        continue;
+      }
+      if (same && (state || (doc?.wikiMeta?.kind === "topic" && typeof current === "string"))) {
+        if (state) {
+          const present = new Set(state.body.split("\n"));
+          const missing = p.lines.filter((l) => !present.has(l));
+          if (missing.length) touched.set(same.id, { ...state, body: appendTopicLines(state.body, missing.join("\n")), addedLines: [...state.addedLines, ...missing] });
+        } else {
+          // この資料を引いていれば、この行で作ったページ（保存済み）。引いていなければ、まだ足していない
+          const ours = parseSourceCitations(current!).some((c) => c.sourceId === source.id) || !!doc!.wikiMeta!.derivedFromNotes?.includes(source.id);
+          restore(ours
+            ? { id: same.id, lines: p.lines, saved: p.lines.length, base: topicBodyHash(p.lines.join("\n")) }
+            : { id: same.id, lines: p.lines, saved: 0, base: topicBodyHash(current!) }, doc!, current!);
+        }
+        createdNames.set(p.title, same.id);
+        if (p.main) main = lined.get(same.id);
+        continue;
+      }
+      pending.set(p.title, p);
+      if (p.type) typeByName.set(p.title, p.type as TopicType);
+      if (p.main) main = { key: `new:${p.title}`, title: p.title, createName: p.title };
+    }
+    log("途中で終わった資料を続きから読む:", source.id, { done: doneWindows.size, total, topics: touched.size });
+  }
+
   deps.onStageProgress?.({ sourceId: source.id, phase: "reading", written: 0, planned: 0, windowIndex: 0, windowTotal: total });
-  if (total > 1 && deps.surveySource) {
+  if (total > 1 && !survey && !resumedAll && deps.surveySource) {
     try {
       survey = await deps.surveySource({ title: source.title, text: windows[0].text }, deps.locale, deps.model, deps.signal);
       if (!survey) log("見取り図が作れなかった（見取り図なしで続行）:", source.id);
@@ -1564,11 +1813,14 @@ async function runExtractForSource(ctx: {
     }
   }
 
+  let readAny = false;
   for (const win of windows) {
+    if (doneWindows.has(win.index)) continue;
     if (deps.signal?.aborted) break;
     if (await blocked()) break;
     if (total > 1) deps.onWindowProgress?.({ sourceId: source.id, windowIndex: win.index, windowTotal: total });
     deps.onStageProgress?.({ sourceId: source.id, phase: "reading", written: 0, planned: 0, windowIndex: win.index, windowTotal: total });
+    const failedBefore = result.failed;
     const progress = (written: number) =>
       deps.onStageProgress?.({ sourceId: source.id, phase: "writing", written, planned: total, windowIndex: win.index, windowTotal: total });
 
@@ -1613,11 +1865,13 @@ async function runExtractForSource(ctx: {
         alreadyCited.add(topicId);
       }
     }
-    if (win.index === 0 && alreadyCited.size > 0) {
+    if (win.index === 0 && !ctx.progress && alreadyCited.size > 0) {
       // 読み直し: 書き直しの経路で、引いているページを必ず改訂対象にする
       markAsCiting(existingTopicRefs, alreadyCited, source.id);
       return "reread";
     }
+    // 最初の区間がページを作る前に控えておく（作った直後に落ちても、続きと分かるように）
+    if (!readAny && !ctx.progress) await checkpoint();
 
     result.reroutedToExisting += rr.rerouted;
     for (const [id, type] of Object.entries(route.types)) if (!typeById.has(id)) typeById.set(id, type);
@@ -1633,6 +1887,12 @@ async function runExtractForSource(ctx: {
         continue;
       }
       if (deps.signal?.aborted) break;
+      if (unreadablePages.has(topicId)) {
+        // 行は控えに足しておき、読めるようになったときに入れる
+        const ref = existingTopicRefs.find((t) => t.id === topicId);
+        if (ref && ref.kind !== "answer") updates.push({ key: topicId, id: topicId, title: ref.title });
+        continue;
+      }
       try {
         const topicDoc = await loadTopic(topicId);
         if (!topicDoc?.wikiMeta || (topicDoc.wikiMeta.kind !== "topic" && topicDoc.wikiMeta.kind !== "answer")) {
@@ -1643,6 +1903,7 @@ async function runExtractForSource(ctx: {
         if (typeof topicDoc.wikiMeta.topicMarkdown !== "string") {
           if (await blocked()) break;
           await migrate(topicId, topicDoc);
+          await checkpoint();
           continue;
         }
         // 回答ページには行を足さず、今までどおり書き直す（問いに答える本文なので）
@@ -1682,7 +1943,7 @@ async function runExtractForSource(ctx: {
       const body = await write(doc.title, state?.body ?? doc.wikiMeta?.topicMarkdown ?? "", true);
       if (!body) return;
       if (!state) result.touchedTopicIds.push(id);
-      touched.set(id, { title: doc.title, body, persistedBody: null, priorDoc: doc, addedLines: [] });
+      touched.set(id, { title: doc.title, body, persistedBody: state?.persistedBody ?? null, priorDoc: state?.priorDoc ?? doc, addedLines: [], savedLines: 0 });
     });
     if (deps.signal?.aborted || (await blocked())) break;
 
@@ -1713,6 +1974,9 @@ async function runExtractForSource(ctx: {
     }
     list.length = Math.min(list.length, EXTRACT_TOPIC_LIMIT);
     if (list.length === 0) {
+      readAny = true;
+      doneWindows.add(win.index);
+      await checkpoint();
       progress(win.index + 1);
       continue;
     }
@@ -1752,7 +2016,7 @@ async function runExtractForSource(ctx: {
     const addLine = async (entry: ExtractEntry, line: string) => {
       let seen = seenLines.get(entry.key);
       if (!seen) {
-        const doc = entry.id ? await loadTopic(entry.id) : null;
+        const doc = entry.id && !unreadablePages.has(entry.id) ? await loadTopic(entry.id) : null;
         const body = touched.get(entry.key)?.body ?? doc?.wikiMeta?.topicMarkdown ?? "";
         seen = seenLines.get(entry.key) ?? new Set(body.split("\n"));
         seenLines.set(entry.key, seen);
@@ -1777,8 +2041,10 @@ async function runExtractForSource(ctx: {
         }
         for (const line of lines) await addLine(entry, line);
       });
-      // 停止されても、書き終えた行は下で積んで保存する
       if (await blocked()) break;
+      // 停止されたとき、控えがあるなら次にこの区間を読み直すので、書きかけの行は足さない（二重になる）。
+      // 控えないときは、書き終えた行を下で積んで保存する
+      if (deps.signal?.aborted && deps.extractProgress && total > 1) break;
     } else if (!extracted) {
       result.failed++;
       noteFailure(extractError);
@@ -1815,73 +2081,93 @@ async function runExtractForSource(ctx: {
     }
 
     // 行が入ったトピックに積む。新規はこの窓の終わりに作る（行が無ければ作らない）
+    const filled = new Map<string, ExtractEntry>();
     for (const entry of list) {
       const lines = added.get(entry.key);
       if (!lines) continue;
+      if (!entry.id) {
+        const name = entry.createName!;
+        const type = typeByName.get(name);
+        pending.set(name, {
+          title: name,
+          lines: [...(pending.get(name)?.lines ?? []), ...lines],
+          ...(type ? { type } : {}),
+          ...(main?.key === entry.key ? { main: true } : {}),
+        });
+        continue;
+      }
+      const kept = unreadablePages.get(entry.id);
+      if (kept) {
+        // 本文の控え（整理の結果）は、足した行を含まなくなるので捨てる
+        unreadablePages.set(entry.id, { id: kept.id, lines: [...kept.lines, ...lines], saved: kept.saved, base: kept.base });
+        filled.set(entry.key, entry);
+        continue;
+      }
       const text = lines.join("\n");
       try {
-        if (entry.id) {
-          const state = touched.get(entry.id);
-          if (state) {
-            touched.set(entry.id, { ...state, body: appendTopicLines(state.body, text), addedLines: [...state.addedLines, ...lines] });
-          } else {
-            const doc = await loadTopic(entry.id);
-            if (!doc?.wikiMeta) continue;
-            const current = doc.wikiMeta.topicMarkdown ?? "";
-            touched.set(entry.id, {
-              title: entry.title,
-              body: appendTopicLines(current, text),
-              persistedBody: null,
-              priorDoc: doc,
-              addedLines: lines,
-            });
-            result.touchedTopicIds.push(entry.id);
-          }
-          lined.set(entry.key, entry);
-          continue;
+        const state = touched.get(entry.id);
+        if (state) {
+          touched.set(entry.id, { ...state, body: appendTopicLines(state.body, text), addedLines: [...state.addedLines, ...lines] });
+        } else {
+          const doc = await loadTopic(entry.id);
+          if (!doc?.wikiMeta) continue;
+          const current = doc.wikiMeta.topicMarkdown ?? "";
+          touched.set(entry.id, {
+            title: entry.title,
+            body: appendTopicLines(current, text),
+            persistedBody: null,
+            priorDoc: doc,
+            addedLines: lines,
+            savedLines: 0,
+          });
+          result.touchedTopicIds.push(entry.id);
         }
-        const name = entry.createName!;
-        if (await blocked()) break;
-        const newDoc = withPassageContexts(buildSourceTopicDocument(
-          name,
-          text,
-          [{ id: source.id, title: source.title }],
-          ctx.generatedByModel(),
-          deps.noteIndex,
-          deps.locale,
-        ), [source]);
-        const type = typeByName.get(name);
-        applyTopicType(newDoc, type);
-        const topicId = await deps.handleCreateWikiFile(newDoc, {
-          activityType: "wiki_ingest",
-          sources: [source.id],
-        });
-        deps.onTopicSaved?.(topicId, newDoc, source.id, "create");
-        existingTopicRefs.push({ id: topicId, title: name, ...(type ? { topicType: type } : {}) });
-        createdNames.set(name, topicId);
-        createdIds.add(topicId);
-        touched.set(topicId, { title: name, body: text, persistedBody: text, priorDoc: newDoc, addedLines: lines });
-        seenLines.set(topicId, seenLines.get(entry.key)!);
-        const createdEntry = { ...entry, key: topicId, id: topicId };
-        lined.set(topicId, createdEntry);
-        if (main?.key === entry.key) main = createdEntry;
-        result.createdTopics.push({ id: topicId, title: name });
-        result.created++;
-        result.touchedTopicIds.push(topicId);
+        filled.set(entry.key, entry);
       } catch (err) {
         if (isAbortError(err) || deps.signal?.aborted) break;
         result.failed++;
         noteFailure(err);
-        log(entry.id ? "話題の改訂に失敗:" : "話題の新規作成に失敗:", entry.title, err);
+        log("話題の改訂に失敗:", entry.title, err);
       }
     }
+    // 止めた区間と、失敗して 1 行も足せなかった区間は、読み終えたことにしない。
+    // 一部だけ足せた区間を読み直すと、言い回しの違う同じ内容が重なるので、読み終えたとみなす
+    if (!deps.signal?.aborted && (added.size > 0 || result.failed === failedBefore)) doneWindows.add(win.index);
+    readAny = true;
+    // ページを作る前に控える。作っている間に落ちても、行が消えず、同じ区間を読み直さない
+    await checkpoint();
+    let made = false;
+    for (const entry of list) {
+      if (entry.id || !entry.createName || !pending.has(entry.createName)) continue;
+      if (deps.signal?.aborted || (await blocked())) break;
+      const createdEntry = await createPage(entry);
+      if (!createdEntry) continue;
+      made = true;
+      filled.set(entry.key, createdEntry);
+    }
+    // 次の区間で見せる順は、一覧に出した順のまま
+    for (const entry of list) {
+      const e = filled.get(entry.key);
+      if (e) lined.set(e.key, e);
+    }
+    if (made) await checkpoint();
     progress(win.index + 1);
+  }
+
+  // 作れなかったページを、もう 1 回だけ試す
+  for (const name of [...pending.keys()]) {
+    if (deps.signal?.aborted || (await blocked())) break;
+    const entry = await createPage({ key: `new:${name}`, title: name, createName: name });
+    if (entry) lined.set(entry.key, entry);
+    else if (!deps.signal?.aborted) result.failed++;
   }
 
   // 途中で「参照しない」になった資料の改訂は、まだ書いていない分を捨てる
   let discard = touched.size > 0 && (await blocked());
   const mainId = main?.id ?? (main?.createName ? createdNames.get(main.createName) : undefined);
-  if (deps.organizeTopics && touched.size > 0 && !discard && !deps.signal?.aborted) {
+  // 前の実行が整理まで済ませ、今回新しく読んだ区間が無ければ、控えた本文をそのまま保存する
+  const alreadyOrganized = !!ctx.progress?.organized && !readAny;
+  if (deps.organizeTopics && !alreadyOrganized && touched.size > 0 && !discard && !deps.signal?.aborted) {
     try {
       const organized = await deps.organizeTopics(
         // 書き直した回答ページは整理しない（足した行が無い）
@@ -1902,6 +2188,7 @@ async function runExtractForSource(ctx: {
     }
     // 整理の間に「参照しない」が付いたら、保存せずに捨てる
     discard = await blocked();
+    if (!discard && !deps.signal?.aborted) await checkpoint(true);
   }
 
   // 主題のページは最後に保存する（外した行の移り先が保存できたかを確かめてから）
@@ -1950,6 +2237,9 @@ async function runExtractForSource(ctx: {
         continue;
       }
       saved.add(topicId);
+      // 1 枚ごとに控えを進める。あとで落ちても、保存した行を「まだ保存していない」と数えない
+      touched.set(topicId, { ...state, persistedBody: state.body, savedLines: state.addedLines.length });
+      await checkpoint(!deps.signal?.aborted);
       deps.onTopicSaved?.(topicId, rewritten, source.id, "update");
       if (!createdIds.has(topicId)) result.updated++;
     } catch (err) {
@@ -1958,6 +2248,28 @@ async function runExtractForSource(ctx: {
       log("話題の改訂保存に失敗:", topicId, err);
     }
   }
+
+  // 控えの後始末。最後まで読んで全部保存できたら消す。止めた・失敗した区間があるときは、
+  // 次にその資料を読むときのために残す
+  const allRead = windows.every((w) => doneWindows.has(w.index));
+  const allSaved = [...touched.keys()].every((id) => saved.has(id));
+  if (discard || (await blocked()) || (allRead && allSaved && pending.size === 0 && unreadablePages.size === 0 && !deps.signal?.aborted)) {
+    await ctx.saveProgress(null);
+    return "done";
+  }
+  for (const [id, state] of touched) {
+    if (!saved.has(id)) continue;
+    const present = new Set(state.body.split("\n"));
+    // 整理まで済んだページの行は、次の整理で動かさない。止めたときは整理がまだなので渡し直す
+    const lines = deps.signal?.aborted ? state.addedLines.filter((l) => present.has(l)) : [];
+    touched.set(id, { ...state, persistedBody: state.body, addedLines: lines, savedLines: lines.length });
+  }
+  // 何も読めていなければ控えは要らない（前の控えがあったなら、それは残す）
+  if (doneWindows.size === 0 && touched.size === 0 && unreadablePages.size === 0 && pending.size === 0) {
+    if (readAny || !ctx.progress) await ctx.saveProgress(null);
+    return "done";
+  }
+  await checkpoint(!deps.signal?.aborted);
   return "done";
 }
 

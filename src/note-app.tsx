@@ -690,6 +690,7 @@ import {
 import { buildDisagreements } from "./features/source-check/disagreements";
 import { decideRevision, undecidedSources, type RevisionDecision } from "./features/source-check/recheck";
 import { attachSourceCheck } from "./features/source-check/attach";
+import { createExtractProgressStore, type ExtractProgressStore } from "./features/wiki/extract-progress";
 import { ingestPending, leftoverIngest, launchPendingIds, buildResumeOfferItem, excludeRunning, type PendingIngest } from "./features/wiki/ingest-pending";
 import type { AutoUpkeepProgress, AutoUpkeepResult } from "./features/wiki/auto-upkeep";
 import type { ReconcileConflict, ReconcileDisagreement, ReconcileUnbacked } from "./features/wiki/reconcile-types";
@@ -12401,6 +12402,8 @@ export function NoteApp() {
   // 話題（topic）の段の直列化キューと、直前の実行が作った話題の控え（runSourceTopicStageForNoteApp 参照）
   const topicStageQueueRef = useRef<Promise<void>>(Promise.resolve());
   const knownTopicRefsRef = useRef<Map<string, string>>(new Map());
+  // いまトピックの段で読んでいる資料（途中の控えがあっても「途中で終わった」とは数えない）
+  const activeTopicSourcesRef = useRef<Set<string>>(new Set());
   // 素材（URL / PDF / Word）からのナレッジ化を 1 件ずつ順に回すキュー（知見の抽出と保存まで。
   // トピック段は topicStageQueueRef で別に直列化されるので、前の資料のトピック段と
   // 次の資料の知見の抽出は重なって進む）。全件を同時に走らせると、どのジョブも
@@ -17407,7 +17410,7 @@ export function NoteApp() {
           });
         const seen = new Set(existingTopicRefs.map((r) => r.id));
         for (const [id, title] of knownTopicRefsRef.current) {
-          if (!seen.has(id) && !isNoteExcludedFromAi(id)) existingTopicRefs.push({ id, title });
+          if (!seen.has(id) && !isNoteExcludedFromAi(id) && !isTrashedNow(id)) existingTopicRefs.push({ id, title });
         }
         const resolveDeps = buildSourceCheckResolveDeps({
           noteIndex: fm.noteIndex,
@@ -17424,6 +17427,25 @@ export function NoteApp() {
         const knowledgeSchema = await fm.getKnowledgeSchemaPrompt();
         // state は古い値になるので、走る時点の保存値を読む
         const extractOnce = loadSettings().experimental.topicExtractOnce;
+        // 長い資料の途中の控え。読んでいる間に保管庫を切り替えても、始めたときの保管庫に書く
+        const progressStore = createExtractProgressStore(getActiveProvider());
+        const readWindows = new Map<string, number>();
+        const extractProgress: ExtractProgressStore | undefined = progressStore && {
+          ...progressStore,
+          load: async (sourceId) => {
+            const progress = await progressStore.load(sourceId);
+            readWindows.set(sourceId, progress?.done.length ?? 0);
+            return progress;
+          },
+          save: async (sourceId, progress) => {
+            await progressStore.save(sourceId, progress);
+            // 読み終えた区間が増えたときだけ「進んだ」とみなす（同じ所で落ち続ける資料は、今までどおり 3 回でやめる）
+            const done = progress?.done.length ?? 0;
+            if (done > (readWindows.get(sourceId) ?? 0)) ingestPending.advanced(sourceId);
+            readWindows.set(sourceId, Math.max(done, readWindows.get(sourceId) ?? 0));
+          },
+        };
+        for (const s of stageSources) activeTopicSourcesRef.current.add(s.id);
         const result = await runSourceTopicStage(stageSources, {
           loadDoc: fm.loadDoc,
           getCachedDoc: fm.getCachedDoc,
@@ -17466,6 +17488,7 @@ export function NoteApp() {
           onStageProgress: options?.onStageProgress,
           // 書き方は、自分で動かすサーバーのモデルなら抜き出し、ほかは書き直し。設定に値があればそれに従う
           writeMode: extractOnce === undefined ? "auto" : extractOnce ? "extract" : "revise",
+          extractProgress,
           // 読み直しの判定。全ページ分が揃う索引と控えから引く（本文は読み込まない）
           findTopicsCitingSource: (sourceId) => {
             const cur = fmRef.current;
@@ -17498,6 +17521,8 @@ export function NoteApp() {
             return isExcludedFromAi(sourceId);
           },
           log: (...args: unknown[]) => console.warn(...args),
+        }).finally(() => {
+          for (const s of stageSources) activeTopicSourcesRef.current.delete(s.id);
         });
         if (result.excluded) pushTrustExcludedNotice();
         for (const r of result.createdTopics) knownTopicRefsRef.current.set(r.id, r.title);
@@ -18771,6 +18796,19 @@ export function NoteApp() {
     return entries;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** 長い資料を読んでいる途中で終わった資料。いま読んでいる・順番を待っている資料は外す */
+  const listUnfinishedTopicSources = useCallback(async (): Promise<Set<string>> => {
+    try {
+      const ids = (await createExtractProgressStore(getActiveProvider())?.unfinishedIds()) ?? new Set<string>();
+      const waiting = ingestPending.sessionIds();
+      return new Set([...ids].filter((id) => !activeTopicSourcesRef.current.has(id) && !waiting.has(id)
+        // 捨てた・「参照しない」の資料は出さない（「読めない」と記録されて、戻したあとも飛ばされるのを防ぐ）
+        && !isExcludedFromAi(id) && !isTrashedNow(id) && !isTrashedSource(fmRef.current.mediaIndex?.media, id)));
+    } catch (err) {
+      console.warn("長い資料の途中の控えを読めませんでした:", err);
+      return new Set();
+    }
+  }, []);
   const sourceTopicCheckpointIo = useMemo(() => ({
     readCheckpoint: async () => parseSourceTopicBackfillCheckpoint(
       await readAppDataFile<unknown>(SOURCE_TOPIC_BACKFILL_CHECKPOINT_KEY, SOURCE_TOPIC_BACKFILL_CHECKPOINT_FILE),
@@ -19050,7 +19088,7 @@ export function NoteApp() {
   // 設定の点検・整理「資料からトピックを作る」。知見は作り直さず、トピックの段だけを 1 本ずつ回す
   const sourceTopicBackfill = useMemo(() => ({
     plan: async () => {
-      const plan = planSourceTopicBackfill(listSourceTopicBackfillEntries(), await sourceTopicCheckpointIo.readCheckpoint());
+      const plan = planSourceTopicBackfill(listSourceTopicBackfillEntries(), await sourceTopicCheckpointIo.readCheckpoint(), undefined, await listUnfinishedTopicSources());
       return { sources: plan.sourceIds.length, alreadySettled: plan.alreadySettled };
     },
     run: async (
@@ -19059,7 +19097,7 @@ export function NoteApp() {
     ) => {
       if (!ensureAgentConfigured()) return null;
       const entries = listSourceTopicBackfillEntries();
-      const plan = planSourceTopicBackfill(entries, await sourceTopicCheckpointIo.readCheckpoint());
+      const plan = planSourceTopicBackfill(entries, await sourceTopicCheckpointIo.readCheckpoint(), undefined, await listUnfinishedTopicSources());
       const claimsBySource = countClaimsBySource(entries);
       const { resolveSource } = buildTopicSourceResolvers();
       const result = await runSourceTopicBackfill(plan, {
@@ -19096,7 +19134,7 @@ export function NoteApp() {
       };
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [listSourceTopicBackfillEntries, sourceTopicCheckpointIo, buildTopicSourceResolvers, runSourceTopicStageForNoteApp]);
+  }), [listSourceTopicBackfillEntries, listUnfinishedTopicSources, sourceTopicCheckpointIo, buildTopicSourceResolvers, runSourceTopicStageForNoteApp]);
 
   // 1 本の資料にトピックの段だけを回す（知見は取り込み済み・トピックが無い素材。前回の続きではノートも）
   const ingestTopicsOnly = useCallback((sourceId: string, title: string) => {
@@ -19196,13 +19234,14 @@ export function NoteApp() {
         listSourceTopicBackfillEntries(),
         await sourceTopicCheckpointIo.readCheckpoint(),
         (sourceId) => unchangedIds.has(sourceId),
+        await listUnfinishedTopicSources(),
       ).sourceIds);
     pushSkippedUnchangedNotice(unchanged.length - needTopics.size);
     for (const entry of toIngest) ingestMediaEntry(entry);
     for (const { entry, sourceId } of unchanged) {
       if (needTopics.has(sourceId)) ingestTopicsOnly(sourceId, entry.name || (entry.type === "url" ? entry.url : entry.fileId));
     }
-  }, [fm, ingestMediaEntry, ingestTopicsOnly, listSourceTopicBackfillEntries, sourceTopicCheckpointIo, pushSkippedUnchangedNotice]);
+  }, [fm, ingestMediaEntry, ingestTopicsOnly, listSourceTopicBackfillEntries, listUnfinishedTopicSources, sourceTopicCheckpointIo, pushSkippedUnchangedNotice]);
 
   // 前の起動で終わらなかったナレッジ化の続きを回す。iOS は裏のアプリを終了させることがあるので自動で回す。
   // デスクトップ版・Web 版は自動では回さず、案内の行の「続ける」で回す（下の offer の effect）。
