@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.234.47](https://github.com/kumagallium/Graphium/compare/v0.234.46...v0.234.47) - 2027-01-02
+
+- [docs] List v0.234.46 as a version with a security fix by @kumagallium in https://github.com/kumagallium/Graphium/pull/2878
+- [fix] Keep the template editor open during AI rewrites, and restore image names on Markdown import by @kumagallium in https://github.com/kumagallium/Graphium/pull/2880
+- [fix] Keep memos, recordings and hand-edited summaries after a stray tap or Esc by @kumagallium in https://github.com/kumagallium/Graphium/pull/2881
+- [fix] Plot negative X and repeated labels correctly, and write Python values to the right rows by @kumagallium in https://github.com/kumagallium/Graphium/pull/2883
+- [fix] Keep duplicated steps separate, and keep labels and names on cut and paste by @kumagallium in https://github.com/kumagallium/Graphium/pull/2885
+- [fix] Print closed toggles and data tables in full, and keep more of the note in Word by @kumagallium in https://github.com/kumagallium/Graphium/pull/2882
+- [fix] Keep folders, linked files and skills in step with what the user sees by @kumagallium in https://github.com/kumagallium/Graphium/pull/2884
+
 ## [v0.234.46](https://github.com/kumagallium/Graphium/compare/v0.234.45...v0.234.46) - 2027-01-02
 
 - [infra] Send releases to TestFlight for iPad and iPhone by @kumagallium in https://github.com/kumagallium/Graphium/pull/2869
