@@ -16,6 +16,7 @@ import { MEMO_SORT_LABEL_KEYS, initialMemoSortDirection, sortMemos, type MemoSor
 import { memoSources, type MemoSourceLookup, type MemoSourceView } from "./memo-source";
 import { getActiveCaptures, type CaptureIndex, type CaptureEntry, type CaptureContextsEdit } from "./capture-store";
 import { UNFILED_PATH } from "../note-context/folder-tree-model";
+import { followFolderRename, type FolderRename } from "../note-context/folder-rename";
 import {
   aggregateNoteContexts,
   noteContextHue,
@@ -282,6 +283,9 @@ export function MemoGalleryView({
   onNavigateNote,
   insertDisabled,
   onCreateMemo,
+  readFailed,
+  onRetryRead,
+  renamedFolder,
   creating,
   onKnowledgeMemos,
   onArchiveMemo,
@@ -307,7 +311,13 @@ export function MemoGalleryView({
   onNavigateNote?: (noteId: string) => void;
   insertDisabled?: boolean;
   /** 新規メモ作成（PC からの直接入力） */
-  onCreateMemo?: (text: string) => Promise<unknown>;
+  /** 保存できなかったら false。入力欄を閉じずに文を残す */
+  onCreateMemo?: (text: string) => Promise<boolean>;
+  /** メモを読めなかった（0 件と区別して知らせる） */
+  readFailed?: boolean;
+  onRetryRead?: () => void;
+  /** 改名されたフォルダ。絞り込み中なら新しい名前へ追従させる */
+  renamedFolder?: FolderRename;
   creating?: boolean;
   /**
    * 選択メモを Knowledge 化する（list モードの一括バーから呼ぶ）。
@@ -333,6 +343,9 @@ export function MemoGalleryView({
   const t = useT();
   // アーカイブ・ゴミ箱を除いた active なメモのみ一覧に表示する
   const [folderFilter, setFolderFilter] = useState<string[]>([]);
+  useEffect(() => {
+    if (renamedFolder) setFolderFilter((prev) => followFolderRename(prev, renamedFolder));
+  }, [renamedFolder]);
   const [folderFilterOpen, setFolderFilterOpen] = useState(false);
   const [folderFilterPos, setFolderFilterPos] = useState<DropdownPosition>({ top: 0, left: 0 });
   const folderFilterBtnRef = useRef<HTMLButtonElement>(null);
@@ -557,8 +570,7 @@ export function MemoGalleryView({
   const handleCreateSubmit = useCallback(
     async (text: string) => {
       if (!onCreateMemo) return;
-      await onCreateMemo(text);
-      setShowCaptureDialog(false);
+      if (await onCreateMemo(text)) setShowCaptureDialog(false);
     },
     [onCreateMemo]
   );
@@ -610,7 +622,7 @@ export function MemoGalleryView({
         </button>
         <h1 className="whitespace-nowrap text-base font-semibold text-foreground">{showConnections ? t("memoConnection.listHeading") : t("memo.title")}</h1>
         <span className="whitespace-nowrap text-xs text-muted-foreground">
-          {loading ? t("common.loading") : t("memo.count", { count: String(showConnections ? connectionItems.length : captures.length) })}
+          {loading ? t("common.loading") : readFailed ? null : t("memo.count", { count: String(showConnections ? connectionItems.length : captures.length) })}
         </span>
         <div className="gph-touch-actions ml-auto flex flex-wrap items-center gap-2">
           {/* gallery モードの「すべて選択」。list は列ヘッダのチェックボックスが担う */}
@@ -794,6 +806,20 @@ export function MemoGalleryView({
         {loading ? (
           <div className="flex items-center justify-center py-16">
             <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+          </div>
+        ) : readFailed ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-3">
+            <StickyNote size={32} className="text-muted-foreground/50" />
+            <p className="px-6 text-center text-sm text-muted-foreground text-balance">{t("memo.readFailed")}</p>
+            {onRetryRead && (
+              <button
+                type="button"
+                onClick={onRetryRead}
+                className="px-3 py-1.5 text-sm rounded border border-border text-foreground hover:bg-muted transition-colors"
+              >
+                {t("sidebar.refresh")}
+              </button>
+            )}
           </div>
         ) : captures.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-3">

@@ -27,6 +27,7 @@
 // - 配色は design.md のトークン（--color-*）のみを使う
 
 import { useImeEnterGuard } from "../../hooks/use-ime-enter-guard";
+import type { Transaction } from "prosemirror-state";
 import { createReactBlockSpec } from "@blocknote/react";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, Check, ChevronRight, ExternalLink, HelpCircle, Library, Sigma } from "lucide-react";
@@ -218,8 +219,8 @@ export const CalcBlock = createReactBlockSpec(
         }
         // 式と答えが一緒に外から届いた（取り消し・同期）ときだけ、その答えをいまの式のものとして
         // 受け取り、評価に失敗しても空で上書きしない。
-        // 答えだけが届いたときは画面にも基準にも入れない（結果の保存は履歴で別の 1 手なので、
-        // 取り消しで表や式より古い答えだけが戻る）。式だけのときは、前の答えは失敗時に消える
+        // 答えだけが届いたときは画面にも基準にも入れない（表や式より古い答えかもしれない）。
+        // 式だけのときは、前の答えは失敗時に消える
         if (savedResults !== seenResults.current) {
           seenResults.current = savedResults;
           if (sourceArrived) {
@@ -261,6 +262,18 @@ export const CalcBlock = createReactBlockSpec(
               ? { targets: Object.keys(nextTargets).length > 0 ? JSON.stringify(nextTargets) : "" }
               : {}),
           },
+        });
+      };
+
+      // 計算し直した結果だけを控える。入力から決まる値なので取り消しの 1 手にしない
+      // （載せると、表の値を直したあとの ⌘Z が 1 回空振りする）
+      const saveResults = (nextResults: CalcLineResult[]) => {
+        const editor = props.editor as any;
+        const save = () => commit(draft, nextResults);
+        if (typeof editor.transact !== "function") return save();
+        editor.transact((tr: Transaction) => {
+          save();
+          tr.setMeta("addToHistory", false);
         });
       };
 
@@ -680,7 +693,7 @@ export const CalcBlock = createReactBlockSpec(
           }
           // 評価中にさらに入力が進んでいたら、その評価に任せる
           if (draft === lastCommitted.current) {
-            commit(draft, evaluated);
+            saveResults(evaluated);
           }
         };
         const timer = setTimeout(() => {
@@ -696,7 +709,7 @@ export const CalcBlock = createReactBlockSpec(
             if (editable && calcInputsChanged(resultsInputs.current, inputs)) {
               resultsInputs.current = inputs;
               setResults([]);
-              if (draft === lastCommitted.current) commit(draft, []);
+              if (draft === lastCommitted.current) saveResults([]);
             }
             // 前に宣言した書き戻しは外す（古い値を表へ書き続けない）
             tableStore?.setCalcWriteback(props.block.id, null);

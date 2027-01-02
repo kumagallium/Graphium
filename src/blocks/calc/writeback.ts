@@ -16,6 +16,8 @@
 // 表を読み書きすると他セルを巻き戻す事故になる。calc は「書きたい内容」を
 // ストアに宣言するだけで、ホストが最新の表と突き合わせて差分だけ書く。
 
+import type { Node as ProseMirrorNode } from "prosemirror-model";
+import type { Transaction } from "prosemirror-state";
 import { NAME_PATTERN, toHalfWidth } from "./familiar";
 import { readCellText } from "../../features/table-meta/table-cells";
 import { columnIndexOf, skippedRowIndexes } from "../../features/table-meta/calc-cells";
@@ -145,6 +147,49 @@ function withCellText(cell: any, text: string): any {
   return content;
 }
 
+type CellEdit = { row: number; text: string };
+
+/**
+ * 変わるセルの中身だけを、取り消しの履歴に積まずに書き換える。書けなければ false。
+ * - 履歴に積むと、⌘Z で戻した書き戻しを直後に書き直して新しい 1 手にしてしまい、
+ *   利用者の編集まで戻れなくなる（入力が戻れば計算し直して追従する）
+ * - 表ごと置き換えると、同じ表に打った手前の編集の行き先が無くなり、取り消せなくなる
+ */
+function writeCellsInPlace(editor: any, tableBlockId: string, colIdx: number, edits: readonly CellEdit[]): boolean {
+  if (typeof editor.transact !== "function") return false;
+  return editor.transact((tr: Transaction) => {
+    let table: { node: ProseMirrorNode; pos: number } | null = null;
+    tr.doc.descendants((node, pos) => {
+      if (table) return false;
+      if (node.attrs.id === tableBlockId && node.firstChild?.type.name === "table") {
+        table = { node: node.firstChild, pos: pos + 1 };
+      }
+      return !table;
+    });
+    if (!table) return false;
+    const { node: tableNode, pos: tablePos } = table as { node: ProseMirrorNode; pos: number };
+    const ranges: { from: number; to: number; text: string }[] = [];
+    for (const { row, text } of edits) {
+      const rowNode = tableNode.maybeChild(row);
+      const line = rowNode?.maybeChild(colIdx)?.firstChild;
+      if (!rowNode || !line?.inlineContent) return false;
+      let from = tablePos + 1;
+      for (let r = 0; r < row; r++) from += tableNode.child(r).nodeSize;
+      from += 1;
+      for (let c = 0; c < colIdx; c++) from += rowNode.child(c).nodeSize;
+      from += 2; // セル → 段落 → 中身
+      ranges.push({ from, to: from + line.content.size, text });
+    }
+    tr.setMeta("addToHistory", false);
+    // 後ろから書くと、前の位置がずれない
+    for (const { from, to, text } of ranges.sort((a, b) => b.from - a.from)) {
+      if (text === "") tr.delete(from, to);
+      else tr.replaceWith(from, to, tr.doc.type.schema.text(text));
+    }
+    return true;
+  });
+}
+
 /**
  * ストアに宣言された書き戻しを、いまの表に適用する。ホストが
  * onEditorContentChange（と宣言の変化）のたびに呼ぶ。差分が無ければ
@@ -164,7 +209,7 @@ export function applyCalcWritebacks(
       const colIdx = columnIndexOf(rows, req.column);
       if (colIdx < 0) continue; // 列が改名・削除されたら書かない（設定は残り、列を戻せば再開する）
       const skipped = skippedRowIndexes(rows, req.skipRows);
-      let changed = false;
+      const edits: CellEdit[] = [];
       const nextRows = rows.map((row, r) => {
         if (r === 0 || skipped.has(r)) return row;
         const want = (req.texts[r - 1] ?? "").trim();
@@ -172,17 +217,16 @@ export function applyCalcWritebacks(
         if (colIdx >= cells.length) return row; // 形の崩れた行には触らない
         const current = readCellText(cells[colIdx]).trim();
         if (current === want) return row;
-        changed = true;
+        edits.push({ row: r, text: want });
         const nextCells = [...cells];
         nextCells[colIdx] = withCellText(cells[colIdx], want);
         return { ...row, cells: nextCells };
       });
-      if (changed) {
-        withProtectionBypass(() =>
-          editor.updateBlock(req.tableBlockId, {
-            content: { ...block.content, rows: nextRows },
-          }),
-        );
+      if (edits.length > 0) {
+        withProtectionBypass(() => {
+          if (writeCellsInPlace(editor, req.tableBlockId, colIdx, edits)) return;
+          editor.updateBlock(req.tableBlockId, { content: { ...block.content, rows: nextRows } });
+        });
       }
     }
   }

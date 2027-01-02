@@ -66,6 +66,7 @@ import {
   previousSiblingId,
   removeStepInput,
   stepsMovableBetween,
+  blockInDoc,
   syncLinksWithHistory,
   blockTitle,
   type StepLinkPair,
@@ -312,7 +313,7 @@ export function ActivityGraphEditor({
           "after",
         );
         const apply = rewireLinks(plan.removeIds, plan.add);
-        syncLinksWithHistory(editor, () => (findBlockById(editor.document ?? [], id) ? "after" : "before"), apply);
+        syncLinksWithHistory(editor, (now) => (blockInDoc(now, id) ? "after" : "before"), apply);
         selectStepTitle(editor, id);
         showUndoNotice({
           message: t("stepEdge.inserted"),
@@ -332,9 +333,9 @@ export function ActivityGraphEditor({
       if (moved) {
         syncLinksWithHistory(
           editor,
-          () => {
-            const now = previousSiblingId(editor.document ?? [], id);
-            return now === from ? "after" : now === previous ? "before" : null;
+          (now) => {
+            const block = blockInDoc(now, id);
+            return block?.previousId === from ? "after" : block && block.previousId === previous ? "before" : null;
           },
           apply,
         );

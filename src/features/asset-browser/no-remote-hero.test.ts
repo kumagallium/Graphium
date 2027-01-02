@@ -407,13 +407,17 @@ describe("og:image を描画に使う経路が復活していない", () => {
       );
     }
 
-    // 印刷が自分で入れる画像は PROV グラフ 1 枚だけ。値はオフスクリーンの Cytoscape が
-    // その場で描いた base64 の data URI で、外部ホストを指しようがない。
+    // 印刷が自分で入れる画像は 2 つだけ。どちらもその場で作った data URI で、外部ホストを指しようがない。
+    // - 画面の canvas（PDF のページなど）をそのまま写した絵。data:image/ 以外なら入れない
+    // - PROV グラフ。オフスクリーンの Cytoscape が描いた base64
     const assigned = Array.from(
       source.matchAll(/\.\s*src\s*=\s*([^;\n]+)/g),
       (m) => m[1].trim(),
     );
-    expect(assigned).toEqual(["pngDataUrl"]);
+    expect(assigned).toEqual(["canvasDataUrl", "pngDataUrl"]);
+    expect(source).toMatch(
+      /const canvasDataUrl = original\.toDataURL\("image\/png"\);\s*if \(!canvasDataUrl\?\.startsWith\("data:image\/"\)\) return;/,
+    );
     expect(source).toMatch(/const pngDataUrl = await renderProvGraphToPng\(/);
     expect(source).toMatch(/cy\.png\(\{\s*output:\s*"base64uri"/);
     // src 以外の取得先属性で入れ替えていない

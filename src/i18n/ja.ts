@@ -3787,6 +3787,7 @@ export const ja: Record<string, string> = {
   "memo.sheetDestination": "メモとして保存（本文には入りません）",
   "memo.hintDesktop": "{shortcut} で保存",
   "memo.insert": "ノートに挿入",
+  "memo.readFailed": "メモを読み込めませんでした。保存してあるメモは変えていません。",
   "memo.emptyDesktop": "メモがありません。「メモを作成」ボタンから作成するか、モバイルから追加できます。",
   "memo.usedCount": "{count} 件で使用",
   "memo.insertConfirmTitle": "メモを挿入",
@@ -4220,6 +4221,7 @@ export const ja: Record<string, string> = {
   "docx.export": "Word（.docx）",
   "docx.exportHint": "本文・表・画像・グラフを Word のファイルにします。数式は Word の数式で入ります（行列など一部の式は LaTeX の文字）",
   "docx.exportFailed": "Word のファイルを作れませんでした",
+  "export.saveFailed": "ファイルを書き出せませんでした",
   "docx.placeholder.image": "[画像: {name}]",
   "docx.placeholder.video": "[動画: {name}]",
   "docx.placeholder.audio": "[音声: {name}]",
@@ -4614,6 +4616,7 @@ export const ja: Record<string, string> = {
   "nav.outgoingTooltip": "参照先（このノートの本文からリンクしているページの数）",
   "nav.incomingTooltip": "参照元（本文でこのノートにリンクしているページの数）。このノートから作った知見の出典の引用は数えません",
   "nav.removeContextValue": "「{value}」から出す",
+  "nav.folderChangeIncomplete": "フォルダの変更を保存できなかったものがあります。元のフォルダに残っているので、もう一度お試しください。",
   "nav.contextSaveFailed": "フォルダの保存に失敗しました。再度お試しください。",
 
   // Skill 一覧・ダイアログ
@@ -4741,6 +4744,7 @@ export const ja: Record<string, string> = {
   "ingest.topicsMigrated": "新形式へ移行 {count} 件",
   "ingest.topicsMigratedSkipped": "移行時に読めなかった資料 {count} 件（ゴミ箱・未検出など）",
   "ingest.topicRebuildSourcesSkipped": "反映できなかった資料 {count} 件",
+  "ingest.topicRebuildSourcesUnreadable": "読み直せない資料の内容は、このページから外れました",
   "ingest.sourceCheckPending": "未照合 {count} 文",
   "ingest.droppedFrames": "原文で確認できなかった構造を {n} 件破棄",
   "ingest.omittedExistingClaims": "AI に一度に送れる量に収めるため、関係の薄い既存の知見 {n} 件は統合の候補に入れていません",

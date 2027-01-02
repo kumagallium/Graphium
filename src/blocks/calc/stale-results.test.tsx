@@ -107,6 +107,28 @@ const tableName = async () => {
   return Object.keys(store.tableBlockIds!)[0];
 };
 
+it("表の値を直して結果が変わったあと、⌘Z 1 回で直す前の値へ戻り、結果も追従する", async () => {
+  vi.stubGlobal("Worker", FakeWorker);
+  mount([tableBlock("3"), calc("c", "")]);
+  const source = `x = col("${await tableName()}", "a")`;
+  act(() => void editor.updateBlock("c", { props: { source } }));
+  await waitFor(() => expect(results("c")).toContain("3"));
+  await settle();
+  const cell = (): string => editor.getBlock("t").content.rows[1].cells[0].content.map((c: any) => c.text).join("");
+  act(() => {
+    const view = editor._tiptapEditor.view;
+    view.state.doc.descendants((node: any, pos: number) => {
+      if (node.isText && node.text === "3") view.dispatch(view.state.tr.insertText("7", pos + 1));
+    });
+  });
+  await waitFor(() => expect(results("c")).toContain("37"));
+  await settle();
+  act(() => void editor.undo());
+  expect(cell()).toBe("3");
+  await waitFor(() => expect(results("c")).not.toContain("37"));
+  expect(results("c")).toContain("3");
+});
+
 describe("評価に失敗したとき", () => {
   it("上の計算を直したあとは、下の前の答えを残さない", async () => {
     vi.stubGlobal("Worker", FakeWorker);
@@ -185,21 +207,23 @@ async function mountAfterTableEdit() {
   await settle();
 }
 
-describe("結果だけが外から届いたとき（取り消し・同期）", () => {
-  it("表を直したあとの取り消し 1 回では、画面の答えは表と合ったまま", async () => {
+describe("結果の保存と取り消し・同期", () => {
+  it("表を直したあとの取り消し 1 回で、表が戻り、画面の答えもそろう", async () => {
     await mountAfterTableEdit();
     act(() => void editor.undo());
-    await settle();
-    // 履歴で戻ったのは保存した結果だけ
-    expect(results("c")).toContain('"20"');
-    expect(shown()).toContain("= 70");
-    expect(shown()).not.toContain("= 20");
-    // もう 1 回で表が戻り、答えもそろう（取り消しが先へ進める）
-    act(() => void editor.undo());
     await waitFor(() => expect(shown()).toContain("= 20"));
+    expect(shown()).not.toContain("= 70");
   });
 
-  it("式を直したあとの取り消し 1 回では、画面の答えは式と合ったまま", async () => {
+  it("答えだけが外から届いても、画面の答えは表と合ったまま", async () => {
+    await mountAfterTableEdit();
+    act(() => void editor.updateBlock("c", { props: { results: results("c").replace('"70"', '"20"') } }));
+    await settle();
+    expect(shown()).toContain("= 70");
+    expect(shown()).not.toContain("= 20");
+  });
+
+  it("式を直したあとの取り消し 1 回で、式が戻り、画面の答えもそろう", async () => {
     vi.stubGlobal("Worker", FakeWorker);
     mount([calc("a", "1 + 1")]);
     await waitFor(() => expect(results("a")).toContain('"2"'));
@@ -209,8 +233,8 @@ describe("結果だけが外から届いたとき（取り消し・同期）", (
     await settle();
     act(() => void editor.undo());
     await settle();
-    expect(editor.getBlock("a").props.source).toBe("2 + 3");
-    expect(shown()).toContain("= 5");
+    expect(editor.getBlock("a").props.source).toBe("1 + 1");
+    expect(shown()).toContain("= 2");
   });
 
   it("そのあと表が変わって評価に失敗したら、前の答えを残さない", async () => {

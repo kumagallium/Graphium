@@ -244,6 +244,7 @@ export function MobileCaptureView({
   vaultFolders,
   loading,
   onCreateCapture,
+  readFailed,
   onDeleteCapture,
   onEditCapture,
   onUploadMedia,
@@ -259,7 +260,10 @@ export function MobileCaptureView({
    */
   vaultFolders?: readonly string[];
   loading: boolean;
-  onCreateCapture: (text: string) => Promise<unknown>;
+  /** 保存できなかったら false。入力欄を閉じずに文を残す */
+  onCreateCapture: (text: string) => Promise<boolean>;
+  /** メモを読めなかった（0 件と区別して知らせる） */
+  readFailed?: boolean;
   onDeleteCapture?: (captureId: string) => Promise<unknown>;
   onEditCapture?: (captureId: string, newText: string) => void;
   onUploadMedia?: (file: File) => Promise<string>;
@@ -375,6 +379,8 @@ export function MobileCaptureView({
     }
     // メディア（image, video, audio, url。PDF はスキップ）
     for (const entry of mediaIndex?.media ?? []) {
+      // ゴミ箱の素材にも archivedAt が付く
+      if (entry.archivedAt) continue;
       if (entry.type === "image" || entry.type === "video" || entry.type === "audio" || entry.type === "url") {
         items.push({ kind: "media", entry, timestamp: entry.uploadedAt });
       }
@@ -482,8 +488,7 @@ export function MobileCaptureView({
         setShowCaptureDialog(false);
         return;
       }
-      await onCreateCapture(text);
-      setShowCaptureDialog(false);
+      if (await onCreateCapture(text)) setShowCaptureDialog(false);
     },
     [enqueueForSend, onCreateCapture, push.renewOnGesture]
   );
@@ -841,7 +846,9 @@ export function MobileCaptureView({
               {/* 空状態の行き先は下の捕獲バー（捕獲物は Inbox 行き） */}
               {searchQuery.trim()
                 ? t("nav.noMatchingNotes")
-                : t("memo.emptyQueueHome")}
+                : readFailed
+                  ? t("memo.readFailed")
+                  : t("memo.emptyQueueHome")}
             </p>
           </div>
         ) : null}

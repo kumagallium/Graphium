@@ -148,7 +148,7 @@ The panel is a place to write, not just a picture to read. Everything you do her
   - **Unlink** removes the link between the two steps. The text stays as it is.
 - **Take a material or tool out of a step.** <Badge type="tip" text="Added in v0.234.7 (2026-12-26)" /> Click its line and choose **Remove “…” from this step**. A name highlighted in a sentence loses only its highlight; the words stay. A name in a table loses its row, so you are asked first. Other steps that use the same name are not changed.
 
-After each of these, a notice at the bottom right offers **Undo**. When a step was added or moved, `⌘Z` in the note (`Ctrl+Z` on Windows/Linux) also puts back both the text and the links.
+After each of these, a notice at the bottom right offers **Undo**. When a step was added or moved, `⌘Z` in the note (`Ctrl+Z` on Windows/Linux) also puts back both the text and the links. The same goes for a step you deleted, and for an item received from another note that you removed.
 
 ![The small window opened from the line between Mix the dough and Bake after choosing Add a step in between: New step at the top, and Ferment and Cool listed under Move here](/screenshots/step-insert-between.png)
 

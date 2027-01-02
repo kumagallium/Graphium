@@ -39,6 +39,27 @@ export function useCapture(authenticated: boolean) {
   const [readFailed, setReadFailed] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const indexRef = useRef<CaptureIndex | null>(null);
+  // 保存先の索引を読めているか。空の索引を仮に置いているだけのときは false
+  const loadedRef = useRef(false);
+
+  const adoptIndex = useCallback((index: CaptureIndex | null) => {
+    const resolved = index ?? createEmptyCaptureIndex();
+    loadedRef.current = true;
+    indexRef.current = resolved;
+    setReadFailed(false);
+    setCaptureIndex(resolved);
+  }, []);
+
+  /**
+   * 書く前に必ず通す。索引をまだ読めていなければ読み直し、それでも読めなければ投げる。
+   * 読めていないまま書くと、手元の空の索引で保存先のメモを全部置き換えてしまう。
+   */
+  const ensureLoaded = useCallback(async () => {
+    if (loadedRef.current) return;
+    const index = await readCaptureIndexChecked();
+    // 待つ間にほかの書き込みが読み終えていれば、そちらを使う（読んだ後の変更を消さない）
+    if (!loadedRef.current) adoptIndex(index);
+  }, [adoptIndex]);
 
   // 認証切り替え時にリセット
   useEffect(() => {
@@ -46,6 +67,7 @@ export function useCapture(authenticated: boolean) {
       setCaptureIndex(null);
       setReadFailed(false);
       indexRef.current = null;
+      loadedRef.current = false;
       setLoading(true);
       clearCaptureCache();
     }
@@ -59,15 +81,10 @@ export function useCapture(authenticated: boolean) {
       setLoading(true);
       try {
         const index = await readCaptureIndexChecked();
-        const resolved = index ?? createEmptyCaptureIndex();
-        if (!cancelled) {
-          setReadFailed(false);
-          indexRef.current = resolved;
-          setCaptureIndex(resolved);
-        }
+        if (!cancelled && !loadedRef.current) adoptIndex(index);
       } catch (err) {
         console.error("キャプチャインデックスの読み込みに失敗:", err);
-        if (!cancelled) {
+        if (!cancelled && !loadedRef.current) {
           setReadFailed(true);
           const empty = createEmptyCaptureIndex();
           indexRef.current = empty;
@@ -78,7 +95,7 @@ export function useCapture(authenticated: boolean) {
       }
     })();
     return () => { cancelled = true; };
-  }, [authenticated]);
+  }, [authenticated, adoptIndex]);
 
   // 付箋を作成
   // - sourceAsset: Quote→Memo 経路から呼ばれる場合の出典素材（optional）
@@ -101,6 +118,7 @@ export function useCapture(authenticated: boolean) {
     setCapturing(true);
     let addedId: string | null = null;
     try {
+      await ensureLoaded();
       const current = indexRef.current ?? createEmptyCaptureIndex();
       // 作成ダイアログで選んだフォルダ。最初からそのフォルダに入った状態にする
       const contexts = normalizeNoteContexts(folder ? [folder] : []);
@@ -133,7 +151,7 @@ export function useCapture(authenticated: boolean) {
     } finally {
       setCapturing(false);
     }
-  }, []);
+  }, [ensureLoaded]);
 
   const handleCreateCapture = useCallback(async (
     text: string,
@@ -156,6 +174,7 @@ export function useCapture(authenticated: boolean) {
   // 同じデータフォルダを共有していると、端末で残したメモが既にある）。
   const handleImportCapture = useCallback(
     async (text: string, createdAt?: string, folder?: string, sourceAsset?: MemoSourceAsset): Promise<string> => {
+      await ensureLoaded();
       const current = indexRef.current ?? createEmptyCaptureIndex();
       if (createdAt) {
         const existing = current.captures.find((c) => !c.deletedAt && c.createdAt === createdAt && c.text === text);
@@ -188,13 +207,14 @@ export function useCapture(authenticated: boolean) {
       }
       return entry.id;
     },
-    [],
+    [ensureLoaded],
   );
 
   // 付箋のミューテーションを適用する共通処理（読み込み→変換→state 反映→永続化）
   const applyCaptureMutation = useCallback(
     async (mutate: (index: CaptureIndex) => CaptureIndex, errLabel: string) => {
       try {
+        await ensureLoaded();
         const current = indexRef.current ?? createEmptyCaptureIndex();
         const updated = mutate(current);
         indexRef.current = updated;
@@ -206,7 +226,7 @@ export function useCapture(authenticated: boolean) {
         return false;
       }
     },
-    [],
+    [ensureLoaded],
   );
 
   /**
@@ -368,6 +388,7 @@ export function useCapture(authenticated: boolean) {
   // メモの挿入を記録
   const handleRecordUsage = useCallback(async (captureId: string, noteId: string, noteTitle: string) => {
     try {
+      await ensureLoaded();
       const current = indexRef.current ?? createEmptyCaptureIndex();
       const updated = recordMemoUsage(current, captureId, noteId, noteTitle);
       indexRef.current = updated;
@@ -376,20 +397,16 @@ export function useCapture(authenticated: boolean) {
     } catch (err) {
       console.error("メモ使用記録に失敗:", err);
     }
-  }, []);
+  }, [ensureLoaded]);
 
   // インデックスを再読み込み（Pull-to-Refresh 用）
   const refreshCaptures = useCallback(async () => {
     try {
-      const index = await readCaptureIndexChecked();
-      const resolved = index ?? createEmptyCaptureIndex();
-      setReadFailed(false);
-      indexRef.current = resolved;
-      setCaptureIndex(resolved);
+      adoptIndex(await readCaptureIndexChecked());
     } catch (err) {
       console.error("キャプチャ再読み込みに失敗:", err);
     }
-  }, []);
+  }, [adoptIndex]);
 
   // メモのテキストを編集
   // メモが見つからない（索引の未読込・削除済み）・保存できなかったときは false。
