@@ -36,6 +36,7 @@ export const LOCAL_ONLY_PROPS: ReadonlyMap<string, readonly string[]> = new Map(
       "writtenBlockIds",
       "summaryBlockIds",
       "summaryHash",
+      "summaryShape",
       "expanded",
       "expandedBlockIds",
       "memoNoteIds",

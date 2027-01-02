@@ -114,10 +114,14 @@ export function UrlBookmarkModal({ onRegister, onClose }: UrlBookmarkModalProps)
   // 元の URL に打ち直せばそのまま復帰する。
   const currentMeta = metaForUrl(meta, url);
 
+  // 題や説明を直したあとは、外側の誤タップや Esc で閉じない（✕ と「キャンセル」では閉じる）
+  const [edited, setEdited] = useState(false);
+
   /** プレビュー内で編集したタイトル・説明を反映（取得元 URL は保ったまま） */
   const patchMeta = useCallback(
     (patch: Partial<Pick<FetchedMeta, "title" | "description">>) => {
       setMeta((prev) => (prev ? { ...prev, ...patch } : prev));
+      setEdited(true);
     },
     [],
   );
@@ -125,9 +129,9 @@ export function UrlBookmarkModal({ onRegister, onClose }: UrlBookmarkModalProps)
   // ESC / Enter
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !edited) onClose();
     },
-    [onClose],
+    [onClose, edited],
   );
 
   // 登録
@@ -171,7 +175,7 @@ export function UrlBookmarkModal({ onRegister, onClose }: UrlBookmarkModalProps)
   return (
     <div
       className={`fixed inset-0 ${DIALOG_LAYER} flex items-center justify-center bg-black/40`}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && !edited) onClose(); }}
     >
       <div className="bg-popover border border-border rounded-lg shadow-lg w-full max-w-md mx-4">
         {/* ヘッダー */}

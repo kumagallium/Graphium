@@ -98,17 +98,91 @@ export function hashTexts(texts: string[]): string {
   return h.toString(36);
 }
 
-/** 差し込んだ要約が、いま編集されているか（記録したハッシュと現在のテキストが違う） */
-export function isSummaryEdited(editor: any, props: { summaryBlockIds?: unknown; summaryHash?: unknown }): boolean {
+/** 本文を比べられる形にする。同じ装飾の隣り合う文字はまとめる（区切れ方の違いは数えない） */
+function contentShape(content: unknown): unknown {
+  if (!Array.isArray(content)) return content ?? null;
+  const out: any[] = [];
+  for (const c of content as any[]) {
+    if (c?.type === "link") {
+      out.push(["link", c.href, contentShape(c.content)]);
+    } else if (c?.type === "text") {
+      const styles = JSON.stringify(Object.entries(c.styles ?? {}).filter(([, v]) => !!v).sort());
+      const last = out[out.length - 1];
+      if (last?.[0] === "text" && last[1] === styles) last[2] += c.text;
+      else if (c.text) out.push(["text", styles, c.text]);
+    } else {
+      out.push([c?.type, c?.props]);
+    }
+  }
+  return out;
+}
+
+/** 書き出した直後には付いていない、利用者が足すブロックの飾り */
+function blockMarks(props: any): boolean[] {
+  const changed = (v: unknown, initial: string) => v !== undefined && v !== initial;
+  return [
+    props?.checked === true,
+    props?.isToggleable === true,
+    changed(props?.textColor, "default"),
+    changed(props?.backgroundColor, "default"),
+    changed(props?.textAlignment, "left"),
+  ];
+}
+
+function blockShape(b: any): unknown {
+  if (!b) return null;
+  return [
+    b.type,
+    b.type === "heading" ? b.props?.level : null,
+    blockMarks(b.props),
+    contentShape(b.content),
+    (b.children ?? []).map(blockShape),
+  ];
+}
+
+/** 書き出したブロックの、文字・種類・チェック・装飾・子をまとめたハッシュ。差し込んだ直後に控える */
+export function summaryShapeOf(editor: any, ids: string[]): string {
+  return hashTexts(ids.map((id) => JSON.stringify(blockShape(editor.getBlock?.(id)))));
+}
+
+/**
+ * 形を控えていない（前の版で書き出した）ブロックに、書き出しの形には無いものがあるか。
+ * 太字だけの段落は、箇条書きが続くときは話題の題として書き出したものなので数えない
+ */
+function hasUserTouch(blocks: any[]): boolean {
+  return blocks.some((b, i) => {
+    if (!b) return false;
+    if (b.children?.length > 0) return true;
+    const exported =
+      b.type === "paragraph" ||
+      b.type === "bulletListItem" ||
+      (b.type === "heading" && [undefined, 2, 3].includes(b.props?.level));
+    if (!exported || blockMarks(b.props).some(Boolean)) return true;
+    const content: any[] = Array.isArray(b.content) ? b.content : [];
+    if (content.some((c) => c?.type !== "text")) return true;
+    const styles = content.map((c) => Object.keys(c.styles ?? {}).filter((k) => !!c.styles[k]));
+    if (styles.every((keys) => keys.length === 0)) return false;
+    const topicTitle =
+      b.type === "paragraph" &&
+      blocks[i + 1]?.type === "bulletListItem" &&
+      styles.every((keys) => keys.length === 1 && keys[0] === "bold");
+    return !topicTitle;
+  });
+}
+
+/** 差し込んだ要約が、いま編集されているか（記録したハッシュと現在の内容が違う） */
+export function isSummaryEdited(
+  editor: any,
+  props: { summaryBlockIds?: unknown; summaryHash?: unknown; summaryShape?: unknown },
+): boolean {
   const hash = typeof props.summaryHash === "string" ? props.summaryHash : "";
   if (!hash) return false;
   const ids = parseIdList(props.summaryBlockIds);
   if (ids.length === 0) return false;
-  const texts = ids.map((id) => {
-    const b = editor.getBlock?.(id);
-    return b ? plainText(b) : "";
-  });
-  return hashTexts(texts) !== hash;
+  const shape = typeof props.summaryShape === "string" ? props.summaryShape : "";
+  if (shape) return summaryShapeOf(editor, ids) !== shape;
+  const blocks = ids.map((id) => editor.getBlock?.(id));
+  return hashTexts(blocks.map((b) => (b ? plainText(b) : ""))) !== hash || hasUserTouch(blocks);
 }
 
 export function isEmptySummaryResult(r: Pick<SummaryResult, "decisions" | "todos" | "issues" | "topics">): boolean {
@@ -228,7 +302,9 @@ export function insertSummary(
     }
   });
   const hash = hashTexts(plan.blocks.map((b) => (Array.isArray(b.content) ? b.content.map((c: any) => c.text ?? "").join("") : "")));
-  editor.updateBlock(cur, { props: { summaryBlockIds: JSON.stringify(ids), summaryHash: hash } });
+  editor.updateBlock(cur, {
+    props: { summaryBlockIds: JSON.stringify(ids), summaryHash: hash, summaryShape: summaryShapeOf(editor, ids) },
+  });
   return ids;
 }
 

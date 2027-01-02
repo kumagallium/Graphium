@@ -3908,6 +3908,8 @@ export const ko: Record<string, string> = {
   "memo.networkTitle": "메모 사용 현황",
   "memo.networkEmpty": "아직 노트에 삽입한 메모가 없습니다.",
   "memo.clickToEdit": "클릭해서 편집",
+  "memo.discardConfirm": "작성한 내용을 버리고 닫을까요?",
+  "memo.discard": "버리고 닫기",
   "memo.showMore": "더 보기",
   "memo.showLess": "접기",
   "memo.editHistory": "편집 이력",

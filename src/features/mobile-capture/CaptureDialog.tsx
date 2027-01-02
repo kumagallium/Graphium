@@ -12,6 +12,7 @@ import { useT } from "../../i18n";
 import { formatShortcut } from "../../lib/shortcut-label";
 import { MemoTargetChip } from "./MemoTargetChip";
 import { MEMO_TARGET_NONE, type MemoTarget } from "./memo-target";
+import { confirmAction } from "../../ui/confirm-dialog";
 import { ReactionButtons, type ReactionValue } from "../reactions/ReactionButtons";
 import { REACTION_VALUES, reactionsAvailable } from "../reactions/reaction-store";
 
@@ -167,7 +168,21 @@ export function CaptureDialog({
     else await onSubmit(trimmed, folder.trim() || undefined, effectiveTarget);
   }, [text, folder, submitting, onSubmit, effectiveTarget, withReactions, showReactions, reactions]);
 
-  // Ctrl/Cmd + Enter で送信、Escape で閉じる（centered のとき）
+  const hasText = text.trim().length > 0;
+
+  // Esc は誤って押しやすいので、書きかけがあれば捨てる前に確かめる（× は意図して押すのでそのまま）
+  const closeByEscape = useCallback(async () => {
+    if (hasText) {
+      const ok = await confirmAction(t("memo.discardConfirm"), { confirmLabel: t("memo.discard"), destructive: true });
+      if (!ok) {
+        textareaRef.current?.focus();
+        return;
+      }
+    }
+    onClose();
+  }, [hasText, onClose, t]);
+
+  // Ctrl/Cmd + Enter で送信、Escape で閉じる
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
@@ -175,12 +190,13 @@ export function CaptureDialog({
         handleSubmit();
         return;
       }
-      if (e.key === "Escape" && !submitting) {
+      // 変換中の Esc は変換の取り消し
+      if (e.key === "Escape" && !submitting && !ime.isImeKey(e)) {
         e.preventDefault();
-        onClose();
+        void closeByEscape();
       }
     },
-    [handleSubmit, onClose, submitting]
+    [handleSubmit, closeByEscape, submitting, ime]
   );
 
   if (variant === "centered") {
@@ -188,7 +204,8 @@ export function CaptureDialog({
     return (
       <div
         className={`fixed inset-0 ${DIALOG_LAYER} flex items-start justify-center bg-black/40 backdrop-blur-sm pt-[15vh] px-4`}
-        onClick={() => { if (!submitting) onClose(); }}
+        // 外側を押して閉じるのは、何も書いていないときだけ（書きかけを失わない）
+        onClick={() => { if (!submitting && !hasText) onClose(); }}
       >
         <div
           className="w-full max-w-xl bg-background border border-border rounded-lg shadow-2xl flex flex-col overflow-hidden"
@@ -223,6 +240,7 @@ export function CaptureDialog({
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={handleKeyDown}
+              {...ime.compositionHandlers}
               placeholder={t("memo.placeholder")}
               disabled={submitting}
               rows={5}
@@ -318,7 +336,6 @@ export function CaptureDialog({
   }
 
   // モバイル: 下からの入力欄。キーボードのすぐ上に、書く欄と送信のボタンを横に並べる
-  const hasText = text.trim().length > 0;
   return (
     <div
       className={`fixed inset-x-0 ${DIALOG_LAYER} flex flex-col justify-end bg-black/30`}
@@ -365,6 +382,7 @@ export function CaptureDialog({
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={handleKeyDown}
+            {...ime.compositionHandlers}
             placeholder={t("memo.placeholder")}
             disabled={submitting}
             rows={1}

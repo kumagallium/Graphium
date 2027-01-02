@@ -59,12 +59,15 @@ export function AudioRecorderSheetView({
 }: AudioRecorderSheetViewProps) {
   const t = useT();
 
+  // 録音中と、録ったものがまだ手元だけにある間は、誤タップや Esc で閉じない（閉じると消える）
+  const holdsRecording = status === "recording" || status === "processing" || status === "recorded";
+
   // ESC で閉じる（モバイル主対象だが、狭いデスクトップウィンドウでも使われる）
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const handler = (e: KeyboardEvent) => { if (e.key === "Escape" && !holdsRecording) onClose(); };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [onClose]);
+  }, [onClose, holdsRecording]);
 
   const recording = status === "recording";
   const busy = status === "requesting" || status === "processing";
@@ -85,7 +88,7 @@ export function AudioRecorderSheetView({
     <div
       className={`fixed inset-0 ${DIALOG_LAYER} flex items-end bg-black/40`}
       data-testid="audio-recorder-sheet"
-      onClick={(e) => { if (e.target === e.currentTarget && !recording) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && !holdsRecording) onClose(); }}
     >
       <div className="bg-background border-t border-border rounded-t-2xl shadow-2xl w-full max-h-[85dvh] flex flex-col overflow-hidden animate-slide-up">
         {/* ヘッダー */}
